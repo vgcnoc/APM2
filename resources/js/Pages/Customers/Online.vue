@@ -1388,6 +1388,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
+import { buildCompanyPortalUrl } from '@/Utils/companyPortalUrl';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import DataTable from '@/Components/DataTable.vue';
 import { checkUserPermission } from '@/Directives/can';
@@ -1883,6 +1884,12 @@ function buildWaTemplateMessage(row, key) {
     const paketLine = paket ? `• Paket Layanan: ${paket}` : '';
     const causeHuman = row.disconnect_cause ? humanizeDisconnectCause(row.disconnect_cause) : '';
     const lastTime = row.last_logout ? `${formatDate(row.last_logout)} (${formatTimeAgo(row.last_logout)})` : '';
+    const portalUrl = buildCompanyPortalUrl(page.props, row.company_id, '/login?portal=customer');
+    const isolirUrl = buildCompanyPortalUrl(
+        page.props,
+        row.company_id,
+        row.customer_code ? `/isolir?q=${encodeURIComponent(row.customer_code)}` : '/isolir'
+    );
 
     if (key === 'offline') {
         const isLostCarrier = String(row.disconnect_cause || '').toLowerCase().includes('lost-carrier')
@@ -1907,7 +1914,8 @@ function buildWaTemplateMessage(row, key) {
         return `Yth. Bapak/Ibu *${nama}*${kode},\n${greeting}.\n\n`
             + `Kami menginformasikan bahwa layanan internet *${brand}* Anda saat ini sedang dalam status *ISOLIR / NONAKTIF SEMENTARA*.`
             + (paketLine ? `\n${paketLine}` : '')
-            + `\n\nUntuk mengaktifkan kembali layanan internet Anda secara otomatis, mohon kesediaannya untuk menyelesaikan pembayaran tagihan yang berjalan. Apabila Bapak/Ibu sudah melakukan pembayaran atau membutuhkan informasi rincian tagihan, silakan membalas pesan ini.\n\n`
+            + `\n• Cek Status & Bayar Online: ${isolirUrl}`
+            + `\n\nUntuk mengaktifkan kembali layanan internet Anda secara otomatis, mohon kesediaannya untuk menyelesaikan pembayaran tagihan melalui tautan di atas. Apabila Bapak/Ibu sudah melakukan pembayaran, silakan membalas pesan ini.\n\n`
             + `Terima kasih atas perhatian dan kerja samanya.\n\n`
             + `Hormat kami,\n*${senderName}*\nTim Layanan Pelanggan *${brand}*`;
     }
@@ -1916,7 +1924,8 @@ function buildWaTemplateMessage(row, key) {
         return `Yth. Bapak/Ibu *${nama}*${kode},\n${greeting}.\n\n`
             + `Kami dari *${brand}* ingin mengonfirmasi bahwa layanan internet Anda`
             + (paket ? ` (*${paket}*)` : '')
-            + ` saat ini terpantau *ONLINE* dan beroperasi dengan normal.\n\n`
+            + ` saat ini terpantau *ONLINE* dan beroperasi dengan normal.\n`
+            + `• Portal Pelanggan: ${portalUrl}\n\n`
             + `Apabila Bapak/Ibu mengalami kendala jaringan atau membutuhkan bantuan teknis maupun informasi layanan, jangan ragu untuk menghubungi kami melalui pesan ini.\n\n`
             + `Terima kasih telah mempercayakan layanan internet Anda kepada *${brand}*.\n\n`
             + `Hormat kami,\n*${senderName}*\nTim Support *${brand}*`;

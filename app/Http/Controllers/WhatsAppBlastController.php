@@ -179,6 +179,8 @@ class WhatsAppBlastController extends Controller
                 $recipients->push([
                     'type' => 'customer',
                     'id' => $c->id,
+                    'company_id' => $c->company_id ?: 1,
+                    'portal_origin' => \App\Support\CompanyDomain::originForCompany($c->company_id),
                     'customer_id' => $c->customer_code ?: $c->id,
                     'name' => $c->name,
                     'phone' => $c->phone,
@@ -186,6 +188,7 @@ class WhatsAppBlastController extends Controller
                     'area_name' => $c->areaRef->name ?? ($c->area ?? 'Pusat'),
                     'address' => $c->address ?? '-',
                     'unpaid_amount' => (float) $totalUnpaid,
+                    'invoice_id' => $firstInv?->id,
                     'invoice_number' => $firstInv ? ($firstInv->invoice_number ?? $firstInv->id) : '-',
                     'due_date' => $firstInv && $firstInv->due_date ? $firstInv->due_date->format('d M Y') : '-',
                 ]);
@@ -200,6 +203,8 @@ class WhatsAppBlastController extends Controller
                 $recipients->push([
                     'type' => 'reseller',
                     'id' => $r->id,
+                    'company_id' => $r->company_id ?: 1,
+                    'portal_origin' => \App\Support\CompanyDomain::originForCompany($r->company_id),
                     'customer_id' => 'RSL-' . $r->id,
                     'name' => $r->name,
                     'phone' => $r->phone,

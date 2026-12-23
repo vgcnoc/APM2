@@ -908,9 +908,12 @@
 
 <script setup>
 import { ref, reactive, computed, watch } from 'vue';
-import { router, useForm, Link } from '@inertiajs/vue3';
+import { router, useForm, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import Swal from 'sweetalert2';
+import { buildCompanyPortalUrl } from '@/Utils/companyPortalUrl';
+
+const page = usePage();
 
 const props = defineProps({
     tab: { type: String, default: 'menunggak' },
@@ -1211,17 +1214,27 @@ const openWhatsAppReminder = (row, type) => {
     }
 
     const companyName = props.company?.name || 'Layanan Internet';
+    const targetCompanyId = customer.company_id || props.company?.id || null;
+    const portalUrl = buildCompanyPortalUrl(page.props, targetCompanyId, '/login?portal=customer');
+    const isolirUrl = buildCompanyPortalUrl(
+        page.props,
+        targetCompanyId,
+        customer.customer_code ? `/isolir?q=${encodeURIComponent(customer.customer_code)}` : '/isolir'
+    );
     let text = '';
 
     if (type === 'menunggak') {
         const total = formatRupiah(row.total_unpaid_amount);
-        text = `Halo Bpk/Ibu *${customer.name}* (${customer.customer_code}),\n\nKami dari *${companyName}* menginformasikan bahwa tagihan internet Anda terdapat tunggakan sebanyak *${row.unpaid_count} bulan* dengan total sebesar *${total}*.\n\nMohon untuk segera melakukan pembayaran agar layanan internet tetap aktif dan tidak mengalami isolir otomatis.\n\nTerima kasih atas kerja samanya. 🙏`;
+        text = `Halo Bpk/Ibu *${customer.name}* (${customer.customer_code}),\n\nKami dari *${companyName}* menginformasikan bahwa tagihan internet Anda terdapat tunggakan sebanyak *${row.unpaid_count} bulan* dengan total sebesar *${total}*.\n\n• Cek & Bayar Online: ${portalUrl}\n\nMohon untuk segera melakukan pembayaran agar layanan internet tetap aktif dan tidak mengalami isolir otomatis.\n\nTerima kasih atas kerja samanya. 🙏`;
     } else if (type === 'janji_bayar') {
         const promiseDateStr = formatDate(row.promise_date);
         const amountStr = formatRupiah(row.amount);
-        text = `Halo Bpk/Ibu *${customer.name}* (${customer.customer_code}),\n\nKami dari *${companyName}* ingin mengonfirmasi terkait komitmen janji bayar tagihan internet Anda sebesar *${amountStr}* pada tanggal *${promiseDateStr}*.\n\nMohon konfirmasi jika pembayaran telah dilakukan. Terima kasih. 🙏`;
+        const payUrl = row.id
+            ? buildCompanyPortalUrl(page.props, row.company_id || targetCompanyId, `/payment-gateway/pay/${row.id}`)
+            : portalUrl;
+        text = `Halo Bpk/Ibu *${customer.name}* (${customer.customer_code}),\n\nKami dari *${companyName}* ingin mengonfirmasi terkait komitmen janji bayar tagihan internet Anda sebesar *${amountStr}* pada tanggal *${promiseDateStr}*.\n\n• Link Pembayaran Online: ${payUrl}\n\nMohon konfirmasi jika pembayaran telah dilakukan. Terima kasih. 🙏`;
     } else if (type === 'stop_sementara') {
-        text = `Halo Bpk/Ibu *${customer.name}* (${customer.customer_code}),\n\nKami dari *${companyName}* menginformasikan bahwa saat ini layanan internet Anda berstatus *Stop Sementara (Isolir)*.\n\nUntuk mengaktifkan kembali layanan internet Anda, silakan hubungi kami atau selesaikan administrasi tagihan. Terima kasih. 🙏`;
+        text = `Halo Bpk/Ibu *${customer.name}* (${customer.customer_code}),\n\nKami dari *${companyName}* menginformasikan bahwa saat ini layanan internet Anda berstatus *Stop Sementara (Isolir)*.\n\n• Cek Tagihan & Buka Isolir Online: ${isolirUrl}\n\nUntuk mengaktifkan kembali layanan internet Anda, silakan selesaikan tagihan melalui tautan di atas atau hubungi kami. Terima kasih. 🙏`;
     }
 
     const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);

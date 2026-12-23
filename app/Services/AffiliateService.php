@@ -593,8 +593,8 @@ class AffiliateService
             'monthly_commission_rate' => (float) ($settings['affiliate_commission_monthly'] ?? 5000),
             'upline_1_rate' => (float) ($settings['affiliate_commission_upline_1'] ?? 2000),
             'upline_2_rate' => (float) ($settings['affiliate_commission_upline_2'] ?? 1000),
-            'login_url' => url('/login?portal=affiliate'),
-            'register_affiliate_url' => url('/register-affiliate?ref=' . urlencode((string) $downlineProfile->referral_code)),
+            'login_url' => \App\Support\CompanyDomain::urlForCompany($targetCompanyId ? (int) $targetCompanyId : null, '/login?portal=affiliate'),
+            'register_affiliate_url' => \App\Support\CompanyDomain::urlForCompany($targetCompanyId ? (int) $targetCompanyId : null, '/register-affiliate?ref=' . urlencode((string) $downlineProfile->referral_code)),
         ];
     }
 

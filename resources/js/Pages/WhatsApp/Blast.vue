@@ -772,9 +772,12 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
-import { useForm, router } from '@inertiajs/vue3';
+import { useForm, router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { buildCompanyPortalUrl } from '@/Utils/companyPortalUrl';
+
+const page = usePage();
 
 const props = defineProps({
     areas: Array,
@@ -855,7 +858,7 @@ const campaignForm = ref({
     area_id: null,
     package_id: null,
     only_unpaid: false,
-    message: '{Halo|Hai|Selamat {salam}} Bpk/Ibu *{nama}*,\n\nKami menginformasikan bahwa tagihan internet layanan *{paket}* Anda sebesar *{tagihan}* dengan batas jatuh tempo pada tanggal *{jatuh_tempo}*.\n\nMohon lakukan pembayaran tepat waktu agar koneksi internet Anda tetap lancar dan tidak terisolir otomatis.\n\nTerima kasih,\n*{perusahaan}*',
+    message: '{Halo|Hai|Selamat {salam}} Bpk/Ibu *{nama}*,\n\nKami menginformasikan bahwa tagihan internet layanan *{paket}* Anda sebesar *{tagihan}* dengan batas jatuh tempo pada tanggal *{jatuh_tempo}*.\n\nCek & bayar online: {link_bayar}\n\nMohon lakukan pembayaran tepat waktu agar koneksi internet Anda tetap lancar dan tidak terisolir otomatis.\n\nTerima kasih,\n*{perusahaan}*',
     media_url: '',
 });
 
@@ -891,18 +894,21 @@ const smartVariables = [
     { tag: '{telepon}', desc: 'Nomor HP WhatsApp' },
     { tag: '{salam}', desc: 'Salam Pagi/Siang/Malam' },
     { tag: '{perusahaan}', desc: 'Nama Perusahaan/Brand' },
+    { tag: '{link_portal}', desc: 'Link Portal Pelanggan (Subdomain Otomatis)' },
+    { tag: '{link_bayar}', desc: 'Link Bayar Tagihan Online (Subdomain Otomatis)' },
+    { tag: '{link_isolir}', desc: 'Link Info Status Isolir (Subdomain Otomatis)' },
 ];
 
 const messageTemplates = [
     {
         name: '🔔 Pengingat Tagihan',
         title: 'Pengingat Tagihan Bulanan',
-        content: '{Halo|Hai|Selamat {salam}} Bpk/Ibu *{nama}*,\n\nKami menginformasikan bahwa tagihan internet layanan *{paket}* Anda sebesar *{tagihan}* akan jatuh tempo pada *{jatuh_tempo}* (Invoice: #{nomor_invoice}).\n\nSilakan lakukan pembayaran tepat waktu agar koneksi internet rumah Anda tetap aktif lancar.\n\nTerima kasih,\n*{perusahaan}*'
+        content: '{Halo|Hai|Selamat {salam}} Bpk/Ibu *{nama}*,\n\nKami menginformasikan bahwa tagihan internet layanan *{paket}* Anda sebesar *{tagihan}* akan jatuh tempo pada *{jatuh_tempo}* (Invoice: #{nomor_invoice}).\n\nBayar cepat online: {link_bayar}\n\nSilakan lakukan pembayaran tepat waktu agar koneksi internet rumah Anda tetap aktif lancar.\n\nTerima kasih,\n*{perusahaan}*'
     },
     {
         name: '⚠️ Notifikasi Isolir',
         title: 'Pemberitahuan Isolir Layanan',
-        content: 'Yth. Bpk/Ibu *{nama}* ({id_pelanggan}),\n\nKami menginformasikan bahwa per hari ini layanan internet Anda berstatus *ISOLIR SEMENTARA* karena tagihan tertunggak sebesar *{tagihan}*.\n\nUntuk membuka kembali koneksi internet, silakan segera selesaikan tagihan Anda melalui transfer bank resmi kami. Hubungi CS setelah pembayaran.\n\nSalam hormat,\n*{perusahaan}*'
+        content: 'Yth. Bpk/Ibu *{nama}* ({id_pelanggan}),\n\nKami menginformasikan bahwa per hari ini layanan internet Anda berstatus *ISOLIR SEMENTARA* karena tagihan tertunggak sebesar *{tagihan}*.\n\nCek status & selesaikan pembayaran secara otomatis melalui:\n{link_isolir}\n\nSalam hormat,\n*{perusahaan}*'
     },
     {
         name: '🛠️ Info Maintenance Jalur',
@@ -947,9 +953,20 @@ const renderedPreview = computed(() => {
         return parts[0];
     });
 
+    const sampleCompanyId = sample.company_id || null;
+    const samplePayUrl = sample.invoice_id
+        ? buildCompanyPortalUrl(page.props, sampleCompanyId, `/payment-gateway/pay/${sample.invoice_id}`)
+        : buildCompanyPortalUrl(page.props, sampleCompanyId, '/login');
+    const samplePortalUrl = buildCompanyPortalUrl(page.props, sampleCompanyId, '/login?portal=customer');
+    const sampleIsolirUrl = buildCompanyPortalUrl(
+        page.props,
+        sampleCompanyId,
+        sample.customer_id ? `/isolir?q=${encodeURIComponent(sample.customer_id)}` : '/isolir'
+    );
+
     const vars = {
         '{nama}': sample.name,
-        '{id_pelanggan}': sample.id_pelanggan,
+        '{id_pelanggan}': sample.customer_id || sample.id_pelanggan,
         '{telepon}': sample.phone || '08123456789',
         '{paket}': sample.package_name,
         '{tagihan}': 'Rp ' + formatRupiah(sample.unpaid_amount || 165000),
@@ -958,7 +975,10 @@ const renderedPreview = computed(() => {
         '{alamat}': sample.address || 'Jl. Mangga No. 12',
         '{area}': sample.area_name,
         '{salam}': 'Pagi',
-        '{perusahaan}': 'ISP Network',
+        '{perusahaan}': page.props?.current_company?.brand_name || page.props?.current_company?.name || 'ISP Network',
+        '{link_portal}': samplePortalUrl,
+        '{link_bayar}': samplePayUrl,
+        '{link_isolir}': sampleIsolirUrl,
     };
 
     for (const [k, v] of Object.entries(vars)) {

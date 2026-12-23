@@ -187,7 +187,7 @@ class CustomerMonitoringController extends Controller
             // TAB: JANJI BAYAR
             $q = Invoice::with([
                 'customer' => function ($c) {
-                    $c->select('id', 'name', 'customer_code', 'phone', 'address', 'area_id', 'package_id', 'status');
+                    $c->select('id', 'company_id', 'name', 'customer_code', 'phone', 'address', 'area_id', 'package_id', 'status');
                 },
                 'customer.areaModel:id,name',
                 'customer.package:id,name,price',
@@ -344,11 +344,10 @@ class CustomerMonitoringController extends Controller
             $userCompany = \App\Models\Company::find($activeCompanyId) ?: $userCompany;
         }
 
-        $companyName = $userCompany ? ($userCompany->brand_name ?: $userCompany->name) : Setting::get('company_name', config('app.name', 'ISP Provider'));
-        $companyPhone = $userCompany ? ($userCompany->phone ?: Setting::get('company_phone', '')) : Setting::get('company_phone', '');
-        $paymentBanks = $userCompany
-            ? $userCompany->getEffectivePaymentBanks()
-            : (json_decode(Setting::get('payment_banks', '[]'), true) ?: []);
+        $brand = \App\Support\CompanyDomain::companyBrandProfile($userCompany?->id);
+        $companyName = $brand['name'];
+        $companyPhone = $brand['phone'];
+        $paymentBanks = $brand['banks'];
 
         return Inertia::render('Monitoring/CustomerMonitoring', [
             'tab' => $tab,
@@ -356,8 +355,10 @@ class CustomerMonitoringController extends Controller
             'stats' => $stats,
             'areas' => $areas,
             'company' => [
+                'id' => $brand['company_id'],
                 'name' => $companyName,
                 'phone' => $companyPhone,
+                'origin' => $brand['origin'],
                 'banks' => $paymentBanks,
             ],
             'filters' => [

@@ -1429,6 +1429,7 @@
 <script setup>
 import { ref, reactive, computed, nextTick, watch } from 'vue';
 import { useForm, Link, router, usePage } from '@inertiajs/vue3';
+import { buildCompanyPortalUrl } from '@/Utils/companyPortalUrl';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import CustomerQuickDetailModal from '@/Components/CustomerQuickDetailModal.vue';
 import debounce from 'lodash/debounce';
@@ -2058,7 +2059,7 @@ function sendPromiseWhatsApp(inv) {
     const invNo = inv.invoice_number || '';
     const dateFormatted = inv.promise_date ? new Date(inv.promise_date).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '-';
     const remaining = formatRupiah(inv.remaining || inv.total_amount || 0);
-    const linkSurat = `${window.location.origin}/customer-billing/${inv.id}/print-promise`;
+    const linkSurat = buildCompanyPortalUrl(page.props, inv.company_id || inv.customer_details?.company_id, `/customer-billing/${inv.id}/print-promise`);
     
     const text = `Halo Bapak/Ibu *${custName}*,\n\nTerima kasih telah melakukan konfirmasi komitmen pembayaran untuk tagihan *#${invNo}*.\n\nBerikut rincian Surat Komitmen Janji Bayar:\n• Sisa Tagihan: *Rp ${remaining}*\n• Batas Janji Bayar: *${dateFormatted}*\n• Status: *Telah Ditandatangani Digital*\n\nSurat Komitmen Janji Bayar resmi dapat Anda lihat/unduh melalui tautan resmi berikut:\n${linkSurat}\n\nMohon melakukan pelunasan sebelum jatuh tempo demi kelancaran layanan internet Anda. Terima kasih 🙏`;
 

@@ -456,7 +456,7 @@ class AffiliatePortalController extends Controller
             }
         }
 
-        $appUrl = config('app.url', url('/'));
+        $appUrl = \App\Support\CompanyDomain::originForCompany($profile->company_id ?: ($user->company_id ?: null));
 
         return Inertia::render('Affiliate/Dashboard', [
             'tab' => in_array($request->query('tab'), ['overview', 'customers', 'downlines', 'clawback', 'commissions', 'withdrawals', 'bank', 'guide'], true)

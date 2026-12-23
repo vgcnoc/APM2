@@ -122,9 +122,12 @@ class ResellerController extends Controller
             'partnerTypes' => \App\Support\ResellerDepositPolicy::getAllTypesConfig(),
             'filters' => $request->only(['search', 'tier', 'status', 'balance_filter', 'area_id']),
             'portalConfig' => [
-                'login_url' => url('/login?portal=reseller'),
-                'company_name' => Setting::get('company_name', config('app.name', 'PT VIRUZS GLOBAL CONNECTION')),
-                'company_phone' => Setting::get('company_phone', ''),
+                'login_url' => \App\Support\CompanyDomain::urlForCompany(
+                    \App\Models\Company::resolveActiveCompany()?->id ?? (auth()->user()?->company_id ?: null),
+                    '/login?portal=reseller'
+                ),
+                'company_name' => ($activeBrand = \App\Support\CompanyDomain::companyBrandProfile())['name'],
+                'company_phone' => $activeBrand['phone'],
             ],
         ]);
     }
@@ -430,9 +433,11 @@ class ResellerController extends Controller
     ): string {
         $reseller->loadMissing(['customer', 'user']);
 
-        $companyName = Setting::get('company_name', config('app.name', 'PT VIRUZS GLOBAL CONNECTION'));
-        $companyPhone = trim((string) Setting::get('company_phone', ''));
-        $loginUrl = url('/login?portal=reseller');
+        $companyId = $reseller->company_id ?: ($reseller->customer?->company_id ?: ($reseller->user?->company_id ?: null));
+        $brand = \App\Support\CompanyDomain::companyBrandProfile($companyId ? (int) $companyId : null);
+        $companyName = $brand['name'];
+        $companyPhone = $brand['phone'];
+        $loginUrl = \App\Support\CompanyDomain::urlForCompany($companyId ? (int) $companyId : null, '/login?portal=reseller');
         $greeting = WhatsAppGatewayService::getTimeGreeting();
 
         $resellerName = $reseller->customer?->name
@@ -751,7 +756,8 @@ class ResellerController extends Controller
         }
 
         $freshReseller = $reseller->fresh(['customer', 'user']);
-        $loginUrl = url('/login?portal=reseller');
+        $targetCompanyId = $freshReseller->company_id ?: ($freshReseller->customer?->company_id ?: ($freshReseller->user?->company_id ?: null));
+        $loginUrl = \App\Support\CompanyDomain::urlForCompany($targetCompanyId ? (int) $targetCompanyId : null, '/login?portal=reseller');
 
         $customMessage = trim((string) ($validated['custom_message'] ?? ''));
         if ($customMessage !== '') {

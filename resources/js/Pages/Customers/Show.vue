@@ -4078,6 +4078,7 @@
 <script setup>
 import { ref, h, computed, watch, onMounted } from 'vue';
 import { Link, useForm, router, usePage } from '@inertiajs/vue3';
+import { buildCompanyPortalUrl } from '@/Utils/companyPortalUrl';
 import axios from 'axios';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
@@ -6015,14 +6016,12 @@ const customerWaHasAccount = computed(() => {
 
 const customerWaLoginUrl = computed(() => {
     if (props.portalConfig?.login_url) return props.portalConfig.login_url;
-    if (typeof window !== 'undefined') return `${window.location.origin}/login?portal=customer`;
-    return '/login?portal=customer';
+    return buildCompanyPortalUrl(page.props, props.customer?.company_id, '/login?portal=customer');
 });
 
 const customerWaCheckBillUrl = computed(() => {
     if (props.portalConfig?.check_bill_url) return props.portalConfig.check_bill_url;
-    if (typeof window !== 'undefined') return `${window.location.origin}/login`;
-    return '/login';
+    return buildCompanyPortalUrl(page.props, props.customer?.company_id, '/login');
 });
 
 const customerWifiSsid = computed(() => (props.customer?.ont?.wifi_ssid || props.customer?.wifi_ssid || '').trim());

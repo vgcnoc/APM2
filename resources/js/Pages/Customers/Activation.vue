@@ -2160,6 +2160,7 @@ import DataTable from '@/Components/DataTable.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import StatCard from '@/Components/StatCard.vue';
 import { billingIsolationDate } from '@/Utils/billingIsolation';
+import { buildCompanyPortalUrl } from '@/Utils/companyPortalUrl';
 
 const props = defineProps({
     customers: Object,
@@ -2170,6 +2171,7 @@ const props = defineProps({
     taxSettings: Object,
     billingSettings: Object,
     masterFeePasang: { type: Number, default: 35000 },
+    paymentBanks: { type: Array, default: () => [] },
     masterFees: {
         type: Object,
         default: () => ({ booking: 35000, survey: 15000, pasang: 35000 })
@@ -3545,14 +3547,18 @@ function generatePsbWhatsAppText(customer) {
     let footerNote = '';
 
     if (isUnpaid) {
+        const portalUrl = buildCompanyPortalUrl(page.props, customer.company_id, '/login?portal=customer');
+        const banks = Array.isArray(props.paymentBanks) ? props.paymentBanks : [];
+        const bankLines = banks.length > 0
+            ? banks.map((b) => `🏦 *${String(b.bank_name || 'BANK').toUpperCase()}*: ${b.account_number || '-'}${b.account_name ? ` (a.n. ${b.account_name})` : ''}`).join('\n') + '\n'
+            : '';
+
         statusLine = `⚠️ *Status Pembayaran*: BELUM LUNAS (MENUNGGAK)\n` +
             `💰 *Total Tagihan PSB*: ${psbFee}\n\n` +
-            `*Petunjuk Pembayaran Transfer:*\n` +
-            `🏦 *BANK BRI*: 410101025028534\n` +
-            `👤 *A/N*: Deri Gantinayasa\n` +
-            `Atau bayar tunai ke petugas teknisi resmi kami.\n\n` +
-            `Setelah transfer, silakan kirimkan bukti pembayaran ke WhatsApp ini.\n` +
-            `Aplikasi Client Area: https://viruzs.rlradius.com\n`;
+            (bankLines
+                ? `*Petunjuk Pembayaran Transfer:*\n${bankLines}Atau bayar tunai ke petugas teknisi resmi kami.\n\nSetelah transfer, silakan kirimkan bukti pembayaran ke WhatsApp ini.\n`
+                : `Silakan selesaikan pembayaran melalui portal pelanggan atau bayar tunai ke petugas teknisi resmi kami.\n\n`) +
+            `Portal Client Area: ${portalUrl}\n`;
         footerNote = `_Harap lakukan pelunasan biaya pasang baru tepat waktu._\n\n`;
     } else if (isFree) {
         statusLine = `🎁 *Status Pembayaran*: GRATIS (Promo Bebas Biaya Registrasi)\n`;

@@ -460,9 +460,11 @@ class InvoiceController extends Controller
 
                 return [
                     'id' => $invoice->id,
+                    'company_id' => $invoice->company_id ?: ($invoice->customer?->company_id ?: 1),
                     'invoice_number' => $invoice->invoice_number,
                     'customer' => $invoice->customer ? [
                         'id' => $invoice->customer->id,
+                        'company_id' => $invoice->customer->company_id ?: ($invoice->company_id ?: 1),
                         'name' => $invoice->customer->name,
                         'customer_code' => $invoice->customer->customer_code,
                         'phone' => $invoice->customer->phone,

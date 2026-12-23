@@ -355,7 +355,7 @@ class CustomerController extends Controller
             ->when($request->package_id, fn ($q, $pkg) => $q->where('package_id', $pkg));
 
         $customers = $customersQuery
-            ->select(['id', 'customer_code', 'name', 'phone', 'area_id', 'area', 'package_id', 'status', 'suspend_end', 'connection_disabled'])
+            ->select(['id', 'company_id', 'customer_code', 'name', 'phone', 'area_id', 'area', 'package_id', 'status', 'suspend_end', 'connection_disabled'])
             ->toBase()
             ->get();
 
@@ -498,6 +498,7 @@ class CustomerController extends Controller
                 return [[
                     'id' => $c->id,
                     'customer_id' => $c->id,
+                    'company_id' => (int) ($c->company_id ?: 1),
                     'customer_code' => $c->customer_code,
                     'name' => $c->name,
                     'phone' => $c->phone,
@@ -546,6 +547,7 @@ class CustomerController extends Controller
                 $expanded[] = [
                     'id' => $rowId,
                     'customer_id' => $c->id,
+                    'company_id' => (int) ($c->company_id ?: 1),
                     'customer_code' => $c->customer_code,
                     'name' => $c->name,
                     'phone' => $c->phone,
@@ -3160,6 +3162,7 @@ class CustomerController extends Controller
                 'pasang' => \App\Models\MasterFee::getFeeNominal('Fee Pasang', 35000),
             ],
             'masterFeePasang' => fn () => \App\Models\MasterFee::getFeeNominal('Fee Pasang', 35000),
+            'paymentBanks' => fn () => \App\Support\CompanyDomain::companyBrandProfile($activeCompany?->id)['banks'],
             ...$this->buildNetworkSelectionProps($activeCompany),
         ]);
     }
@@ -4304,12 +4307,16 @@ class CustomerController extends Controller
                     'fee_installation_enabled' => !$company || $company->hasFeature('fee_installation_enabled'),
                 ];
             })(),
-            'portalConfig' => [
-                'login_url' => url('/login?portal=customer'),
-                'check_bill_url' => url('/login'),
-                'company_name' => Setting::get('company_name', config('app.name', 'PT VIRUZS GLOBAL CONNECTION')),
-                'company_phone' => Setting::get('company_phone', ''),
-            ],
+            'portalConfig' => (function () use ($customer) {
+                $brand = \App\Support\CompanyDomain::companyBrandProfile($customer->company_id);
+                return [
+                    'login_url' => \App\Support\CompanyDomain::urlForCompany($customer->company_id, '/login?portal=customer'),
+                    'check_bill_url' => \App\Support\CompanyDomain::urlForCompany($customer->company_id, '/login'),
+                    'portal_origin' => $brand['origin'],
+                    'company_name' => $brand['name'],
+                    'company_phone' => $brand['phone'],
+                ];
+            })(),
         ]);
     }
 
@@ -4452,8 +4459,8 @@ class CustomerController extends Controller
             }
         }
 
-        // Generate URL Portal dan Pesan WhatsApp
-        $loginUrl = url('/login?portal=customer');
+        // Generate URL Portal dan Pesan WhatsApp (mengikuti subdomain perusahaan pelanggan)
+        $loginUrl = \App\Support\CompanyDomain::urlForCompany($customer->company_id, '/login?portal=customer');
         $waMessage = $this->formatClientAreaAccountWaMessage(
             $customer,
             $email,
@@ -4536,9 +4543,10 @@ class CustomerController extends Controller
         ?string $hotspotUser = null,
         ?string $hotspotPassword = null
     ): string {
-        $companyName = Setting::get('company_name', config('app.name', 'PT VIRUZS GLOBAL CONNECTION'));
-        $companyPhone = Setting::get('company_phone', '088976397034');
-        $loginUrl = url('/login?portal=customer');
+        $brand = \App\Support\CompanyDomain::companyBrandProfile($customer->company_id);
+        $companyName = $brand['name'];
+        $companyPhone = $brand['phone'] ?: '088976397034';
+        $loginUrl = \App\Support\CompanyDomain::urlForCompany($customer->company_id, '/login?portal=customer');
         $packageName = $customer->package?->name ?? 'Internet Broadband';
 
         $msg = "🌐 *INFORMASI AKUN CLIENT AREA & LAYANAN INTERNET*\n";
@@ -4722,10 +4730,11 @@ class CustomerController extends Controller
     {
         $customer->loadMissing(['package', 'areaModel', 'ont', 'user']);
 
-        $companyName = Setting::get('company_name', config('app.name', 'PT VIRUZS GLOBAL CONNECTION'));
-        $companyPhone = trim((string) Setting::get('company_phone', ''));
-        $loginUrl = url('/login?portal=customer');
-        $checkBillUrl = url('/login');
+        $brand = \App\Support\CompanyDomain::companyBrandProfile($customer->company_id);
+        $companyName = $brand['name'];
+        $companyPhone = $brand['phone'];
+        $loginUrl = \App\Support\CompanyDomain::urlForCompany($customer->company_id, '/login?portal=customer');
+        $checkBillUrl = \App\Support\CompanyDomain::urlForCompany($customer->company_id, '/login');
         $greeting = \App\Services\WhatsAppGatewayService::getTimeGreeting();
 
         $includePortal = (bool) ($options['include_portal'] ?? true);
@@ -4984,6 +4993,7 @@ class CustomerController extends Controller
                         ]);
                     } else {
                         $user = User::create([
+                            'company_id' => $customer->company_id ?: 1,
                             'name' => mb_substr(trim((string) $customer->name) ?: ('Pelanggan #' . $customer->id), 0, 255),
                             'email' => $email,
                             'password' => \Illuminate\Support\Facades\Hash::make($password),
@@ -5067,7 +5077,7 @@ class CustomerController extends Controller
         }
 
         $freshCustomer = $customer->fresh(['package', 'areaModel', 'ont', 'user']);
-        $loginUrl = url('/login?portal=customer');
+        $loginUrl = \App\Support\CompanyDomain::urlForCompany($freshCustomer->company_id, '/login?portal=customer');
 
         $customMessage = trim((string) ($validated['custom_message'] ?? ''));
         if ($customMessage !== '') {

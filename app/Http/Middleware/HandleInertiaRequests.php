@@ -367,6 +367,7 @@ class HandleInertiaRequests extends Middleware
                 return \App\Models\Setting::get('company_email');
             },
             'company_website' => fn () => \App\Support\CompanyDomain::company()?->website ?? (\App\Support\CompanyDomain::id() === null ? \App\Models\Setting::get('company_website') : null),
+            'company_portal_origins' => fn () => \App\Support\CompanyDomain::portalOriginMap($request),
             'app_theme' => fn () => \App\Http\Controllers\SettingController::resolveAppTheme(),
         ];
     }

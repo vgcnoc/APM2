@@ -703,10 +703,13 @@
 
 <script setup>
 import { ref, computed } from 'vue';
-import { router, Link } from '@inertiajs/vue3';
+import { router, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import CustomerCategoryTabs from '@/Components/CustomerCategoryTabs.vue';
 import Swal from 'sweetalert2';
+import { buildCompanyPortalUrl } from '@/Utils/companyPortalUrl';
+
+const page = usePage();
 
 const props = defineProps({
     customers: Object,
@@ -845,6 +848,9 @@ const getWhatsAppReminderUrl = (customer) => {
     const pastLine = pastMonths > 0
         ? `• Tunggakan Sebelumnya: *${formatRupiah(customer.payment_summary.past_debt_amount)}* (${pastMonths} bulan)\n`
         : '';
+    const payUrl = inv?.id
+        ? buildCompanyPortalUrl(page.props, customer.company_id, `/payment-gateway/pay/${inv.id}`)
+        : buildCompanyPortalUrl(page.props, customer.company_id, '/login?portal=customer');
 
     const text = `Halo Kak *${customer.name}*,\n\nKami menginformasikan tagihan internet Anda periode *${period}*:\n` +
         `• No. Pelanggan: *${customer.customer_code}*\n` +
@@ -852,7 +858,8 @@ const getWhatsAppReminderUrl = (customer) => {
         `• Paket: *${customer.package?.name || '-'}*\n` +
         pastLine +
         `• Total Tagihan: *${amount}*\n` +
-        `• Jatuh Tempo: *${dueDate}*\n\n` +
+        `• Jatuh Tempo: *${dueDate}*\n` +
+        `• Link Pembayaran Online: ${payUrl}\n\n` +
         `Mohon dapat melakukan pembayaran sebelum tanggal jatuh tempo agar koneksi internet tetap lancar dan tidak terisolir. Terima kasih! 🙏`;
 
     return `https://wa.me/${p}?text=${encodeURIComponent(text)}`;

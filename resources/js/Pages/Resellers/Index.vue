@@ -1,9 +1,12 @@
 <script setup>
 import { ref, watch, onMounted, onUnmounted, computed } from 'vue';
-import { Head, router, useForm, Link } from '@inertiajs/vue3';
+import { Head, router, useForm, Link, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import Swal from 'sweetalert2';
+import { resolveCompanyOrigin, buildCompanyPortalUrl } from '@/Utils/companyPortalUrl';
+
+const page = usePage();
 
 // Custom debounce
 const debounce = (fn, delay) => {
@@ -195,10 +198,7 @@ const showShareLinkModal = ref(false);
 const selectedMasterReferral = ref('');
 
 const currentAppOrigin = computed(() => {
-    if (typeof window !== 'undefined') {
-        return window.location.origin;
-    }
-    return '';
+    return resolveCompanyOrigin(page.props);
 });
 
 const regularRegisterUrl = computed(() => `${currentAppOrigin.value}/register-reseller?tier=regular`);
@@ -580,9 +580,12 @@ const getIndonesianGreeting = () => {
 };
 
 const waPortalLoginUrl = computed(() => {
+    const targetCompanyId = waPortalReseller.value?.company_id || waPortalReseller.value?.customer?.company_id || null;
+    if (targetCompanyId) {
+        return buildCompanyPortalUrl(page.props, targetCompanyId, '/login?portal=reseller');
+    }
     if (props.portalConfig?.login_url) return props.portalConfig.login_url;
-    if (typeof window !== 'undefined') return `${window.location.origin}/login?portal=reseller`;
-    return '/login?portal=reseller';
+    return buildCompanyPortalUrl(page.props, null, '/login?portal=reseller');
 });
 
 const waPortalHasAccount = computed(() => {

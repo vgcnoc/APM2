@@ -156,8 +156,16 @@ class WhatsAppGatewayService
      */
     public static function renderMessage(string $template, array $data): string
     {
-        $companyName = Setting::get('company_name', Setting::get('app_name', 'ISP Internet'));
+        $companyId = !empty($data['company_id']) ? (int) $data['company_id'] : null;
+        $brand = \App\Support\CompanyDomain::companyBrandProfile($companyId);
+        $companyName = $brand['name'] ?: Setting::get('company_name', Setting::get('app_name', 'ISP Internet'));
         $salam = self::getTimeGreeting();
+        $portalUrl = \App\Support\CompanyDomain::urlForCompany($companyId, '/login?portal=customer');
+        $payUrl = !empty($data['invoice_id'])
+            ? \App\Support\CompanyDomain::urlForCompany($companyId, '/payment-gateway/pay/' . (int) $data['invoice_id'])
+            : \App\Support\CompanyDomain::urlForCompany($companyId, '/login');
+        $isolirQuery = !empty($data['customer_id']) ? '?q=' . urlencode((string) $data['customer_id']) : '';
+        $isolirUrl = \App\Support\CompanyDomain::urlForCompany($companyId, '/isolir' . $isolirQuery);
 
         $variables = [
             '{nama}' => $data['name'] ?? 'Pelanggan',
@@ -171,6 +179,9 @@ class WhatsAppGatewayService
             '{area}' => $data['area_name'] ?? 'Pusat',
             '{salam}' => $salam,
             '{perusahaan}' => $companyName,
+            '{link_portal}' => $portalUrl,
+            '{link_bayar}' => $payUrl,
+            '{link_isolir}' => $isolirUrl,
         ];
 
         $rendered = str_replace(array_keys($variables), array_values($variables), $template);
