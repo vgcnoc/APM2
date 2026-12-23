@@ -22,6 +22,10 @@ Sesi public-proxy yang dibuat versi sebelumnya harus ditutup oleh pemiliknya seb
 
 HTTP body/respons maksimum 8 MiB, koneksi tiga detik, keseluruhan dibatasi, dan tidak ada retry otomatis pada POST. Multipart/file upload (termasuk firmware) belum didukung: gunakan VPN admin untuk itu. Cookie yang hanya dibuat JavaScript dan belum pernah diterbitkan ONT tidak dikirim; beberapa firmware legacy mungkin memerlukan penyesuaian. Pengujian autentikasi VIZBILL bukan bukti bahwa seluruh menu setiap model ONT sudah kompatibel.
 
+### Form login dan Referrer-Policy
+
+Halaman perangkat memakai `Referrer-Policy: same-origin`: form POST biasa tetap mengirim Origin HTTPS proxy, sedangkan Referer ke origin lain tidak dikirim. Kebijakan `no-referrer` pada halaman perangkat membuat browser mengirim `Origin: null` untuk form POST non-CORS, sehingga validasi asal menolak login dengan 403. Lihat [algoritme Origin pada Fetch Standard](https://fetch.spec.whatwg.org/#append-a-request-origin-header). Pemeriksaan Origin tetap ketat; nilai null, absen, origin lain atau Fetch Metadata cross-origin tetap ditolak. Broker dan halaman pertukaran tiket tetap `no-referrer` agar URL tiket tidak ikut diteruskan ke ONT. Perbaikan ini tidak melonggarkan pemeriksaan login/lease/mitra atau mengubah password ONT.
+
 ## Aktivasi pada satu VPS utama
 
 - DNS A `remote.viruzs.net` → IP VPS utama. HTTPS harus valid; jangan menonaktifkan verifikasi sertifikat.

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\OntRemoteHttpProxy;
 use App\Services\OntRemoteProxyAccess;
 use App\Services\OntRemoteService;
 use Illuminate\Database\Schema\Blueprint;
@@ -135,6 +136,7 @@ class OntRemoteProxyAccessTest extends TestCase
     {
         $response = $this->get('https://remote.viruzs.net/login');
         $response->assertUnauthorized();
+        $response->assertHeader('Referrer-Policy', 'same-origin');
         $this->assertSame([], $response->headers->getCookies());
         $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
         $this->assertStringContainsString("form-action 'self'", $response->headers->get('Content-Security-Policy'));
@@ -147,8 +149,51 @@ class OntRemoteProxyAccessTest extends TestCase
         $this->app->instance('forced_company_id', 99);
         $response = $this->get('https://remote.viruzs.net/_vizbill/connect?ticket='.$ticket);
         $response->assertOk();
+        $response->assertHeader('Referrer-Policy', 'no-referrer');
         $this->assertFalse(Auth::guard('web')->hasUser());
         $this->assertSame(99, app('forced_company_id'));
+    }
+
+    public function test_device_form_post_works_without_hiding_its_same_origin_or_leaking_the_handoff_ticket(): void
+    {
+        $handoff = $this->get('https://remote.viruzs.net/_vizbill/connect?ticket='.$this->ticket());
+        $handoff->assertOk()->assertHeader('Referrer-Policy', 'no-referrer');
+        $cookies = collect($handoff->headers->getCookies());
+        $token = $cookies->first(fn ($cookie) => $cookie->getName() === OntRemoteProxyAccess::COOKIE)->getValue();
+
+        $history = [];
+        $stack = \GuzzleHttp\HandlerStack::create(new \GuzzleHttp\Handler\MockHandler([
+            new \GuzzleHttp\Psr7\Response(200, ['Content-Type' => 'text/html'], '<form method="post" action="/"><input name="username"><input name="password" type="password"></form>'),
+            new \GuzzleHttp\Psr7\Response(302, ['Location' => '/status.asp']),
+        ]));
+        $stack->push(\GuzzleHttp\Middleware::history($history));
+        $this->app->instance(OntRemoteHttpProxy::class, new OntRemoteHttpProxy(new \GuzzleHttp\Client(['handler' => $stack])));
+        app(OntRemoteService::class)->shouldReceive('withProxyLease')->twice()
+            ->with(1, 7, OntRemoteService::proxyFingerprint($this->lease), \Mockery::type('callable'))
+            ->andReturnUsing(fn ($nas, $user, $fingerprint, $work) => $work($this->lease));
+
+        $cookie = [OntRemoteProxyAccess::COOKIE => $token];
+        $page = $this->call('GET', 'https://remote.viruzs.net/', [], $cookie, [], ['HTTP_SEC_FETCH_SITE' => 'same-origin']);
+        $page->assertOk()->assertHeader('Referrer-Policy', 'same-origin');
+        $body = 'username=test&password=one%20two'; // Synthetic fixture, never a real device credential.
+        $login = $this->call('POST', 'https://remote.viruzs.net/', [], $cookie, [], [
+            'HTTP_SEC_FETCH_SITE' => 'same-origin', 'HTTP_ORIGIN' => 'https://remote.viruzs.net',
+            'HTTP_REFERER' => 'https://remote.viruzs.net/', 'CONTENT_TYPE' => 'application/x-www-form-urlencoded',
+        ], $body);
+        $login->assertRedirect('https://remote.viruzs.net/status.asp')->assertHeader('Referrer-Policy', 'same-origin');
+        $this->assertCount(2, $history);
+        $this->assertSame($body, (string) $history[1]['request']->getBody());
+        $this->assertSame('http://10.9.0.11:8088', $history[1]['request']->getHeaderLine('Origin'));
+        $this->assertSame('http://10.9.0.11:8088/', $history[1]['request']->getHeaderLine('Referer'));
+        $this->assertFalse($history[1]['request']->hasHeader('Cookie'));
+    }
+
+    public function test_form_post_without_a_grant_still_requires_vizbill_login(): void
+    {
+        $http = \Mockery::mock(OntRemoteHttpProxy::class);
+        $http->shouldNotReceive('forward');
+        $this->app->instance(OntRemoteHttpProxy::class, $http);
+        $this->post('https://remote.viruzs.net/', [], ['Sec-Fetch-Site' => 'same-origin', 'Origin' => 'https://remote.viruzs.net'])->assertUnauthorized();
     }
 
     public function test_explicit_standard_https_port_is_normalized(): void

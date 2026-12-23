@@ -109,6 +109,30 @@ class OntRemoteHttpProxyTest extends TestCase
         $this->proxy([])->forward($request, $this->lease, $this->token, now()->addMinutes(5)->timestamp);
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidPostOrigins')]
+    public function test_form_origin_validation_is_not_relaxed_to_accept_null_or_other_origins(?string $origin, string $site): void
+    {
+        $request = $this->request('/', 'POST');
+        $request->headers->set('Sec-Fetch-Site', $site);
+        if ($origin === null) $request->headers->remove('Origin');
+        else $request->headers->set('Origin', $origin);
+        try {
+            $this->proxy([])->forward($request, $this->lease, $this->token, now()->addMinutes(5)->timestamp);
+            $this->fail('A form without a verified same-origin request must not reach the ONT.');
+        } catch (HttpException $error) {
+            $this->assertSame(403, $error->getStatusCode());
+            $this->assertSame([], $this->history);
+        }
+    }
+
+    public static function invalidPostOrigins(): array
+    {
+        return ['opaque' => ['null', 'same-origin'], 'absent' => [null, 'same-origin'],
+            'foreign' => ['https://evil.test', 'same-origin'],
+            'sibling origin' => ['https://vizbill.test', 'same-site'],
+            'cross origin metadata' => ['https://remote.vizbill.test', 'cross-site']];
+    }
+
     public function test_network_path_reference_cannot_replace_the_fixed_upstream_host(): void
     {
         $this->expectException(HttpException::class);
