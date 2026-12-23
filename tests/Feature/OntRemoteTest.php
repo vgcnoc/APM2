@@ -153,7 +153,7 @@ class OntRemoteTest extends TestCase
             $work();
             $this->fail('Expected rejection');
         } catch (ValidationException $e) {
-            $this->assertStringContainsString($message, $e->errors()['remote'][0]);
+            $this->assertStringContainsString($message, $e->errors()['remote'][0] ?? $e->errors()['takeover_confirmation'][0] ?? '');
         }
     }
 
@@ -197,6 +197,125 @@ class OntRemoteTest extends TestCase
             'callingstationid' => 'AA:BB:CC:DD:EE:01', 'acctstarttime' => now()->subHour(), 'acctupdatetime' => now()]);
         $this->ppp[] = ['.id' => '*D', 'name' => 'NEXT', 'address' => '10.12.0.21'];
         return $session;
+    }
+
+    private function operator(int $id = 8, int $companyId = 1, bool $permitted = true): void
+    {
+        $user = \Mockery::mock(User::class)->makePartial();
+        $user->forceFill(['id' => $id, 'company_id' => $companyId, 'is_active' => true]);
+        $user->shouldReceive('isSuperAdmin')->andReturnFalse();
+        $user->shouldReceive('can')->andReturn($permitted);
+        $this->actingAs($user);
+    }
+
+    public function test_controller_requires_separate_confirmation_before_transferring_remote_to_another_operator(): void
+    {
+        $this->open();
+        $next = $this->nextSession();
+        $this->operator();
+        $this->calls = [];
+        $this->postJson('/radius/online-users/ont-remote/open', ['session_id' => $next->radacctid])
+            ->assertUnprocessable()->assertJsonValidationErrors('takeover_confirmation');
+        $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
+        $this->postJson('/radius/online-users/ont-remote/open', ['session_id' => $next->radacctid, 'take_over' => true])
+            ->assertOk()->assertJsonPath('ip', '10.12.0.21');
+        $this->assertSame([], $this->service->owned([$this->nas->id], 7));
+        $this->assertCount(1, $this->service->owned([$this->nas->id], 8));
+        $this->rejected(fn () => $this->service->close($this->nas->id, 7), 'bukan milik');
+        $this->assertCount(2, $this->writes('/ip/firewall/nat/set'));
+        $this->assertSame([], $this->writes('/ppp/active/remove'));
+        $this->assertSame([], $this->writes('/ip/hotspot/active/remove'));
+    }
+
+    public function test_takeover_of_the_same_target_restarts_mapping_and_revokes_old_proxy_owner(): void
+    {
+        $this->enableProxy();
+        $this->open();
+        $old = $this->service->proxyLease($this->nas->id, 7);
+        $this->operator();
+        $this->calls = [];
+        $this->service->open($this->session->radacctid, 8, true);
+        $this->assertCount(2, $this->writes('/ip/firewall/nat/set'));
+        $this->assertSame(8, $this->service->proxyLease($this->nas->id, 8)['user_id']);
+        $this->expectException(HttpException::class);
+        $this->service->withProxyLease($this->nas->id, 7, OntRemoteService::proxyFingerprint($old), fn () => $this->fail('Former account cannot reach new owner remote'));
+    }
+
+    public function test_takeover_flag_cannot_bypass_read_only_permission(): void
+    {
+        $this->open();
+        $this->operator(permitted: false);
+        $this->calls = [];
+        $this->postJson('/radius/online-users/ont-remote/open', ['session_id' => $this->session->radacctid, 'take_over' => true])->assertForbidden();
+        $this->assertSame([], $this->calls);
+    }
+
+    public function test_takeover_checks_actor_company_even_with_a_forced_workspace(): void
+    {
+        $this->open();
+        $this->operator(companyId: 2);
+        $this->calls = [];
+        $this->postJson('/radius/online-users/ont-remote/open', ['session_id' => $this->session->radacctid, 'take_over' => true])->assertForbidden();
+        $this->assertSame([], $this->calls);
+        $this->assertCount(1, $this->service->owned([$this->nas->id], 7));
+    }
+
+    public function test_takeover_still_refuses_an_unowned_manually_enabled_nat(): void
+    {
+        $this->operator();
+        $this->rules[0]['disabled'] = 'no';
+        $this->rejected(fn () => $this->service->open($this->session->radacctid, 8, true), 'aktif di luar aplikasi');
+        $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
+    }
+
+    public function test_takeover_refuses_a_lease_from_a_different_company(): void
+    {
+        $this->open();
+        $lease = $this->service->owned([$this->nas->id], 7)[0];
+        $lease['company_id'] = 2;
+        Cache::forever('vizbill:ont-remote:nas:'.$this->nas->id, $lease);
+        $this->operator();
+        $this->calls = [];
+        $this->rejected(fn () => $this->service->open($this->session->radacctid, 8, true), 'tidak cocok dengan router/mitra');
+        $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
+    }
+
+    public function test_takeover_cleanup_failure_does_not_transfer_ownership_or_enable_new_remote(): void
+    {
+        $this->open();
+        $next = $this->nextSession();
+        $this->operator();
+        $this->failPath = '/system/script/run';
+        $this->calls = [];
+        try { $this->service->open($next->radacctid, 8, true); $this->fail('Expected cleanup failure'); }
+        catch (\RuntimeException $e) { $this->assertSame('synthetic API timeout', $e->getMessage()); }
+        $this->assertSame('yes', $this->rules[0]['disabled']);
+        $this->assertCount(1, $this->service->owned([$this->nas->id], 7));
+        $this->assertSame([], $this->service->owned([$this->nas->id], 8));
+        $this->assertCount(1, $this->writes('/ip/firewall/nat/set'));
+    }
+
+    public function test_takeover_flag_requires_a_boolean_not_a_free_form_value(): void
+    {
+        $this->operator();
+        $this->postJson('/radius/online-users/ont-remote/open', ['session_id' => $this->session->radacctid, 'take_over' => 'force-anything'])->assertUnprocessable()->assertJsonValidationErrors('take_over');
+        $this->assertSame([], $this->calls);
+    }
+
+    public function test_takeover_cannot_run_on_a_standby_node(): void
+    {
+        $this->operator();
+        config(['radius.ont_remote_enabled' => false]);
+        $this->postJson('/radius/online-users/ont-remote/open', ['session_id' => $this->session->radacctid, 'take_over' => true])->assertForbidden();
+        $this->assertSame([], $this->calls);
+    }
+
+    public function test_takeover_rejects_a_spoofed_actor_id_before_contacting_router(): void
+    {
+        $this->operator();
+        try { $this->service->open($this->session->radacctid, 9, true); $this->fail('Expected actor mismatch rejection'); }
+        catch (HttpException $error) { $this->assertSame(403, $error->getStatusCode()); }
+        $this->assertSame([], $this->calls);
     }
 
     public function test_same_owner_switch_disables_and_cleans_old_remote_before_enabling_the_new_target(): void

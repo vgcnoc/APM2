@@ -8,6 +8,8 @@ use App\Models\Router;
 use App\Models\User;
 use App\Support\NasAddress;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 /** One explicitly owned remote target per NAS. Never disconnects customer sessions. */
@@ -32,14 +34,20 @@ class OntRemoteService
             ->values()->all();
     }
 
-    public function open(int $sessionId, int $userId): array
+    public function open(int $sessionId, int $userId, bool $takeOver = false): array
     {
         $session = RadAcct::online()->fresh()->findOrFail($sessionId);
         $matches = Nas::forCurrentCompany()->get()->filter(fn ($nas) => in_array($session->nasipaddress, $nas->accountingAddresses(), true));
         abort_unless($matches->count() === 1, 404);
         $nas = $matches->first();
+        if ($takeOver) {
+            $actor = Auth::user();
+            abort_unless($actor && (int) $actor->id === $userId && self::permitted($actor)
+                && ($actor->is_active === null || (bool) $actor->is_active), 403);
+            abort_unless($actor->isSuperAdmin() || (int) ($actor->company_id ?: 1) === (int) ($nas->company_id ?: 1), 403);
+        }
 
-        return $this->locked($nas, function (RouterOsApiClient $api) use ($nas, $session, $userId) {
+        return $this->locked($nas, function (RouterOsApiClient $api) use ($nas, $session, $userId, $takeOver) {
             $this->checkSchedulerSupport($api);
             ['host' => $host, 'mode' => $mode] = $this->endpoint($nas);
             $ip = (string) $session->framedipaddress;
@@ -48,9 +56,15 @@ class OntRemoteService
             $this->checkPort($api, $rule['.id']);
             $owner = Cache::get($this->key($nas->id));
             $enabled = ! $this->isTrue($rule['disabled'] ?? 'false');
-            $this->require(! $enabled || (is_array($owner) && (int) $owner['user_id'] === $userId), 'Remote router sedang digunakan atau aktif di luar aplikasi. Tutup sesi remote sebelumnya terlebih dahulu.');
-            $this->require(! $owner || (is_array($owner) && (int) $owner['user_id'] === $userId && $owner['host'] === $host), 'Reservasi remote milik akun lain atau alamat router berubah. Tutup remote sebelumnya dengan akun pemiliknya terlebih dahulu.');
-            $switch = is_array($owner) && ((int) $owner['session_id'] !== (int) $session->radacctid || $owner['ip'] !== $ip
+            if (is_array($owner)) $this->require((int) $owner['nas_id'] === (int) $nas->id
+                && (int) ($owner['company_id'] ?? ($nas->company_id ?: 1)) === (int) ($nas->company_id ?: 1), 'Reservasi remote tidak cocok dengan router/mitra ini. Periksa melalui administrator.');
+            $foreignOwner = is_array($owner) && (int) $owner['user_id'] !== $userId;
+            if ($foreignOwner && !$takeOver) throw ValidationException::withMessages([
+                'takeover_confirmation' => 'Remote router sedang digunakan atau reservasi masih milik akun lain. Konfirmasi Ambil Alih Remote untuk menutup remote sebelumnya.',
+            ]);
+            $this->require(! $enabled || (is_array($owner) && (!$foreignOwner || $takeOver)), 'Remote router sedang digunakan atau aktif di luar aplikasi. Tutup sesi remote sebelumnya terlebih dahulu.');
+            $this->require(! $owner || (is_array($owner) && (!$foreignOwner || $takeOver) && $owner['host'] === $host), 'Reservasi remote milik akun lain atau alamat router berubah. Tutup remote sebelumnya dengan akun pemiliknya terlebih dahulu.');
+            $switch = is_array($owner) && ($foreignOwner || (int) $owner['session_id'] !== (int) $session->radacctid || $owner['ip'] !== $ip
                 || !$enabled || now()->diffInSeconds(\Carbon\Carbon::parse($owner['opened_at']), true) >= 300);
             $this->require(! $enabled || ($rule['to-addresses'] ?? '') === ($switch ? $owner['ip'] : $ip), 'Tujuan NAT berubah di luar aplikasi. Tutup dan periksa rule terlebih dahulu.');
             $previousHost = NasAddress::ip($rule['dst-address'] ?? null);
@@ -84,7 +98,8 @@ class OntRemoteService
 
             if ($switch) {
                 // Validate the NEW target before touching the old remote. Only an
-                // exact, same-owner lease may be replaced, under this one NAS lock.
+                // exact lease may be replaced, under this one NAS lock. A foreign
+                // owner also requires the explicit, authorized takeover above.
                 $this->require(($rule['to-addresses'] ?? '') === $owner['ip'] && $previousHost === $owner['host'], 'Tujuan NAT berubah di luar aplikasi. Tutup dan periksa rule terlebih dahulu.');
                 if (!empty($owner['proxy'])) {
                     $this->require(in_array($rule['src-address'] ?? '', [$owner['source_address'], $owner['source_address'].'/32'], true)
@@ -93,7 +108,10 @@ class OntRemoteService
                 $tasks = $api->command('/system/scheduler/print', ['?name' => 'VIZBILL-ONT-WATCH'])['rows'];
                 $this->require(count($tasks) <= 1 && (!$enabled || (count($tasks) === 1 && !$this->isTrue($tasks[0]['disabled'] ?? 'false'))), 'Pengaman remote tidak cocok. Tutup remote lama terlebih dahulu.');
                 foreach ($tasks as $task) $this->require(($task['on-event'] ?? '') === $owner['watchdog'] && ($task['comment'] ?? '') === self::COMMENT, 'Pengaman remote berubah di luar aplikasi. Periksa melalui Winbox.');
+                $audit = ['nas_id' => (int) $nas->id, 'company_id' => (int) ($nas->company_id ?: 1), 'previous_user_id' => (int) $owner['user_id'], 'user_id' => $userId];
+                if ($foreignOwner) Log::notice('ONT remote takeover', $audit + ['stage' => 'requested']);
                 $this->closeOwned($api, $nas, $owner, $rule);
+                if ($foreignOwner) Log::notice('ONT remote takeover', $audit + ['stage' => 'old_remote_closed']);
                 // Cleanup on a busy router may take seconds. Check the new session
                 // again before enabling its mapping. A failure stays safely closed.
                 $live = $this->verifyLive($api, $session, $ip);
@@ -101,6 +119,7 @@ class OntRemoteService
                 $enabled = false;
             }
             $lease = ['nas_id' => (int) $nas->id, 'session_id' => (int) $session->radacctid,
+                'company_id' => (int) ($nas->company_id ?: 1),
                 'user_id' => $userId, 'ip' => $ip, 'host' => $host, 'mode' => $mode,
                 'url' => 'http://'.$host.':'.self::PORT, 'opened_at' => now()->toIso8601String(),
                 'watchdog' => $this->watchdog($live, $host, $ip)];
@@ -128,6 +147,7 @@ class OntRemoteService
                 throw $e;
             }
 
+            if ($foreignOwner) Log::notice('ONT remote takeover', $audit + ['stage' => 'completed']);
             return $this->publicLease($lease);
         });
     }

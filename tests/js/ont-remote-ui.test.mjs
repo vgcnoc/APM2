@@ -27,9 +27,60 @@ test('RADIUS online remote component compiles with gated IP action and explicit 
     assert.match(source, /Router IP publik tetap dibuka langsung/);
     assert.match(source, /Akses langsung tidak dilindungi login VIZBILL/);
     assert.match(source, /Remote lama milik akun Anda pada router yang sama akan ditutup otomatis setelah tujuan baru tervalidasi/);
-    assert.match(source, /Remote akun lain tidak diambil alih/);
+    assert.match(source, /diperlukan konfirmasi Ambil Alih Remote/);
+    assert.match(source, /if \(!takeover\.isConfirmed\) return/);
+    assert.match(source, /take_over: true/);
     assert.match(source, /Tutup tab ONT lama sebelum membuka tujuan baru/);
     assert.doesNotMatch(source, /Tutup Remote sebelum memilih tujuan lain/);
+});
+
+function remoteAction(answers, result) {
+    const calls = [];
+    const dialogs = [];
+    const busy = { value: false };
+    const sessions = { value: [] };
+    const code = source.slice(source.indexOf('async function openOntRemote(user)'), source.indexOf('async function closeOntRemote(remote)'));
+    const action = new Function('props', 'remoteBusy', 'remoteSessions', 'Swal', 'axios', 'router', 'remoteError', `${code}; return openOntRemote;`)(
+        { nases: [{ id: 1, nasname: '203.0.113.10' }], ont_remote_proxy_enabled: true }, busy, sessions,
+        { fire: async options => { dialogs.push(options); return answers.shift() || {}; } },
+        { post: async (url, body) => { calls.push({ url, body }); return result(calls.length, body); } },
+        { reload: () => {} }, () => 'Synthetic error',
+    );
+    return { action, calls, dialogs, busy, sessions };
+}
+
+const target = { radacctid: 2, nasipaddress: '203.0.113.10', framedipaddress: '10.12.0.21' };
+const confirmationNeeded = { response: { status: 422, data: { errors: { takeover_confirmation: ['Confirm takeover'] } } } };
+
+test('canceling takeover never sends its flag or changes ownership', async () => {
+    const state = remoteAction([{ isConfirmed: true }, { isConfirmed: false }], () => { throw confirmationNeeded; });
+    await state.action(target);
+    assert.equal(state.calls.length, 1);
+    assert.equal(state.calls[0].body.take_over, undefined);
+    assert.equal(state.dialogs[1].title, 'Ambil Alih Remote?');
+    assert.equal(state.busy.value, false);
+    assert.deepEqual(state.sessions.value, []);
+});
+
+test('takeover is sent only after a separate explicit confirmation', async () => {
+    const state = remoteAction([{ isConfirmed: true }, { isConfirmed: true }], count => {
+        if (count === 1) throw confirmationNeeded;
+        return { data: { nas_id: 1, ip: target.framedipaddress } };
+    });
+    await state.action(target);
+    assert.equal(state.calls.length, 2);
+    assert.deepEqual(state.calls[0].body, { session_id: 2 });
+    assert.deepEqual(state.calls[1].body, { session_id: 2, take_over: true });
+    assert.equal(state.busy.value, false);
+    assert.equal(state.sessions.value[0].ip, target.framedipaddress);
+});
+
+test('a timeout or failed write is never retried as a takeover', async () => {
+    const state = remoteAction([{ isConfirmed: true }], () => { throw { response: { status: 502, data: { message: 'API timeout' } } }; });
+    await state.action(target);
+    assert.equal(state.calls.length, 1);
+    assert.equal(state.dialogs[1].title, 'Remote belum siap');
+    assert.equal(state.busy.value, false);
 });
 
 test('remote prompts use text rather than interpolated HTML and no popup auto-navigation', () => {

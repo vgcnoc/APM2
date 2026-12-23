@@ -14,9 +14,9 @@ class OntRemoteController extends Controller
     public function open(Request $request, OntRemoteService $service): JsonResponse
     {
         abort_unless(OntRemoteService::permitted($request->user()), 403);
-        $data = $request->validate(['session_id' => ['required', 'integer', 'min:1']]);
+        $data = $request->validate(['session_id' => ['required', 'integer', 'min:1'], 'take_over' => ['sometimes', 'boolean']]);
         try {
-            return response()->json($service->open((int) $data['session_id'], (int) $request->user()->id));
+            return response()->json($service->open((int) $data['session_id'], (int) $request->user()->id, (bool) ($data['take_over'] ?? false)));
         } catch (\RuntimeException $e) {
             if ($e instanceof HttpExceptionInterface || $e instanceof ModelNotFoundException) {
                 throw $e;

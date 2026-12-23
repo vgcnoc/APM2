@@ -427,13 +427,26 @@ async function openOntRemote(user) {
         : 'Mengikuti jalur VPN NAS. Komputer perlu memiliki rute ke IP VPN router.';
     const confirmation = await Swal.fire({
         title: 'Siapkan Remote ONT?',
-        text: `Tujuan ${user.framedipaddress}. ${transportNotice} Remote lama milik akun Anda pada router yang sama akan ditutup otomatis setelah tujuan baru tervalidasi. Remote akun lain tidak diambil alih. Tutup tab ONT lama sebelum membuka tujuan baru. ONT harus membuka HTTP port 80.`,
+        text: `Tujuan ${user.framedipaddress}. ${transportNotice} Remote lama milik akun Anda pada router yang sama akan ditutup otomatis setelah tujuan baru tervalidasi. Jika masih digunakan akun lain, diperlukan konfirmasi Ambil Alih Remote. Tutup tab ONT lama sebelum membuka tujuan baru. ONT harus membuka HTTP port 80.`,
         icon: 'question', showCancelButton: true, confirmButtonText: 'Siapkan Remote', cancelButtonText: 'Batal',
     });
     if (!confirmation.isConfirmed || remoteBusy.value) return;
     remoteBusy.value = true;
     try {
-        const { data } = await axios.post('/radius/online-users/ont-remote/open', { session_id: user.radacctid });
+        let data;
+        try {
+            ({ data } = await axios.post('/radius/online-users/ont-remote/open', { session_id: user.radacctid }));
+        } catch (error) {
+            if (!error.response?.data?.errors?.takeover_confirmation) throw error;
+            const takeover = await Swal.fire({
+                title: 'Ambil Alih Remote?',
+                text: `Router ini masih digunakan atau direservasi akun lain. Mengambil alih akan memutus remote akun sebelumnya dan menggantinya dengan tujuan ${user.framedipaddress}. Koneksi internet pelanggan tidak diputus. Minta pengguna sebelumnya menutup tab ONT lama agar tidak tertukar; tab browser tidak tertutup otomatis.`,
+                icon: 'warning', showCancelButton: true, confirmButtonText: 'Ya, Ambil Alih Remote', cancelButtonText: 'Batal', confirmButtonColor: '#dc2626',
+            });
+            if (!takeover.isConfirmed) return;
+            // One explicit confirmed request only; never retry a timeout/failed write.
+            ({ data } = await axios.post('/radius/online-users/ont-remote/open', { session_id: user.radacctid, take_over: true }));
+        }
         remoteSessions.value = [...remoteSessions.value.filter(item => item.nas_id !== data.nas_id), data];
         await Swal.fire({ title: 'Remote disiapkan', text: 'Tutup tab ONT lama, lalu klik “Buka Remote ONT” pada panel di atas. Memilih IP lain pada router yang sama otomatis menutup remote lama milik Anda. Remote ditutup otomatis sekitar 5 menit atau ketika sesi pelanggan berakhir.', icon: 'success' });
     } catch (error) {
