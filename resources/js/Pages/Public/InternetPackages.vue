@@ -3,9 +3,9 @@ import { Head, Link } from '@inertiajs/vue3';
 import { ArrowLeftIcon, ArrowUpRightIcon, SignalIcon, CheckIcon } from '@heroicons/vue/24/outline';
 import AppLogo from '@/Components/AppLogo.vue';
 
-const props = defineProps({ packages: Array, provider: Object });
+const props = defineProps({ packages: Array, provider: Object, ppnPercent: Number });
 const rupiah = (value) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(value || 0));
-const subscribeUrl = (pkg) => `${props.provider.whatsapp}?text=${encodeURIComponent(`Halo, saya ingin berlangganan paket ${pkg.name} (${rupiah(pkg.current_price)} / ${pkg.active_period} ${pkg.active_period_unit}). Mohon informasi cakupan dan biaya pemasangannya.`)}`;
+const subscribeUrl = (pkg) => `${props.provider.whatsapp}?text=${encodeURIComponent(`Halo, saya ingin berlangganan paket ${pkg.name} (${rupiah(pkg.current_price_including_ppn)} / ${pkg.active_period} ${pkg.active_period_unit}, sudah termasuk PPN ${props.ppnPercent}%). Mohon informasi cakupan dan biaya pemasangannya.`)}`;
 </script>
 
 <template>
@@ -27,9 +27,10 @@ const subscribeUrl = (pkg) => `${props.provider.whatsapp}?text=${encodeURICompon
                     <h2>{{ pkg.name }}</h2>
                     <p v-if="pkg.description" class="description">{{ pkg.description }}</p>
                     <div class="pricing">
-                        <del v-if="pkg.is_promo && pkg.price > pkg.current_price">{{ rupiah(pkg.price) }}</del>
-                        <strong>{{ rupiah(pkg.current_price) }}</strong>
+                        <del v-if="pkg.is_promo && pkg.price > pkg.current_price">{{ rupiah(pkg.price_including_ppn) }}</del>
+                        <strong>{{ rupiah(pkg.current_price_including_ppn) }}</strong>
                         <span>/ {{ pkg.active_period }} {{ pkg.active_period_unit }}</span>
+                        <span class="tax-note">Sudah termasuk PPN {{ ppnPercent }}%</span>
                     </div>
                     <ul>
                         <li><CheckIcon /> Kecepatan hingga {{ pkg.speed_mbps }} Mbps</li>
@@ -69,6 +70,7 @@ h2 { font-size: 20px; font-weight: 700; margin-bottom: 10px; }
 .pricing { display: flex; flex-direction: column; margin: 26px 0 22px; }
 .pricing strong { font-size: 30px; font-weight: 700; letter-spacing: -.03em; }
 .pricing span, del { color: #98a9bf; font-size: 12px; }
+.pricing .tax-note { color: #8ed9b0; font-size: 11px; margin-top: 7px; }
 ul { display: grid; gap: 12px; padding-bottom: 26px; font-size: 12px; color: #b7c9dd; }
 li { display: flex; align-items: center; gap: 8px; }
 li svg { color: #8ed9b0; width: 16px; height: 16px; }

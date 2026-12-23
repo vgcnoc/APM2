@@ -132,6 +132,42 @@ class PublicInternetPackagesTest extends TestCase
         $this->catalog()->assertOk()->assertJsonCount(0, 'props.packages');
     }
 
+    public function test_public_prices_include_eleven_percent_ppn_without_changing_master_prices(): void
+    {
+        $this->catalog()->assertOk()->assertJsonPath('props.ppnPercent', 11)
+            ->assertJsonPath('props.packages.0.price', 150000)
+            ->assertJsonPath('props.packages.0.current_price', 150000)
+            ->assertJsonPath('props.packages.0.price_including_ppn', 166500)
+            ->assertJsonPath('props.packages.0.current_price_including_ppn', 166500);
+        $this->assertEquals(150000, DB::table('internet_packages')->where('id', 5)->value('price'));
+    }
+
+    public function test_promo_and_crossed_out_prices_both_include_ppn_once(): void
+    {
+        DB::table('internet_packages')->where('id', 1)->update(['is_promo' => true, 'promo_price' => 100000]);
+        $this->catalog()->assertOk()->assertJsonPath('props.packages.0.current_price_including_ppn', 111000)
+            ->assertJsonPath('props.packages.0.price_including_ppn', 166500);
+        $this->assertEquals(100000, DB::table('internet_packages')->where('id', 1)->value('promo_price'));
+    }
+
+    public function test_ppn_rounds_to_whole_rupiah_and_keeps_zero_price_free(): void
+    {
+        foreach ([117118 => 130001, 162613 => 180500, 189190 => 210001, 0 => 0] as $base => $total) {
+            DB::table('internet_packages')->where('id', 1)->update(['price' => $base]);
+            $response = $this->catalog()->assertOk();
+            $package = collect($response->json('props.packages'))->firstWhere('id', 1);
+            $this->assertSame($total, $package['current_price_including_ppn']);
+            $this->assertEquals($base, DB::table('internet_packages')->where('id', 1)->value('price'));
+        }
+    }
+
+    public function test_partner_catalog_uses_the_same_public_ppn_display(): void
+    {
+        $this->catalog('dania.viruzs.net')->assertOk()
+            ->assertJsonPath('props.ppnPercent', 11)
+            ->assertJsonPath('props.packages.0.current_price_including_ppn', 166500);
+    }
+
     public function test_packages_are_private_by_default_and_sales_visibility_is_independent(): void
     {
         DB::table('internet_packages')->insert(['name' => 'Sales Only', 'company_id' => 1, 'is_visible_to_sales' => true]);
