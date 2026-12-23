@@ -14,7 +14,7 @@ class CompanyScope implements Scope
      */
     public function apply(Builder $builder, Model $model): void
     {
-        if (app()->runningUnitTests() && !\Illuminate\Support\Facades\Schema::hasColumn($model->getTable(), 'company_id')) {
+        if ((app()->runningUnitTests() || config('app.env') === 'testing') && !\Illuminate\Support\Facades\Schema::hasColumn($model->getTable(), 'company_id')) {
             return;
         }
 

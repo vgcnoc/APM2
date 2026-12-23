@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Role;
 use App\Models\VoucherProfile;
 use App\Services\RadiusService;
 use Illuminate\Http\Request;
@@ -22,6 +23,15 @@ class VoucherProfileController extends Controller
 
         if (!$isAdmin && !$user->can('menu_vouchers_profiles')) {
             abort(403, 'Anda tidak memiliki hak akses untuk mengelola profil voucher.');
+        }
+    }
+
+    private function assertCompanyOwnership(VoucherProfile $voucherProfile): void
+    {
+        $activeCompanyId = Role::resolveActiveCompanyId();
+        $ownerCompanyId = (int) ($voucherProfile->company_id ?: 1);
+        if ($ownerCompanyId !== $activeCompanyId) {
+            abort(403, 'Profil Voucher ini milik perusahaan lain dan tidak dapat diubah atau dihapus.');
         }
     }
 
@@ -171,6 +181,7 @@ class VoucherProfileController extends Controller
     public function update(Request $request, VoucherProfile $voucherProfile)
     {
         $this->authorizeProfileAccess();
+        $this->assertCompanyOwnership($voucherProfile);
         $isCustomerFree = $request->boolean('is_customer_free') || $voucherProfile->is_customer_free;
 
         if ($request->boolean('is_customer_free') && !$voucherProfile->is_customer_free) {
@@ -224,6 +235,7 @@ class VoucherProfileController extends Controller
     public function syncSingle(VoucherProfile $voucherProfile)
     {
         $this->authorizeProfileAccess();
+        $this->assertCompanyOwnership($voucherProfile);
         try {
             app(RadiusService::class)->syncVoucherProfile($voucherProfile);
             return redirect()->back()->with('success', "Profil \"{$voucherProfile->name}\" berhasil disinkronkan ke VizBillRadius & MikroTik.");
@@ -254,6 +266,7 @@ class VoucherProfileController extends Controller
     public function destroy(VoucherProfile $voucherProfile)
     {
         $this->authorizeProfileAccess();
+        $this->assertCompanyOwnership($voucherProfile);
         if ($voucherProfile->is_customer_free) {
             return redirect()->back()->with('error', 'Profil khusus voucher gratis pelanggan tidak dapat dihapus karena digunakan oleh sistem aktivasi pelanggan.');
         }
