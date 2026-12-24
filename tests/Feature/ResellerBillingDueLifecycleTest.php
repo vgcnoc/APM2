@@ -319,22 +319,30 @@ class ResellerBillingDueLifecycleTest extends TestCase
         $this->assertSame('2026-12-22', $inv->issued_date->toDateString());
         $this->assertSame('2026-12-23', $inv->due_date->toDateString());
 
-        // Check Day 1 (2026-12-22): MUST be in `upcoming` (due_tomorrow / H-1), 0 in due_today, 0 in overdue!
+        // Check Day 1 (2026-12-22): MUST be in `issued_today` (Isi Saldo Hari Ini) and NOT merged into `upcoming` (Berjalan / H-1)!
         $this->actingAs($admin)
             ->withSession(['active_company_id' => 1])
-            ->get('/reseller-billing?tab=upcoming')
+            ->get('/reseller-billing?tab=issued_today')
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->component('ResellerBilling/Index')
-                ->where('stats.upcoming.count', 1)
-                ->where('stats.upcoming.tomorrow_count', 1)
-                ->where('stats.upcoming.issued_today_count', 1)
+                ->where('stats.issued_today.count', 1)
+                ->where('stats.upcoming.count', 0)
                 ->where('stats.due_today.count', 0)
                 ->where('stats.overdue.count', 0)
                 ->has('invoices.data', 1)
                 ->where('invoices.data.0.due_stage', 'due_tomorrow')
                 ->where('invoices.data.0.due_diff_days', 1)
                 ->where('invoices.data.0.is_issued_today', true)
+            );
+
+        // Verify `upcoming` (H-1) returns 0 rows on Day 1
+        $this->actingAs($admin)
+            ->withSession(['active_company_id' => 1])
+            ->get('/reseller-billing?tab=upcoming')
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->has('invoices.data', 0)
             );
 
         // Day 2: 2026-12-23 00:05 WIB — AUTOMATICALLY moves to `due_today` (Jatuh Tempo Hari Ini)!
@@ -345,6 +353,7 @@ class ResellerBillingDueLifecycleTest extends TestCase
             ->get('/reseller-billing?tab=due_today')
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('stats.issued_today.count', 0)
                 ->where('stats.upcoming.count', 0)
                 ->where('stats.due_today.count', 1)
                 ->where('stats.overdue.count', 0)
@@ -361,6 +370,7 @@ class ResellerBillingDueLifecycleTest extends TestCase
             ->get('/reseller-billing?tab=overdue')
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('stats.issued_today.count', 0)
                 ->where('stats.upcoming.count', 0)
                 ->where('stats.due_today.count', 0)
                 ->where('stats.overdue.count', 1)
@@ -376,11 +386,76 @@ class ResellerBillingDueLifecycleTest extends TestCase
             ->get('/reseller-billing?tab=overdue')
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('stats.issued_today.count', 0)
                 ->where('stats.upcoming.count', 0)
                 ->where('stats.due_today.count', 0)
                 ->where('stats.overdue.count', 0)
                 ->where('stats.paid.count', 1)
                 ->has('invoices.data', 0)
+            );
+    }
+
+    public function test_kasbon_two_days_due_moves_from_issued_today_to_h1_upcoming_then_due_today(): void
+    {
+        $admin = User::findOrFail(1);
+
+        // Day 1: 2026-12-24 — Admin tops up Kasbon, due 2026-12-26 (+2 days)
+        Carbon::setTestNow(Carbon::create(2026, 12, 24, 14, 0, 0, 'Asia/Jakarta'));
+
+        $this->actingAs($admin)
+            ->withSession(['active_company_id' => 1])
+            ->post('/reseller-requests', [
+                'reseller_id' => 20,
+                'amount' => 50000,
+                'payment_method' => 'kasbon',
+                'order_date' => '2026-12-24',
+                'due_date' => '2026-12-26',
+                'notes' => 'Isi saldo 2 hari tempo',
+            ])->assertRedirect()->assertSessionHas('success');
+
+        // Day 1 (24 Des): Isi Saldo Hari Ini = 1, Berjalan / H-1 = 0
+        $this->actingAs($admin)
+            ->withSession(['active_company_id' => 1])
+            ->get('/reseller-billing?tab=issued_today')
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('stats.issued_today.count', 1)
+                ->where('stats.upcoming.count', 0)
+                ->has('invoices.data', 1)
+                ->where('invoices.data.0.is_issued_today', true)
+                ->where('invoices.data.0.due_diff_days', 2)
+            );
+
+        // Day 2 (25 Des): Isi Saldo Hari Ini = 0, Berjalan / H-1 = 1 (tomorrow_count = 1)
+        Carbon::setTestNow(Carbon::create(2026, 12, 25, 0, 5, 0, 'Asia/Jakarta'));
+
+        $this->actingAs($admin)
+            ->withSession(['active_company_id' => 1])
+            ->get('/reseller-billing?tab=upcoming')
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('stats.issued_today.count', 0)
+                ->where('stats.upcoming.count', 1)
+                ->where('stats.upcoming.tomorrow_count', 1)
+                ->has('invoices.data', 1)
+                ->where('invoices.data.0.due_stage', 'due_tomorrow')
+                ->where('invoices.data.0.due_diff_days', 1)
+                ->where('invoices.data.0.is_issued_today', false)
+            );
+
+        // Day 3 (26 Des): Jatuh Tempo = 1
+        Carbon::setTestNow(Carbon::create(2026, 12, 26, 0, 5, 0, 'Asia/Jakarta'));
+
+        $this->actingAs($admin)
+            ->withSession(['active_company_id' => 1])
+            ->get('/reseller-billing?tab=due_today')
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('stats.issued_today.count', 0)
+                ->where('stats.upcoming.count', 0)
+                ->where('stats.due_today.count', 1)
+                ->has('invoices.data', 1)
+                ->where('invoices.data.0.due_stage', 'due_today')
             );
     }
 }

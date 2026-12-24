@@ -10,13 +10,13 @@
                 ❌ {{ $page.props.flash.error }}
             </div>
 
-            <!-- ── 6 SYNCHRONIZED STATS CARDS RESELLER ── -->
-            <div class="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-6 gap-2.5 sm:gap-4">
+            <!-- ── 7 SYNCHRONIZED STATS CARDS RESELLER ── -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7 gap-2.5 sm:gap-3">
                 
                 <!-- Card 1: Semua Belum Lunas -->
                 <div 
                     @click="switchTab('unpaid')"
-                    class="cursor-pointer rounded-2xl p-3.5 sm:p-4 2xl:p-5 min-w-0 border transition-all duration-200 transform hover:-translate-y-0.5 select-none"
+                    class="cursor-pointer rounded-2xl p-3.5 sm:p-4 min-w-0 border transition-all duration-200 transform hover:-translate-y-0.5 select-none"
                     :class="[
                         activeTab === 'unpaid'
                             ? 'bg-slate-100/90 dark:bg-slate-700/70 border-slate-400 dark:border-slate-500 ring-2 ring-indigo-500 shadow-md'
@@ -41,10 +41,38 @@
                     </div>
                 </div>
 
-                <!-- Card 2: Berjalan / Belum Tempo (Hari ini isi saldo -> besok JT) -->
+                <!-- Card 2: Isi Saldo Hari Ini (Terpisah dari H-1 — baru order hari ini) -->
+                <div 
+                    @click="switchTab('issued_today')"
+                    class="cursor-pointer rounded-2xl p-3.5 sm:p-4 min-w-0 border transition-all duration-200 transform hover:-translate-y-0.5 select-none"
+                    :class="[
+                        activeTab === 'issued_today'
+                            ? 'bg-cyan-50/90 dark:bg-cyan-950/50 border-cyan-400 dark:border-cyan-600 ring-2 ring-cyan-500 shadow-md'
+                            : 'bg-white dark:bg-slate-800 border-gray-200/80 dark:border-slate-700/80 hover:border-cyan-200 dark:hover:border-cyan-700 hover:bg-cyan-50/20 dark:hover:bg-cyan-950/20 shadow-xs'
+                    ]"
+                >
+                    <div class="flex items-center justify-between gap-1 mb-2">
+                        <span class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-cyan-800 dark:text-cyan-400 flex items-center gap-1.5 min-w-0 truncate">
+                            <span class="w-2.5 h-2.5 rounded-full bg-cyan-500 shrink-0"></span>
+                            <span class="truncate">Isi Saldo Hari Ini</span>
+                        </span>
+                        <span v-if="activeTab === 'issued_today'" class="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-cyan-200/80 dark:bg-cyan-900/60 text-cyan-900 dark:text-cyan-200 border border-cyan-300 dark:border-cyan-700 shrink-0">
+                            Aktif
+                        </span>
+                    </div>
+                    <div class="text-sm sm:text-lg xl:text-xl font-black text-cyan-700 dark:text-cyan-400 break-words leading-tight">
+                        Rp {{ formatRupiah(stats?.issued_today?.total || 0) }}
+                    </div>
+                    <div class="mt-2 flex flex-wrap items-center justify-between gap-1 text-[11px] sm:text-xs text-cyan-700 dark:text-cyan-400 font-medium">
+                        <span>{{ stats?.issued_today?.count || 0 }} Order Hari Ini</span>
+                        <span class="text-[10px] font-bold underline">&rarr;</span>
+                    </div>
+                </div>
+
+                <!-- Card 3: Berjalan / H-1 (Bukan isi saldo hari ini, belum jatuh tempo) -->
                 <div 
                     @click="switchTab('upcoming')"
-                    class="cursor-pointer rounded-2xl p-3.5 sm:p-4 2xl:p-5 min-w-0 border transition-all duration-200 transform hover:-translate-y-0.5 select-none"
+                    class="cursor-pointer rounded-2xl p-3.5 sm:p-4 min-w-0 border transition-all duration-200 transform hover:-translate-y-0.5 select-none"
                     :class="[
                         activeTab === 'upcoming'
                             ? 'bg-sky-50/90 dark:bg-sky-950/50 border-sky-300 dark:border-sky-600 ring-2 ring-sky-500 shadow-md'
@@ -198,8 +226,32 @@
                         📅 Hari Ini: {{ formatShortIndoDate(stats?.today_date) }}
                     </span>
                 </div>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                    <!-- Step 1: Berjalan / H-1 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
+                    <!-- Step 1: Isi Saldo Hari Ini -->
+                    <button
+                        type="button"
+                        @click="switchTab('issued_today')"
+                        class="text-left rounded-xl p-3 border transition-all cursor-pointer flex items-start justify-between gap-2"
+                        :class="activeTab === 'issued_today'
+                            ? 'bg-white dark:bg-slate-900 border-cyan-400 ring-2 ring-cyan-400/50 shadow-sm'
+                            : 'bg-white/80 dark:bg-slate-900/60 border-cyan-200/80 dark:border-slate-700 hover:border-cyan-400'"
+                    >
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5 text-[11px] font-extrabold text-cyan-800 dark:text-cyan-300">
+                                <span class="px-1.5 py-0.5 rounded bg-cyan-100 dark:bg-cyan-900/60 text-[10px]">1</span>
+                                <span>🆕 Isi Saldo Hari Ini</span>
+                            </div>
+                            <div class="text-base font-black text-cyan-700 dark:text-cyan-400 mt-1 tabular-nums">
+                                {{ stats?.issued_today?.count || 0 }} Tagihan &bull; Rp {{ formatRupiah(stats?.issued_today?.total || 0) }}
+                            </div>
+                            <div class="mt-1.5 text-[10px] font-semibold" :class="(stats?.issued_today?.count || 0) > 0 ? 'text-cyan-700 dark:text-cyan-300' : 'text-gray-400 dark:text-slate-500'">
+                                {{ (stats?.issued_today?.count || 0) > 0 ? 'Isi saldo hari ini — besok masuk H-1 / Jatuh Tempo' : 'Belum ada isi saldo kasbon baru hari ini' }}
+                            </div>
+                        </div>
+                        <span class="text-cyan-400 font-black text-base shrink-0 hidden xl:inline">&rarr;</span>
+                    </button>
+
+                    <!-- Step 2: Berjalan / H-1 -->
                     <button
                         type="button"
                         @click="switchTab('upcoming')"
@@ -210,28 +262,25 @@
                     >
                         <div class="min-w-0">
                             <div class="flex items-center gap-1.5 text-[11px] font-extrabold text-sky-800 dark:text-sky-300">
-                                <span class="px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-900/60 text-[10px]">1</span>
-                                <span>Berjalan / Belum Tempo</span>
+                                <span class="px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-900/60 text-[10px]">2</span>
+                                <span>⏰ Berjalan / H-1</span>
                             </div>
                             <div class="text-base font-black text-gray-900 dark:text-white mt-1 tabular-nums">
                                 {{ stats?.upcoming?.count || 0 }} Tagihan &bull; Rp {{ formatRupiah(stats?.upcoming?.total || 0) }}
                             </div>
                             <div class="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10px] font-bold">
-                                <span v-if="(stats?.upcoming?.issued_today_count || 0) > 0" class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800">
-                                    🆕 {{ stats.upcoming.issued_today_count }} Isi Saldo Hari Ini
-                                </span>
                                 <span v-if="(stats?.upcoming?.tomorrow_count || 0) > 0" class="px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 border border-sky-300/80 dark:border-sky-800">
                                     ⏰ {{ stats.upcoming.tomorrow_count }} Besok Jatuh Tempo (Rp {{ formatRupiah(stats.upcoming.tomorrow_total || 0) }})
                                 </span>
-                                <span v-if="!(stats?.upcoming?.issued_today_count) && !(stats?.upcoming?.tomorrow_count)" class="text-gray-400 dark:text-slate-500 font-medium">
-                                    Isi saldo hari ini masuk ke tahap ini
+                                <span v-else class="text-gray-400 dark:text-slate-500 font-medium">
+                                    Tagihan hari sebelumnya menjelang jatuh tempo
                                 </span>
                             </div>
                         </div>
-                        <span class="text-sky-400 font-black text-base shrink-0 hidden md:inline">&rarr;</span>
+                        <span class="text-sky-400 font-black text-base shrink-0 hidden xl:inline">&rarr;</span>
                     </button>
 
-                    <!-- Step 2: Jatuh Tempo Hari Ini -->
+                    <!-- Step 3: Jatuh Tempo Hari Ini -->
                     <button
                         type="button"
                         @click="switchTab('due_today')"
@@ -242,7 +291,7 @@
                     >
                         <div class="min-w-0">
                             <div class="flex items-center gap-1.5 text-[11px] font-extrabold text-amber-800 dark:text-amber-300">
-                                <span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-[10px]">2</span>
+                                <span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-[10px]">3</span>
                                 <span>🔔 Jatuh Tempo Hari Ini</span>
                             </div>
                             <div class="text-base font-black text-amber-700 dark:text-amber-400 mt-1 tabular-nums">
@@ -252,10 +301,10 @@
                                 {{ (stats?.due_today?.count || 0) > 0 ? '⚡ Wajib ditagih hari ini sebelum lewat jatuh tempo!' : 'Belum ada tagihan yang jatuh tempo hari ini' }}
                             </div>
                         </div>
-                        <span class="text-amber-400 font-black text-base shrink-0 hidden md:inline">&rarr;</span>
+                        <span class="text-amber-400 font-black text-base shrink-0 hidden xl:inline">&rarr;</span>
                     </button>
 
-                    <!-- Step 3: Menunggak -->
+                    <!-- Step 4: Menunggak -->
                     <button
                         type="button"
                         @click="switchTab('overdue')"
@@ -266,7 +315,7 @@
                     >
                         <div class="min-w-0">
                             <div class="flex items-center gap-1.5 text-[11px] font-extrabold text-rose-800 dark:text-rose-300">
-                                <span class="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/60 text-[10px]">3</span>
+                                <span class="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/60 text-[10px]">4</span>
                                 <span>🚨 Menunggak (Lewat Tempo)</span>
                             </div>
                             <div class="text-base font-black text-rose-700 dark:text-rose-400 mt-1 tabular-nums">
@@ -406,6 +455,7 @@
                                     class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border"
                                     :class="{
                                         'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800': activeTab === 'unpaid' || activeTab === 'resellers',
+                                        'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800': activeTab === 'issued_today',
                                         'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800': activeTab === 'upcoming' || activeTab === 'partial',
                                         'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800': activeTab === 'due_today' || activeTab === 'consignment',
                                         'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800': activeTab === 'promise',
@@ -415,7 +465,8 @@
                                 >
                                     {{
                                         activeTab === 'unpaid' ? 'Semua Belum Lunas' :
-                                        activeTab === 'upcoming' ? 'Berjalan / Belum Tempo' :
+                                        activeTab === 'issued_today' ? 'Isi Saldo Hari Ini' :
+                                        activeTab === 'upcoming' ? 'Berjalan / H-1' :
                                         activeTab === 'due_today' ? 'Jatuh Tempo Hari Ini' :
                                         activeTab === 'partial' ? 'Bayar Sebagian' :
                                         activeTab === 'promise' ? 'Janji Bayar' :
@@ -426,17 +477,19 @@
                                 </span>
                             </h3>
                             <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
-                                {{ activeTab === 'upcoming'
-                                    ? 'Tagihan kasbon yang baru diisi saldo / belum melewati tanggal jatuh tempo — diurutkan dari yang jatuh tempo paling dekat (Besok / H-1)'
-                                    : activeTab === 'due_today'
-                                        ? 'Tagihan kasbon yang tepat jatuh tempo HARI INI sesuai jadwal yang diset Admin saat isi saldo'
-                                        : activeTab === 'overdue'
-                                            ? 'Tagihan kasbon yang sudah melewati tanggal jatuh tempo (otomatis menunggak) — diurutkan dari tunggakan terlama'
-                                            : activeTab === 'consignment'
-                                                ? 'Daftar reseller dengan skema Konsinyasi / Titip Jual — hanya wajib setor voucher yang sudah laku terjual'
-                                                : activeTab === 'resellers'
-                                                    ? 'Daftar reseller yang memiliki transaksi saldo, kasbon, konsinyasi, atau voucher — siap dicetak untuk memudahkan penagihan'
-                                                    : 'Menampilkan kasbon deposit voucher reseller sesuai tab dan filter yang dipilih' }}
+                                {{ activeTab === 'issued_today'
+                                    ? 'Kasbon saldo yang baru diisi HARI INI — dipisahkan dari H-1 karena mulai ditagih besok / sesuai tanggal jatuh tempo'
+                                    : activeTab === 'upcoming'
+                                        ? 'Tagihan kasbon dari hari sebelumnya yang belum melewati tanggal jatuh tempo (termasuk H-1 besok ditagih), tidak termasuk isi saldo hari ini'
+                                        : activeTab === 'due_today'
+                                            ? 'Tagihan kasbon yang tepat jatuh tempo HARI INI sesuai jadwal yang diset Admin saat isi saldo'
+                                            : activeTab === 'overdue'
+                                                ? 'Tagihan kasbon yang sudah melewati tanggal jatuh tempo (otomatis menunggak) — diurutkan dari tunggakan terlama'
+                                                : activeTab === 'consignment'
+                                                    ? 'Daftar reseller dengan skema Konsinyasi / Titip Jual — hanya wajib setor voucher yang sudah laku terjual'
+                                                    : activeTab === 'resellers'
+                                                        ? 'Daftar reseller yang memiliki transaksi saldo, kasbon, konsinyasi, atau voucher — siap dicetak untuk memudahkan penagihan'
+                                                        : 'Menampilkan kasbon deposit voucher reseller sesuai tab dan filter yang dipilih' }}
                             </p>
                         </div>
                     </div>
@@ -459,6 +512,24 @@
                                     :class="activeTab === 'unpaid' ? 'bg-white/20 text-white' : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'"
                                 >
                                     {{ stats?.unpaid?.count || 0 }}
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
+                                @click="switchTab('issued_today')"
+                                class="px-3 py-1.5 text-xs font-bold rounded-xl transition-all inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer border"
+                                :class="activeTab === 'issued_today'
+                                    ? 'bg-cyan-600 text-white border-cyan-600 shadow-xs'
+                                    : 'bg-transparent border-transparent text-gray-600 dark:text-slate-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 hover:text-cyan-700 dark:hover:text-cyan-300'"
+                            >
+                                <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="activeTab === 'issued_today' ? 'bg-white' : 'bg-cyan-500'"></span>
+                                <span>Isi Saldo Hari Ini</span>
+                                <span
+                                    class="min-w-[1.25rem] px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums text-center leading-none"
+                                    :class="activeTab === 'issued_today' ? 'bg-white/20 text-white' : 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300'"
+                                >
+                                    {{ stats?.issued_today?.count || 0 }}
                                 </span>
                             </button>
 
@@ -1763,6 +1834,9 @@ const props = defineProps({
         type: Object,
         default: () => ({
             unpaid: { total: 0, count: 0 },
+            issued_today: { total: 0, count: 0 },
+            upcoming: { total: 0, count: 0, tomorrow_count: 0, tomorrow_total: 0 },
+            due_today: { total: 0, count: 0 },
             partial: { total: 0, count: 0 },
             promise: { total: 0, count: 0 },
             overdue: { total: 0, count: 0 },

@@ -776,8 +776,8 @@
                                     ℹ️ <strong>Alur Otomatis Penagihan Kasbon:</strong> Saldo langsung bertambah &amp; otomatis diterbitkan Invoice di menu <em>Penagihan Kasbon</em>:
                                 </div>
                                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[10px] font-bold">
-                                    <div class="px-2 py-1 rounded-lg bg-sky-100/80 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
-                                        1. {{ formatDate(form.order_date) }} &rarr; Berjalan / H-1
+                                    <div class="px-2 py-1 rounded-lg bg-cyan-100/80 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800">
+                                        1. {{ formatDate(form.order_date) }} &rarr; Isi Saldo Hari Ini
                                     </div>
                                     <div class="px-2 py-1 rounded-lg bg-amber-100/80 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                                         2. {{ formatDate(form.due_date) }} &rarr; 🔔 Jatuh Tempo
