@@ -487,6 +487,59 @@ class MitraConnectionMonitoringTest extends TestCase
         $this->travelBack();
     }
 
+    public function test_realtime_uses_snmp_traffic_and_cpu_but_reuses_api_customer_sessions(): void
+    {
+        $router = $this->configureSnmpRouter();
+        $monitor = app(\App\Services\SnmpMonitoringService::class);
+        $monitor->store($router, $this->snmpFixture());
+        $this->travel(10)->seconds();
+        $monitor->store($router, $this->snmpFixture('11000000', '6000000'));
+        $client = \Mockery::mock(RouterOsApiClient::class);
+        $client->shouldReceive('connect')->once();
+        $client->shouldReceive('command')->with('/ppp/active/print', \Mockery::any())->once()->andReturn(['rows' => [['name' => 'local-pppoe', 'address' => '10.12.0.5']]]);
+        $client->shouldReceive('command')->with('/ip/hotspot/active/print', \Mockery::any())->once()->andReturn(['rows' => [['user' => 'local-hotspot']]]);
+        $client->shouldReceive('close')->once();
+        $this->app->instance(RouterOsApiClient::class, $client);
+        $traffic = app(\App\Services\RouterTrafficService::class);
+        $first = $traffic->getRealTraffic($router->nas_id);
+        $second = $traffic->getRealTraffic($router->nas_id, null, true, 1);
+        $this->assertSame('snmp', $first['source_type']);
+        $this->assertSame(8.0, $first['download_mbps']);
+        $this->assertSame(['local-pppoe'], $second['active_ppp_users']);
+        $this->assertSame(['local-hotspot'], $second['active_hotspot_users']);
+        $shared = app(\App\Services\RouterSessionSnapshotService::class)->read($router->nas, $router->api_port ?: 8728);
+        $this->assertSame('10.12.0.5', $shared['ppp_rows'][0]['address']);
+        $this->assertTrue($shared['ppp_readable']);
+        $live = Company::scoped((int) $router->company_id, fn () => app(\App\Http\Controllers\CustomerController::class)
+            ->warmLiveConnectionSessionsCache((string) $router->company_id));
+        $this->assertSame('mikrotik_ppp', $live['lookup']['local-pppoe']['source']);
+        $this->assertSame('10.12.0.5', $live['lookup']['local-pppoe']['framedipaddress']);
+        $reader = new \ReflectionMethod(\App\Services\CustomerConnectionService::class, 'readSessions');
+        $gis = $reader->invoke(app(\App\Services\CustomerConnectionService::class), $router->nas, $router->api_port ?: 8728);
+        $this->assertTrue($gis['users']['ppp']['local-pppoe']);
+        $health = app(\App\Services\RouterConnectionService::class)->probe($router->nas, $router->api_port ?: 8728);
+        $this->assertTrue($health['api_authenticated']);
+        $capacity = app(\App\Services\RouterCapacityService::class)->detect([$router->nas_id]);
+        $device = collect($capacity['devices'])->firstWhere('nas_id', $router->nas_id);
+        $this->assertSame('snmp', $device['source']);
+        $this->assertSame(24, $device['cpu_load']);
+        $this->travelBack();
+    }
+
+    public function test_missing_snmp_does_not_poll_traffic_api_or_invent_zero_and_api_sessions_still_work(): void
+    {
+        $router = $this->configureSnmpRouter();
+        app(\App\Services\RouterSessionSnapshotService::class)->publish($router->nas, $router->api_port ?: 8728,
+            ['status' => 'online', 'ppp_readable' => true, 'hotspot_readable' => true, 'ppp_rows' => [['name' => 'local-only']], 'hotspot_rows' => []]);
+        $client = \Mockery::mock(RouterOsApiClient::class);
+        $client->shouldNotReceive('connect');
+        $this->app->instance(RouterOsApiClient::class, $client);
+        $result = app(\App\Services\RouterTrafficService::class)->getRealTraffic($router->nas_id, null, true);
+        $this->assertNull($result['total_mbps']);
+        $this->assertSame('unavailable', $result['source_type']);
+        $this->assertSame(['local-only'], $result['active_ppp_users']);
+    }
+
     public function test_snmp_credentials_are_encrypted_hidden_and_rotating_them_invalidates_cache(): void
     {
         $router = $this->configureSnmpRouter();

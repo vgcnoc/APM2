@@ -50,10 +50,21 @@ class RouterTrafficService
                 'active_hotspot_users' => [],
             ];
         }
-        $this->preloadedPorts = $nases->isNotEmpty()
-            ? Router::whereIn('nas_id', $nases->pluck('id'))->pluck('api_port', 'nas_id')->all()
-            : [];
-        $apisByNas = $this->probeAllNases($nases, $this->preloadedPorts, $forceRefresh, $maxFreshSeconds);
+        $routers = Router::whereIn('nas_id', $nases->pluck('id'))->get()->keyBy('nas_id');
+        $this->preloadedPorts = $routers->pluck('api_port', 'nas_id')->all();
+        $snmpNases = $nases->filter(fn ($nas) => ($routers->get($nas->id)?->noc_protocol ?? 'api') === 'snmp');
+        $apiNases = $nases->diff($snmpNases);
+        $apisByNas = $apiNases->isNotEmpty()
+            ? $this->probeAllNases($apiNases, $this->preloadedPorts, $forceRefresh, $maxFreshSeconds) : [];
+        // SNMP traffic does not replace customer sessions: those remain shared API snapshots.
+        $sessions = app(RouterSessionSnapshotService::class)->readBatch($snmpNases, $this->preloadedPorts);
+        foreach ($snmpNases as $nas) {
+            $sample = app(SnmpMonitoringService::class)->cached($routers[$nas->id]);
+            $sample['source'] = 'snmp';
+            $sample['ppp_active'] = array_values(array_filter(array_column($sessions[$nas->id]['ppp_rows'], 'name')));
+            $sample['hotspot_active'] = array_values(array_filter(array_column($sessions[$nas->id]['hotspot_rows'], 'user')));
+            $apisByNas[$nas->id] = $sample;
+        }
 
         $now = now()->timezone('Asia/Jakarta');
         $scope = hash('sha256', json_encode([$nasId, $allowedNasIds, $nases->pluck('id')->all()]));
@@ -64,10 +75,10 @@ class RouterTrafficService
             if (($api['status'] ?? '') === 'online') $online[] = $nas->id;
             $ppp = array_merge($ppp, $api['ppp_active'] ?? []);
             $hotspot = array_merge($hotspot, $api['hotspot_active'] ?? []);
-            $rate = !empty($api['traffic_available']) ? $api : $this->accountingRate($nas);
+            $rate = !empty($api['traffic_available']) ? $api : (($api['source'] ?? '') === 'snmp' ? null : $this->accountingRate($nas));
             if ($rate && isset($rate['rx_mbps'], $rate['tx_mbps'])) {
                 $rx += $rate['rx_mbps']; $tx += $rate['tx_mbps'];
-                $sources[] = !empty($api['traffic_available']) ? 'routeros' : 'radius';
+                $sources[] = !empty($api['traffic_available']) ? ($api['source'] ?? 'routeros') : 'radius';
                 $measured[] = $nas->id;
             }
             $usage = $this->observedDailyUsage($nas);
@@ -79,7 +90,7 @@ class RouterTrafficService
         $complete = $available && count($measured) === $nases->count();
         $types = array_unique($sources);
         $type = !$available ? 'unavailable' : (count($types) > 1 ? 'mixed' : reset($types));
-        $label = ['routeros' => 'Terukur melalui API MikroTik', 'radius' => 'Terukur dari interval accounting RADIUS', 'mixed' => 'Terukur melalui API + RADIUS', 'unavailable' => 'Data tidak tersedia; periksa VPN/API dan accounting'][$type];
+        $label = ['snmp' => 'Terukur melalui SNMP MikroTik', 'routeros' => 'Terukur melalui API MikroTik', 'radius' => 'Terukur dari interval accounting RADIUS', 'mixed' => 'Terukur melalui SNMP / API / RADIUS', 'unavailable' => 'Data tidak tersedia; periksa SNMP, VPN/API dan accounting'][$type];
         if ($available && !$complete) $label .= ' (sebagian router)';
         $total = $available ? round($rx + $tx, 2) : null;
         $peakKey = 'traffic:v3:peak:'.$now->toDateString().':'.$scope;
@@ -1293,6 +1304,7 @@ class RouterTrafficService
         foreach ($nases as $nas) {
             $raw = $rawResults[$nas->id] ?? ['status' => 'offline'];
             $meta = $metaById[$nas->id];
+            app(RouterSessionSnapshotService::class)->publish($nas, $meta['port'], $raw);
             $result = ['status' => 'offline', 'traffic_available' => false, 'ppp_active' => [], 'hotspot_active' => []];
 
             if (($raw['status'] ?? '') === 'online') {
@@ -1404,8 +1416,16 @@ class RouterTrafficService
                         }
                     }
                 }
-                try { $result['ppp_active'] = array_values(array_filter(array_column($client->command('/ppp/active/print', ['.proplist' => 'name'])['rows'], 'name'))); } catch (Throwable $e) {}
-                try { $result['hotspot_active'] = array_values(array_filter(array_column($client->command('/ip/hotspot/active/print', ['.proplist' => 'user'])['rows'], 'user'))); } catch (Throwable $e) {}
+                $raw = ['status' => 'online'];
+                foreach (['ppp' => ['/ppp/active/print', 'name,address,caller-id,uptime,service', 'name'],
+                    'hotspot' => ['/ip/hotspot/active/print', 'user,address,mac-address,uptime', 'user']] as $type => [$command, $fields, $field]) {
+                    try {
+                        $raw[$type.'_rows'] = $client->command($command, ['.proplist' => $fields])['rows'];
+                        $raw[$type.'_readable'] = true;
+                        $result[$type === 'ppp' ? 'ppp_active' : 'hotspot_active'] = array_values(array_filter(array_column($raw[$type.'_rows'], $field)));
+                    } catch (Throwable) {}
+                }
+                app(RouterSessionSnapshotService::class)->publish($nas, $port, $raw);
             } catch (Throwable $e) {
                 // Backoff 3 menit jika router tidak terjangkau agar tidak memperlambat setiap refresh dashboard realtime
                 Cache::put($backoffKey, 1, 180);

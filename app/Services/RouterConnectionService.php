@@ -25,6 +25,11 @@ class RouterConnectionService
             if (!$nas->apiHost() || !$nas->api_user || !$nas->api_password) {
                 return $result + ['message' => 'IP atau akun API belum lengkap.'];
             }
+            $shared = app(RouterSessionSnapshotService::class)->cached($nas, $port);
+            if (($shared['status'] ?? '') === 'online' && (!empty($shared['ppp_readable']) || !empty($shared['hotspot_readable']))) {
+                return array_replace($result, ['status' => 'online', 'state' => 'api_ready', 'api_authenticated' => true,
+                    'checked_at' => $shared['checked_at'], 'message' => 'API terautentikasi (sampel sesi bersama).']);
+            }
             $client = app(RouterOsApiClient::class);
             try {
                 $client->connect($nas->apiHost(), $port, $nas->api_user, (string) $nas->api_password, (float) config('radius.api_timeout', 3.0));

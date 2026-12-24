@@ -7,7 +7,6 @@ use App\Models\Radius\Nas;
 use App\Models\Radius\RadAcct;
 use App\Models\Router;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 class CustomerConnectionService
@@ -109,27 +108,15 @@ class CustomerConnectionService
 
     protected function readSessions(Nas $nas, int $port): array
     {
-        $key = hash('sha256', json_encode([$nas->id, $nas->apiHost(), $port, $nas->api_user, $nas->api_password]));
-        return app(RouterProbeCache::class)->remember('gis:sessions:v1:'.$key, 30, function () use ($nas, $port) {
-            $sample = ['readable' => ['ppp' => false, 'hotspot' => false], 'users' => ['ppp' => [], 'hotspot' => []],
-                'checked_at' => now()->toIso8601String()];
-            if (!$nas->apiHost() || !$nas->api_user || !$nas->api_password) return $sample;
-            $client = app(RouterOsApiClient::class);
-            try {
-                $client->connect($nas->apiHost(), $port, $nas->api_user, (string) $nas->api_password, (float) config('radius.api_timeout', 3.0));
-                foreach (['ppp' => ['/ppp/active/print', 'name'], 'hotspot' => ['/ip/hotspot/active/print', 'user']] as $type => [$command, $field]) {
-                    try {
-                        $rows = $client->command($command, ['.proplist' => $field])['rows'];
-                        foreach ($rows as $row) {
-                            if (isset($row[$field]) && $row[$field] !== '') $sample['users'][$type][$row[$field]] = true;
-                        }
-                        $sample['readable'][$type] = true;
-                    } catch (Throwable $e) { /* A denied/failed command must not become an offline result. */ }
-                }
-            } catch (Throwable $e) { /* Unknown on failed authentication or unreachable router. */ }
-            finally { $client->close(); }
-            $sample['checked_at'] = now()->toIso8601String();
-            return $sample;
-        });
+        $raw = app(RouterSessionSnapshotService::class)->read($nas, $port);
+        $sample = ['readable' => ['ppp' => false, 'hotspot' => false], 'users' => ['ppp' => [], 'hotspot' => []],
+            'checked_at' => $raw['checked_at']];
+        foreach (['ppp' => 'name', 'hotspot' => 'user'] as $type => $field) {
+            $sample['readable'][$type] = $raw[$type.'_readable'];
+            foreach ($raw[$type.'_rows'] as $row) if (isset($row[$field]) && $row[$field] !== '') {
+                $sample['users'][$type][$row[$field]] = true;
+            }
+        }
+        return $sample;
     }
 }

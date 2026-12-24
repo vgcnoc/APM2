@@ -1106,9 +1106,6 @@ class CustomerController extends Controller
             // 2. Baca sesi aktif dari router MikroTik langsung (PPP & Hotspot) — paralel per NAS jika > 1 NAS & client riil
             try {
                 $ports = \App\Models\Router::whereNotNull('nas_id')->pluck('api_port', 'nas_id');
-                $client = app(\App\Services\RouterOsApiClient::class);
-                $isRealClient = get_class($client) === \App\Services\RouterOsApiClient::class;
-
                 $registerPppRows = function (array $pppRows, string $host) use (&$lookup, &$usernames, $appendSession): void {
                     foreach ($pppRows as $row) {
                         $uName = trim((string) ($row['name'] ?? ''));
@@ -1183,57 +1180,13 @@ class CustomerController extends Controller
                     }
                 };
 
-                $activeNases = [];
+                // Per-NAS snapshots are shared with realtime/GIS, including holding + partner warmers.
+                $snapshots = app(\App\Services\RouterSessionSnapshotService::class)->readBatch($nases, $ports->all());
                 foreach ($nases as $nas) {
-                    $host = $nas->apiHost();
-                    $user = $nas->api_user;
-                    $pass = (string) $nas->api_password;
-                    if (!$host || !$user || $pass === '') continue;
-                    if (\Illuminate\Support\Facades\Cache::has('nas_api_backoff:' . $nas->id)) continue;
-                    $activeNases[] = $nas;
-                }
-
-                if ($isRealClient && count($activeNases) > 1) {
-                    $batchTimeout = min(2.0, (float) config('radius.api_timeout', 3.0));
-                    $batchResults = app(\App\Services\MikroTikProbeService::class)->probeBatch(
-                        $activeNases,
-                        $ports->all(),
-                        'sessions',
-                        $batchTimeout
-                    );
-                    foreach ($activeNases as $nas) {
-                        $res = $batchResults[$nas->id] ?? ['status' => 'offline'];
-                        if (($res['status'] ?? '') !== 'online') {
-                            \Illuminate\Support\Facades\Cache::put('nas_api_backoff:' . $nas->id, true, 180);
-                            continue;
-                        }
-                        $host = (string) $nas->apiHost();
-                        $registerPppRows($res['ppp_rows'] ?? [], $host);
-                        $registerHotspotRows($res['hotspot_rows'] ?? [], $host);
-                    }
-                } else {
-                    foreach ($activeNases as $nas) {
-                        $host = (string) $nas->apiHost();
-                        $user = $nas->api_user;
-                        $pass = (string) $nas->api_password;
-                        $port = (int) ($ports->get($nas->id) ?: 8728);
-
-                        try {
-                            $client->connect($host, $port, $user, $pass, min(2.0, (float) config('radius.api_timeout', 3.0)));
-                            try {
-                                $pppRows = $client->command('/ppp/active/print', ['.proplist' => 'name,address,caller-id,uptime,service'])['rows'] ?? [];
-                                $registerPppRows($pppRows, $host);
-                            } catch (\Throwable $e) {}
-                            try {
-                                $hsRows = $client->command('/ip/hotspot/active/print', ['.proplist' => 'user,address,mac-address,uptime'])['rows'] ?? [];
-                                $registerHotspotRows($hsRows, $host);
-                            } catch (\Throwable $e) {}
-                        } catch (\Throwable $e) {
-                            \Illuminate\Support\Facades\Cache::put('nas_api_backoff:' . $nas->id, true, 180);
-                        } finally {
-                            $client->close();
-                        }
-                    }
+                    $res = $snapshots[$nas->id] ?? [];
+                    $host = (string) $nas->apiHost();
+                    if (!empty($res['ppp_readable'])) $registerPppRows($res['ppp_rows'], $host);
+                    if (!empty($res['hotspot_readable'])) $registerHotspotRows($res['hotspot_rows'], $host);
                 }
             } catch (\Throwable $e) {}
 

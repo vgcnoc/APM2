@@ -156,11 +156,12 @@ class NetworkMapConnectionTest extends TestCase
 
     public function test_real_api_reader_uses_read_only_commands_and_caches_the_sample(): void
     {
+        config(['radius.api_timeout' => 1.0]);
         $a = $this->customer();
         $client = $this->mock(RouterOsApiClient::class);
         $client->shouldReceive('connect')->once()->with('10.9.0.10', 18728, 'api-test', 'never-expose', 1.0);
-        $client->shouldReceive('command')->once()->with('/ppp/active/print', ['.proplist' => 'name'])->andReturn(['rows' => [['name' => 'alice']]]);
-        $client->shouldReceive('command')->once()->with('/ip/hotspot/active/print', ['.proplist' => 'user'])->andReturn(['rows' => []]);
+        $client->shouldReceive('command')->once()->with('/ppp/active/print', ['.proplist' => 'name,address,caller-id,uptime,service'])->andReturn(['rows' => [['name' => 'alice']]]);
+        $client->shouldReceive('command')->once()->with('/ip/hotspot/active/print', ['.proplist' => 'user,address,mac-address,uptime'])->andReturn(['rows' => []]);
         $client->shouldReceive('close')->once();
         $service = app(CustomerConnectionService::class);
         $this->assertSame('online', $service->snapshot(collect([$a]))['customers'][0]['connection_status']);

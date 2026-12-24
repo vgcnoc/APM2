@@ -111,6 +111,17 @@ class RouterCapacityService
         $liveKey = "router_cpu_live_{$nas->id}";
         $lastKey = "router_cpu_last_{$nas->id}";
 
+        $router = Router::where('nas_id', $nas->id)->first();
+        if ($router?->noc_protocol === 'snmp') {
+            $sample = app(SnmpMonitoringService::class)->cached($router);
+            // Retain previously detected hardware capacity, never poll API for SNMP CPU.
+            $hardware = Cache::get($lastKey, ['type' => 'router', 'nas_id' => $nas->id,
+                'name' => $nas->shortname ?: $nas->nasname, 'capacity' => 0]);
+            return array_replace($hardware, ['status' => $sample['status'] ?? 'unknown',
+                'cpu_load' => ($sample['status'] ?? '') === 'online' ? ($sample['cpu_load'] ?? null) : null,
+                'source' => 'snmp', 'error' => $sample['error'] ?? null]);
+        }
+
         $live = Cache::get($liveKey);
         if (!is_array($live)) {
             $live = $this->readRouterResource($nas);

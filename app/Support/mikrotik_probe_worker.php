@@ -35,6 +35,8 @@ $result = [
     'traffic_available' => false,
     'ppp_rows' => [],
     'hotspot_rows' => [],
+    'ppp_readable' => false,
+    'hotspot_readable' => false,
 ];
 
 if ($host === '' || $user === '' || $pass === '') {
@@ -115,22 +117,26 @@ try {
         }
 
         try {
-            $result['ppp_rows'] = $client->command('/ppp/active/print', ['.proplist' => 'name'])['rows'] ?? [];
-        } catch (Throwable $e) {
-        }
-
-        try {
-            $result['hotspot_rows'] = $client->command('/ip/hotspot/active/print', ['.proplist' => 'user'])['rows'] ?? [];
-        } catch (Throwable $e) {
-        }
-    } else {
-        try {
             $result['ppp_rows'] = $client->command('/ppp/active/print', ['.proplist' => 'name,address,caller-id,uptime,service'])['rows'] ?? [];
+            $result['ppp_readable'] = true;
         } catch (Throwable $e) {
         }
 
         try {
             $result['hotspot_rows'] = $client->command('/ip/hotspot/active/print', ['.proplist' => 'user,address,mac-address,uptime'])['rows'] ?? [];
+            $result['hotspot_readable'] = true;
+        } catch (Throwable $e) {
+        }
+    } else {
+        try {
+            $result['ppp_rows'] = $client->command('/ppp/active/print', ['.proplist' => 'name,address,caller-id,uptime,service'])['rows'] ?? [];
+            $result['ppp_readable'] = true;
+        } catch (Throwable $e) {
+        }
+
+        try {
+            $result['hotspot_rows'] = $client->command('/ip/hotspot/active/print', ['.proplist' => 'user,address,mac-address,uptime'])['rows'] ?? [];
+            $result['hotspot_readable'] = true;
         } catch (Throwable $e) {
         }
     }
