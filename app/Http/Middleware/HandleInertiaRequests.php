@@ -124,7 +124,7 @@ class HandleInertiaRequests extends Middleware
                         'is_affiliate' => $affiliatesAllowed && (bool) (
                             $user->role === 'sales'
                             || $user->role === 'affiliate'
-                            || \App\Models\AffiliateProfile::where('user_id', $user->id)->exists()
+                            || \App\Models\AffiliateProfile::where('user_id', $user->id)->where('status', 'active')->exists()
                             || \App\Services\AffiliateService::canAccessPortal($user)
                         ),
                         'customer' => $customerData,

@@ -143,6 +143,7 @@ class AuthController extends Controller
                         ->first();
                     if ($customer) {
                         $customer->update(['user_id' => $user->id]);
+                        AffiliateService::syncCustomerPortalAffiliate($customer->fresh());
                     }
                 }
                 if (!$customer) {

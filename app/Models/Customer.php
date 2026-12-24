@@ -63,6 +63,7 @@ class Customer extends Model
         'is_reseller',
         'status',
         'service_status',
+        'portal_affiliate_enabled',
         'registration_date',
         'activation_date',
         'notes',
@@ -105,6 +106,7 @@ class Customer extends Model
             'is_reseller' => 'boolean',
             'is_audited' => 'boolean',
             'is_migrated' => 'boolean',
+            'portal_affiliate_enabled' => 'boolean',
             'connection_disabled' => 'boolean',
             'connection_access_pending' => 'boolean',
             'connection_disable_state' => 'array',
@@ -114,6 +116,24 @@ class Customer extends Model
             'isolate_days' => 'integer',
             'isolate_day' => 'integer',
         ];
+    }
+
+    public static function hasPortalAffiliateColumn(): bool
+    {
+        try {
+            return \Illuminate\Support\Facades\Schema::hasColumn((new static())->getTable(), 'portal_affiliate_enabled');
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    public function isPortalAffiliateEnabled(): bool
+    {
+        if (!array_key_exists('portal_affiliate_enabled', $this->attributes) || $this->attributes['portal_affiliate_enabled'] === null) {
+            return true;
+        }
+
+        return (bool) $this->attributes['portal_affiliate_enabled'];
     }
 
     /**

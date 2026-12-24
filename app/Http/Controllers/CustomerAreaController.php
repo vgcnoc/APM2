@@ -317,7 +317,7 @@ class CustomerAreaController extends Controller
      */
     private function buildCustomerAffiliateSummary($user, Customer $customer, bool $isOwnCustomer): ?array
     {
-        if (!$user || !$isOwnCustomer || $this->isStaffUser($user) || $this->isTerminatedCustomer($customer)) {
+        if (!$user || !$isOwnCustomer || $this->isStaffUser($user) || $this->isTerminatedCustomer($customer) || !$customer->isPortalAffiliateEnabled()) {
             return null;
         }
 

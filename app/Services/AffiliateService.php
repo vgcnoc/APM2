@@ -101,13 +101,25 @@ class AffiliateService
             return false;
         }
 
+        if (AffiliateProfile::where('user_id', $user->id)->where('status', '!=', 'active')->exists()) {
+            return false;
+        }
+
+        $hasCol = Customer::hasPortalAffiliateColumn();
+
         $hasActiveCustomer = Customer::withoutGlobalScopes()
             ->where('user_id', $user->id)
             ->whereNotIn(DB::raw("LOWER(TRIM(COALESCE(status, '')))"), ['terminated', 'canceled', 'cancelled'])
+            ->when($hasCol, fn ($q) => $q->where(fn ($sub) => $sub->whereNull('portal_affiliate_enabled')->orWhere('portal_affiliate_enabled', true)))
             ->exists();
 
         if ($hasActiveCustomer) {
             return true;
+        }
+
+        // Jika terikat user_id tetapi semua pelanggan berstatus terminated/canceled/affiliate OFF, tolak akses
+        if (Customer::withoutGlobalScopes()->where('user_id', $user->id)->exists()) {
+            return false;
         }
 
         $role = strtolower(trim((string) $user->role));
@@ -118,15 +130,11 @@ class AffiliateService
             return false;
         }
 
-        // Jika user terhubung ke record customer tetapi semuanya berstatus terminated/canceled, tolak akses
-        if (Customer::withoutGlobalScopes()->where('user_id', $user->id)->exists()) {
-            return false;
-        }
-
         if (!empty($user->email)) {
             return Customer::withoutGlobalScopes()
                 ->whereRaw('LOWER(TRIM(email)) = ?', [mb_strtolower(trim((string) $user->email))])
                 ->whereNotIn(DB::raw("LOWER(TRIM(COALESCE(status, '')))"), ['terminated', 'canceled', 'cancelled'])
+                ->when($hasCol, fn ($q) => $q->where(fn ($sub) => $sub->whereNull('portal_affiliate_enabled')->orWhere('portal_affiliate_enabled', true)))
                 ->exists();
         }
 
@@ -188,10 +196,59 @@ class AffiliateService
             return false;
         }
 
-        return in_array($userRole, ['affiliate', 'reseller', 'biller', 'customer', 'pelanggan'], true)
-            || $user->hasAnyRole(['affiliate', 'reseller', 'biller', 'customer', 'pelanggan'])
+        return in_array($userRole, ['affiliate', 'reseller', 'biller'], true)
+            || $user->hasAnyRole(['affiliate', 'reseller', 'biller'])
             || self::isResellerPartner($user)
             || self::isCustomerPartner($user);
+    }
+
+    /**
+     * Sinkronkan status AffiliateProfile & cache RBAC berdasarkan flag portal_affiliate_enabled pelanggan.
+     */
+    public static function syncCustomerPortalAffiliate(Customer $customer): void
+    {
+        if (!$customer->user_id) {
+            return;
+        }
+
+        $user = User::find($customer->user_id);
+        if (!$user) {
+            return;
+        }
+
+        $roleLower = strtolower(trim((string) $user->role));
+        if (
+            self::isInternalEmployee($user)
+            || self::isResellerPartner($user)
+            || in_array($roleLower, ['sales', 'affiliate'], true)
+        ) {
+            return;
+        }
+
+        $hasCol = Customer::hasPortalAffiliateColumn();
+        if ($hasCol) {
+            $enabled = Customer::withoutGlobalScopes()
+                ->where('user_id', $user->id)
+                ->whereNotIn(DB::raw("LOWER(TRIM(COALESCE(status, '')))"), ['terminated', 'canceled', 'cancelled'])
+                ->where(fn ($q) => $q->whereNull('portal_affiliate_enabled')->orWhere('portal_affiliate_enabled', true))
+                ->exists();
+        } else {
+            $enabled = $customer->isPortalAffiliateEnabled();
+        }
+
+        $profile = AffiliateProfile::where('user_id', $user->id)->first();
+        if ($enabled) {
+            if ($profile && ($profile->status ?? 'active') !== 'active') {
+                $profile->update(['status' => 'active']);
+            }
+        } elseif ($profile && ($profile->status ?? 'active') !== 'suspended') {
+            $profile->update(['status' => 'suspended']);
+        }
+
+        try {
+            \Illuminate\Support\Facades\Cache::increment('inertia_rbac_ver');
+        } catch (\Throwable $e) {
+        }
     }
 
     public static function usesAffiliatePortal(Request $request): bool

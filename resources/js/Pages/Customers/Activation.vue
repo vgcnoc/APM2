@@ -232,6 +232,18 @@
                                 <span v-else-if="row.isolate_mode === 'fixed_date'" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
                                     Isolir Tgl {{ row.isolate_day ?? 12 }} ({{ row.isolate_time || '00:00' }})
                                 </span>
+                                <span
+                                    v-if="canConfigureCustomerAffiliate && !(row.is_reseller && !row.package)"
+                                    :class="[
+                                        'px-1.5 py-0.5 rounded text-[10px] font-semibold border',
+                                        row.portal_affiliate_enabled === false
+                                            ? 'bg-slate-100 text-slate-500 border-slate-200'
+                                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    ]"
+                                    :title="row.portal_affiliate_enabled === false ? 'Akun Affiliate Portal Pelanggan dinonaktifkan' : 'Akun Affiliate Portal Pelanggan aktif'"
+                                >
+                                    {{ row.portal_affiliate_enabled === false ? 'Affiliate OFF' : '🤝 Affiliate ON' }}
+                                </span>
                             </div>
                             <p v-if="row.service_status === 'berbayar' && (row.base_amount || row.package?.price)" class="text-[11px] text-slate-500 font-medium">
                                 {{ formatRupiah(row.base_amount || row.package?.price) }} / bln
@@ -1038,6 +1050,29 @@
                             </p>
                         </div>
 
+                        <!-- Kontrol ON/OFF Akun Affiliate di Portal Pelanggan -->
+                        <div v-if="!isResellerVoucher && canConfigureCustomerAffiliate" :class="['p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3', activationForm.portal_affiliate_enabled ? 'bg-emerald-50/70 border-emerald-200' : 'bg-slate-50 border-slate-200']">
+                            <div class="flex items-start gap-2.5 min-w-0">
+                                <span class="text-lg shrink-0 mt-0.5">{{ activationForm.portal_affiliate_enabled ? '🤝' : '🚫' }}</span>
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="text-xs font-bold text-slate-900">Akun Affiliate Portal Pelanggan (/my)</span>
+                                        <span :class="['px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide border', activationForm.portal_affiliate_enabled ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-slate-200 text-slate-600 border-slate-300']">
+                                            {{ activationForm.portal_affiliate_enabled ? 'ON • Aktif' : 'OFF • Nonaktif' }}
+                                        </span>
+                                    </div>
+                                    <p class="text-[11px] text-slate-600 mt-0.5 leading-snug">
+                                        <span v-if="activationForm.portal_affiliate_enabled">Pelanggan dapat memakai program Affiliate, kode referral, booking pelanggan baru &amp; downline di Portal Pelanggan.</span>
+                                        <span v-else>Fitur &amp; menu Affiliate di Portal Pelanggan disembunyikan dan diblokir khusus untuk pelanggan ini.</span>
+                                    </p>
+                                </div>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                <input type="checkbox" v-model="activationForm.portal_affiliate_enabled" class="sr-only peer">
+                                <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                            </label>
+                        </div>
+
                         <div>
                             <label class="block text-sm font-medium text-gray-700 mb-1">Tanggal Aktivasi</label>
                             <input v-model="activationForm.activation_date" type="date" class="w-full bg-white border border-gray-200 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-purple-500 focus:border-purple-500 shadow-sm transition-all" required />
@@ -1793,6 +1828,29 @@
                                 </p>
                             </div>
 
+                            <!-- Kontrol ON/OFF Akun Affiliate di Portal Pelanggan -->
+                            <div v-if="!isEditResellerVoucher && canConfigureCustomerAffiliate" :class="['p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3', editForm.portal_affiliate_enabled ? 'bg-emerald-50/70 border-emerald-200' : 'bg-slate-50 border-slate-200']">
+                                <div class="flex items-start gap-2.5 min-w-0">
+                                    <span class="text-lg shrink-0 mt-0.5">{{ editForm.portal_affiliate_enabled ? '🤝' : '🚫' }}</span>
+                                    <div class="min-w-0">
+                                        <div class="flex items-center gap-2 flex-wrap">
+                                            <span class="text-xs font-bold text-slate-900">Akun Affiliate Portal Pelanggan (/my)</span>
+                                            <span :class="['px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide border', editForm.portal_affiliate_enabled ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-slate-200 text-slate-600 border-slate-300']">
+                                                {{ editForm.portal_affiliate_enabled ? 'ON • Aktif' : 'OFF • Nonaktif' }}
+                                            </span>
+                                        </div>
+                                        <p class="text-[11px] text-slate-600 mt-0.5 leading-snug">
+                                            <span v-if="editForm.portal_affiliate_enabled">Pelanggan dapat memakai program Affiliate, kode referral, booking pelanggan baru &amp; downline di Portal Pelanggan.</span>
+                                            <span v-else>Fitur &amp; menu Affiliate di Portal Pelanggan disembunyikan dan diblokir (saldo &amp; riwayat lama tetap aman jika diaktifkan kembali).</span>
+                                        </p>
+                                    </div>
+                                </div>
+                                <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                    <input type="checkbox" v-model="editForm.portal_affiliate_enabled" class="sr-only peer">
+                                    <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                                </label>
+                            </div>
+
                             <!-- Detail Paket & Tanggal Aktivasi -->
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
@@ -2377,6 +2435,7 @@ const props = defineProps({
     billingSettings: Object,
     masterFeePasang: { type: Number, default: 35000 },
     paymentBanks: { type: Array, default: () => [] },
+    canConfigureCustomerAffiliate: { type: Boolean, default: true },
     masterFees: {
         type: Object,
         default: () => ({ booking: 35000, survey: 15000, pasang: 35000 })
@@ -2727,6 +2786,7 @@ const isEditResellerVoucher = computed(() => {
 const editForm = useForm({
     activation_date: '',
     service_status: 'berbayar',
+    portal_affiliate_enabled: true,
     billing_type: (page.props.billingSettings?.billing_type === 'pascabayar') ? 'pascabayar' : 'prabayar',
     billing_cycle: 'default',
     billing_day: null,
@@ -2771,9 +2831,13 @@ function openEditActivationModal(customer) {
     const isReseller = Boolean(customer.is_reseller && (!customer.package || !customer.package_id || Number(customer.base_amount || 0) === 0));
     if (isReseller) {
         editForm.service_status = 'gratis';
+        editForm.portal_affiliate_enabled = false;
         editForm.billing_type = 'prabayar';
     } else {
         editForm.service_status = customer.service_status || 'berbayar';
+        editForm.portal_affiliate_enabled = customer.portal_affiliate_enabled === undefined || customer.portal_affiliate_enabled === null
+            ? true
+            : Boolean(customer.portal_affiliate_enabled);
         editForm.billing_type = customer.billing_type || defaultBillingType.value;
     }
     editForm.billing_cycle = customer.billing_cycle || 'default';
@@ -3105,6 +3169,7 @@ const activationForm = useForm({
     isolate_time: page.props.billingSettings?.isolate_time || '00:00',
     is_prorata: true,
     service_status: 'berbayar',
+    portal_affiliate_enabled: true,
     enable_tax: true,
     wifi_ssid: '',
     wifi_password: '',
@@ -3804,6 +3869,7 @@ function openActivationModal(customer) {
     const isReseller = isCustomerResellerVoucher(customer);
     if (isReseller) {
         activationForm.service_status = 'gratis';
+        activationForm.portal_affiliate_enabled = false;
         activationForm.billing_type = 'prabayar';
         activationForm.is_prorata = false;
         activationForm.psb_payment_status = 'free';
@@ -3829,6 +3895,9 @@ function openActivationModal(customer) {
         }
         activationForm.is_prorata = page.props.billingSettings?.prorata_first_month !== false;
         activationForm.service_status = customer.service_status === 'free_home' ? 'free_home' : (customer.service_status === 'gratis' ? 'gratis' : 'berbayar');
+        activationForm.portal_affiliate_enabled = customer.portal_affiliate_enabled === undefined || customer.portal_affiliate_enabled === null
+            ? true
+            : Boolean(customer.portal_affiliate_enabled);
 
         // Default status PSB
         const fee = Number(customer.installation_fee || 0);

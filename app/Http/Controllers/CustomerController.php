@@ -3145,6 +3145,9 @@ class CustomerController extends Controller
             },
             'masterFeePasang' => fn () => \App\Models\MasterFee::getFeeNominal('Fee Pasang', 35000),
             'paymentBanks' => fn () => \App\Support\CompanyDomain::companyBrandProfile($activeCompany?->id)['banks'],
+            'canConfigureCustomerAffiliate' => !$activeCompany
+                || $activeCompany->is_holding
+                || ($activeCompany->hasModule('affiliates') && $activeCompany->hasFeature('affiliate_customer_booking_enabled')),
             ...$this->buildNetworkSelectionProps($activeCompany),
         ]);
     }
@@ -4379,6 +4382,7 @@ class CustomerController extends Controller
                     'user_id' => $existingUser->id,
                     'email' => $email
                 ]);
+                \App\Services\AffiliateService::syncCustomerPortalAffiliate($customer->fresh());
             });
         } else {
             // Jika user belum ada, buat user baru dengan company_id & phone pelanggan
@@ -4404,6 +4408,7 @@ class CustomerController extends Controller
                     'user_id' => $user->id,
                     'email' => $email
                 ]);
+                \App\Services\AffiliateService::syncCustomerPortalAffiliate($customer->fresh());
             });
         }
 
@@ -4973,6 +4978,7 @@ class CustomerController extends Controller
                             'user_id' => $existingUser->id,
                             'email' => $email,
                         ]);
+                        \App\Services\AffiliateService::syncCustomerPortalAffiliate($customer->fresh());
                     } else {
                         $user = User::create([
                             'company_id' => $customer->company_id ?: 1,
@@ -4989,6 +4995,7 @@ class CustomerController extends Controller
                             'user_id' => $user->id,
                             'email' => $email,
                         ]);
+                        \App\Services\AffiliateService::syncCustomerPortalAffiliate($customer->fresh());
                     }
 
                     $plainPasswordForMsg = $password;
@@ -6374,6 +6381,7 @@ class CustomerController extends Controller
             'isolate_time' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'is_prorata' => 'nullable|boolean',
             'service_status' => 'nullable|in:berbayar,gratis,free_home',
+            'portal_affiliate_enabled' => 'nullable|boolean',
             'direct_activate' => 'nullable|boolean',
             'pppoe_user' => 'nullable|string|max:120',
             'pppoe_password' => 'nullable|string|max:120',
@@ -6485,7 +6493,16 @@ class CustomerController extends Controller
                     $customerUpdates['psb_payment_status'] = 'free';
                 }
 
+                if (Customer::hasPortalAffiliateColumn()) {
+                    $customerUpdates['portal_affiliate_enabled'] = $isResellerVoucher
+                        ? false
+                        : ($request->has('portal_affiliate_enabled')
+                            ? $request->boolean('portal_affiliate_enabled')
+                            : $customer->isPortalAffiliateEnabled());
+                }
+
                 $customer->update($customerUpdates);
+                \App\Services\AffiliateService::syncCustomerPortalAffiliate($customer->fresh());
 
                 // Sinkronisasi perangkat fisik ONT, ODP, Port ODP, & Redaman terlebih dahulu
                 // agar resolvePppoeVlanId/resolveHotspotVlanId dapat membaca topologi ODP->ODC->OLT terbaru.
@@ -8333,6 +8350,7 @@ class CustomerController extends Controller
         $validated = $request->validate([
             'activation_date' => 'required|date',
             'service_status' => 'required|in:berbayar,gratis,free_home',
+            'portal_affiliate_enabled' => 'nullable|boolean',
             'billing_type' => 'required|in:prabayar,pascabayar',
             'billing_cycle' => 'nullable|in:default,anniversary,calendar,custom_date',
             'billing_day' => 'nullable|integer|min:1|max:28',
@@ -8383,6 +8401,13 @@ class CustomerController extends Controller
             'isolate_day' => $scheduleFields['isolate_day'],
             'isolate_time' => $scheduleFields['isolate_time'],
         ];
+        if (Customer::hasPortalAffiliateColumn()) {
+            if ($isPureReseller) {
+                $custUpdates['portal_affiliate_enabled'] = false;
+            } elseif ($request->has('portal_affiliate_enabled')) {
+                $custUpdates['portal_affiliate_enabled'] = $request->boolean('portal_affiliate_enabled');
+            }
+        }
         if ($isPureReseller) {
             $custUpdates['service_status'] = 'gratis';
             $custUpdates['base_amount'] = 0;
@@ -8412,6 +8437,7 @@ class CustomerController extends Controller
             }
         }
         $customer->update($custUpdates);
+        \App\Services\AffiliateService::syncCustomerPortalAffiliate($customer->fresh());
 
         if (!$isPureReseller && !in_array($custUpdates['service_status'], ['gratis', 'free_home'], true)) {
             app(\App\Services\BillingIsolationSchedule::class)->refreshOutstandingForCustomer($customer->fresh());

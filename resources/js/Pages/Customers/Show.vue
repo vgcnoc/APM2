@@ -3944,6 +3944,29 @@
                             </div>
                         </div>
 
+                        <!-- Kontrol ON/OFF Akun Affiliate di Portal Pelanggan -->
+                        <div v-if="!customer?.is_reseller" :class="['p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3', editActivationForm.portal_affiliate_enabled ? 'bg-emerald-50/70 border-emerald-200' : 'bg-slate-50 border-slate-200']">
+                            <div class="flex items-start gap-2.5 min-w-0">
+                                <span class="text-lg shrink-0 mt-0.5">{{ editActivationForm.portal_affiliate_enabled ? '🤝' : '🚫' }}</span>
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="text-xs font-bold text-slate-900">Akun Affiliate Portal Pelanggan (/my)</span>
+                                        <span :class="['px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide border', editActivationForm.portal_affiliate_enabled ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-slate-200 text-slate-600 border-slate-300']">
+                                            {{ editActivationForm.portal_affiliate_enabled ? 'ON • Aktif' : 'OFF • Nonaktif' }}
+                                        </span>
+                                    </div>
+                                    <p class="text-[11px] text-slate-600 mt-0.5 leading-snug">
+                                        <span v-if="editActivationForm.portal_affiliate_enabled">Pelanggan dapat memakai program Affiliate, kode referral, booking pelanggan baru &amp; downline di Portal Pelanggan.</span>
+                                        <span v-else>Fitur &amp; menu Affiliate di Portal Pelanggan disembunyikan dan diblokir khusus untuk pelanggan ini.</span>
+                                    </p>
+                                </div>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                <input type="checkbox" v-model="editActivationForm.portal_affiliate_enabled" class="sr-only peer">
+                                <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                            </label>
+                        </div>
+
                         <!-- WiFi Pelanggan (SSID & Password) -->
                         <div class="bg-emerald-50/70 p-4 rounded-xl border border-emerald-200 space-y-3">
                             <h4 class="text-xs font-bold text-emerald-950 uppercase tracking-wider flex items-center gap-2">
@@ -7143,6 +7166,7 @@ const showEditActivationModal = ref(false);
 const editActivationForm = useForm({
     activation_date: '',
     service_status: 'berbayar',
+    portal_affiliate_enabled: true,
     billing_type: defaultBillingType.value || 'prabayar',
     billing_cycle: 'default',
     billing_day: null,
@@ -7168,6 +7192,9 @@ function openEditActivationModal() {
     const ont = cust.ont;
     editActivationForm.activation_date = cust.activation_date ? cust.activation_date.split('T')[0] : (cust.registration_date ? cust.registration_date.split('T')[0] : new Date().toISOString().split('T')[0]);
     editActivationForm.service_status = cust.service_status || 'berbayar';
+    editActivationForm.portal_affiliate_enabled = cust.portal_affiliate_enabled === undefined || cust.portal_affiliate_enabled === null
+        ? true
+        : Boolean(cust.portal_affiliate_enabled);
     editActivationForm.billing_type = cust.billing_type || defaultBillingType.value || 'prabayar';
     editActivationForm.billing_cycle = cust.billing_cycle || 'default';
     editActivationForm.billing_day = cust.billing_day || null;

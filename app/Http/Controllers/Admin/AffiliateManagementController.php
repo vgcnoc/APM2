@@ -761,6 +761,17 @@ class AffiliateManagementController extends Controller
         $newStatus = $affiliate->status === 'active' ? 'suspended' : 'active';
         $affiliate->update(['status' => $newStatus]);
 
+        if (Customer::hasPortalAffiliateColumn() && $affiliate->user_id) {
+            Customer::withoutGlobalScopes()
+                ->where('user_id', $affiliate->user_id)
+                ->update(['portal_affiliate_enabled' => $newStatus === 'active']);
+        }
+
+        try {
+            \Illuminate\Support\Facades\Cache::increment('inertia_rbac_ver');
+        } catch (\Throwable $e) {
+        }
+
         return back()->with('success', "Status akun afiliasi {$affiliate->user?->name} diubah menjadi {$newStatus}.");
     }
 
@@ -801,7 +812,12 @@ class AffiliateManagementController extends Controller
                 'referral_code' => null,
             ]);
 
-            // 3. Hapus profil afiliasi
+            // 3. Hapus profil afiliasi & matikan auto-provisioning affiliate pada akun portal pelanggan terkait
+            if (Customer::hasPortalAffiliateColumn() && $affiliate->user_id) {
+                Customer::withoutGlobalScopes()
+                    ->where('user_id', $affiliate->user_id)
+                    ->update(['portal_affiliate_enabled' => false]);
+            }
             $affiliate->delete();
 
             // 4. Jika bukan karyawan, memiliki role 'affiliate' murni, dan tidak memiliki profil pelanggan/reseller/transaksi
@@ -814,6 +830,11 @@ class AffiliateManagementController extends Controller
                 }
             }
         });
+
+        try {
+            \Illuminate\Support\Facades\Cache::increment('inertia_rbac_ver');
+        } catch (\Throwable $e) {
+        }
 
         $msg = $isEmployee
             ? "Akun Karyawan {$userName} ({$referralCode}) berhasil dihapus dari jaringan afiliasi. Akun login dan data kepegawaian tetap aman."
