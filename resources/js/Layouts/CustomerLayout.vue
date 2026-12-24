@@ -4,9 +4,9 @@
         <nav class="apm-topbar bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-xs border-b border-slate-200 dark:border-slate-800 sticky top-0 z-50 transition-colors print:hidden">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div class="flex justify-between h-16">
-                    <div class="flex items-center gap-3 sm:gap-6">
-                        <!-- Mobile menu button -->
-                        <div class="flex items-center sm:hidden">
+                    <div class="flex items-center gap-2.5 md:gap-5 min-w-0">
+                        <!-- Mobile & Small-Tablet menu button -->
+                        <div class="flex items-center md:hidden">
                             <button @click="showMobileMenu = !showMobileMenu" type="button" class="inline-flex items-center justify-center p-2 rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-slate-800 focus:outline-hidden">
                                 <span class="sr-only">Buka menu</span>
                                 <svg v-if="!showMobileMenu" class="block h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -21,7 +21,7 @@
                         <!-- Logo Perusahaan dengan Badge Area Pelanggan -->
                         <Link href="/my/dashboard" class="shrink-0 flex items-center gap-2.5 sm:gap-3 group">
                             <AppLogo context="navbar" :prefer-company-logo="true" />
-                            <div class="hidden sm:flex items-center pl-2.5 border-l border-slate-200 dark:border-slate-700">
+                            <div class="hidden lg:flex items-center pl-2.5 border-l border-slate-200 dark:border-slate-700">
                                 <span class="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-0.5 rounded-full border border-indigo-200/80 dark:border-indigo-800/60 leading-none flex items-center gap-1.5 shadow-2xs">
                                     <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span>
                                     Area Pelanggan
@@ -29,33 +29,33 @@
                             </div>
                         </Link>
                         
-                        <!-- Desktop Navigation -->
-                        <div class="hidden sm:flex items-center gap-1.5 mt-0.5">
-                            <Link href="/my/dashboard" :class="[route().current('customer-area.dashboard') ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium', 'px-3.5 py-2 rounded-xl text-xs transition-colors flex items-center gap-1.5']">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                        <!-- Desktop & Landscape Tablet Navigation -->
+                        <div class="hidden md:flex items-center gap-1 lg:gap-1.5 mt-0.5">
+                            <Link href="/my/dashboard" :class="[route().current('customer-area.dashboard') ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium', 'px-2.5 lg:px-3.5 py-2 rounded-xl text-xs whitespace-nowrap transition-colors flex items-center gap-1.5']">
+                                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
                                 Beranda
                             </Link>
-                            <Link href="/my/billing" :class="[route().current('customer-area.billing') ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium', 'px-3.5 py-2 rounded-xl text-xs transition-colors flex items-center gap-1.5']">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                            <Link href="/my/billing" :class="[route().current('customer-area.billing') ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium', 'px-2.5 lg:px-3.5 py-2 rounded-xl text-xs whitespace-nowrap transition-colors flex items-center gap-1.5']">
+                                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                                 Tagihan
                             </Link>
                             <Link
                                 v-if="canAffiliateBook"
                                 href="/affiliate/booking/create"
-                                class="px-3.5 py-2 rounded-xl text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium transition-colors flex items-center gap-1.5"
+                                class="px-2.5 lg:px-3.5 py-2 rounded-xl text-xs whitespace-nowrap text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium transition-colors flex items-center gap-1.5"
                             >
-                                <svg class="w-4 h-4 text-violet-500 dark:text-violet-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                                <svg class="w-4 h-4 shrink-0 text-violet-500 dark:text-violet-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
                                 Booking Affiliate
                             </Link>
                             <Link
                                 v-if="canAffiliateBook"
                                 href="/affiliate/dashboard"
-                                class="hidden lg:flex px-3.5 py-2 rounded-xl text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium transition-colors items-center gap-1.5"
+                                class="hidden xl:flex px-3.5 py-2 rounded-xl text-xs whitespace-nowrap text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium transition-colors items-center gap-1.5"
                             >
                                 <svg class="w-4 h-4 text-emerald-500 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                 Komisi Affiliate
                             </Link>
-                            <a href="#kontak-support" class="px-3.5 py-2 rounded-xl text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium transition-colors">Kontak Support</a>
+                            <a href="#kontak-support" class="px-2.5 lg:px-3.5 py-2 rounded-xl text-xs whitespace-nowrap text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium transition-colors">Support</a>
                         </div>
                     </div>
 
@@ -175,8 +175,8 @@
                 </div>
             </div>
 
-            <!-- Mobile menu -->
-            <div v-if="showMobileMenu" class="sm:hidden border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 pt-2 pb-4 space-y-1">
+            <!-- Mobile & Portrait-Tablet menu (< md) -->
+            <div v-if="showMobileMenu" class="md:hidden border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 pt-2 pb-4 space-y-1 max-h-[75vh] overflow-y-auto shadow-xl">
                 <Link href="/my/dashboard" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold" :class="route().current('customer-area.dashboard') ? 'text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'">Beranda</Link>
                 <Link href="/my/billing" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold" :class="route().current('customer-area.billing') ? 'text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'">Tagihan Saya</Link>
                 <Link v-if="canAffiliateBook" href="/affiliate/booking/create" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/40">+ Booking Pelanggan Baru</Link>
@@ -215,7 +215,7 @@
         </div>
 
         <!-- Main Content Slot -->
-        <main class="workspace-content max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 flex-1 w-full">
+        <main class="workspace-content max-w-7xl mx-auto pt-4 pb-24 md:py-6 px-3 sm:px-6 lg:px-8 flex-1 w-full print:pb-0 print:py-2">
             <slot />
             <section id="kontak-support" aria-labelledby="kontak-support-title" class="mt-8 scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6 print:hidden">
                 <div class="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -258,7 +258,7 @@
         </main>
 
         <!-- Footer -->
-        <footer class="mt-auto py-3.5 px-4 sm:px-6 lg:px-8 border-t border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md text-xs text-slate-500 dark:text-slate-400 print:hidden transition-colors">
+        <footer class="mt-auto mb-16 md:mb-0 py-3.5 px-4 sm:px-6 lg:px-8 border-t border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md text-xs text-slate-500 dark:text-slate-400 print:hidden transition-colors">
             <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 dark:text-slate-400 gap-2">
                 <p class="font-medium">
                     Copyright {{ new Date().getFullYear() }} &copy; <span class="font-extrabold text-slate-800 dark:text-slate-100 tracking-tight">{{ companyName }}</span> - Smart Billing, Smarter Business.
@@ -269,6 +269,56 @@
                 </div>
             </div>
         </footer>
+
+        <!-- Mobile & Portrait-Tablet Bottom Quick Dock (< md) -->
+        <div class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-t border-slate-200/80 dark:border-slate-800 px-2 pt-1.5 pb-safe-bottom shadow-[0_-6px_24px_rgba(15,23,42,0.06)] print:hidden">
+            <div class="flex items-center justify-around gap-1">
+                <Link
+                    href="/my/dashboard"
+                    @click="showMobileMenu = false"
+                    class="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2.5 rounded-xl min-w-[56px] transition-colors"
+                    :class="route().current('customer-area.dashboard') ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/60' : 'text-slate-500 dark:text-slate-400'"
+                >
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                    <span class="text-[10px] font-bold">Beranda</span>
+                </Link>
+                <Link
+                    href="/my/billing"
+                    @click="showMobileMenu = false"
+                    class="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2.5 rounded-xl min-w-[56px] transition-colors"
+                    :class="route().current('customer-area.billing') ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/60' : 'text-slate-500 dark:text-slate-400'"
+                >
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                    <span class="text-[10px] font-bold">Tagihan</span>
+                </Link>
+                <Link
+                    v-if="canAffiliateBook"
+                    href="/affiliate/booking/create"
+                    @click="showMobileMenu = false"
+                    class="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2.5 rounded-xl min-w-[56px] text-violet-600 dark:text-violet-400 transition-colors"
+                >
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                    <span class="text-[10px] font-bold">Booking</span>
+                </Link>
+                <a
+                    href="#kontak-support"
+                    @click="showMobileMenu = false"
+                    class="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2.5 rounded-xl min-w-[56px] text-slate-500 dark:text-slate-400 transition-colors"
+                >
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+                    <span class="text-[10px] font-bold">Support</span>
+                </a>
+                <button
+                    type="button"
+                    @click="showMobileMenu = !showMobileMenu"
+                    class="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2.5 rounded-xl min-w-[56px] transition-colors cursor-pointer"
+                    :class="showMobileMenu ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/60' : 'text-slate-500 dark:text-slate-400'"
+                >
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    <span class="text-[10px] font-bold">Menu</span>
+                </button>
+            </div>
+        </div>
 
         <ChangePasswordModal :show="showChangePassword" @close="showChangePassword = false" />
     </div>

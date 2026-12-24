@@ -27,12 +27,12 @@
                     </div>
 
                     <!-- Menu Utama Desktop: Executive Glass Pill Rail -->
-                    <div class="hidden md:flex items-center justify-center shrink-0">
-                        <div class="inline-flex items-center gap-1 p-1 rounded-2xl bg-slate-100/85 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700/70 shadow-inner">
+                    <div class="hidden md:flex items-center justify-center min-w-0">
+                        <div class="inline-flex items-center gap-0.5 lg:gap-1 p-1 rounded-2xl bg-slate-100/85 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700/70 shadow-inner">
                             <!-- 1. Dashboard -->
                             <Link
                                 href="/client-area/dashboard"
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200"
+                                class="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200"
                                 :class="isDashboardActive
                                     ? 'bg-white dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 font-bold shadow-xs ring-1 ring-slate-200/90 dark:ring-indigo-400/35'
                                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/70 font-semibold'"
@@ -47,7 +47,7 @@
                             <Link
                                 v-if="canPayBills"
                                 href="/client-area/biller"
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200"
+                                class="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200"
                                 :class="isBillerActive
                                     ? 'bg-white dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 font-bold shadow-xs ring-1 ring-emerald-200/90 dark:ring-emerald-400/35'
                                     : 'text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-300 hover:bg-white/70 dark:hover:bg-slate-800/70 font-semibold'"
@@ -63,7 +63,7 @@
                                 <button
                                     type="button"
                                     @click="toggleMenu('voucher')"
-                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer"
+                                    class="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer"
                                     :class="isVoucherActive
                                         ? 'bg-white dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 font-bold shadow-xs ring-1 ring-indigo-200/90 dark:ring-indigo-400/35'
                                         : 'text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 hover:bg-white/70 dark:hover:bg-slate-800/70 font-semibold'"
@@ -155,7 +155,7 @@
                                 <button
                                     type="button"
                                     @click="toggleMenu('finance')"
-                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer"
+                                    class="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer"
                                     :class="isBillingActive
                                         ? 'bg-white dark:bg-sky-500/20 text-sky-600 dark:text-sky-300 font-bold shadow-xs ring-1 ring-sky-200/90 dark:ring-sky-400/35'
                                         : 'text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-300 hover:bg-white/70 dark:hover:bg-slate-800/70 font-semibold'"
@@ -212,7 +212,7 @@
                                 <button
                                     type="button"
                                     @click="toggleMenu('affiliate')"
-                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer"
+                                    class="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer"
                                     :class="isAffiliateActive
                                         ? 'bg-white dark:bg-violet-500/20 text-violet-600 dark:text-violet-300 font-bold shadow-xs ring-1 ring-violet-200/90 dark:ring-violet-400/35'
                                         : 'text-slate-600 dark:text-slate-300 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-white/70 dark:hover:bg-slate-800/70 font-semibold'"
@@ -645,7 +645,7 @@
         </nav>
 
         <!-- Main Content Slot -->
-        <main class="workspace-content max-w-7xl mx-auto pt-5 pb-24 md:py-6 px-4 sm:px-6 lg:px-8 flex-1 w-full print:pb-0 print:py-2">
+        <main class="workspace-content max-w-7xl mx-auto pt-4 pb-24 md:py-6 px-3 sm:px-6 lg:px-8 flex-1 w-full print:pb-0 print:py-2">
             <!-- Global Flash Notification Banners -->
             <div v-if="activeFlashError" class="mb-4 rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-800 dark:text-rose-200 flex items-start justify-between gap-3 shadow-2xs print:hidden">
                 <div class="flex items-start gap-2.5">
@@ -688,7 +688,7 @@
         </footer>
 
         <!-- Mobile Quick Bottom Dock (< md) -->
-        <div class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl border-t border-gray-200/80 dark:border-gray-800 px-2 py-1.5 shadow-[0_-6px_24px_rgba(15,23,42,0.06)] print:hidden">
+        <div class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl border-t border-gray-200/80 dark:border-gray-800 px-2 pt-1.5 pb-safe-bottom shadow-[0_-6px_24px_rgba(15,23,42,0.06)] print:hidden">
             <div class="flex items-center justify-around gap-1">
                 <Link
                     href="/client-area/dashboard"

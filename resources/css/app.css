@@ -12,8 +12,15 @@
 html {
     @apply bg-gray-50;
     transition: background-color 0.2s ease, color 0.2s ease;
-    /* Cegah konten bergeser horizontal saat scrollbar muncul/hilang antar halaman */
-    scrollbar-gutter: stable;
+    max-width: 100%;
+    overflow-x: clip;
+}
+
+@media screen and (min-width: 1024px) {
+    html {
+        /* Cegah konten bergeser horizontal saat scrollbar muncul/hilang antar halaman desktop */
+        scrollbar-gutter: stable;
+    }
 }
 
 @media screen {
@@ -26,8 +33,29 @@ html {
 body {
     @apply text-gray-900 antialiased bg-gray-50 min-h-screen selection:bg-blue-500/25 selection:text-blue-900;
     font-family: 'Plus Jakarta Sans', 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-    zoom: 80%;
+    zoom: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
     transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+@media screen and (min-width: 1024px) {
+    body.auth-app-scale {
+        zoom: 80%;
+    }
+}
+
+/* Pastikan layar HP & Tablet (< 1024px) selalu berskala 100% agar tipografi & tombol sentuh terbaca jelas */
+@media screen and (max-width: 1023px) {
+    body,
+    body.auth-app-scale {
+        zoom: 100% !important;
+    }
+}
+
+a, button, select, input, textarea, [role="button"] {
+    touch-action: manipulation;
 }
 
 @media screen {
@@ -46,6 +74,9 @@ body.auth-device-scale {
 @media print {
     body {
         zoom: 100% !important;
+    }
+    .overflow-x-auto {
+        overflow: visible !important;
     }
     html, html.dark, html.dark body {
         color-scheme: light;

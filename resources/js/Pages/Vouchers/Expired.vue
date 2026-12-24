@@ -694,7 +694,8 @@
                     </div>
 
                     <!-- Report Table -->
-                    <table class="w-full text-left text-xs border border-gray-300 divide-y divide-gray-300">
+                    <div class="overflow-x-auto w-full">
+                        <table class="w-full min-w-[680px] text-left text-xs border border-gray-300 divide-y divide-gray-300">
                         <thead class="bg-gray-100 font-bold text-gray-700">
                             <tr>
                                 <th class="p-2 border border-gray-300 text-center w-8">#</th>
@@ -725,6 +726,7 @@
                             </tr>
                         </tbody>
                     </table>
+                    </div>
 
                     <!-- Report Signatures -->
                     <div class="mt-8 pt-4 flex justify-between text-xs text-gray-600">

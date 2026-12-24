@@ -196,4 +196,26 @@ html.dark .state-pending { color: #dbc393; }
 .sales-team-link:hover { color: #4a8cd6; }
 .sales-team-link svg { width: 13px; height: 13px; flex-shrink: 0; transition: transform .18s; }
 .sales-team-link:hover svg { transform: translateX(2px); }
+
+@media (max-width: 1023px) {
+    .sales-welcome-grid { grid-template-columns: 1fr; gap: 16px; }
+    .sales-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .sales-overview-lower { grid-template-columns: 1fr; gap: 16px; }
+}
+
+@media (max-width: 639px) {
+    .sales-overview { gap: 16px; margin-bottom: 16px; }
+    .sales-intro { flex-direction: column; align-items: flex-start; gap: 10px; }
+    .sales-intro h1 { font-size: 22px; }
+    .sales-referral-hero,
+    .sales-balance-card,
+    .sales-section-card { padding: 18px 16px; border-radius: 16px; }
+    .sales-referral-hero h2 { font-size: 22px; }
+    .sales-referral-code { flex-wrap: wrap; gap: 10px; }
+    .sales-stats-grid { grid-template-columns: 1fr; gap: 10px; }
+    .sales-metric-card { padding: 16px; }
+    .sales-metric-card > strong { margin: 10px 0 6px; font-size: 20px; }
+    .sales-commission-breakdown { grid-template-columns: 1fr; gap: 12px; padding-top: 14px; }
+    .sales-commission-breakdown > div + div { border-left: 0; border-top: 1px solid var(--sales-line); padding-left: 0; padding-top: 12px; }
+}
 </style>

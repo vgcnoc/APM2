@@ -413,6 +413,7 @@
                             <div class="bg-slate-50 px-4 py-2.5 border-b border-slate-200 text-xs font-extrabold text-slate-800">
                                 Mapping Profil MikroTik → Paket Layanan ({{ targetCompanyLabel }})
                             </div>
+                            <div class="overflow-x-auto w-full">
                             <table class="min-w-full divide-y divide-slate-200 text-xs">
                                 <thead class="bg-slate-50">
                                     <tr>
@@ -441,6 +442,7 @@
                                     </tr>
                                 </tbody>
                             </table>
+                            </div>
                         </div>
 
                         <!-- Pratinjau User/Secret -->
@@ -556,6 +558,7 @@
                             <div class="bg-slate-50 px-4 py-2.5 border-b border-slate-200 text-xs font-extrabold text-slate-800">
                                 Mapping Group FreeRADIUS → Paket Layanan ({{ targetCompanyLabel }})
                             </div>
+                            <div class="overflow-x-auto w-full">
                             <table class="min-w-full divide-y divide-slate-200 text-xs">
                                 <thead class="bg-slate-50">
                                     <tr>
@@ -581,6 +584,7 @@
                                     </tr>
                                 </tbody>
                             </table>
+                            </div>
                         </div>
 
                         <div class="flex flex-wrap items-center justify-between gap-4 bg-cyan-50/70 p-4 rounded-xl border border-cyan-200">
@@ -1422,7 +1426,7 @@
                     </button>
                 </div>
 
-                <div class="p-5 overflow-y-auto space-y-4">
+                <div class="p-4 sm:p-5 overflow-y-auto overflow-x-auto space-y-4">
                     <table class="min-w-full divide-y divide-slate-200 text-xs">
                         <thead class="bg-slate-50">
                             <tr>

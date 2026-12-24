@@ -447,6 +447,9 @@
     }
     .workspace-ui .workspace-page-heading h2 { font-size: 17px; font-weight: 700; line-height: 1.25; }
     .workspace-ui .workspace-page-heading > p:last-child:not(.workspace-eyebrow) { font-size: 11px; font-weight: 500; }
+    .apm-shell {
+        overflow-x: clip;
+    }
     .workspace-ui .workspace-eyebrow {
         margin-bottom: 2px;
         font-size: 9px;
@@ -456,7 +459,7 @@
         color: var(--ws-muted);
     }
     .workspace-ui .workspace-eyebrow span { padding: 0 6px; opacity: .5; }
-    .workspace-ui .workspace-content { padding: 24px 28px; min-width: 0; }
+    .workspace-ui .workspace-content { padding: 24px 28px; min-width: 0; overflow-x: clip; }
     .workspace-ui .workspace-content > * { min-width: 0; max-width: 100%; }
     .workspace-ui .workspace-content > :is(.space-y-6, .space-y-8) { --tw-space-y-reverse: 0; }
     .workspace-ui .workspace-footer { background: transparent !important; font-size: 10px; }
@@ -704,17 +707,33 @@
     .workspace-ui .workspace-welcome { align-items: flex-start; flex-direction: column; }
     .workspace-ui .workspace-content { padding: 20px; }
 }
+@media screen and (max-width: 1023px) {
+    .workspace-ui .apm-topbar { padding: 10px 16px; min-height: 62px; gap: 10px; }
+    .workspace-ui .workspace-content { padding: 16px; }
+    .workspace-ui .overflow-x-auto { -webkit-overflow-scrolling: touch; }
+    .workspace-ui :is(.data-table, table) thead th { padding-left: 12px; padding-right: 12px; padding-top: 10px; padding-bottom: 10px; }
+    .workspace-ui .data-table tbody td { padding-left: 12px; padding-right: 12px; padding-top: 11px; padding-bottom: 11px; }
+}
 @media screen and (max-width: 767px) {
-    .workspace-ui .apm-topbar { min-height: 76px; padding: 12px 16px; gap: 8px; }
-    .workspace-ui .workspace-page-heading h2 { font-size: 16px; }
+    .workspace-ui .apm-topbar { min-height: 60px; padding: 10px 12px; gap: 8px; }
+    .workspace-ui .workspace-page-heading h2 { font-size: 15px; line-height: 1.25; }
     .workspace-ui .workspace-page-heading .workspace-eyebrow { display: none; }
     .workspace-ui .workspace-page-heading > p:last-child:not(.workspace-eyebrow) { display: none; }
-    .workspace-ui .workspace-content { padding: 16px 12px; }
-    .workspace-ui .workspace-welcome { padding: 22px; gap: 18px; }
+    .workspace-ui .workspace-content { padding: 14px 12px; }
+    .workspace-ui .workspace-welcome { padding: 18px 16px; gap: 14px; }
     .workspace-ui .workspace-welcome-actions { width: 100%; }
     .workspace-ui .workspace-welcome-link { flex: 1; }
-    .workspace-ui .apm-sidebar { max-width: calc(100vw - 40px); }
-    .workspace-ui .data-table tbody td { padding-top: 12px; padding-bottom: 12px; }
+    .workspace-ui .apm-sidebar { max-width: calc(100vw - 44px); }
+    .workspace-ui .stat-card { padding: 16px; }
+    .workspace-ui .stat-card :is(.text-3xl, .text-4xl) { font-size: 22px; }
+    /* Pastikan input form minimal 14px-16px agar nyaman disentuh & tidak terlalu sempit */
+    .workspace-ui :is(.form-input, .form-select) { font-size: 14px; min-height: 42px; }
+    .workspace-ui .btn { min-height: 40px; }
+    .workspace-ui .data-table tbody td { padding: 10px; font-size: 12px; }
+    .workspace-ui :is(.data-table, table) thead th { padding: 10px; font-size: 10px; }
+}
+.pb-safe-bottom {
+    padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
 }
 @media (prefers-reduced-motion: reduce) {
     .workspace-ui *, .workspace-ui *::before, .workspace-ui *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }

@@ -50,7 +50,7 @@
                     </div>
 
                     <!-- Table -->
-                    <div class="mb-12 border border-gray-200 rounded-xl overflow-hidden print:border-gray-900 print:rounded-none">
+                    <div class="mb-12 border border-gray-200 rounded-xl overflow-x-auto print:border-gray-900 print:rounded-none">
                         <table class="w-full text-left border-collapse">
                             <thead>
                                 <tr class="bg-gray-50 border-b border-gray-200 print:bg-gray-100 print:border-gray-900">

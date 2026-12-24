@@ -230,35 +230,37 @@
                             <button @click="autoCalculateMaterials" class="text-xs bg-indigo-50 text-indigo-600 px-3 py-1 rounded-lg hover:bg-indigo-100">🔄 Kalkulasi Ulang</button>
                         </h4>
                         
-                        <table class="w-full text-left border-collapse">
-                            <thead>
-                                <tr class="bg-gray-50">
-                                    <th class="py-2 px-3 text-xs font-semibold text-gray-600 border-b">Material</th>
-                                    <th class="py-2 px-3 text-xs font-semibold text-gray-600 border-b w-32">Kategori</th>
-                                    <th class="py-2 px-3 text-xs font-semibold text-gray-600 border-b text-right w-24">Stok Saat Ini</th>
-                                    <th class="py-2 px-3 text-xs font-semibold text-gray-600 border-b text-right w-24">Dibutuhkan</th>
-                                    <th class="py-2 px-3 text-xs font-semibold text-gray-600 border-b text-center w-20">Status</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr v-for="mat in calculatedMaterials" :key="mat.id" class="border-b border-gray-100 last:border-0 hover:bg-gray-50">
-                                    <td class="py-2 px-3 text-sm text-gray-900">{{ mat.name }}</td>
-                                    <td class="py-2 px-3 text-xs text-gray-500">{{ mat.category || '-' }}</td>
-                                    <td class="py-2 px-3 text-sm text-gray-900 text-right">{{ mat.stock }} {{ mat.unit }}</td>
-                                    <td class="py-2 px-3">
-                                        <input type="number" v-model="mat.quantity" class="w-full px-2 py-1 text-sm text-right border border-gray-300 rounded focus:border-blue-500" min="0">
-                                    </td>
-                                    <td class="py-2 px-3 text-center">
-                                        <span v-if="mat.quantity > mat.stock" class="text-[10px] bg-red-100 text-red-700 px-2 py-0.5 rounded font-bold">Defisit</span>
-                                        <span v-else-if="mat.quantity > 0" class="text-[10px] bg-green-100 text-green-700 px-2 py-0.5 rounded font-bold">Cukup</span>
-                                        <span v-else class="text-[10px] text-gray-400">-</span>
-                                    </td>
-                                </tr>
-                                <tr v-if="calculatedMaterials.length === 0">
-                                    <td colspan="5" class="py-4 text-center text-xs text-gray-500">Klik "Kalkulasi Ulang" atau tambahkan perangkat di peta.</td>
-                                </tr>
-                            </tbody>
-                        </table>
+                        <div class="overflow-x-auto w-full">
+                            <table class="w-full min-w-[540px] text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-gray-50">
+                                        <th class="py-2 px-3 text-xs font-semibold text-gray-600 border-b">Material</th>
+                                        <th class="py-2 px-3 text-xs font-semibold text-gray-600 border-b w-32">Kategori</th>
+                                        <th class="py-2 px-3 text-xs font-semibold text-gray-600 border-b text-right w-24">Stok Saat Ini</th>
+                                        <th class="py-2 px-3 text-xs font-semibold text-gray-600 border-b text-right w-24">Dibutuhkan</th>
+                                        <th class="py-2 px-3 text-xs font-semibold text-gray-600 border-b text-center w-20">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-for="mat in calculatedMaterials" :key="mat.id" class="border-b border-gray-100 last:border-0 hover:bg-gray-50">
+                                        <td class="py-2 px-3 text-sm text-gray-900">{{ mat.name }}</td>
+                                        <td class="py-2 px-3 text-xs text-gray-500">{{ mat.category || '-' }}</td>
+                                        <td class="py-2 px-3 text-sm text-gray-900 text-right">{{ mat.stock }} {{ mat.unit }}</td>
+                                        <td class="py-2 px-3">
+                                            <input type="number" v-model="mat.quantity" class="w-full px-2 py-1 text-sm text-right border border-gray-300 rounded focus:border-blue-500" min="0">
+                                        </td>
+                                        <td class="py-2 px-3 text-center">
+                                            <span v-if="mat.quantity > mat.stock" class="text-[10px] bg-red-100 text-red-700 px-2 py-0.5 rounded font-bold">Defisit</span>
+                                            <span v-else-if="mat.quantity > 0" class="text-[10px] bg-green-100 text-green-700 px-2 py-0.5 rounded font-bold">Cukup</span>
+                                            <span v-else class="text-[10px] text-gray-400">-</span>
+                                        </td>
+                                    </tr>
+                                    <tr v-if="calculatedMaterials.length === 0">
+                                        <td colspan="5" class="py-4 text-center text-xs text-gray-500">Klik "Kalkulasi Ulang" atau tambahkan perangkat di peta.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
 
                     <!-- Status Change -->

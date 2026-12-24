@@ -480,8 +480,8 @@
                                 </button>
                             </div>
 
-                            <div class="border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden">
-                                <table class="w-full text-left text-xs border-collapse">
+                            <div class="border border-gray-200 dark:border-gray-700 rounded-xl overflow-x-auto">
+                                <table class="w-full min-w-[680px] text-left text-xs border-collapse">
                                     <thead class="bg-gray-100 dark:bg-gray-700/80 font-bold text-gray-600 dark:text-gray-300">
                                         <tr>
                                             <th class="py-2.5 px-3">Uraian Pekerjaan / Material</th>

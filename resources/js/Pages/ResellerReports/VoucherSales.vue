@@ -730,7 +730,7 @@
                         </button>
                     </div>
 
-                    <div class="flex-1 overflow-y-auto">
+                    <div class="flex-1 overflow-y-auto overflow-x-auto">
                         <div v-if="detailModal.loading" class="py-12 text-center text-xs text-gray-500">
                             Memuat daftar voucher...
                         </div>

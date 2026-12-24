@@ -701,8 +701,8 @@
                         <button @click="showRecipientsModal = false" class="text-slate-400 hover:text-slate-700 p-1 text-xl font-bold">&times;</button>
                     </div>
 
-                    <div class="overflow-y-auto flex-1">
-                        <table class="w-full text-left text-xs border-collapse">
+                    <div class="overflow-y-auto overflow-x-auto flex-1">
+                        <table class="w-full min-w-[540px] text-left text-xs border-collapse">
                             <thead>
                                 <tr class="bg-slate-50 text-slate-500 uppercase font-bold sticky top-0 border-b border-slate-100">
                                     <th class="px-3.5 py-2.5">Nama</th>

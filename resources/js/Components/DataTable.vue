@@ -117,8 +117,8 @@
         </div>
 
         <!-- Pagination -->
-        <div v-if="pagination" class="px-5 py-4 border-t border-gray-200 flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-0">
-            <div class="text-sm text-gray-500 text-center sm:text-left">
+        <div v-if="pagination" class="px-3 sm:px-5 py-4 border-t border-gray-200 flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-0">
+            <div class="text-xs sm:text-sm text-gray-500 text-center sm:text-left">
                 Menampilkan <span class="text-gray-900 font-bold">{{ pagination.from || 0 }}</span>
                 - <span class="text-gray-900 font-bold">{{ pagination.to || 0 }}</span>
                 dari <span class="text-gray-900 font-bold">{{ pagination.total || 0 }}</span> data
@@ -129,7 +129,7 @@
                         v-if="link.url"
                         :href="link.url"
                         :class="[
-                            'px-3 py-1.5 rounded-lg text-sm font-medium transition-all duration-200',
+                            'min-h-[36px] min-w-[36px] inline-flex items-center justify-center px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all duration-200',
                             link.active
                                 ? 'bg-blue-600 text-white shadow-sm'
                                 : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
@@ -139,7 +139,7 @@
                     />
                     <span
                         v-else
-                        class="px-3 py-1.5 text-sm text-gray-500 font-medium"
+                        class="min-h-[36px] inline-flex items-center justify-center px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm text-gray-500 font-medium"
                         v-html="link.label"
                     />
                 </template>

@@ -864,7 +864,7 @@
                         </div>
 
                         <!-- Tabel Rincian Barang -->
-                        <div class="border border-gray-100 rounded-2xl overflow-hidden shadow-2xs">
+                        <div class="border border-gray-100 rounded-2xl overflow-x-auto shadow-2xs">
                             <table class="min-w-full divide-y divide-gray-100">
                                 <thead class="bg-gray-50/80">
                                     <tr>
@@ -1042,7 +1042,7 @@
                                 <span class="text-xs font-bold text-gray-700">📦 Rincian Barang Material (PO: {{ selectedTransaction.material_order.transaction_number }}):</span>
                                 <span class="text-xs font-bold text-indigo-600">{{ selectedTransaction.material_order.items?.length || 0 }} Item</span>
                             </div>
-                            <div class="border border-gray-200 rounded-xl overflow-hidden text-xs">
+                            <div class="border border-gray-200 rounded-xl overflow-x-auto text-xs">
                                 <table class="min-w-full divide-y divide-gray-100">
                                     <thead class="bg-gray-50">
                                         <tr>

@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title inertia>ISP Management System</title>
     <meta name="description" content="Aplikasi Manajemen Pelanggan & Infrastruktur ISP">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
@@ -90,7 +90,7 @@
     @vite(['resources/js/app.js'])
     @inertiaHead
 </head>
-<body class="font-sans antialiased @guest auth-device-scale @endguest" @auth style="zoom: 80%;" @endauth>
+<body class="font-sans antialiased @guest auth-device-scale @else auth-app-scale @endguest">
     @inertia
 </body>
 </html>

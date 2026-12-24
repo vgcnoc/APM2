@@ -1,22 +1,22 @@
 <template>
     <div class="apm-shell workspace-ui workspace-admin flex min-h-screen font-sans text-gray-900 dark:text-gray-100 transition-colors duration-200">
         <a href="#workspace-content" class="workspace-skip-link print:hidden">Langsung ke konten</a>
-        <div v-show="mobileMenuOpen" class="fixed inset-0 bg-gray-900/50 z-40 lg:hidden transition-opacity" @click="mobileMenuOpen = false"></div>
+        <div v-show="mobileMenuOpen" class="fixed inset-0 bg-gray-900/50 backdrop-blur-[2px] z-40 lg:hidden transition-opacity" @click="mobileMenuOpen = false"></div>
         <aside
             :class="[
                 'apm-sidebar apm-sidebar-lux fixed inset-y-0 left-0 z-50 flex flex-col border-r border-slate-200/80 dark:border-slate-800/80 bg-gradient-to-b from-white via-white to-slate-50/80 dark:from-[#0c1220] dark:via-[#0d1424] dark:to-[#0a101d] shadow-[4px_0_28px_rgba(15,23,42,0.04)] dark:shadow-[4px_0_32px_rgba(0,0,0,0.45)] transition-all duration-300 print:hidden',
                 mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
-                sidebarOpen ? 'w-64' : 'w-20 lg:w-20 w-64'
+                effectiveSidebarOpen ? 'w-72 lg:w-64' : 'w-72 lg:w-20'
             ]"
         >
             <!-- Logo & Brand Header -->
             <div class="workspace-brand flex items-center justify-between gap-2 px-4 py-3.5 border-b border-slate-200/75 dark:border-slate-800/80 shrink-0">
                 <Link href="/" class="block flex-1 min-w-0 transition-transform hover:scale-[1.01] focus:outline-none">
-                    <AppLogo :sidebar-collapsed="!sidebarOpen" context="desktop" :white="isDarkMode || isDarkSidebar" />
+                    <AppLogo :sidebar-collapsed="!effectiveSidebarOpen" context="desktop" :white="isDarkMode || isDarkSidebar" />
                 </Link>
                 <!-- Desktop Mini Collapse Toggle inside Header -->
                 <button
-                    v-if="sidebarOpen"
+                    v-if="effectiveSidebarOpen"
                     type="button"
                     @click="setSidebarOpen(false)"
                     class="hidden lg:flex w-7 h-7 items-center justify-center rounded-lg border border-slate-200/80 dark:border-slate-700/70 bg-slate-50/80 dark:bg-slate-800/60 text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-300 hover:border-indigo-200 dark:hover:border-indigo-500/40 hover:bg-indigo-50/70 dark:hover:bg-indigo-500/10 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 cursor-pointer"
@@ -34,9 +34,10 @@
                 </button>
             </div>
 
-            <!-- Mobile Company Switcher for Super Admin Holding -->
-            <div v-if="sidebarOpen && $page.props.all_companies && $page.props.all_companies.length > 1" class="sm:hidden px-3.5 pt-3 pb-1 shrink-0">
+            <!-- Mobile / Tablet Operational Quick Controls (GPS, On Duty, Company Switcher) -->
+            <div v-if="effectiveSidebarOpen && (isEmployee || ($page.props.all_companies && $page.props.all_companies.length > 1))" class="lg:hidden px-3.5 pt-3 pb-1 shrink-0 space-y-2">
                 <select
+                    v-if="$page.props.all_companies && $page.props.all_companies.length > 1"
                     :value="$page.props.active_company_id || 'all'"
                     @change="switchCompanyHeader($event.target.value)"
                     class="w-full text-xs font-bold bg-white dark:bg-gray-800 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 rounded-xl py-2 px-3 shadow-2xs focus:ring-2 focus:ring-indigo-500 cursor-pointer"
@@ -47,10 +48,35 @@
                         {{ comp.is_holding ? '⭐ ' + comp.name + ' (Pusat)' : '🏢 ' + comp.name }}
                     </option>
                 </select>
+                <div v-if="isEmployee" class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/70">
+                    <button
+                        type="button"
+                        @click="openGpsModal"
+                        class="flex-1 min-w-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition cursor-pointer"
+                        :class="gpsActive
+                            ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                            : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800 animate-pulse'"
+                    >
+                        <span class="w-2 h-2 rounded-full shrink-0" :class="gpsActive ? 'bg-emerald-500' : 'bg-rose-500'"></span>
+                        <span class="truncate">{{ gpsActive ? (gpsShortLocation || 'GPS Aktif') : 'Nyalakan GPS' }}</span>
+                    </button>
+                    <Link
+                        href="/profile/toggle-duty"
+                        method="post"
+                        as="button"
+                        @click="mobileMenuOpen = false"
+                        class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold border transition shrink-0 cursor-pointer"
+                        :class="$page.props.auth?.user?.is_on_duty
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'"
+                    >
+                        {{ $page.props.auth?.user?.is_on_duty ? 'ON DUTY' : 'OFF DUTY' }}
+                    </Link>
+                </div>
             </div>
 
             <!-- Executive Command Search Bar -->
-            <div v-if="sidebarOpen" class="px-3.5 pt-3 pb-2.5 shrink-0">
+            <div v-if="effectiveSidebarOpen" class="px-3.5 pt-3 pb-2.5 shrink-0">
                 <div class="relative group/search">
                     <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 group-focus-within/search:text-indigo-500 transition-colors">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -143,11 +169,11 @@
                         :key="gIdx"
                         :class="[
                             'rounded-xl transition-all duration-200',
-                            sidebarOpen && !isGroupCollapsed(grp) ? 'bg-slate-50/70 dark:bg-white/[0.025] pb-1.5 mb-1.5 ring-1 ring-slate-200/60 dark:ring-white/[0.05]' : 'mb-0.5'
+                            effectiveSidebarOpen && !isGroupCollapsed(grp) ? 'bg-slate-50/70 dark:bg-white/[0.025] pb-1.5 mb-1.5 ring-1 ring-slate-200/60 dark:ring-white/[0.05]' : 'mb-0.5'
                         ]"
                     >
                         <!-- Executive Group Header (Accordion Toggle) -->
-                        <div v-if="sidebarOpen">
+                        <div v-if="effectiveSidebarOpen">
                             <button
                                 type="button"
                                 @click.stop="toggleGroup(grp.label)"
@@ -206,8 +232,8 @@
 
                         <!-- Group Items List (v-if agar grup tertutup tidak merender ratusan DOM node di setiap perpindahan menu) -->
                         <div
-                            v-if="!sidebarOpen || !isGroupCollapsed(grp)"
-                            :class="sidebarOpen ? 'space-y-0.5 mt-0.5 ml-[21px] mr-2 pl-2.5 border-l border-slate-200/90 dark:border-slate-700/70' : 'space-y-1 mt-0.5'"
+                            v-if="!effectiveSidebarOpen || !isGroupCollapsed(grp)"
+                            :class="effectiveSidebarOpen ? 'space-y-0.5 mt-0.5 ml-[21px] mr-2 pl-2.5 border-l border-slate-200/90 dark:border-slate-700/70' : 'space-y-1 mt-0.5'"
                         >
                             <template v-for="(item, itemIdx) in grp.items" :key="itemIdx">
                                 <!-- Direct Link Item -->
@@ -221,7 +247,7 @@
                                     @mouseleave="onFlyoutLeave"
                                     :class="[
                                         'lux-nav-item flex items-center gap-2.5 rounded-lg transition-all duration-150 group relative focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40',
-                                        sidebarOpen ? 'px-2.5 py-1.5 text-[12px] font-medium' : 'justify-center p-2.5 mx-auto w-10 h-10 rounded-xl',
+                                        effectiveSidebarOpen ? 'px-2.5 py-1.5 text-[12px] font-medium' : 'justify-center p-2.5 mx-auto w-10 h-10 rounded-xl',
                                         item.active($page.url)
                                             ? 'lux-nav-active bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-semibold shadow-sm shadow-indigo-500/20'
                                             : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-white/[0.06] hover:text-slate-950 dark:hover:text-white'
@@ -241,12 +267,12 @@
                                         </svg>
                                     </div>
 
-                                    <span v-if="sidebarOpen" class="truncate flex-1 tracking-[-0.01em]">
+                                    <span v-if="effectiveSidebarOpen" class="truncate flex-1 tracking-[-0.01em]">
                                         {{ item.label }}
                                     </span>
 
                                     <!-- Active Dot Indicator -->
-                                    <span v-if="sidebarOpen && item.active($page.url)" class="w-1.5 h-1.5 rounded-full bg-white/90 shrink-0"></span>
+                                    <span v-if="effectiveSidebarOpen && item.active($page.url)" class="w-1.5 h-1.5 rounded-full bg-white/90 shrink-0"></span>
                                 </Link>
 
                                 <!-- Dropdown Item -->
@@ -261,7 +287,7 @@
                                         @mouseleave="onFlyoutLeave"
                                         :class="[
                                             'lux-nav-item flex items-center gap-2.5 rounded-lg transition-all duration-150 w-full group relative text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40',
-                                            sidebarOpen ? 'px-2.5 py-1.5 text-[12px] font-medium' : 'justify-center p-2.5 mx-auto w-10 h-10 rounded-xl',
+                                            effectiveSidebarOpen ? 'px-2.5 py-1.5 text-[12px] font-medium' : 'justify-center p-2.5 mx-auto w-10 h-10 rounded-xl',
                                             item.active($page.url)
                                                 ? 'lux-nav-active bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-semibold shadow-sm shadow-indigo-500/20'
                                                 : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-white/[0.06] hover:text-slate-950 dark:hover:text-white'
@@ -281,20 +307,20 @@
                                             </svg>
                                         </div>
 
-                                        <span v-if="sidebarOpen" class="truncate flex-1 tracking-[-0.01em]">
+                                        <span v-if="effectiveSidebarOpen" class="truncate flex-1 tracking-[-0.01em]">
                                             {{ item.label }}
                                         </span>
 
                                         <!-- Badge when collapsed but active child inside -->
                                         <span
-                                            v-if="sidebarOpen && !isDropdownOpen(item) && item.active($page.url)"
+                                            v-if="effectiveSidebarOpen && !isDropdownOpen(item) && item.active($page.url)"
                                             class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-white/20 text-white mr-0.5"
                                         >
                                             Aktif
                                         </span>
 
                                         <svg
-                                            v-if="sidebarOpen"
+                                            v-if="effectiveSidebarOpen"
                                             :class="[
                                                 'w-3 h-3 shrink-0 transition-transform duration-200',
                                                 item.active($page.url) ? 'text-white/90' : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-700 dark:group-hover:text-slate-200',
@@ -310,7 +336,7 @@
 
                                     <!-- Submenu Tree Guide (When Dropdown Open - lazy mount dengan v-if) -->
                                     <div
-                                        v-if="sidebarOpen && isDropdownOpen(item)"
+                                        v-if="effectiveSidebarOpen && isDropdownOpen(item)"
                                         class="mt-0.5 ml-4 pl-2.5 border-l border-slate-200/80 dark:border-slate-700/70 space-y-0.5"
                                     >
                                         <template v-for="(child, childIndex) in item.children" :key="childIndex">
@@ -342,7 +368,7 @@
             </nav>
 
             <!-- Bottom Executive Profile Dock -->
-            <div v-if="sidebarOpen" class="apm-sidebar-dock p-3 border-t border-slate-200/75 dark:border-slate-800/80 bg-white/80 dark:bg-[#0b101d]/90 backdrop-blur-sm shrink-0">
+            <div v-if="effectiveSidebarOpen" class="apm-sidebar-dock p-3 border-t border-slate-200/75 dark:border-slate-800/80 bg-white/80 dark:bg-[#0b101d]/90 backdrop-blur-sm shrink-0">
                 <div class="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60">
                     <!-- User Avatar -->
                     <div class="relative shrink-0">
@@ -473,20 +499,20 @@
             :class="['flex-1 transition-all duration-300 min-w-0 flex flex-col print:m-0 print:p-0 print:ml-0', sidebarOpen ? 'lg:ml-64' : 'lg:ml-20']"
         >
             <!-- Top Bar -->
-            <header class="apm-topbar sticky top-0 z-30 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-4 sm:px-6 py-4 shadow-sm dark:shadow-gray-950/40 flex items-center justify-between gap-4 print:hidden transition-colors duration-200">
-                <div class="flex items-center gap-3 min-w-0">
-                    <button @click="mobileMenuOpen = true" aria-label="Buka menu utama" :aria-expanded="mobileMenuOpen" class="lg:hidden p-2 -ml-2 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg">
+            <header class="apm-topbar sticky top-0 z-30 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-3 sm:px-6 py-3 sm:py-4 shadow-sm dark:shadow-gray-950/40 flex items-center justify-between gap-2 sm:gap-4 print:hidden transition-colors duration-200">
+                <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                    <button @click="mobileMenuOpen = true" aria-label="Buka menu utama" :aria-expanded="mobileMenuOpen" class="lg:hidden p-2 -ml-1 sm:-ml-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-xl shrink-0">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
                         </svg>
                     </button>
-                    <div class="min-w-0 workspace-page-heading">
+                    <div class="min-w-0 flex-1 workspace-page-heading">
                         <p class="workspace-eyebrow">{{ $page.props.current_company?.name || $page.props.company_name || 'VIRUZS' }} <span>/</span> Ruang kerja</p>
-                        <h2 class="text-lg sm:text-xl font-bold text-gray-900 dark:text-white truncate">{{ title }}</h2>
+                        <h2 class="text-base sm:text-xl font-bold text-gray-900 dark:text-white truncate">{{ title }}</h2>
                         <p v-if="subtitle" class="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 mt-0.5 truncate">{{ subtitle }}</p>
                     </div>
                 </div>
-                    <div class="flex items-center gap-2 sm:gap-3">
+                    <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
                         <!-- Live Asia/Jakarta Clock (Modern Reference Topbar Style) -->
                         <div class="hidden xl:flex flex-col items-end pr-2 border-r border-slate-200/80 dark:border-slate-800 leading-tight select-none">
                             <span class="text-[10px] font-bold text-slate-400 dark:text-slate-400 tracking-wide">Asia/Jakarta</span>
@@ -498,7 +524,7 @@
                             <select 
                                 :value="$page.props.active_company_id || 'all'" 
                                 @change="switchCompanyHeader($event.target.value)"
-                                class="text-xs font-bold bg-white dark:bg-gray-800 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 rounded-xl py-1.5 pl-2.5 pr-8 shadow-2xs hover:bg-indigo-50 focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                                class="text-xs font-bold bg-white dark:bg-gray-800 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 rounded-xl py-1.5 pl-2.5 pr-8 shadow-2xs hover:bg-indigo-50 focus:ring-2 focus:ring-indigo-500 cursor-pointer max-w-[160px] lg:max-w-none"
                                 title="Beralih Tampilan Mitra / Holding"
                             >
                                 <option value="all">🏢 Semua Mitra (Holding)</option>
@@ -507,7 +533,7 @@
                                 </option>
                             </select>
                         </div>
-                        <div v-else-if="$page.props.current_company && !$page.props.current_company.is_holding" class="hidden sm:flex items-center">
+                        <div v-else-if="$page.props.current_company && !$page.props.current_company.is_holding" class="hidden lg:flex items-center">
                             <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shadow-2xs">
                                 🏢 {{ $page.props.current_company.name }}
                             </span>
@@ -516,7 +542,21 @@
                         <!-- Theme Switcher (12 Premium Themes) -->
                         <ThemeToggle />
 
-                        <!-- Live GPS Badge for Employees -->
+                        <!-- Compact Mobile GPS Status Indicator (< sm) -->
+                        <button
+                            v-if="$page.props.auth?.user?.role !== 'customer'"
+                            type="button"
+                            @click="openGpsModal"
+                            class="sm:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl border transition cursor-pointer shrink-0"
+                            :class="gpsActive
+                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                                : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 border-rose-300 dark:border-rose-800 animate-pulse'"
+                            :title="gpsActive ? (gpsLocationName || 'GPS Aktif') : 'GPS Mati - Ketuk untuk mengaktifkan'"
+                        >
+                            <span class="w-2.5 h-2.5 rounded-full" :class="gpsActive ? 'bg-emerald-500' : 'bg-rose-500'"></span>
+                        </button>
+
+                        <!-- Live GPS Badge for Employees (Tablet / Desktop) -->
                         <div v-if="$page.props.auth?.user?.role !== 'customer'" class="hidden sm:flex items-center">
                             <button 
                                 type="button" 
@@ -527,30 +567,31 @@
                                     : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 border-rose-300 dark:border-rose-800 animate-pulse hover:bg-rose-100'"
                                 :title="gpsLocationName ? `Lokasi: ${gpsLocationName} (Akurasi: ±${gpsAccuracy || 0}m)` : 'GPS belum aktif, klik untuk nyalakan'"
                             >
-                                <span class="w-2 h-2 rounded-full" :class="gpsActive ? 'bg-emerald-500' : 'bg-rose-500'"></span>
-                                <span class="max-w-[140px] truncate">{{ gpsActive ? (gpsShortLocation || 'GPS Aktif') : 'GPS Mati (Wajib)' }}</span>
+                                <span class="w-2 h-2 rounded-full shrink-0" :class="gpsActive ? 'bg-emerald-500' : 'bg-rose-500'"></span>
+                                <span class="hidden lg:inline max-w-[140px] truncate">{{ gpsActive ? (gpsShortLocation || 'GPS Aktif') : 'GPS Mati (Wajib)' }}</span>
+                                <span class="lg:hidden">{{ gpsActive ? 'GPS' : 'GPS Off' }}</span>
                             </button>
                         </div>
 
                         <!-- On Duty Toggle -->
-                        <div v-if="$page.props.auth?.user?.role !== 'customer'" class="hidden sm:flex items-center gap-2">
-                            <span class="text-xs font-bold" :class="$page.props.auth?.user?.is_on_duty ? 'text-green-600' : 'text-gray-400'">
+                        <div v-if="$page.props.auth?.user?.role !== 'customer'" class="hidden sm:flex items-center gap-1.5 lg:gap-2">
+                            <span class="hidden xl:inline text-xs font-bold" :class="$page.props.auth?.user?.is_on_duty ? 'text-green-600' : 'text-gray-400'">
                                 {{ $page.props.auth?.user?.is_on_duty ? 'ON DUTY' : 'OFF DUTY' }}
                             </span>
-                            <Link href="/profile/toggle-duty" method="post" as="button" class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none" :class="$page.props.auth?.user?.is_on_duty ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-700'" title="Toggle On Duty">
+                            <Link href="/profile/toggle-duty" method="post" as="button" class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none shrink-0" :class="$page.props.auth?.user?.is_on_duty ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-700'" :title="$page.props.auth?.user?.is_on_duty ? 'ON DUTY (Klik untuk ubah)' : 'OFF DUTY (Klik untuk ubah)'">
                                 <span class="apm-switch-thumb inline-block h-4 w-4 transform rounded-full bg-white transition-transform" :class="$page.props.auth?.user?.is_on_duty ? 'translate-x-6' : 'translate-x-1'"></span>
                             </Link>
                         </div>
                         <!-- User Menu -->
-                        <div class="flex items-center gap-3 pl-4 border-l border-gray-200 dark:border-gray-800">
-                            <div class="w-9 h-9 rounded-full bg-blue-100 dark:bg-blue-900/50 flex items-center justify-center text-sm font-bold text-blue-700 dark:text-blue-300">
+                        <div class="flex items-center gap-2 sm:gap-3 pl-2 sm:pl-3 lg:pl-4 border-l border-gray-200 dark:border-gray-800">
+                            <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-blue-100 dark:bg-blue-900/50 flex items-center justify-center text-xs sm:text-sm font-bold text-blue-700 dark:text-blue-300 shrink-0">
                                 {{ $page.props.auth?.user?.name?.charAt(0) || 'A' }}
                             </div>
-                            <div v-if="sidebarOpen" class="hidden md:block">
-                                <p class="text-sm font-bold text-gray-900 dark:text-gray-100 leading-tight">{{ $page.props.auth?.user?.name || 'Admin' }}</p>
+                            <div v-if="sidebarOpen" class="hidden lg:block">
+                                <p class="text-sm font-bold text-gray-900 dark:text-gray-100 leading-tight max-w-[140px] truncate">{{ $page.props.auth?.user?.name || 'Admin' }}</p>
                                 <p class="text-xs font-medium text-gray-500 dark:text-gray-400 capitalize mt-0.5">{{ $page.props.auth?.user?.role || 'admin' }}</p>
                             </div>
-                            <Link href="/logout" method="post" as="button" class="ml-2 p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors" title="Logout">
+                            <Link href="/logout" method="post" as="button" class="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors shrink-0" title="Logout">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
                             </Link>
                         </div>
@@ -558,7 +599,7 @@
             </header>
 
             <!-- Data Masking Preview Mode Ambient Banner (Super Admin) -->
-            <div v-if="$page.props.dataMasking?.preview_mode" class="mx-6 mt-4 print:hidden">
+            <div v-if="$page.props.dataMasking?.preview_mode" class="mx-3 sm:mx-6 mt-4 print:hidden">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:px-5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 text-white shadow-lg border border-amber-400/40 animate-fade-in-up">
                     <div class="flex items-center gap-3 min-w-0">
                         <span class="text-xl shrink-0">👁️</span>
@@ -579,25 +620,25 @@
             </div>
 
             <!-- Flash Messages -->
-            <div v-if="$page.props.flash?.success" class="mx-6 mt-4 print:hidden">
-                <div class="flex items-center gap-3 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 animate-fade-in-up">
+            <div v-if="$page.props.flash?.success" class="mx-3 sm:mx-6 mt-4 print:hidden">
+                <div class="flex items-center gap-3 p-3.5 sm:p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 animate-fade-in-up">
                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                     </svg>
-                    <span class="text-sm font-semibold">{{ $page.props.flash.success }}</span>
+                    <span class="text-xs sm:text-sm font-semibold">{{ $page.props.flash.success }}</span>
                 </div>
             </div>
-            <div v-if="$page.props.flash?.error" class="mx-6 mt-4 print:hidden">
-                <div class="flex items-center gap-3 p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 animate-fade-in-up">
+            <div v-if="$page.props.flash?.error" class="mx-3 sm:mx-6 mt-4 print:hidden">
+                <div class="flex items-center gap-3 p-3.5 sm:p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 animate-fade-in-up">
                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
                     </svg>
-                    <span class="text-sm font-semibold">{{ $page.props.flash.error }}</span>
+                    <span class="text-xs sm:text-sm font-semibold">{{ $page.props.flash.error }}</span>
                 </div>
             </div>
 
             <!-- Page Content -->
-            <div id="workspace-content" tabindex="-1" :class="[fullBleed ? 'workspace-full-bleed p-0 flex-1 w-full max-w-full min-w-0 flex flex-col overflow-hidden' : 'workspace-content p-4 sm:p-6 lg:p-8 flex-1 w-full max-w-full min-w-0 overflow-x-hidden print:p-0 print:overflow-visible']">
+            <div id="workspace-content" tabindex="-1" :class="[fullBleed ? 'workspace-full-bleed p-0 flex-1 w-full max-w-full min-w-0 flex flex-col overflow-hidden' : 'workspace-content p-3 sm:p-6 lg:p-8 flex-1 w-full max-w-full min-w-0 overflow-x-clip print:p-0 print:overflow-visible']">
                 <slot />
             </div>
 
@@ -649,7 +690,7 @@
             </div>
 
             <!-- In-App Notification Toast GPS Aktif -->
-            <div v-if="gpsToastMessage" class="fixed bottom-5 right-5 z-[9999] max-w-sm bg-gray-900 dark:bg-slate-800 text-white p-3.5 rounded-2xl shadow-2xl border border-gray-700 dark:border-slate-700 flex items-start gap-3 animate-slide-up">
+            <div v-if="gpsToastMessage" class="fixed bottom-4 right-3 left-3 sm:left-auto sm:bottom-5 sm:right-5 z-[9999] sm:max-w-sm bg-gray-900 dark:bg-slate-800 text-white p-3.5 rounded-2xl shadow-2xl border border-gray-700 dark:border-slate-700 flex items-start gap-3 animate-slide-up">
                 <div class="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 text-base">
                     📍
                 </div>
@@ -683,7 +724,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { Link, usePage, router } from '@inertiajs/vue3';
 import axios from 'axios';
 import AppLogo from '@/Components/AppLogo.vue';
@@ -725,9 +766,23 @@ const {
     saveScrollTop,
 } = useSidebarState();
 const mobileMenuOpen = ref(false);
+const isDesktopViewport = ref(typeof window !== 'undefined' ? window.innerWidth >= 1024 : true);
+const effectiveSidebarOpen = computed(() => !isDesktopViewport.value || sidebarOpen.value);
 const sidebarNav = ref(null);
 const searchInputRef = ref(null);
 const searchQuery = ref('');
+
+let desktopMediaQuery = null;
+const handleDesktopMediaChange = (e) => {
+    isDesktopViewport.value = e.matches;
+    if (e.matches) {
+        mobileMenuOpen.value = false;
+    }
+};
+
+watch(() => page.url, () => {
+    mobileMenuOpen.value = false;
+});
 
 // Baca tema langsung dari <html> agar ikon tidak berkedip saat render pertama
 const { isDarkMode, isDarkSidebar, toggleTheme, initTheme } = useTheme();
@@ -1907,8 +1962,11 @@ onMounted(() => {
     // Pastikan tema tersinkron (mis. jika diubah di tab lain)
     initTheme();
 
-    // Listener pintasan keyboard global (Ctrl+K dan /)
+    // Listener pintasan keyboard global (Ctrl+K dan /) + responsive drawer watcher
     if (typeof window !== 'undefined') {
+        desktopMediaQuery = window.matchMedia('(min-width: 1024px)');
+        isDesktopViewport.value = desktopMediaQuery.matches;
+        desktopMediaQuery.addEventListener('change', handleDesktopMediaChange);
         window.addEventListener('keydown', handleGlobalKeydown);
     }
 
@@ -1957,6 +2015,7 @@ onBeforeUnmount(() => {
     saveScrollPosition();
 
     if (typeof window !== 'undefined') {
+        desktopMediaQuery?.removeEventListener('change', handleDesktopMediaChange);
         window.removeEventListener('keydown', handleGlobalKeydown);
     }
 });

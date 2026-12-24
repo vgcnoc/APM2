@@ -215,25 +215,25 @@ html.dark .affiliate-workspace :is(table tbody tr:hover) { background-color: var
     .sales-sidebar { display: none; }
     .sales-workspace-main { margin-left: 0; }
     .sales-menu-toggle { display: grid; }
-    .sales-topbar { padding: 15px 24px; min-height: 68px; }
-    .sales-main-content { padding: 26px 24px; }
-    .sales-page-footer { padding: 0 24px 24px; }
+    .sales-topbar { padding: 14px 20px; min-height: 64px; }
+    .sales-main-content { padding: 20px; }
+    .sales-page-footer { padding: 0 20px 24px; }
 }
 @media (max-width: 600px) {
-    .sales-topbar { padding: 12px 16px; gap: 12px; }
-    .sales-breadcrumb { gap: 10px; font-size: 11px; }
+    .sales-topbar { padding: 10px 14px; gap: 8px; min-height: 60px; }
+    .sales-breadcrumb { gap: 8px; font-size: 12px; }
     .breadcrumb-root, .breadcrumb-chevron { display: none; }
-    .sales-topbar-actions { gap: 8px; }
-    .sales-admin-switch { padding: 9px 10px; }
+    .sales-topbar-actions { gap: 6px; }
+    .sales-admin-switch { padding: 8px 10px; }
     .sales-admin-switch > span { display: none; }
-    .sales-admin-switch::after { content: 'Admin'; font-size: 10px; }
+    .sales-admin-switch::after { content: 'Admin'; font-size: 11px; }
     .sales-admin-switch.is-reseller::after { content: 'Reseller'; }
     .sales-admin-switch.is-customer::after { content: 'Pelanggan'; }
-    .sales-booking-button { padding: 10px; }
+    .sales-booking-button { padding: 8px 11px; }
     .sales-booking-button > span { display: none; }
-    .sales-booking-button::after { content: 'Booking'; font-size: 10px; }
-    .sales-main-content { padding: 24px 16px; }
-    .sales-page-footer { padding: 0 16px 24px; flex-wrap: wrap; gap: 7px; }
+    .sales-booking-button::after { content: 'Booking'; font-size: 11px; }
+    .sales-main-content { padding: 16px 12px; }
+    .sales-page-footer { padding: 0 14px max(20px, env(safe-area-inset-bottom)); flex-wrap: wrap; gap: 7px; }
 }
 @media (prefers-reduced-motion: reduce) { .sales-mobile-panel { animation: none; } .sales-nav-link { transition: none; } }
 </style>

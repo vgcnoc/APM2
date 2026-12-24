@@ -276,8 +276,8 @@
                         </div>
                     </div>
 
-                    <div class="border border-gray-200 rounded-2xl overflow-hidden shadow-2xs">
-                        <table class="w-full text-left border-collapse text-xs">
+                    <div class="border border-gray-200 rounded-2xl overflow-x-auto shadow-2xs">
+                        <table class="w-full min-w-[680px] text-left border-collapse text-xs">
                             <thead>
                                 <tr class="bg-gray-50 border-b border-gray-200 text-gray-600 font-bold uppercase tracking-wider">
                                     <th class="px-4 py-3">Tab Menu</th>

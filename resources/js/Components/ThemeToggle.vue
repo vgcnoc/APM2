@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import { useTheme, getThemeById } from '@/Composables/useTheme';
 
@@ -17,6 +17,29 @@ const {
 
 const isOpen = ref(false);
 const dropdownRef = ref(null);
+const menuPanelRef = ref(null);
+const mobileShiftX = ref(0);
+
+const clampMenuPosition = async () => {
+    mobileShiftX.value = 0;
+    await nextTick();
+    const el = menuPanelRef.value;
+    if (!el || typeof window === 'undefined') return;
+    const rect = el.getBoundingClientRect();
+    const margin = 12;
+    if (rect.left < margin) {
+        mobileShiftX.value = Math.round(margin - rect.left);
+    } else if (rect.right > window.innerWidth - margin) {
+        mobileShiftX.value = Math.round(window.innerWidth - margin - rect.right);
+    }
+};
+
+const toggleDropdown = () => {
+    isOpen.value = !isOpen.value;
+    if (isOpen.value) {
+        clampMenuPosition();
+    }
+};
 
 const darkThemes = computed(() => themes.filter((t) => t.mode === 'dark'));
 const lightThemes = computed(() => themes.filter((t) => t.mode === 'light'));
@@ -68,7 +91,7 @@ onBeforeUnmount(() => {
     <div ref="dropdownRef" class="relative inline-block text-left">
         <button
             type="button"
-            @click="isOpen = !isOpen"
+            @click="toggleDropdown"
             class="theme-toggle inline-flex h-9 px-2.5 shrink-0 items-center justify-center gap-2 rounded-xl border transition-all cursor-pointer active:scale-95"
             :aria-expanded="isOpen"
             aria-haspopup="menu"
@@ -115,12 +138,14 @@ onBeforeUnmount(() => {
         >
             <div
                 v-if="isOpen"
+                ref="menuPanelRef"
                 role="menu"
-                class="absolute right-0 mt-2 w-[310px] sm:w-[370px] origin-top-right rounded-2xl border shadow-2xl p-3 z-50"
+                class="absolute right-0 mt-2 w-[min(350px,calc(100vw-24px))] sm:w-[370px] origin-top-right rounded-2xl border shadow-2xl p-3 z-50"
                 :style="{
                     backgroundColor: 'var(--ws-surface)',
                     borderColor: 'var(--ws-border)',
                     color: 'var(--ws-text)',
+                    transform: mobileShiftX ? `translateX(${mobileShiftX}px)` : undefined,
                 }"
             >
                 <!-- Header -->
