@@ -658,4 +658,75 @@ class CustomerActivationCustomFeesTest extends TestCase
         $this->assertFalse($cfg['survey']['default_apply']);
         $this->assertCount(2, $cfg['pasang']['options']);
     }
+
+    public function test_edit_activation_syncs_pending_fees_and_protects_paid_payroll(): void
+    {
+        $this->actingAs($this->admin);
+
+        // Activate customer initially with default fees
+        $cust = $this->makePendingCustomer('FEE-EDIT-1', $this->employeeSales->id);
+        $this->post(route('customers.activate', $cust->id), [
+            'activation_date' => '2026-12-05',
+            'billing_type' => 'prabayar',
+            'service_status' => 'berbayar',
+            'psb_payment_status' => 'free',
+        ])->assertRedirect();
+
+        // Mark Fee Survey as already paid on payroll (must remain untouched!)
+        Incentive::where('reference_id', 'survey_cust_' . $cust->id . '_user_' . $this->surveyor->id)
+            ->update(['status' => 'paid']);
+
+        // Edit activation: increase Fee Booking 35k -> 45k, toggle Fee Pasang OFF, try disabling paid Fee Survey (ignored)
+        $this->post(route('customers.update-activation', $cust->id), [
+            'activation_date' => '2026-12-05',
+            'service_status' => 'berbayar',
+            'billing_type' => 'prabayar',
+            'sync_fees' => true,
+            'apply_fee_booking' => true,
+            'fee_booking_amount' => 45000,
+            'apply_fee_survey' => false,
+            'fee_survey_amount' => 0,
+            'apply_fee_pasang' => false,
+            'fee_pasang_amount' => 0,
+        ])->assertRedirect();
+
+        $this->assertEquals(45000.0, (float) Incentive::where('reference_id', 'booking_cust_' . $cust->id)->value('amount'));
+        $this->assertEquals(45000.0, (float) AffiliateCommission::where('customer_id', $cust->id)->where('type', 'booking')->value('amount'));
+        // Paid survey stays locked
+        $this->assertEquals(15000.0, (float) Incentive::where('reference_id', 'survey_cust_' . $cust->id . '_user_' . $this->surveyor->id)->value('amount'));
+        // Pending install incentives removed when toggled OFF
+        $this->assertEquals(0, Incentive::where('reference_id', 'like', 'install_cust_' . $cust->id . '_user_%')->count());
+
+        // External affiliate edit adjusts wallet balance cleanly
+        $custAff = $this->makePendingCustomer('FEE-EDIT-AFF', $this->externalAffiliate->id);
+        $this->post(route('customers.activate', $custAff->id), [
+            'activation_date' => '2026-12-05',
+            'billing_type' => 'prabayar',
+            'service_status' => 'berbayar',
+            'psb_payment_status' => 'free',
+            'apply_fee_booking' => true,
+            'fee_booking_amount' => 30000,
+            'apply_fee_survey' => false,
+            'apply_fee_pasang' => false,
+        ])->assertRedirect();
+
+        $this->assertEquals(30000.0, (float) AffiliateProfile::where('user_id', $this->externalAffiliate->id)->value('balance'));
+
+        $this->post(route('customers.update-activation', $custAff->id), [
+            'activation_date' => '2026-12-05',
+            'service_status' => 'berbayar',
+            'billing_type' => 'prabayar',
+            'sync_fees' => true,
+            'apply_fee_booking' => true,
+            'fee_booking_amount' => 50000,
+            'apply_fee_survey' => true,
+            'fee_survey_amount' => 20000,
+            'apply_fee_pasang' => true,
+            'fee_pasang_amount' => 40000,
+        ])->assertRedirect();
+
+        $this->assertEquals(50000.0, (float) AffiliateProfile::where('user_id', $this->externalAffiliate->id)->value('balance'));
+        $this->assertEquals(20000.0, (float) Incentive::where('reference_id', 'survey_cust_' . $custAff->id . '_user_' . $this->surveyor->id)->value('amount'));
+        $this->assertEquals(40000.0, (float) Incentive::where('reference_id', 'install_cust_' . $custAff->id . '_user_' . $this->techA->id)->value('amount'));
+    }
 }

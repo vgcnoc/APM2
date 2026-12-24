@@ -1067,236 +1067,17 @@
                             <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-200 text-blue-900 whitespace-nowrap">Bebas Fee</span>
                         </div>
 
-                        <!-- Rincian & Kustomisasi Insentif Otomatis (Booking, Survey, Pasang) -->
-                        <div v-if="!isResellerVoucher && customerIncentivesPreview.hasAny" class="bg-gradient-to-br from-emerald-50/90 via-teal-50/50 to-slate-50 p-4 rounded-xl border border-emerald-200 shadow-xs space-y-3">
-                            <div class="flex items-center justify-between border-b border-emerald-100 pb-2.5 gap-2 flex-wrap">
-                                <div class="flex items-center gap-2">
-                                    <div class="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center text-sm shadow-xs font-bold">
-                                        ⚡
-                                    </div>
-                                    <div>
-                                        <h4 class="text-xs font-bold text-emerald-950 uppercase tracking-wider">Rincian &amp; Penyesuaian Fee Aktivasi</h4>
-                                        <p class="text-[10px] text-emerald-700">
-                                            {{ customerIncentivesPreview.booking?.destination === 'wallet'
-                                                ? 'Sesuaikan fee per pelanggan. Fee Booking masuk Dompet Afiliasi; Survey &amp; Pasang masuk Insentif.'
-                                                : 'Sesuaikan aktif/nominal Fee Booking, Survey &amp; Pasang per kebutuhan pelanggan ini.' }}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div class="text-right">
-                                    <span class="text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-emerald-600 text-white shadow-2xs">
-                                        Total: {{ formatRupiah(customerIncentivesPreview.totalAmount) }}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div class="space-y-2.5 text-xs">
-                                <!-- 1. Fee Booking (Sales / Affiliate) -->
-                                <div class="p-2.5 rounded-lg bg-white/90 border border-emerald-100 space-y-2">
-                                    <div class="flex items-center justify-between gap-2 flex-wrap">
-                                        <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-                                            <input
-                                                type="checkbox"
-                                                v-model="activationForm.apply_fee_booking"
-                                                :disabled="!customerIncentivesPreview.canEditBooking"
-                                                class="rounded border-emerald-300 text-emerald-600 focus:ring-emerald-500 disabled:opacity-50"
-                                            />
-                                            <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-                                            <span class="text-[11px] font-bold text-emerald-900">
-                                                {{ customerIncentivesPreview.booking?.destination === 'wallet' ? 'Komisi Booking (Affiliate)' : 'Fee Booking (Sales / Referral)' }}
-                                            </span>
-                                            <span v-if="masterFeeConfig?.booking?.mode === 'Manual'" class="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">Mode Manual</span>
-                                            <span v-else-if="masterFeeConfig?.booking && !masterFeeConfig.booking.is_active" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold">Nonaktif di Master Fee</span>
-                                        </label>
-                                        <span v-if="customerIncentivesPreview.booking" class="font-mono font-bold text-emerald-700">
-                                            {{ formatRupiah(customerIncentivesPreview.booking.amount) }}
-                                        </span>
-                                        <span v-else class="text-[10px] text-slate-400 font-semibold italic">
-                                            {{ customerIncentivesPreview.bookingDisabledReason || 'Rp 0 (Tidak Diterapkan)' }}
-                                        </span>
-                                    </div>
-
-                                    <div v-if="customerIncentivesPreview.canEditBooking && activationForm.apply_fee_booking" class="pl-5 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                                        <div v-if="masterFeeConfig?.booking?.options?.length" class="sm:col-span-6">
-                                            <select
-                                                @change="applyMasterFeePreset('booking', $event)"
-                                                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-[11px] text-slate-700 focus:ring-1 focus:ring-emerald-500"
-                                            >
-                                                <option value="">— Pilih Master Fee Booking —</option>
-                                                <option v-for="opt in masterFeeConfig.booking.options" :key="'mb-' + opt.id" :value="opt.nominal">
-                                                    {{ opt.name }} ({{ formatRupiah(opt.nominal) }} • {{ opt.mode }})
-                                                </option>
-                                            </select>
-                                        </div>
-                                        <div :class="masterFeeConfig?.booking?.options?.length ? 'sm:col-span-6' : 'sm:col-span-12'" class="flex items-center gap-1.5">
-                                            <span class="text-[10px] text-slate-500 font-semibold">Rp</span>
-                                            <input
-                                                type="number"
-                                                min="0"
-                                                step="1000"
-                                                v-model.number="activationForm.fee_booking_amount"
-                                                placeholder="Nominal Fee Booking"
-                                                class="w-full bg-white border border-emerald-200 rounded-lg px-2.5 py-1 text-[11px] font-mono font-bold text-emerald-900 focus:ring-1 focus:ring-emerald-500"
-                                            />
-                                            <button
-                                                type="button"
-                                                @click="resetFeeToDefault('booking')"
-                                                title="Kembalikan ke tarif standar"
-                                                class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600 whitespace-nowrap"
-                                            >
-                                                Default
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <div v-if="customerIncentivesPreview.booking" class="flex items-center justify-between text-[11px] text-slate-600 pl-5 gap-2 flex-wrap">
-                                        <span>
-                                            {{ customerIncentivesPreview.booking.name }}
-                                            <span class="text-[10px] text-slate-400">({{ customerIncentivesPreview.booking.role || 'Sales' }})</span>
-                                            <span v-if="customerIncentivesPreview.booking.referralCode" class="ml-1 font-mono text-[10px] text-indigo-600 font-semibold">[{{ customerIncentivesPreview.booking.referralCode }}]</span>
-                                        </span>
-                                        <span v-if="customerIncentivesPreview.booking.destination === 'wallet'" class="text-[10px] text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200 font-semibold">
-                                            Masuk Dompet Afiliasi
-                                        </span>
-                                        <span v-else class="text-[10px] text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                                            Masuk Insentif Payroll
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <!-- 2. Fee Survey (Surveyor) -->
-                                <div class="p-2.5 rounded-lg bg-white/90 border border-emerald-100 space-y-2">
-                                    <div class="flex items-center justify-between gap-2 flex-wrap">
-                                        <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-                                            <input
-                                                type="checkbox"
-                                                v-model="activationForm.apply_fee_survey"
-                                                :disabled="!customerIncentivesPreview.canEditSurvey"
-                                                class="rounded border-emerald-300 text-emerald-600 focus:ring-emerald-500 disabled:opacity-50"
-                                            />
-                                            <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                                            <span class="text-[11px] font-bold text-emerald-900">Fee Survey</span>
-                                            <span v-if="masterFeeConfig?.survey?.mode === 'Manual'" class="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">Mode Manual</span>
-                                            <span v-else-if="masterFeeConfig?.survey && !masterFeeConfig.survey.is_active" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold">Nonaktif di Master Fee</span>
-                                        </label>
-                                        <span v-if="customerIncentivesPreview.surveys.length > 0" class="font-mono font-bold text-emerald-700">
-                                            {{ formatRupiah(customerIncentivesPreview.surveys.reduce((sum, s) => sum + s.amount, 0)) }}
-                                        </span>
-                                        <span v-else class="text-[10px] text-slate-400 font-semibold italic">
-                                            {{ customerIncentivesPreview.surveyDisabledReason || 'Rp 0 (Tanpa Survey)' }}
-                                        </span>
-                                    </div>
-
-                                    <div v-if="customerIncentivesPreview.canEditSurvey && activationForm.apply_fee_survey" class="pl-5 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                                        <div v-if="masterFeeConfig?.survey?.options?.length" class="sm:col-span-6">
-                                            <select
-                                                @change="applyMasterFeePreset('survey', $event)"
-                                                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-[11px] text-slate-700 focus:ring-1 focus:ring-emerald-500"
-                                            >
-                                                <option value="">— Pilih Master Fee Survey —</option>
-                                                <option v-for="opt in masterFeeConfig.survey.options" :key="'ms-' + opt.id" :value="opt.nominal">
-                                                    {{ opt.name }} ({{ formatRupiah(opt.nominal) }} • {{ opt.mode }})
-                                                </option>
-                                            </select>
-                                        </div>
-                                        <div :class="masterFeeConfig?.survey?.options?.length ? 'sm:col-span-6' : 'sm:col-span-12'" class="flex items-center gap-1.5">
-                                            <span class="text-[10px] text-slate-500 font-semibold">Rp</span>
-                                            <input
-                                                type="number"
-                                                min="0"
-                                                step="1000"
-                                                v-model.number="activationForm.fee_survey_amount"
-                                                placeholder="Nominal Fee Survey / surveyor"
-                                                class="w-full bg-white border border-emerald-200 rounded-lg px-2.5 py-1 text-[11px] font-mono font-bold text-emerald-900 focus:ring-1 focus:ring-emerald-500"
-                                            />
-                                            <button
-                                                type="button"
-                                                @click="resetFeeToDefault('survey')"
-                                                title="Kembalikan ke tarif standar"
-                                                class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600 whitespace-nowrap"
-                                            >
-                                                Default
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <div v-if="customerIncentivesPreview.surveys.length > 0" class="space-y-1 pl-5">
-                                        <div v-for="s in customerIncentivesPreview.surveys" :key="'srv-' + s.id" class="flex items-center justify-between text-[11px] text-slate-600">
-                                            <span>{{ s.name }} <span class="text-[10px] text-slate-400">({{ s.role || 'Surveyor' }})</span></span>
-                                            <span class="font-mono text-emerald-700 font-semibold">{{ formatRupiah(s.amount) }}</span>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- 3. Fee Instalasi / Pasang (Teknisi) -->
-                                <div class="p-2.5 rounded-lg bg-white/90 border border-emerald-100 space-y-2">
-                                    <div class="flex items-center justify-between gap-2 flex-wrap">
-                                        <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-                                            <input
-                                                type="checkbox"
-                                                v-model="activationForm.apply_fee_pasang"
-                                                :disabled="!customerIncentivesPreview.canEditPasang"
-                                                class="rounded border-emerald-300 text-emerald-600 focus:ring-emerald-500 disabled:opacity-50"
-                                            />
-                                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                                            <span class="text-[11px] font-bold text-emerald-900">Fee Pasang / Instalasi (Teknisi)</span>
-                                            <span v-if="masterFeeConfig?.pasang?.mode === 'Manual'" class="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">Mode Manual</span>
-                                            <span v-else-if="masterFeeConfig?.pasang && !masterFeeConfig.pasang.is_active" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold">Nonaktif di Master Fee</span>
-                                        </label>
-                                        <span v-if="customerIncentivesPreview.installers.length > 0" class="font-mono font-bold text-emerald-700">
-                                            {{ formatRupiah(customerIncentivesPreview.installers.reduce((sum, i) => sum + i.amount, 0)) }}
-                                        </span>
-                                        <span v-else class="text-[10px] text-slate-400 font-semibold italic">
-                                            {{ customerIncentivesPreview.pasangDisabledReason || 'Rp 0 (Belum ada Teknisi)' }}
-                                        </span>
-                                    </div>
-
-                                    <div v-if="customerIncentivesPreview.canEditPasang && activationForm.apply_fee_pasang" class="pl-5 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                                        <div v-if="masterFeeConfig?.pasang?.options?.length" class="sm:col-span-6">
-                                            <select
-                                                @change="applyMasterFeePreset('pasang', $event)"
-                                                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-[11px] text-slate-700 focus:ring-1 focus:ring-emerald-500"
-                                            >
-                                                <option value="">— Pilih Master Fee Pasang —</option>
-                                                <option v-for="opt in masterFeeConfig.pasang.options" :key="'mp-' + opt.id" :value="opt.nominal">
-                                                    {{ opt.name }} ({{ formatRupiah(opt.nominal) }} • {{ opt.mode }})
-                                                </option>
-                                            </select>
-                                        </div>
-                                        <div :class="masterFeeConfig?.pasang?.options?.length ? 'sm:col-span-6' : 'sm:col-span-12'" class="flex items-center gap-1.5">
-                                            <span class="text-[10px] text-slate-500 font-semibold">Rp</span>
-                                            <input
-                                                type="number"
-                                                min="0"
-                                                step="1000"
-                                                v-model="activationForm.fee_pasang_amount"
-                                                placeholder="Sesuai tarif teknisi / Master Fee"
-                                                class="w-full bg-white border border-emerald-200 rounded-lg px-2.5 py-1 text-[11px] font-mono font-bold text-emerald-900 focus:ring-1 focus:ring-emerald-500"
-                                            />
-                                            <button
-                                                type="button"
-                                                @click="resetFeeToDefault('pasang')"
-                                                title="Kembalikan ke tarif standar"
-                                                class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600 whitespace-nowrap"
-                                            >
-                                                Default
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <div v-if="customerIncentivesPreview.installers.length > 0" class="space-y-1 pl-5">
-                                        <div v-for="t in customerIncentivesPreview.installers" :key="'inst-' + t.id" class="flex items-center justify-between text-[11px] text-slate-600">
-                                            <span>{{ t.name }} <span class="text-[10px] text-slate-400">({{ t.role || 'Teknisi' }})</span></span>
-                                            <span class="font-mono text-emerald-700 font-semibold">{{ formatRupiah(t.amount) }}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <p class="text-[10px] text-emerald-800 leading-tight">
-                                💡 <em>Anda dapat mencentang/menonaktifkan maupun menyesuaikan nominal setiap fee sesuai kebutuhan sebelum mengaktivasi. Setiap teknisi instalasi menerima nominal penuh masing-masing.</em>
-                            </p>
-                        </div>
+                        <!-- Modul Fee Booking, Survey & Instalasi (Selalu Tampil untuk Non-Reseller-Voucher) -->
+                        <ActivationFeePanel
+                            v-if="!isResellerVoucher"
+                            :preview="customerIncentivesPreview"
+                            :form="activationForm"
+                            :customer="activeCustomer"
+                            :master-fee-config="masterFeeConfig"
+                            :master-fees="masterFees"
+                            :master-fee-pasang="masterFeePasang"
+                            :is-edit-mode="false"
+                        />
 
                         <!-- Simulasi Tagihan Invoice Pertama (Hanya Berbayar & Gratis, Bukan Reseller Voucher) -->
                         <div v-if="!isResellerVoucher && invoiceSimulation && activationForm.service_status !== 'free_home'" class="bg-gradient-to-br from-slate-50 via-purple-50/40 to-slate-50 p-4 rounded-xl border border-purple-200/90 shadow-sm space-y-3">
@@ -2025,6 +1806,18 @@
                                 </div>
                             </div>
 
+                            <!-- Modul Fee Booking, Survey & Instalasi pada Edit Konfigurasi Aktivasi -->
+                            <ActivationFeePanel
+                                v-if="!isEditResellerVoucher"
+                                :preview="editIncentivesPreview"
+                                :form="editForm"
+                                :customer="editCustomer"
+                                :master-fee-config="masterFeeConfig"
+                                :master-fees="masterFees"
+                                :master-fee-pasang="masterFeePasang"
+                                :is-edit-mode="true"
+                            />
+
                             <!-- Banner Bypass PPPoE & Hotspot Radius untuk Free Home -->
                             <div v-if="editForm.service_status === 'free_home'" class="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
                                 <div class="flex items-center gap-2 text-slate-800">
@@ -2562,6 +2355,7 @@ import { Link, router, useForm , usePage} from '@inertiajs/vue3';
 import axios from 'axios';
 import Swal from 'sweetalert2';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import ActivationFeePanel from '@/Components/Customers/ActivationFeePanel.vue';
 import PipelineGuideCard from '@/Components/Customers/PipelineGuideCard.vue';
 import DataTable from '@/Components/DataTable.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
@@ -2952,6 +2746,13 @@ const editForm = useForm({
     hotspot_user: '',
     hotspot_password: '',
     hotspot_vlan_id: '',
+    sync_fees: true,
+    apply_fee_booking: false,
+    fee_booking_amount: 35000,
+    apply_fee_survey: false,
+    fee_survey_amount: 15000,
+    apply_fee_pasang: false,
+    fee_pasang_amount: '',
 });
 
 function openEditActivationModal(customer) {
@@ -3009,6 +2810,37 @@ function openEditActivationModal(customer) {
     editForm.hotspot_user = customer.ont?.hotspot_user || '';
     editForm.hotspot_password = customer.ont?.hotspot_password || '';
     editForm.hotspot_vlan_id = customer.ont?.hotspot_vlan_id || defaultHsVlan || '';
+
+    const rec = customer.recorded_fees || {};
+    const bookingCfg = props.masterFeeConfig?.booking || {};
+    const surveyCfg = props.masterFeeConfig?.survey || {};
+    const pasangCfg = props.masterFeeConfig?.pasang || {};
+    const resolvedBookingDef = customer.affiliate_info
+        ? (Number(customer.affiliate_info.booking_commission_rate) > 0 ? Number(customer.affiliate_info.booking_commission_rate) : Number(bookingCfg.default ?? props.masterFees?.booking ?? 35000))
+        : (Number(customer.sales?.booking_fee) > 0 ? Number(customer.sales.booking_fee) : Number(bookingCfg.default ?? props.masterFees?.booking ?? 35000));
+    const resolvedSurveyDef = Number(surveyCfg.default ?? props.masterFees?.survey ?? 15000);
+    const resolvedPasangDef = Number(pasangCfg.default ?? props.masterFees?.pasang ?? props.masterFeePasang ?? 35000);
+    const editInstallTechs = Array.isArray(customer.technician_schedules)
+        ? customer.technician_schedules.filter(s => s.type === 'installation' && s.technician).map(s => s.technician)
+        : [];
+    const editHasCustomTechRate = editInstallTechs.some(t => Number(t.installation_fee) > 0 && Number(t.installation_fee) !== resolvedPasangDef);
+
+    editForm.sync_fees = true;
+    editForm.apply_fee_booking = !isReseller && Boolean(rec.booking?.has_record);
+    editForm.fee_booking_amount = rec.booking?.has_record && rec.booking.amount !== null && rec.booking.amount !== undefined
+        ? Number(rec.booking.amount)
+        : resolvedBookingDef;
+
+    editForm.apply_fee_survey = !isReseller && Boolean(rec.survey?.has_record);
+    editForm.fee_survey_amount = rec.survey?.has_record && rec.survey.amount !== null && rec.survey.amount !== undefined
+        ? Number(rec.survey.amount)
+        : resolvedSurveyDef;
+
+    editForm.apply_fee_pasang = !isReseller && Boolean(rec.pasang?.has_record);
+    editForm.fee_pasang_amount = rec.pasang?.has_record
+        ? (rec.pasang.amount !== null && rec.pasang.amount !== undefined ? Number(rec.pasang.amount) : '')
+        : (editHasCustomTechRate ? '' : resolvedPasangDef);
+
     editPppoeStatus.value = 'idle';
     editPppoeConflictMessage.value = '';
     showEditModal.value = true;
@@ -3412,8 +3244,7 @@ const isActivationOperationalEligible = computed(() => {
     return String(refDate).slice(0, 10) >= '2026-10-01';
 });
 
-const customerIncentivesPreview = computed(() => {
-    const cust = activeCustomer.value;
+const buildIncentivesPreview = (cust, form, isReseller, isEditMode = false) => {
     if (!cust) {
         return {
             booking: null,
@@ -3423,15 +3254,18 @@ const customerIncentivesPreview = computed(() => {
             canEditBooking: false,
             canEditSurvey: false,
             canEditPasang: false,
+            bookingLocked: false,
+            surveyLocked: false,
+            pasangLocked: false,
             surveys: [],
             installers: [],
             totalAmount: 0,
             hasAny: false,
-            isMigrated: false
+            isMigrated: false,
         };
     }
 
-    if (isResellerVoucher.value) {
+    if (isReseller) {
         return {
             booking: null,
             bookingDisabledReason: null,
@@ -3440,14 +3274,22 @@ const customerIncentivesPreview = computed(() => {
             canEditBooking: false,
             canEditSurvey: false,
             canEditPasang: false,
+            bookingLocked: false,
+            surveyLocked: false,
+            pasangLocked: false,
             surveys: [],
             installers: [],
             totalAmount: 0,
             hasAny: false,
             isMigrated: false,
-            isResellerVoucher: true
+            isResellerVoucher: true,
         };
     }
+
+    const rec = cust.recorded_fees || {};
+    const bookingLocked = Boolean(rec.booking?.is_locked);
+    const surveyLocked = Boolean(rec.survey?.is_locked);
+    const pasangLocked = Boolean(rec.pasang?.is_locked);
 
     const affInfo = cust.affiliate_info || null;
     const bookingCfg = props.masterFeeConfig?.booking || {};
@@ -3457,17 +3299,17 @@ const customerIncentivesPreview = computed(() => {
     const masterSurvey = Number(surveyCfg.default ?? props.masterFees?.survey ?? 15000);
     const masterPasang = Number(pasangCfg.default ?? props.masterFees?.pasang ?? props.masterFeePasang ?? 35000);
 
-    const serviceIsPaid = activationForm.service_status === 'berbayar';
+    const refDate = form.activation_date || cust.activation_date || cust.registration_date || cust.created_at;
+    const opEligible = refDate ? String(refDate).slice(0, 10) >= '2026-10-01' : Boolean(affInfo?.is_operational_fee_eligible);
+
+    const serviceIsPaid = form.service_status === 'berbayar';
     const feeBookingFeature = affInfo ? Boolean(affInfo.fee_booking_enabled) : (bookingCfg.feature_enabled !== false);
     const feeSurveyFeature = surveyCfg.feature_enabled !== false;
     const feePasangFeature = pasangCfg.feature_enabled !== false;
-    const opEligible = isActivationOperationalEligible.value;
     const hasSalesOrAff = Boolean(cust.sales || affInfo?.referrer_id);
     const isMigrated = Boolean(cust.is_migrated);
 
-    const canEditBooking = hasSalesOrAff && serviceIsPaid && feeBookingFeature && opEligible && (
-        !isMigrated || Boolean(affInfo ? (affInfo.is_affiliate_booking && !affInfo.is_internal_employee) : (cust.sales?.role === 'affiliate'))
-    );
+    const canEditBooking = hasSalesOrAff && serviceIsPaid && feeBookingFeature && opEligible && !bookingLocked;
 
     const buildBookingPreview = () => {
         if (!hasSalesOrAff) {
@@ -3479,14 +3321,11 @@ const customerIncentivesPreview = computed(() => {
         if (!feeBookingFeature) {
             return { item: null, reason: 'Rp 0 (Fitur Fee Booking Nonaktif)' };
         }
-        if (!opEligible) {
+        if (!opEligible && !rec.booking?.has_record) {
             return { item: null, reason: 'Rp 0 (Aktivasi Pra-Oktober 2026)' };
         }
-        if (!canEditBooking) {
-            return { item: null, reason: 'Rp 0 (Migrasi Internal)' };
-        }
-        if (!activationForm.apply_fee_booking) {
-            return { item: null, reason: 'Rp 0 (Dinonaktifkan saat aktivasi)' };
+        if (!form.apply_fee_booking && !bookingLocked) {
+            return { item: null, reason: isEditMode ? 'Rp 0 (Belum Tercatat / Nonaktif)' : 'Rp 0 (Dinonaktifkan saat aktivasi)' };
         }
 
         const isAffBooking = Boolean(affInfo?.is_affiliate_booking);
@@ -3497,10 +3336,12 @@ const customerIncentivesPreview = computed(() => {
             ? Number(affInfo.booking_commission_rate || 0)
             : (Number(cust.sales?.booking_fee) > 0 ? Number(cust.sales.booking_fee) : masterBooking);
 
-        const rawOverride = activationForm.fee_booking_amount;
-        const rate = (rawOverride !== '' && rawOverride !== null && rawOverride !== undefined && !isNaN(Number(rawOverride)))
-            ? Math.max(0, Number(rawOverride))
-            : defaultRate;
+        const rawOverride = form.fee_booking_amount;
+        const rate = bookingLocked && rec.booking?.amount !== undefined && rec.booking?.amount !== null
+            ? Number(rec.booking.amount)
+            : ((rawOverride !== '' && rawOverride !== null && rawOverride !== undefined && !isNaN(Number(rawOverride)))
+                ? Math.max(0, Number(rawOverride))
+                : defaultRate);
 
         if (rate <= 0) {
             return { item: null, reason: 'Rp 0' };
@@ -3524,85 +3365,85 @@ const customerIncentivesPreview = computed(() => {
 
     // 2. Fee Survey (Surveyor)
     const surveyMap = new Map();
-    if (!isMigrated) {
-        if (Array.isArray(cust.surveys)) {
-            cust.surveys.forEach(s => {
-                if (s.surveyor && !surveyMap.has(s.surveyor.id)) {
-                    surveyMap.set(s.surveyor.id, {
-                        id: s.surveyor.id,
-                        name: s.surveyor.name,
-                        role: s.surveyor.role || 'Surveyor',
-                    });
-                }
-            });
-        }
-        if (Array.isArray(cust.technician_schedules)) {
-            cust.technician_schedules.filter(s => s.type === 'survey' && s.technician).forEach(s => {
-                if (!surveyMap.has(s.technician_id)) {
-                    surveyMap.set(s.technician_id, {
-                        id: s.technician.id,
-                        name: s.technician.name,
-                        role: s.technician.role || 'Surveyor',
-                    });
-                }
-            });
-        }
+    if (Array.isArray(cust.surveys)) {
+        cust.surveys.forEach(s => {
+            if (s.surveyor && !surveyMap.has(s.surveyor.id)) {
+                surveyMap.set(s.surveyor.id, {
+                    id: s.surveyor.id,
+                    name: s.surveyor.name,
+                    role: s.surveyor.role || 'Surveyor',
+                });
+            }
+        });
+    }
+    if (Array.isArray(cust.technician_schedules)) {
+        cust.technician_schedules.filter(s => s.type === 'survey' && s.technician).forEach(s => {
+            if (!surveyMap.has(s.technician_id)) {
+                surveyMap.set(s.technician_id, {
+                    id: s.technician.id,
+                    name: s.technician.name,
+                    role: s.technician.role || 'Surveyor',
+                });
+            }
+        });
     }
     const rawSurveyors = Array.from(surveyMap.values());
-    const canEditSurvey = !isMigrated && rawSurveyors.length > 0 && feeSurveyFeature && opEligible;
-    const rawSurveyAmt = activationForm.fee_survey_amount;
+    const canEditSurvey = rawSurveyors.length > 0 && feeSurveyFeature && opEligible && !surveyLocked;
+    const rawSurveyAmt = form.fee_survey_amount;
     const resolvedSurveyAmt = (rawSurveyAmt !== '' && rawSurveyAmt !== null && rawSurveyAmt !== undefined && !isNaN(Number(rawSurveyAmt)))
         ? Math.max(0, Number(rawSurveyAmt))
         : masterSurvey;
 
     let surveyDisabledReason = null;
-    if (isMigrated) surveyDisabledReason = 'Rp 0 (Migrasi Internal)';
-    else if (rawSurveyors.length === 0) surveyDisabledReason = 'Rp 0 (Tanpa Survey)';
+    if (rawSurveyors.length === 0) surveyDisabledReason = 'Rp 0 (Tanpa Surveyor)';
     else if (!feeSurveyFeature) surveyDisabledReason = 'Rp 0 (Fitur Fee Survey Nonaktif)';
-    else if (!opEligible) surveyDisabledReason = 'Rp 0 (Aktivasi Pra-Oktober 2026)';
-    else if (!activationForm.apply_fee_survey) surveyDisabledReason = 'Rp 0 (Dinonaktifkan saat aktivasi)';
+    else if (!opEligible && !rec.survey?.has_record) surveyDisabledReason = 'Rp 0 (Aktivasi Pra-Oktober 2026)';
+    else if (!form.apply_fee_survey && !surveyLocked) surveyDisabledReason = isEditMode ? 'Rp 0 (Belum Tercatat / Nonaktif)' : 'Rp 0 (Dinonaktifkan saat aktivasi)';
     else if (resolvedSurveyAmt <= 0) surveyDisabledReason = 'Rp 0';
 
-    const surveys = (canEditSurvey && activationForm.apply_fee_survey && resolvedSurveyAmt > 0)
-        ? rawSurveyors.map(s => ({ ...s, amount: resolvedSurveyAmt }))
+    const surveys = ((canEditSurvey && form.apply_fee_survey && resolvedSurveyAmt > 0) || surveyLocked)
+        ? rawSurveyors.map(s => ({
+            ...s,
+            amount: surveyLocked && rec.survey?.amount ? Number(rec.survey.amount) : resolvedSurveyAmt,
+        }))
         : [];
 
     // 3. Fee Instalasi / Pasang (Teknisi)
     const installMap = new Map();
-    if (!isMigrated && Array.isArray(cust.technician_schedules)) {
+    if (Array.isArray(cust.technician_schedules)) {
         cust.technician_schedules.filter(s => s.type === 'installation' && s.technician).forEach(s => {
             if (!installMap.has(s.technician_id)) {
                 const defaultTechFee = Number(s.technician.installation_fee) > 0 ? Number(s.technician.installation_fee) : masterPasang;
+                const savedUserFee = rec.pasang?.by_user?.[String(s.technician_id)]?.amount;
                 installMap.set(s.technician_id, {
                     id: s.technician.id,
                     name: s.technician.name,
                     role: s.technician.role || 'Teknisi',
-                    defaultAmount: defaultTechFee,
+                    defaultAmount: savedUserFee !== undefined ? Number(savedUserFee) : defaultTechFee,
                 });
             }
         });
     }
     const rawInstallers = Array.from(installMap.values());
-    const canEditPasang = !isMigrated && rawInstallers.length > 0 && feePasangFeature && opEligible;
-    const rawPasangAmt = activationForm.fee_pasang_amount;
+    const canEditPasang = rawInstallers.length > 0 && feePasangFeature && opEligible && !pasangLocked;
+    const rawPasangAmt = form.fee_pasang_amount;
     const hasCustomPasangAmt = rawPasangAmt !== '' && rawPasangAmt !== null && rawPasangAmt !== undefined && !isNaN(Number(rawPasangAmt));
     const overridePasangAmt = hasCustomPasangAmt ? Math.max(0, Number(rawPasangAmt)) : null;
 
     let pasangDisabledReason = null;
-    if (isMigrated) pasangDisabledReason = 'Rp 0 (Migrasi Internal)';
-    else if (rawInstallers.length === 0) pasangDisabledReason = 'Rp 0 (Belum ada Teknisi)';
+    if (rawInstallers.length === 0) pasangDisabledReason = 'Rp 0 (Belum ada Teknisi)';
     else if (!feePasangFeature) pasangDisabledReason = 'Rp 0 (Fitur Fee Pasang Nonaktif)';
-    else if (!opEligible) pasangDisabledReason = 'Rp 0 (Aktivasi Pra-Oktober 2026)';
-    else if (!activationForm.apply_fee_pasang) pasangDisabledReason = 'Rp 0 (Dinonaktifkan saat aktivasi)';
+    else if (!opEligible && !rec.pasang?.has_record) pasangDisabledReason = 'Rp 0 (Aktivasi Pra-Oktober 2026)';
+    else if (!form.apply_fee_pasang && !pasangLocked) pasangDisabledReason = isEditMode ? 'Rp 0 (Belum Tercatat / Nonaktif)' : 'Rp 0 (Dinonaktifkan saat aktivasi)';
     else if (overridePasangAmt !== null && overridePasangAmt <= 0) pasangDisabledReason = 'Rp 0';
 
-    const installers = (canEditPasang && activationForm.apply_fee_pasang)
+    const installers = ((canEditPasang && form.apply_fee_pasang) || pasangLocked)
         ? rawInstallers
             .map(i => ({
                 id: i.id,
                 name: i.name,
                 role: i.role,
-                amount: overridePasangAmt !== null ? overridePasangAmt : i.defaultAmount,
+                amount: (!pasangLocked && overridePasangAmt !== null) ? overridePasangAmt : i.defaultAmount,
             }))
             .filter(i => i.amount > 0)
         : [];
@@ -3620,13 +3461,24 @@ const customerIncentivesPreview = computed(() => {
         canEditBooking,
         canEditSurvey,
         canEditPasang,
+        bookingLocked,
+        surveyLocked,
+        pasangLocked,
         surveys,
         installers,
         totalAmount,
         hasAny: Boolean(hasSalesOrAff || rawSurveyors.length > 0 || rawInstallers.length > 0),
         isMigrated,
     };
-});
+};
+
+const customerIncentivesPreview = computed(() =>
+    buildIncentivesPreview(activeCustomer.value, activationForm, isResellerVoucher.value, false)
+);
+
+const editIncentivesPreview = computed(() =>
+    buildIncentivesPreview(editCustomer.value, editForm, isEditResellerVoucher.value, true)
+);
 
 const assignedInstallationTechnicians = computed(() => customerIncentivesPreview.value.installers);
 
@@ -3973,62 +3825,6 @@ function openActivationModal(customer) {
     activationPppoeStatus.value = 'idle';
     activationPppoeConflictMessage.value = '';
     showActivationModal.value = true;
-}
-
-function resolveDefaultFeeForActiveCustomer(feeKey) {
-    const cust = activeCustomer.value;
-    if (feeKey === 'booking') {
-        const cfg = props.masterFeeConfig?.booking || {};
-        if (cust?.affiliate_info && Number(cust.affiliate_info.booking_commission_rate) > 0) {
-            return Number(cust.affiliate_info.booking_commission_rate);
-        }
-        if (cust?.sales && Number(cust.sales.booking_fee) > 0) {
-            return Number(cust.sales.booking_fee);
-        }
-        return Number(cfg.default ?? props.masterFees?.booking ?? 35000);
-    }
-    if (feeKey === 'survey') {
-        const cfg = props.masterFeeConfig?.survey || {};
-        return Number(cfg.default ?? props.masterFees?.survey ?? 15000);
-    }
-    if (feeKey === 'pasang') {
-        const cfg = props.masterFeeConfig?.pasang || {};
-        const masterPasang = Number(cfg.default ?? props.masterFees?.pasang ?? props.masterFeePasang ?? 35000);
-        const installTechs = Array.isArray(cust?.technician_schedules)
-            ? cust.technician_schedules.filter(s => s.type === 'installation' && s.technician).map(s => s.technician)
-            : [];
-        const hasCustomTechRate = installTechs.some(t => Number(t.installation_fee) > 0 && Number(t.installation_fee) !== masterPasang);
-        return hasCustomTechRate ? '' : masterPasang;
-    }
-    return 0;
-}
-
-function applyMasterFeePreset(feeKey, event) {
-    const raw = event?.target?.value;
-    if (raw === '' || raw === null || raw === undefined) return;
-    const val = Math.max(0, Number(raw));
-    if (feeKey === 'booking') {
-        activationForm.apply_fee_booking = true;
-        activationForm.fee_booking_amount = val;
-    } else if (feeKey === 'survey') {
-        activationForm.apply_fee_survey = true;
-        activationForm.fee_survey_amount = val;
-    } else if (feeKey === 'pasang') {
-        activationForm.apply_fee_pasang = true;
-        activationForm.fee_pasang_amount = val;
-    }
-    event.target.value = '';
-}
-
-function resetFeeToDefault(feeKey) {
-    const defVal = resolveDefaultFeeForActiveCustomer(feeKey);
-    if (feeKey === 'booking') {
-        activationForm.fee_booking_amount = defVal;
-    } else if (feeKey === 'survey') {
-        activationForm.fee_survey_amount = defVal;
-    } else if (feeKey === 'pasang') {
-        activationForm.fee_pasang_amount = defVal;
-    }
 }
 
 watch(() => activationForm.pppoe_user, () => {

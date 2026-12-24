@@ -3107,6 +3107,7 @@ class CustomerController extends Controller
             $customers->getCollection(),
             $activeCompany?->id
         );
+        $this->attachActivationRecordedFees($customers->getCollection());
 
         return Inertia::render('Customers/Activation', [
             'customers' => $customers,
@@ -6706,216 +6707,14 @@ class CustomerController extends Controller
                 // =========================================================================
                 // AUTO INCENTIVES UPON ACTIVATION: Fee Booking, Fee Survey, Fee Instalasi
                 // =========================================================================
-                $codeLabel = ($customer->customer_code && !preg_match('/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/i', $customer->customer_code))
-                    ? " ({$customer->customer_code})"
-                    : '';
+                $this->applyActivationFees($customer, $request, $validated, $custCompany, $isResellerVoucher, false);
 
-                $isOperationalFeeEligible = !$isResellerVoucher && \App\Services\AffiliateService::isOperationalFeeEligible($customer);
-                $canRecordPayrollIncentive = (!$custCompany || $custCompany->is_holding || $custCompany->hasModule('payroll'))
-                    && \Illuminate\Support\Facades\Schema::hasTable('incentives');
-                $feeBookingEnabled = !$custCompany || $custCompany->hasFeature('fee_booking_enabled');
-                $feeSurveyEnabled = $canRecordPayrollIncentive && (!$custCompany || $custCompany->hasFeature('fee_survey_enabled'));
-                $feeInstallationEnabled = $canRecordPayrollIncentive && (!$custCompany || $custCompany->hasFeature('fee_installation_enabled'));
-                $targetIncentiveDate = $validated['activation_date'] ?? $customer->activation_date ?? now();
-
-                $applyFeeBooking = $request->has('apply_fee_booking') ? $request->boolean('apply_fee_booking') : true;
-                $overrideFeeBooking = ($request->has('fee_booking_amount') && $validated['fee_booking_amount'] !== null && $validated['fee_booking_amount'] !== '')
-                    ? (float) $validated['fee_booking_amount']
-                    : null;
-
-                $applyFeeSurvey = $request->has('apply_fee_survey') ? $request->boolean('apply_fee_survey') : true;
-                $overrideFeeSurvey = ($request->has('fee_survey_amount') && $validated['fee_survey_amount'] !== null && $validated['fee_survey_amount'] !== '')
-                    ? (float) $validated['fee_survey_amount']
-                    : null;
-
-                $applyFeePasang = $request->has('apply_fee_pasang') ? $request->boolean('apply_fee_pasang') : true;
-                $overrideFeePasang = ($request->has('fee_pasang_amount') && $validated['fee_pasang_amount'] !== null && $validated['fee_pasang_amount'] !== '')
-                    ? (float) $validated['fee_pasang_amount']
-                    : null;
-
-                // Pastikan sales_id tersinkronisasi jika pelanggan membawa kode referral Affiliate
-                if (!$customer->sales_id && !empty($customer->referral_code)) {
-                    $refOwnerId = \App\Models\AffiliateProfile::where('referral_code', trim((string) $customer->referral_code))->value('user_id');
-                    if ($refOwnerId) {
-                        $customer->sales_id = $refOwnerId;
-                        $customer->saveQuietly();
-                    }
-                }
-
-                // 1. Fee Booking (Sales / Referral)
-                if ($applyFeeBooking && $feeBookingEnabled && $customer->sales_id) {
-                    $salesUser = \App\Models\User::find($customer->sales_id);
-                    if ($salesUser) {
-                        $isEmployee = \App\Services\AffiliateService::isInternalEmployee($salesUser);
-                        $bookingCommissionOverride = $overrideFeeBooking;
-
-                        // Fee booking hanya berlaku untuk booking baru sejak 1 Oktober 2026.
-                        if ($canRecordPayrollIncentive && $isOperationalFeeEligible && $isEmployee) {
-                            $masterBooking = \App\Models\MasterFee::getFeeNominal('Fee Booking', 35000);
-                            $bookingAmount = $overrideFeeBooking !== null
-                                ? $overrideFeeBooking
-                                : (($salesUser->booking_fee && (float)$salesUser->booking_fee > 0)
-                                    ? (float) $salesUser->booking_fee
-                                    : $masterBooking);
-                            $bookingCommissionOverride = $bookingAmount;
-
-                            if ($bookingAmount > 0) {
-                                $bookingRef = 'booking_cust_' . $customer->id;
-                                $alreadyBooking = \App\Models\Incentive::where('reference_id', $bookingRef)
-                                    ->orWhere(function($sub) use ($customer, $salesUser) {
-                                        $sub->where('user_id', $salesUser->id)
-                                            ->where('type', 'auto')
-                                            ->where('description', 'like', 'Fee Booking Pelanggan:%')
-                                            ->where(function($q) use ($customer) {
-                                                $q->where('description', 'like', '%' . $customer->name . '%')
-                                                  ->orWhere('description', 'like', '%' . ($customer->customer_code ?? '---') . '%');
-                                            });
-                                    })
-                                    ->exists();
-
-                                if (!$alreadyBooking) {
-                                    \App\Models\Incentive::create([
-                                        'user_id' => $salesUser->id,
-                                        'amount' => $bookingAmount,
-                                        'type' => 'auto',
-                                        'description' => "Fee Booking Pelanggan: {$customer->name}{$codeLabel}",
-                                        'reference_id' => $bookingRef,
-                                        'incentive_date' => $targetIncentiveDate,
-                                        'status' => 'pending',
-                                    ]);
-                                }
-                            }
-                        }
-
-                        // Catat juga di AffiliateCommission untuk modul afiliasi.
-                        if ($isOperationalFeeEligible && !in_array($customer->service_status, ['gratis', 'free_home'])) {
-                            try {
-                                \App\Services\AffiliateService::recordBookingCommission($customer, $bookingCommissionOverride);
-                            } catch (\Throwable $e) {
-                                \Illuminate\Support\Facades\Log::warning('[Affiliate] Activation booking fee error: ' . $e->getMessage());
-                            }
-                        }
-                    }
-                }
-
-                // 2. Fee Survey (Surveyor / Teknisi Survey)
-                if ($applyFeeSurvey && $isOperationalFeeEligible && $feeSurveyEnabled) {
-                    $surveyorIds = collect();
-                    $allSurveys = $customer->surveys()->get();
-                    foreach ($allSurveys as $survey) {
-                        if ($survey->surveyor_id) {
-                            $surveyorIds->push($survey->surveyor_id);
-                        }
-                    }
-                    $surveySchedules = $customer->technicianSchedules()
-                        ->where('type', 'survey')
-                        ->get();
-                    foreach ($surveySchedules as $sched) {
-                        if ($sched->technician_id) {
-                            $surveyorIds->push($sched->technician_id);
-                        }
-                    }
-                    $surveyorIds = $surveyorIds->unique()->filter()->values();
-                    $masterFeeSurvey = $overrideFeeSurvey !== null
-                        ? $overrideFeeSurvey
-                        : \App\Models\MasterFee::getFeeNominal('Fee Survey', 15000);
-
-                    foreach ($surveyorIds as $srvId) {
-                        $surveyorUser = \App\Models\User::find($srvId);
-                        if (!$surveyorUser) continue;
-
-                        if ($masterFeeSurvey > 0) {
-                            $surveyRef = 'survey_cust_' . $customer->id . '_user_' . $surveyorUser->id;
-                            $alreadySurvey = \App\Models\Incentive::where('reference_id', $surveyRef)
-                                ->orWhere(function($sub) use ($customer, $surveyorUser) {
-                                    $sub->where('user_id', $surveyorUser->id)
-                                        ->where('type', 'auto')
-                                        ->where('description', 'like', 'Fee Survey Pelanggan:%')
-                                        ->where(function($q) use ($customer) {
-                                            $q->where('description', 'like', '%' . $customer->name . '%')
-                                              ->orWhere('description', 'like', '%' . ($customer->customer_code ?? '---') . '%');
-                                        });
-                                })
-                                ->exists();
-
-                            if (!$alreadySurvey) {
-                                \App\Models\Incentive::create([
-                                    'user_id' => $surveyorUser->id,
-                                    'amount' => $masterFeeSurvey,
-                                    'type' => 'auto',
-                                    'description' => "Fee Survey Pelanggan: {$customer->name}{$codeLabel}",
-                                    'reference_id' => $surveyRef,
-                                    'incentive_date' => $targetIncentiveDate,
-                                    'status' => 'pending',
-                                ]);
-                            }
-                        }
-                    }
-                }
-
-                // Selesaikan status seluruh jadwal teknisi survey
+                // Selesaikan status seluruh jadwal teknisi survey & instalasi untuk pelanggan ini
                 $customer->technicianSchedules()
                     ->where('type', 'survey')
                     ->whereIn('status', ['scheduled', 'on_the_way', 'working'])
                     ->update(['status' => 'done']);
 
-                // 3. Fee Pasang / Instalasi (Setiap Teknisi yang bertugas mendapatkan insentif penuh masing-masing)
-                if ($applyFeePasang && $isOperationalFeeEligible && $feeInstallationEnabled) {
-                    $installSchedules = $customer->technicianSchedules()
-                        ->where('type', 'installation')
-                        ->whereIn('status', ['scheduled', 'on_the_way', 'working', 'done'])
-                        ->get();
-
-                    if ($installSchedules->isEmpty()) {
-                        $installSchedules = $customer->technicianSchedules()
-                            ->where('type', 'installation')
-                            ->get();
-                    }
-
-                    $technicianIds = $installSchedules->pluck('technician_id')->unique()->filter()->values();
-                    $masterFeePasang = \App\Models\MasterFee::getFeeNominal('Fee Pasang', 35000);
-
-                    foreach ($technicianIds as $techId) {
-                        $techUser = \App\Models\User::find($techId);
-                        if (!$techUser) continue;
-
-                        // Nominal tarif insentif: override aktivasi -> custom per teknisi (> 0) -> Master Fee Pasang
-                        $feeAmount = $overrideFeePasang !== null
-                            ? $overrideFeePasang
-                            : (($techUser->installation_fee && (float)$techUser->installation_fee > 0)
-                                ? (float) $techUser->installation_fee
-                                : $masterFeePasang);
-
-                        if ($feeAmount > 0) {
-                            $installRef = 'install_cust_' . $customer->id . '_user_' . $techUser->id;
-                            $alreadyExists = \App\Models\Incentive::where('reference_id', $installRef)
-                                ->orWhere(function($sub) use ($customer, $techUser) {
-                                    $sub->where('user_id', $techUser->id)
-                                        ->where('type', 'auto')
-                                        ->where('description', 'like', 'Fee Pasang Pelanggan:%')
-                                        ->where(function($q) use ($customer) {
-                                            $q->where('description', 'like', '%' . $customer->name . '%')
-                                              ->orWhere('description', 'like', '%' . ($customer->customer_code ?? '---') . '%');
-                                        });
-                                })
-                                ->exists();
-
-                            if (!$alreadyExists) {
-                                \App\Models\Incentive::create([
-                                    'user_id' => $techUser->id,
-                                    'amount' => $feeAmount,
-                                    'type' => 'auto',
-                                    'description' => "Fee Pasang Pelanggan: {$customer->name}{$codeLabel}",
-                                    'reference_id' => $installRef,
-                                    'incentive_date' => $targetIncentiveDate,
-                                    'status' => 'pending'
-                                ]);
-                            }
-                        }
-                    }
-                }
-
-                // Selesaikan status seluruh jadwal teknisi instalasi untuk pelanggan ini
                 $customer->technicianSchedules()
                     ->where('type', 'installation')
                     ->whereIn('status', ['scheduled', 'on_the_way', 'working'])
@@ -8555,6 +8354,13 @@ class CustomerController extends Controller
             'hotspot_user' => 'nullable|string',
             'hotspot_password' => 'nullable|string',
             'hotspot_vlan_id' => 'nullable|string',
+            'sync_fees' => 'nullable|boolean',
+            'apply_fee_booking' => 'nullable|boolean',
+            'fee_booking_amount' => 'nullable|numeric|min:0|max:100000000',
+            'apply_fee_survey' => 'nullable|boolean',
+            'fee_survey_amount' => 'nullable|numeric|min:0|max:100000000',
+            'apply_fee_pasang' => 'nullable|boolean',
+            'fee_pasang_amount' => 'nullable|numeric|min:0|max:100000000',
         ]);
 
         $isPureReseller = !empty($customer->is_reseller) && empty($validated['package_id']);
@@ -8759,9 +8565,421 @@ class CustomerController extends Controller
         }
 
 
+        if ($request->boolean('sync_fees')) {
+            $custCompany = \App\Models\Company::findSafe($customer->company_id);
+            $customer->refresh();
+            $this->applyActivationFees($customer, $request, $validated, $custCompany, $isPureReseller, true);
+        }
+
         \App\Models\AuditLog::createLog('Edit Konfigurasi Aktivasi', $customer, $customer->status, $customer->status, 'Memperbarui data aktivasi & konfigurasi layanan');
 
         return back()->with('success', 'Data aktivasi & konfigurasi layanan berhasil disimpan.');
+    }
+
+    /**
+     * Lampirkan ringkasan fee booking, survey, dan instalasi yang sudah tercatat pada tiap pelanggan.
+     */
+    private function attachActivationRecordedFees(\Illuminate\Support\Collection $customers): void
+    {
+        if ($customers->isEmpty() || !\Illuminate\Support\Facades\Schema::hasTable('incentives')) {
+            return;
+        }
+
+        $custIds = $customers->pluck('id')->filter()->values();
+        if ($custIds->isEmpty()) {
+            return;
+        }
+
+        $incentives = \App\Models\Incentive::query()
+            ->where(function ($q) use ($custIds) {
+                foreach ($custIds as $cid) {
+                    $q->orWhere('reference_id', 'booking_cust_' . $cid)
+                        ->orWhere('reference_id', 'like', 'survey_cust_' . $cid . '_user_%')
+                        ->orWhere('reference_id', 'like', 'install_cust_' . $cid . '_user_%');
+                }
+            })
+            ->get(['id', 'user_id', 'amount', 'reference_id', 'status']);
+
+        foreach ($customers as $cust) {
+            $cid = (int) $cust->id;
+            $bookingInc = $incentives->firstWhere('reference_id', 'booking_cust_' . $cid);
+            $affRec = $cust->affiliate_info['recorded_commission'] ?? null;
+
+            $bookingHasRecord = (bool) $bookingInc || (bool) $affRec;
+            $bookingAmount = $bookingInc ? (float) $bookingInc->amount : ($affRec ? (float) ($affRec['amount'] ?? 0) : null);
+            $bookingStatus = $bookingInc ? $bookingInc->status : ($affRec['status'] ?? null);
+
+            $surveyPrefix = 'survey_cust_' . $cid . '_user_';
+            $surveyIncs = $incentives->filter(fn ($inc) => str_starts_with((string) $inc->reference_id, $surveyPrefix))->values();
+            $surveyLocked = $surveyIncs->contains(fn ($inc) => $inc->status && $inc->status !== 'pending');
+
+            $installPrefix = 'install_cust_' . $cid . '_user_';
+            $installIncs = $incentives->filter(fn ($inc) => str_starts_with((string) $inc->reference_id, $installPrefix))->values();
+            $installLocked = $installIncs->contains(fn ($inc) => $inc->status && $inc->status !== 'pending');
+            $installDistinctAmounts = $installIncs->pluck('amount')->map(fn ($v) => (float) $v)->unique()->values();
+
+            $byUser = [];
+            foreach ($installIncs as $inc) {
+                $byUser[(string) $inc->user_id] = [
+                    'amount' => (float) $inc->amount,
+                    'status' => $inc->status,
+                ];
+            }
+
+            $cust->setAttribute('recorded_fees', [
+                'booking' => [
+                    'has_record' => $bookingHasRecord,
+                    'amount' => $bookingAmount,
+                    'status' => $bookingStatus,
+                    'is_locked' => $bookingInc ? ($bookingInc->status !== 'pending') : false,
+                ],
+                'survey' => [
+                    'has_record' => $surveyIncs->isNotEmpty(),
+                    'amount' => $surveyIncs->isNotEmpty() ? (float) $surveyIncs->first()->amount : null,
+                    'total_amount' => (float) $surveyIncs->sum('amount'),
+                    'count' => $surveyIncs->count(),
+                    'status' => $surveyLocked ? 'paid' : ($surveyIncs->first()?->status),
+                    'is_locked' => $surveyLocked,
+                ],
+                'pasang' => [
+                    'has_record' => $installIncs->isNotEmpty(),
+                    'amount' => $installDistinctAmounts->count() === 1 ? (float) $installDistinctAmounts->first() : null,
+                    'total_amount' => (float) $installIncs->sum('amount'),
+                    'count' => $installIncs->count(),
+                    'status' => $installLocked ? 'paid' : ($installIncs->first()?->status),
+                    'is_locked' => $installLocked,
+                    'by_user' => $byUser,
+                ],
+            ]);
+        }
+    }
+
+    /**
+     * Terapkan atau sinkronkan Fee Booking, Fee Survey, dan Fee Instalasi saat aktivasi maupun edit aktivasi.
+     */
+    private function applyActivationFees(
+        Customer $customer,
+        Request $request,
+        array $validated,
+        ?\App\Models\Company $custCompany,
+        bool $isResellerVoucher,
+        bool $syncExisting = false
+    ): void {
+        $codeLabel = ($customer->customer_code && !preg_match('/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/i', $customer->customer_code))
+            ? " ({$customer->customer_code})"
+            : '';
+
+        $isOperationalFeeEligible = !$isResellerVoucher && \App\Services\AffiliateService::isOperationalFeeEligible($customer);
+        $canRecordPayrollIncentive = (!$custCompany || $custCompany->is_holding || $custCompany->hasModule('payroll'))
+            && \Illuminate\Support\Facades\Schema::hasTable('incentives');
+        $feeBookingEnabled = !$custCompany || $custCompany->hasFeature('fee_booking_enabled');
+        $feeSurveyEnabled = $canRecordPayrollIncentive && (!$custCompany || $custCompany->hasFeature('fee_survey_enabled'));
+        $feeInstallationEnabled = $canRecordPayrollIncentive && (!$custCompany || $custCompany->hasFeature('fee_installation_enabled'));
+        $targetIncentiveDate = $validated['activation_date'] ?? $customer->activation_date ?? now();
+
+        $applyFeeBooking = $request->has('apply_fee_booking') ? $request->boolean('apply_fee_booking') : true;
+        $overrideFeeBooking = ($request->has('fee_booking_amount') && ($validated['fee_booking_amount'] ?? null) !== null && $validated['fee_booking_amount'] !== '')
+            ? (float) $validated['fee_booking_amount']
+            : null;
+
+        $applyFeeSurvey = $request->has('apply_fee_survey') ? $request->boolean('apply_fee_survey') : true;
+        $overrideFeeSurvey = ($request->has('fee_survey_amount') && ($validated['fee_survey_amount'] ?? null) !== null && $validated['fee_survey_amount'] !== '')
+            ? (float) $validated['fee_survey_amount']
+            : null;
+
+        $applyFeePasang = $request->has('apply_fee_pasang') ? $request->boolean('apply_fee_pasang') : true;
+        $overrideFeePasang = ($request->has('fee_pasang_amount') && ($validated['fee_pasang_amount'] ?? null) !== null && $validated['fee_pasang_amount'] !== '')
+            ? (float) $validated['fee_pasang_amount']
+            : null;
+
+        if (!$customer->sales_id && !empty($customer->referral_code)) {
+            $refOwnerId = \App\Models\AffiliateProfile::where('referral_code', trim((string) $customer->referral_code))->value('user_id');
+            if ($refOwnerId) {
+                $customer->sales_id = $refOwnerId;
+                $customer->saveQuietly();
+            }
+        }
+
+        // 1. Fee Booking (Sales / Referral)
+        $bookingRef = 'booking_cust_' . $customer->id;
+        $salesUser = $customer->sales_id ? \App\Models\User::find($customer->sales_id) : null;
+        $isBookingEligibleNow = $applyFeeBooking
+            && $feeBookingEnabled
+            && $salesUser
+            && $isOperationalFeeEligible
+            && !in_array($customer->service_status, ['gratis', 'free_home'], true);
+
+        if ($isBookingEligibleNow) {
+            $isEmployee = \App\Services\AffiliateService::isInternalEmployee($salesUser);
+            $masterBooking = \App\Models\MasterFee::getFeeNominal('Fee Booking', 35000);
+            $resolvedBookingAmount = $overrideFeeBooking !== null
+                ? $overrideFeeBooking
+                : ($isEmployee
+                    ? (($salesUser->booking_fee && (float) $salesUser->booking_fee > 0) ? (float) $salesUser->booking_fee : $masterBooking)
+                    : (float) (\App\Services\AffiliateService::getSettings($customer->company_id ?: ($salesUser->company_id ?: null))['affiliate_commission_booking'] ?? 35000));
+
+            if ($isEmployee && $canRecordPayrollIncentive) {
+                $existingBookingInc = \App\Models\Incentive::where('reference_id', $bookingRef)->first();
+                if ($existingBookingInc) {
+                    if ($syncExisting && $existingBookingInc->status === 'pending') {
+                        if ($resolvedBookingAmount > 0) {
+                            $existingBookingInc->update([
+                                'user_id' => $salesUser->id,
+                                'amount' => $resolvedBookingAmount,
+                                'incentive_date' => $targetIncentiveDate,
+                            ]);
+                        } else {
+                            $existingBookingInc->delete();
+                        }
+                    }
+                } elseif ($resolvedBookingAmount > 0) {
+                    $alreadyLegacy = \App\Models\Incentive::where('user_id', $salesUser->id)
+                        ->where('type', 'auto')
+                        ->where('description', 'like', 'Fee Booking Pelanggan:%')
+                        ->where(function ($q) use ($customer) {
+                            $q->where('description', 'like', '%' . $customer->name . '%')
+                                ->orWhere('description', 'like', '%' . ($customer->customer_code ?? '---') . '%');
+                        })
+                        ->exists();
+
+                    if (!$alreadyLegacy) {
+                        \App\Models\Incentive::create([
+                            'user_id' => $salesUser->id,
+                            'amount' => $resolvedBookingAmount,
+                            'type' => 'auto',
+                            'description' => "Fee Booking Pelanggan: {$customer->name}{$codeLabel}",
+                            'reference_id' => $bookingRef,
+                            'incentive_date' => $targetIncentiveDate,
+                            'status' => 'pending',
+                        ]);
+                    }
+                }
+            }
+
+            if (!in_array($customer->service_status, ['gratis', 'free_home'], true)) {
+                $existingAffComm = \App\Models\AffiliateCommission::where('customer_id', $customer->id)
+                    ->where('type', 'booking')
+                    ->where('tier_level', 0)
+                    ->first();
+
+                if ($existingAffComm && $syncExisting) {
+                    $isPayrollOnly = ($existingAffComm->status === 'payroll');
+                    $canMutateAff = !$isPayrollOnly || (\App\Models\Incentive::where('reference_id', $bookingRef)->where('status', '!=', 'pending')->doesntExist());
+                    if ($canMutateAff) {
+                        $profile = \App\Models\AffiliateProfile::where('user_id', $existingAffComm->affiliate_id)->first();
+                        $oldAmount = (float) $existingAffComm->amount;
+                        if ($resolvedBookingAmount <= 0) {
+                            if ($profile) {
+                                $updates = ['total_earned' => max(0, (float) $profile->total_earned - $oldAmount)];
+                                if (!$isPayrollOnly) {
+                                    $updates['balance'] = max(0, (float) $profile->balance - $oldAmount);
+                                }
+                                $profile->update($updates);
+                            }
+                            $existingAffComm->delete();
+                        } elseif (abs($resolvedBookingAmount - $oldAmount) > 0.001) {
+                            $diff = $resolvedBookingAmount - $oldAmount;
+                            $existingAffComm->update(['amount' => $resolvedBookingAmount]);
+                            if ($profile) {
+                                $updates = ['total_earned' => max(0, (float) $profile->total_earned + $diff)];
+                                if (!$isPayrollOnly) {
+                                    $updates['balance'] = max(0, (float) $profile->balance + $diff);
+                                }
+                                $profile->update($updates);
+                            }
+                        }
+                    }
+                } elseif (!$existingAffComm && $resolvedBookingAmount > 0) {
+                    try {
+                        \App\Services\AffiliateService::recordBookingCommission($customer, $resolvedBookingAmount);
+                    } catch (\Throwable $e) {
+                        \Illuminate\Support\Facades\Log::warning('[Affiliate] Activation booking fee error: ' . $e->getMessage());
+                    }
+                }
+            } elseif ($syncExisting) {
+                $this->removePendingBookingFees($customer, $bookingRef);
+            }
+        } elseif ($syncExisting) {
+            $this->removePendingBookingFees($customer, $bookingRef);
+        }
+
+        // 2. Fee Survey (Surveyor / Teknisi Survey)
+        $surveyPrefix = 'survey_cust_' . $customer->id . '_user_';
+        if ($applyFeeSurvey && $isOperationalFeeEligible && $feeSurveyEnabled) {
+            $surveyorIds = collect();
+            foreach ($customer->surveys()->get() as $survey) {
+                if ($survey->surveyor_id) {
+                    $surveyorIds->push($survey->surveyor_id);
+                }
+            }
+            foreach ($customer->technicianSchedules()->where('type', 'survey')->get() as $sched) {
+                if ($sched->technician_id) {
+                    $surveyorIds->push($sched->technician_id);
+                }
+            }
+            $surveyorIds = $surveyorIds->unique()->filter()->values();
+            $masterFeeSurvey = $overrideFeeSurvey !== null
+                ? $overrideFeeSurvey
+                : \App\Models\MasterFee::getFeeNominal('Fee Survey', 15000);
+
+            if ($syncExisting && $masterFeeSurvey <= 0) {
+                \App\Models\Incentive::where('reference_id', 'like', $surveyPrefix . '%')
+                    ->where('status', 'pending')
+                    ->delete();
+            } else {
+                foreach ($surveyorIds as $srvId) {
+                    $surveyorUser = \App\Models\User::find($srvId);
+                    if (!$surveyorUser || $masterFeeSurvey <= 0) {
+                        continue;
+                    }
+
+                    $surveyRef = $surveyPrefix . $surveyorUser->id;
+                    $existingSurveyInc = \App\Models\Incentive::where('reference_id', $surveyRef)->first();
+                    if ($existingSurveyInc) {
+                        if ($syncExisting && $existingSurveyInc->status === 'pending') {
+                            $existingSurveyInc->update([
+                                'amount' => $masterFeeSurvey,
+                                'incentive_date' => $targetIncentiveDate,
+                            ]);
+                        }
+                        continue;
+                    }
+
+                    $alreadySurvey = \App\Models\Incentive::where('user_id', $surveyorUser->id)
+                        ->where('type', 'auto')
+                        ->where('description', 'like', 'Fee Survey Pelanggan:%')
+                        ->where(function ($q) use ($customer) {
+                            $q->where('description', 'like', '%' . $customer->name . '%')
+                                ->orWhere('description', 'like', '%' . ($customer->customer_code ?? '---') . '%');
+                        })
+                        ->exists();
+
+                    if (!$alreadySurvey) {
+                        \App\Models\Incentive::create([
+                            'user_id' => $surveyorUser->id,
+                            'amount' => $masterFeeSurvey,
+                            'type' => 'auto',
+                            'description' => "Fee Survey Pelanggan: {$customer->name}{$codeLabel}",
+                            'reference_id' => $surveyRef,
+                            'incentive_date' => $targetIncentiveDate,
+                            'status' => 'pending',
+                        ]);
+                    }
+                }
+            }
+        } elseif ($syncExisting && $canRecordPayrollIncentive) {
+            \App\Models\Incentive::where('reference_id', 'like', $surveyPrefix . '%')
+                ->where('status', 'pending')
+                ->delete();
+        }
+
+        // 3. Fee Pasang / Instalasi (Setiap Teknisi yang bertugas mendapatkan insentif penuh masing-masing)
+        $installPrefix = 'install_cust_' . $customer->id . '_user_';
+        if ($applyFeePasang && $isOperationalFeeEligible && $feeInstallationEnabled) {
+            $installSchedules = $customer->technicianSchedules()
+                ->where('type', 'installation')
+                ->whereIn('status', ['scheduled', 'on_the_way', 'working', 'done'])
+                ->get();
+
+            if ($installSchedules->isEmpty()) {
+                $installSchedules = $customer->technicianSchedules()
+                    ->where('type', 'installation')
+                    ->get();
+            }
+
+            $technicianIds = $installSchedules->pluck('technician_id')->unique()->filter()->values();
+            $masterFeePasang = \App\Models\MasterFee::getFeeNominal('Fee Pasang', 35000);
+
+            foreach ($technicianIds as $techId) {
+                $techUser = \App\Models\User::find($techId);
+                if (!$techUser) {
+                    continue;
+                }
+
+                $feeAmount = $overrideFeePasang !== null
+                    ? $overrideFeePasang
+                    : (($techUser->installation_fee && (float) $techUser->installation_fee > 0)
+                        ? (float) $techUser->installation_fee
+                        : $masterFeePasang);
+
+                $installRef = $installPrefix . $techUser->id;
+                $existingInstallInc = \App\Models\Incentive::where('reference_id', $installRef)->first();
+
+                if ($existingInstallInc) {
+                    if ($syncExisting && $existingInstallInc->status === 'pending') {
+                        if ($feeAmount > 0) {
+                            $existingInstallInc->update([
+                                'amount' => $feeAmount,
+                                'incentive_date' => $targetIncentiveDate,
+                            ]);
+                        } else {
+                            $existingInstallInc->delete();
+                        }
+                    }
+                    continue;
+                }
+
+                if ($feeAmount > 0) {
+                    $alreadyExists = \App\Models\Incentive::where('user_id', $techUser->id)
+                        ->where('type', 'auto')
+                        ->where('description', 'like', 'Fee Pasang Pelanggan:%')
+                        ->where(function ($q) use ($customer) {
+                            $q->where('description', 'like', '%' . $customer->name . '%')
+                                ->orWhere('description', 'like', '%' . ($customer->customer_code ?? '---') . '%');
+                        })
+                        ->exists();
+
+                    if (!$alreadyExists) {
+                        \App\Models\Incentive::create([
+                            'user_id' => $techUser->id,
+                            'amount' => $feeAmount,
+                            'type' => 'auto',
+                            'description' => "Fee Pasang Pelanggan: {$customer->name}{$codeLabel}",
+                            'reference_id' => $installRef,
+                            'incentive_date' => $targetIncentiveDate,
+                            'status' => 'pending',
+                        ]);
+                    }
+                }
+            }
+        } elseif ($syncExisting && $canRecordPayrollIncentive) {
+            \App\Models\Incentive::where('reference_id', 'like', $installPrefix . '%')
+                ->where('status', 'pending')
+                ->delete();
+        }
+    }
+
+    private function removePendingBookingFees(Customer $customer, string $bookingRef): void
+    {
+        $hasLockedPayroll = \Illuminate\Support\Facades\Schema::hasTable('incentives')
+            && \App\Models\Incentive::where('reference_id', $bookingRef)->where('status', '!=', 'pending')->exists();
+
+        if (!$hasLockedPayroll) {
+            if (\Illuminate\Support\Facades\Schema::hasTable('incentives')) {
+                \App\Models\Incentive::where('reference_id', $bookingRef)->where('status', 'pending')->delete();
+            }
+
+            if (\Illuminate\Support\Facades\Schema::hasTable('affiliate_commissions')) {
+                $existingAffComm = \App\Models\AffiliateCommission::where('customer_id', $customer->id)
+                    ->where('type', 'booking')
+                    ->where('tier_level', 0)
+                    ->first();
+
+                if ($existingAffComm) {
+                    $profile = \App\Models\AffiliateProfile::where('user_id', $existingAffComm->affiliate_id)->first();
+                    $oldAmount = (float) $existingAffComm->amount;
+                    $isPayrollOnly = ($existingAffComm->status === 'payroll');
+                    if ($profile) {
+                        $updates = ['total_earned' => max(0, (float) $profile->total_earned - $oldAmount)];
+                        if (!$isPayrollOnly) {
+                            $updates['balance'] = max(0, (float) $profile->balance - $oldAmount);
+                        }
+                        $profile->update($updates);
+                    }
+                    $existingAffComm->delete();
+                }
+            }
+        }
     }
 
     /**
