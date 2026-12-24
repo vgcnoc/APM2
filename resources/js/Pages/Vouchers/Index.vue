@@ -603,6 +603,13 @@
                                         <span class="w-2 h-2 rounded-full bg-rose-500"></span>
                                         Offline
                                     </span>
+                                    <span
+                                        v-if="!voucher.reseller_id && voucher.payment_method !== 'consignment' && voucher.created_at"
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 tabular-nums"
+                                        title="Tanggal &amp; Jam Cetak / Generate Voucher Kantor"
+                                    >
+                                        🕒 Cetak: {{ formatPrintedAt(voucher.created_at) }}
+                                    </span>
                                 </div>
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
@@ -1641,6 +1648,19 @@ const formatSeconds = (seconds) => {
     const m = Math.floor((seconds % 3600) / 60);
     if (h > 0) return `${h} jam ${m} mnt`;
     return `${m} mnt`;
+};
+
+const formatPrintedAt = (isoStr) => {
+    if (!isoStr) return '-';
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return '-';
+    return d.toLocaleString('id-ID', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
 };
 
 const parseDurationToSeconds = (duration) => {
