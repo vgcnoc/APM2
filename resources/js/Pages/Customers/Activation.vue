@@ -49,6 +49,9 @@
                 <span :class="['px-2 py-0.5 rounded-full text-xs font-semibold', currentTab === 'menunggu' ? 'bg-purple-100 text-purple-700' : 'bg-gray-200 text-gray-600']">
                     {{ stats?.aktivasi || 0 }}
                 </span>
+                <span v-if="stats?.menunggu_affiliate > 0" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200" title="Bookingan masuk melalui Affiliate">
+                    🤝 {{ stats.menunggu_affiliate }} Affiliate
+                </span>
             </button>
 
             <button 
@@ -65,6 +68,9 @@
                 <span>Riwayat Aktivasi</span>
                 <span :class="['px-2 py-0.5 rounded-full text-xs font-semibold', currentTab === 'riwayat' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-600']">
                     {{ stats?.riwayat || 0 }}
+                </span>
+                <span v-if="stats?.riwayat_affiliate > 0" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200" title="Pelanggan aktif hasil booking Affiliate">
+                    🤝 {{ stats.riwayat_affiliate }} Affiliate
                 </span>
             </button>
 
@@ -90,9 +96,9 @@
             :columns="columns"
             :data="customers.data"
             :pagination="customers"
-            searchPlaceholder="Cari nama, ID, PPPoE..."
+            searchPlaceholder="Cari nama, ID, PPPoE, kode referral, affiliate..."
             searchRoute="/customers/activation"
-            :filters="{ tab: currentTab, area: filterArea, date_from: filterDateFrom, date_to: filterDateTo }"
+            :filters="{ tab: currentTab, area: filterArea, date_from: filterDateFrom, date_to: filterDateTo, source: filterSource }"
             selectable
             v-model:selected="selectedIds"
         >
@@ -103,6 +109,12 @@
                         <option v-for="area in areas" :key="typeof area === 'object' && area !== null ? (area.name || area.id) : area" :value="typeof area === 'object' && area !== null ? (area.name || area.id) : area">
                             {{ typeof area === 'object' && area !== null ? area.name : area }}
                         </option>
+                    </select>
+
+                    <select v-model="filterSource" @change="applyFilters" class="form-select w-full sm:w-44 text-sm bg-white">
+                        <option value="">Semua Sumber Booking</option>
+                        <option value="affiliate">🤝 Booking via Affiliate</option>
+                        <option value="internal">🏢 Reguler / Staf</option>
                     </select>
 
                     <!-- Filter Rentang Tanggal -->
@@ -117,7 +129,7 @@
                         Filter
                     </button>
 
-                    <button type="button" v-if="filterArea || filterDateFrom || filterDateTo" @click="resetFilters" class="px-3.5 py-2 bg-gray-50 text-gray-600 hover:bg-gray-100 font-medium text-xs rounded-lg transition-colors border border-gray-200 whitespace-nowrap cursor-pointer">
+                    <button type="button" v-if="filterArea || filterDateFrom || filterDateTo || filterSource" @click="resetFilters" class="px-3.5 py-2 bg-gray-50 text-gray-600 hover:bg-gray-100 font-medium text-xs rounded-lg transition-colors border border-gray-200 whitespace-nowrap cursor-pointer">
                         Reset
                     </button>
                 </div>
@@ -169,6 +181,21 @@
                                 <div class="flex items-center gap-1.5 text-xs text-gray-500 font-mono">
                                     <span>{{ row.customer_code }}</span>
                                     <span v-if="row.phone">&bull; {{ row.phone }}</span>
+                                </div>
+                                <div v-if="row.affiliate_info?.is_affiliate_booking" class="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-400/30" :title="`Booking melalui ${row.affiliate_info.referrer_role_label}: ${row.affiliate_info.referrer_name || '-'}`">
+                                        <span>🤝</span>
+                                        <span>Via Affiliate: {{ row.affiliate_info.referrer_name || 'Mitra Affiliate' }}</span>
+                                    </span>
+                                    <span class="px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
+                                        {{ row.affiliate_info.referrer_role_label }}
+                                    </span>
+                                    <span v-if="row.affiliate_info.referral_code" class="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-semibold bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-400/30">
+                                        {{ row.affiliate_info.referral_code }}
+                                    </span>
+                                    <span v-if="row.affiliate_info.recorded_commission" class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/30">
+                                        ✓ Komisi {{ formatRupiah(row.affiliate_info.recorded_commission.amount) }} ({{ row.affiliate_info.recorded_commission.status === 'payroll' ? 'Payroll' : 'Dompet' }})
+                                    </span>
                                 </div>
                             </div>
                         </div>
@@ -343,7 +370,22 @@
                                 <Link :href="`/customers/${row.id}`" class="text-gray-900 font-medium hover:text-blue-400 transition-colors block">
                                     {{ row.name }}
                                 </Link>
-                                <p class="text-xs text-gray-500 font-mono">{{ row.customer_code }}</p>
+                                <div class="flex items-center gap-1.5 text-xs text-gray-500 font-mono">
+                                    <span>{{ row.customer_code }}</span>
+                                    <span v-if="row.phone">&bull; {{ row.phone }}</span>
+                                </div>
+                                <div v-if="row.affiliate_info?.is_affiliate_booking" class="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-400/30" :title="`Booking melalui ${row.affiliate_info.referrer_role_label}: ${row.affiliate_info.referrer_name || '-'}`">
+                                        <span>🤝</span>
+                                        <span>Booking Affiliate: {{ row.affiliate_info.referrer_name || 'Mitra Affiliate' }}</span>
+                                    </span>
+                                    <span class="px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
+                                        {{ row.affiliate_info.referrer_role_label }}
+                                    </span>
+                                    <span v-if="row.affiliate_info.referral_code" class="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-semibold bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-400/30">
+                                        {{ row.affiliate_info.referral_code }}
+                                    </span>
+                                </div>
                             </div>
                         </div>
                     </td>
@@ -401,6 +443,14 @@
                                     <span class="font-semibold text-slate-600 dark:text-slate-300">{{ activeDropdownRow.customer_code }}</span>
                                     <span>&bull;</span>
                                     <span class="truncate text-indigo-600 font-medium">{{ activeDropdownRow.package?.name || (activeDropdownRow.service_status === 'gratis' ? 'Gratis' : (activeDropdownRow.service_status === 'free_home' ? 'Free Home' : '-')) }}</span>
+                                </div>
+                                <div v-if="activeDropdownRow.affiliate_info?.is_affiliate_booking" class="mt-1 flex items-center gap-1 flex-wrap">
+                                    <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">
+                                        🤝 Via Affiliate: {{ activeDropdownRow.affiliate_info.referrer_name || 'Mitra' }}
+                                    </span>
+                                    <span v-if="activeDropdownRow.affiliate_info.referral_code" class="px-1.5 py-0.5 rounded font-mono text-[9px] font-semibold bg-purple-100 text-purple-800">
+                                        {{ activeDropdownRow.affiliate_info.referral_code }}
+                                    </span>
                                 </div>
                             </div>
                         </div>
@@ -553,6 +603,55 @@
                             <svg class="w-6 h-6 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                             <p>Pastikan Anda telah memeriksa data fisik dan foto hasil instalasi sebelum melakukan aktivasi.</p>
                         </div>
+
+                        <!-- Banner Keterangan Khusus Booking Melalui Affiliate -->
+                        <div v-if="activeCustomer?.affiliate_info?.is_affiliate_booking" class="p-4 rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50/90 via-violet-50/60 to-white shadow-xs space-y-2.5">
+                            <div class="flex items-start justify-between gap-2 flex-wrap">
+                                <div class="flex items-center gap-2.5">
+                                    <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-base shrink-0 shadow-xs">
+                                        🤝
+                                    </div>
+                                    <div>
+                                        <h4 class="text-xs font-extrabold text-indigo-950 uppercase tracking-wider">Bookingan Melalui Affiliate</h4>
+                                        <p class="text-[11px] text-indigo-700">
+                                            Didaftarkan oleh <strong>{{ activeCustomer.affiliate_info.referrer_name || 'Mitra Affiliate' }}</strong>
+                                            <span class="text-indigo-600">({{ activeCustomer.affiliate_info.referrer_role_label }})</span>
+                                        </p>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span v-if="activeCustomer.affiliate_info.referral_code" class="px-2 py-0.5 rounded-md font-mono text-[10px] font-bold bg-white text-indigo-700 border border-indigo-200">
+                                        {{ activeCustomer.affiliate_info.referral_code }}
+                                    </span>
+                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold border"
+                                        :class="activeCustomer.affiliate_info.is_internal_employee ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'">
+                                        {{ activeCustomer.affiliate_info.is_internal_employee ? 'Insentif Payroll Karyawan' : 'Saldo Dompet Afiliasi' }}
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-indigo-100/90 text-[11px]">
+                                <div class="bg-white/80 rounded-lg px-2.5 py-1.5 border border-indigo-100 flex items-center justify-between gap-2">
+                                    <span class="text-slate-500 font-medium">Komisi Booking:</span>
+                                    <span v-if="isResellerVoucher || activationForm.service_status !== 'berbayar'" class="font-bold text-slate-500">Rp 0 (Non-Berbayar)</span>
+                                    <span v-else-if="!activeCustomer.affiliate_info.fee_booking_enabled" class="font-bold text-slate-500">Rp 0 (Fitur Nonaktif)</span>
+                                    <span v-else-if="!isActivationOperationalEligible" class="font-bold text-amber-700">Rp 0 (Pra-Okt 2026)</span>
+                                    <span v-else class="font-mono font-bold text-indigo-700">{{ formatRupiah(activeCustomer.affiliate_info.booking_commission_rate) }}</span>
+                                </div>
+                                <div class="bg-white/80 rounded-lg px-2.5 py-1.5 border border-indigo-100 flex items-center justify-between gap-2">
+                                    <span class="text-slate-500 font-medium">Komisi Bulanan:</span>
+                                    <span v-if="isResellerVoucher || activationForm.service_status !== 'berbayar'" class="font-bold text-slate-500">Nonaktif</span>
+                                    <span v-else class="font-mono font-bold text-emerald-700">
+                                        {{ formatRupiah(activeCustomer.affiliate_info.monthly_commission_rate) }}/bln
+                                        <span v-if="activeCustomer.affiliate_info.upline_name && activeCustomer.affiliate_info.upline_1_rate > 0" class="text-[10px] text-indigo-600 font-semibold">
+                                            (+Upline {{ formatRupiah(activeCustomer.affiliate_info.upline_1_rate) }})
+                                        </span>
+                                    </span>
+                                </div>
+                            </div>
+                            <p v-if="!isResellerVoucher && activationForm.service_status !== 'berbayar'" class="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">
+                                ⚠️ Perhatian: Pelanggan booking Affiliate idealnya berstatus <strong>Berbayar</strong>. Status <strong>{{ activationForm.service_status === 'free_home' ? 'Free Home' : 'Gratis' }}</strong> akan menonaktifkan komisi booking &amp; komisi bulanan affiliate.
+                            </p>
+                        </div>
                         
                         <!-- Ringkasan Data ONT -->
                         <div v-if="activeCustomer" class="bg-gray-50 p-4 rounded-xl border border-gray-200">
@@ -565,6 +664,14 @@
                                 <div>
                                     <span class="text-gray-500 block text-[10px] uppercase font-semibold">Area/Wilayah</span>
                                     <span class="font-bold text-gray-900">{{ activeCustomer.area || '-' }}</span>
+                                </div>
+                                <div v-if="activeCustomer.affiliate_info?.is_affiliate_booking" class="col-span-2">
+                                    <span class="text-gray-500 block text-[10px] uppercase font-semibold">Sumber Booking (Affiliate)</span>
+                                    <span class="font-bold text-indigo-700 inline-flex items-center gap-1.5 flex-wrap">
+                                        <span>🤝 {{ activeCustomer.affiliate_info.referrer_name || 'Mitra Affiliate' }}</span>
+                                        <span class="text-[11px] font-semibold text-slate-500">({{ activeCustomer.affiliate_info.referrer_role_label }})</span>
+                                        <span v-if="activeCustomer.affiliate_info.referral_code" class="text-[10px] font-mono bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded">{{ activeCustomer.affiliate_info.referral_code }}</span>
+                                    </span>
                                 </div>
                                 <div class="col-span-2">
                                     <span class="text-gray-500 block text-[10px] uppercase font-semibold">Paket Berlangganan</span>
@@ -878,33 +985,48 @@
                                         ⚡
                                     </div>
                                     <div>
-                                        <h4 class="text-xs font-bold text-emerald-950 uppercase tracking-wider">Rincian Insentif Terbentuk</h4>
-                                        <p class="text-[10px] text-emerald-700">Fee Booking, Survey, & Pasang otomatis masuk Insentif</p>
+                                        <h4 class="text-xs font-bold text-emerald-950 uppercase tracking-wider">Rincian Insentif &amp; Komisi Terbentuk</h4>
+                                        <p class="text-[10px] text-emerald-700">
+                                            {{ customerIncentivesPreview.booking?.destination === 'wallet'
+                                                ? 'Fee Booking masuk Saldo Dompet Afiliasi; Fee Survey &amp; Pasang masuk Insentif Teknisi'
+                                                : 'Fee Booking, Survey, &amp; Pasang otomatis masuk Insentif' }}
+                                        </p>
                                     </div>
                                 </div>
                                 <div class="text-right">
                                     <span class="text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-emerald-600 text-white shadow-2xs">
-                                        Total: Rp {{ formatRupiah(customerIncentivesPreview.totalAmount) }}
+                                        Total: {{ formatRupiah(customerIncentivesPreview.totalAmount) }}
                                     </span>
                                 </div>
                             </div>
 
                             <div class="space-y-2 text-xs">
-                                <!-- 1. Fee Booking (Sales) -->
+                                <!-- 1. Fee Booking (Sales / Affiliate) -->
                                 <div class="p-2 rounded-lg bg-white/80 border border-emerald-100 space-y-1">
                                     <div class="flex items-center justify-between">
                                         <span class="text-[11px] font-bold text-emerald-900 flex items-center gap-1.5">
                                             <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-                                            Fee Booking (Sales / Referral)
+                                            {{ customerIncentivesPreview.booking?.destination === 'wallet' ? 'Komisi Booking (Affiliate)' : 'Fee Booking (Sales / Referral)' }}
                                         </span>
                                         <span v-if="customerIncentivesPreview.booking" class="font-mono font-bold text-emerald-700">
-                                            Rp {{ formatRupiah(customerIncentivesPreview.booking.amount) }}
+                                            {{ formatRupiah(customerIncentivesPreview.booking.amount) }}
                                         </span>
-                                        <span v-else class="text-[10px] text-slate-400 font-semibold italic">Rp 0 (Tanpa Sales)</span>
+                                        <span v-else class="text-[10px] text-slate-400 font-semibold italic">
+                                            {{ customerIncentivesPreview.bookingDisabledReason || 'Rp 0 (Tanpa Sales)' }}
+                                        </span>
                                     </div>
-                                    <div v-if="customerIncentivesPreview.booking" class="flex items-center justify-between text-[11px] text-slate-600 pl-3">
-                                        <span>{{ customerIncentivesPreview.booking.name }} <span class="text-[10px] text-slate-400">({{ customerIncentivesPreview.booking.role || 'Sales' }})</span></span>
-                                        <span class="text-[10px] text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">Siap Ditambahkan</span>
+                                    <div v-if="customerIncentivesPreview.booking" class="flex items-center justify-between text-[11px] text-slate-600 pl-3 gap-2 flex-wrap">
+                                        <span>
+                                            {{ customerIncentivesPreview.booking.name }}
+                                            <span class="text-[10px] text-slate-400">({{ customerIncentivesPreview.booking.role || 'Sales' }})</span>
+                                            <span v-if="customerIncentivesPreview.booking.referralCode" class="ml-1 font-mono text-[10px] text-indigo-600 font-semibold">[{{ customerIncentivesPreview.booking.referralCode }}]</span>
+                                        </span>
+                                        <span v-if="customerIncentivesPreview.booking.destination === 'wallet'" class="text-[10px] text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200 font-semibold">
+                                            Masuk Dompet Afiliasi
+                                        </span>
+                                        <span v-else class="text-[10px] text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                                            Masuk Insentif Payroll
+                                        </span>
                                     </div>
                                 </div>
 
@@ -1423,6 +1545,14 @@
                                     </div>
                                 </div>
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-4 text-sm">
+                                    <div v-if="editCustomer.affiliate_info?.is_affiliate_booking" class="col-span-2">
+                                        <span class="text-gray-500 block text-[10px] uppercase font-semibold">Sumber Booking (Affiliate)</span>
+                                        <span class="font-bold text-indigo-700 inline-flex items-center gap-1.5 flex-wrap mt-0.5">
+                                            <span>🤝 {{ editCustomer.affiliate_info.referrer_name || 'Mitra Affiliate' }}</span>
+                                            <span class="text-[11px] font-semibold text-slate-500">({{ editCustomer.affiliate_info.referrer_role_label }})</span>
+                                            <span v-if="editCustomer.affiliate_info.referral_code" class="text-[10px] font-mono bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded">{{ editCustomer.affiliate_info.referral_code }}</span>
+                                        </span>
+                                    </div>
                                     <div>
                                         <span class="text-gray-500 block text-[10px] uppercase font-semibold">Nama Pelanggan</span>
                                         <span class="font-bold text-gray-900">{{ editCustomer.name }}</span>
@@ -2241,6 +2371,7 @@ onUnmounted(() => {
 
 const currentTab = ref(props.filters?.tab || 'menunggu');
 const filterArea = ref(props.filters?.area || props.filters?.area_id || '');
+const filterSource = ref(props.filters?.source || '');
 const filterDateFrom = ref(props.filters?.date_from || '');
 const filterDateTo = ref(props.filters?.date_to || '');
 
@@ -2266,6 +2397,7 @@ function switchTab(tab) {
     router.get('/customers/activation', {
         tab: tab,
         area: filterArea.value || undefined,
+        source: filterSource.value || undefined,
         search: currentSearch || undefined,
         date_from: filterDateFrom.value || undefined,
         date_to: filterDateTo.value || undefined,
@@ -2278,6 +2410,7 @@ function applyFilters() {
         tab: currentTab.value,
         search: currentSearch || undefined,
         area: filterArea.value || undefined,
+        source: filterSource.value || undefined,
         date_from: filterDateFrom.value || undefined,
         date_to: filterDateTo.value || undefined,
     }, { preserveState: true, preserveScroll: true, replace: true });
@@ -2285,6 +2418,7 @@ function applyFilters() {
 
 function resetFilters() {
     filterArea.value = '';
+    filterSource.value = '';
     filterDateFrom.value = '';
     filterDateTo.value = '';
     const currentSearch = typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('search') || props.filters?.search || undefined) : props.filters?.search;
@@ -2952,13 +3086,22 @@ const isResellerVoucher = computed(() => {
     return isCustomerResellerVoucher(activeCustomer.value);
 });
 
+const isActivationOperationalEligible = computed(() => {
+    const cust = activeCustomer.value;
+    if (!cust) return false;
+    const refDate = activationForm.activation_date || cust.activation_date || cust.registration_date || cust.created_at;
+    if (!refDate) return Boolean(cust.affiliate_info?.is_operational_fee_eligible);
+    return String(refDate).slice(0, 10) >= '2026-10-01';
+});
+
 const customerIncentivesPreview = computed(() => {
     const cust = activeCustomer.value;
-    if (!cust) return { booking: null, surveys: [], installers: [], totalAmount: 0, hasAny: false, isMigrated: false };
+    if (!cust) return { booking: null, bookingDisabledReason: null, surveys: [], installers: [], totalAmount: 0, hasAny: false, isMigrated: false };
 
     if (isResellerVoucher.value) {
         return {
             booking: null,
+            bookingDisabledReason: null,
             surveys: [],
             installers: [],
             totalAmount: 0,
@@ -2968,46 +3111,76 @@ const customerIncentivesPreview = computed(() => {
         };
     }
 
+    const affInfo = cust.affiliate_info || null;
+    const masterBooking = Number(props.masterFees?.booking || 35000);
+    const serviceIsPaid = activationForm.service_status === 'berbayar';
+    const feeBookingEnabled = affInfo ? Boolean(affInfo.fee_booking_enabled) : true;
+    const opEligible = isActivationOperationalEligible.value;
+
+    const buildBookingPreview = () => {
+        if (!cust.sales && !affInfo?.referrer_id) {
+            return { item: null, reason: 'Rp 0 (Tanpa Sales)' };
+        }
+        if (!serviceIsPaid) {
+            return { item: null, reason: 'Rp 0 (Status Non-Berbayar)' };
+        }
+        if (!feeBookingEnabled) {
+            return { item: null, reason: 'Rp 0 (Fitur Fee Booking Nonaktif)' };
+        }
+        if (!opEligible) {
+            return { item: null, reason: 'Rp 0 (Aktivasi Pra-Oktober 2026)' };
+        }
+
+        const isAffBooking = Boolean(affInfo?.is_affiliate_booking);
+        const isInternalEmp = affInfo ? Boolean(affInfo.is_internal_employee) : (cust.sales?.role !== 'affiliate');
+        const destination = isInternalEmp ? 'payroll' : 'wallet';
+
+        const rate = affInfo
+            ? Number(affInfo.booking_commission_rate || 0)
+            : (Number(cust.sales?.booking_fee) > 0 ? Number(cust.sales.booking_fee) : masterBooking);
+
+        if (rate <= 0) {
+            return { item: null, reason: 'Rp 0' };
+        }
+
+        return {
+            item: {
+                id: affInfo?.referrer_id || cust.sales?.id,
+                name: affInfo?.referrer_name || cust.sales?.name || 'Sales',
+                role: isAffBooking ? (affInfo?.referrer_role_label || 'Mitra Afiliasi') : (cust.sales?.role || 'Sales'),
+                referralCode: affInfo?.referral_code || null,
+                destination,
+                amount: rate,
+            },
+            reason: null,
+        };
+    };
+
     const isMigrated = Boolean(cust.is_migrated);
     if (isMigrated) {
         // Khusus migrasi: insentif teknisi (pasang, survey) dan booking karyawan tidak dimunculkan.
         // Hanya fee market affiliate orang luar yang diperbolehkan.
-        const masterBooking = Number(props.masterFees?.booking || 35000);
-        let booking = null;
-        if (cust.sales && cust.sales.role === 'affiliate') {
-            const fee = Number(cust.sales.booking_fee) > 0 ? Number(cust.sales.booking_fee) : masterBooking;
-            booking = {
-                id: cust.sales.id,
-                name: cust.sales.name,
-                role: 'Mitra Afiliasi Luar',
-                amount: fee,
-            };
-        }
+        const isExternalAffiliate = affInfo
+            ? (Boolean(affInfo.is_affiliate_booking) && !Boolean(affInfo.is_internal_employee))
+            : Boolean(cust.sales && cust.sales.role === 'affiliate');
+        const preview = isExternalAffiliate ? buildBookingPreview() : { item: null, reason: 'Rp 0 (Migrasi Internal)' };
         return {
-            booking,
+            booking: preview.item,
+            bookingDisabledReason: preview.reason,
             surveys: [],
             installers: [],
-            totalAmount: booking ? booking.amount : 0,
-            hasAny: Boolean(booking),
+            totalAmount: preview.item ? preview.item.amount : 0,
+            hasAny: Boolean(preview.item),
             isMigrated: true
         };
     }
 
-    const masterBooking = Number(props.masterFees?.booking || 35000);
     const masterSurvey = Number(props.masterFees?.survey || 15000);
     const masterPasang = Number(props.masterFees?.pasang || props.masterFeePasang || 35000);
 
-    // 1. Fee Booking (Sales)
-    let booking = null;
-    if (cust.sales) {
-        const fee = Number(cust.sales.booking_fee) > 0 ? Number(cust.sales.booking_fee) : masterBooking;
-        booking = {
-            id: cust.sales.id,
-            name: cust.sales.name,
-            role: cust.sales.role || 'Sales',
-            amount: fee,
-        };
-    }
+    // 1. Fee Booking (Sales / Affiliate)
+    const bookingPreview = buildBookingPreview();
+    const booking = bookingPreview.item;
 
     // 2. Fee Survey (Surveyor)
     const surveyMap = new Map();
@@ -3061,6 +3234,7 @@ const customerIncentivesPreview = computed(() => {
 
     return {
         booking,
+        bookingDisabledReason: bookingPreview.reason,
         surveys,
         installers,
         totalAmount,

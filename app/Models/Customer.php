@@ -677,6 +677,10 @@ class Customer extends Model
             // Search by ODP name (assigned ONT ODP or Survey ODP)
             $q->orWhereHas('ont.odp', fn ($odpq) => $odpq->where('name', 'like', "%{$term}%"))
               ->orWhereHas('surveys.odp', fn ($sodpq) => $sodpq->where('name', 'like', "%{$term}%"));
+
+            // Search by Affiliate referral_code or Referrer / Sales name
+            $q->orWhere('referral_code', 'like', "%{$term}%")
+              ->orWhereHas('sales', fn ($sq) => $sq->where('name', 'like', "%{$term}%"));
         });
     }
 

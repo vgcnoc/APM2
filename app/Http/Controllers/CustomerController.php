@@ -3046,10 +3046,26 @@ class CustomerController extends Controller
             $resellerQuery->search($request->search);
         }
 
+        $menungguAffiliateCount = (clone $waitingQuery)
+            ->tap(fn ($q) => \App\Services\AffiliateService::applyActivationSourceFilter($q, 'affiliate'))
+            ->count();
+        $riwayatAffiliateCount = (clone $historyQuery)
+            ->tap(fn ($q) => \App\Services\AffiliateService::applyActivationSourceFilter($q, 'affiliate'))
+            ->count();
+
+        $source = strtolower(trim((string) $request->input('source', '')));
+        if (in_array($source, ['affiliate', 'internal'], true)) {
+            \App\Services\AffiliateService::applyActivationSourceFilter($waitingQuery, $source);
+            \App\Services\AffiliateService::applyActivationSourceFilter($historyQuery, $source);
+            \App\Services\AffiliateService::applyActivationSourceFilter($resellerQuery, $source);
+        }
+
         $stats = [
             'aktivasi' => (clone $waitingQuery)->count(),
             'riwayat' => (clone $historyQuery)->count(),
             'reseller' => (clone $resellerQuery)->count(),
+            'menunggu_affiliate' => $menungguAffiliateCount,
+            'riwayat_affiliate' => $riwayatAffiliateCount,
         ];
 
         $currentTab = $request->input('tab', 'menunggu');
@@ -3068,7 +3084,7 @@ class CustomerController extends Controller
         $customers = $activeQuery
             ->with([
                 'package',
-                'sales:id,name,role,booking_fee',
+                'sales:id,name,role,booking_fee,base_salary,email,company_id',
                 'surveys.odp',
                 'surveys.surveyor:id,name,role',
                 'ont.odp.odc.olt',
@@ -3087,12 +3103,17 @@ class CustomerController extends Controller
             ->paginate(15)
             ->withQueryString();
 
+        \App\Services\AffiliateService::attachActivationAffiliateMetadata(
+            $customers->getCollection(),
+            $activeCompany?->id
+        );
+
         return Inertia::render('Customers/Activation', [
             'customers' => $customers,
             'stats' => $stats,
             'packages' => fn () => \App\Models\InternetPackage::orderBy('price')->get(['id', 'name', 'price']),
             'areas' => fn () => DataScopeService::getScopedAreaNames($request->user(), 'customers_all'),
-            'filters' => array_merge(['tab' => $currentTab], $request->only(['search', 'tab', 'date', 'area', 'date_from', 'date_to'])),
+            'filters' => array_merge(['tab' => $currentTab], $request->only(['search', 'tab', 'date', 'area', 'date_from', 'date_to', 'source'])),
             'taxSettings' => fn () => [
                 'tax_ppn' => \App\Models\Setting::forActiveCompany('tax_ppn', '0'),
                 'tax_bhp' => \App\Models\Setting::forActiveCompany('tax_bhp', '0'),
@@ -6664,6 +6685,15 @@ class CustomerController extends Controller
                 $feeSurveyEnabled = $canRecordPayrollIncentive && (!$custCompany || $custCompany->hasFeature('fee_survey_enabled'));
                 $feeInstallationEnabled = $canRecordPayrollIncentive && (!$custCompany || $custCompany->hasFeature('fee_installation_enabled'));
                 $targetIncentiveDate = $validated['activation_date'] ?? $customer->activation_date ?? now();
+
+                // Pastikan sales_id tersinkronisasi jika pelanggan membawa kode referral Affiliate
+                if (!$customer->sales_id && !empty($customer->referral_code)) {
+                    $refOwnerId = \App\Models\AffiliateProfile::where('referral_code', trim((string) $customer->referral_code))->value('user_id');
+                    if ($refOwnerId) {
+                        $customer->sales_id = $refOwnerId;
+                        $customer->saveQuietly();
+                    }
+                }
 
                 // 1. Fee Booking (Sales / Referral)
                 if ($feeBookingEnabled && $customer->sales_id) {

@@ -1532,4 +1532,236 @@ class AffiliateService
             }
         });
     }
+
+    /**
+     * Filter query pelanggan berdasarkan sumber booking: 'affiliate' atau 'internal'.
+     */
+    public static function applyActivationSourceFilter($query, ?string $source): void
+    {
+        $source = strtolower(trim((string) $source));
+        if (!in_array($source, ['affiliate', 'internal'], true)) {
+            return;
+        }
+
+        $partnerRoles = ['affiliate', 'affiliator', 'reseller', 'biller', 'customer', 'pelanggan', 'mitra'];
+
+        $affiliatePredicate = function ($q) use ($partnerRoles) {
+            $q->whereRaw("TRIM(COALESCE(customers.referral_code, '')) != ''")
+                ->orWhereExists(function ($sub) use ($partnerRoles) {
+                    $sub->select(DB::raw(1))
+                        ->from('users')
+                        ->whereColumn('users.id', 'customers.sales_id')
+                        ->where(function ($uq) use ($partnerRoles) {
+                            $uq->whereIn(DB::raw("LOWER(TRIM(COALESCE(users.role, '')))"), $partnerRoles)
+                                ->orWhereExists(function ($rq) use ($partnerRoles) {
+                                    $rq->select(DB::raw(1))
+                                        ->from('model_has_roles')
+                                        ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+                                        ->whereColumn('model_has_roles.model_id', 'users.id')
+                                        ->where('model_has_roles.model_type', User::class)
+                                        ->whereIn(DB::raw("LOWER(TRIM(roles.name))"), $partnerRoles);
+                                })
+                                ->orWhere(function ($sq) {
+                                    $sq->whereRaw("LOWER(TRIM(COALESCE(users.role, ''))) = 'sales'")
+                                        ->whereRaw("COALESCE(users.base_salary, 0) <= 0")
+                                        ->whereNotExists(function ($eq) {
+                                            $eq->select(DB::raw(1))
+                                                ->from('employees')
+                                                ->whereRaw("LOWER(TRIM(COALESCE(employees.email, ''))) = LOWER(TRIM(COALESCE(users.email, ''))) AND COALESCE(users.email, '') != ''");
+                                        })
+                                        ->whereNotExists(function ($pq) {
+                                            $pq->select(DB::raw(1))
+                                                ->from('payrolls')
+                                                ->whereColumn('payrolls.user_id', 'users.id');
+                                        });
+                                });
+                        });
+                });
+        };
+
+        if ($source === 'affiliate') {
+            $query->where($affiliatePredicate);
+        } else {
+            $query->whereNot($affiliatePredicate);
+        }
+    }
+
+    /**
+     * Lampirkan metadata keterangan booking Affiliate ke setiap model Customer (tanpa N+1 query).
+     */
+    public static function attachActivationAffiliateMetadata(iterable $customers, ?int $defaultCompanyId = null): void
+    {
+        $items = collect($customers);
+        if ($items->isEmpty()) {
+            return;
+        }
+
+        $customerIds = $items->pluck('id')->filter()->values()->all();
+        $salesIds = $items->pluck('sales_id')->filter()->unique()->values()->all();
+        $referralCodes = $items->pluck('referral_code')
+            ->filter(fn ($code) => trim((string) $code) !== '')
+            ->map(fn ($code) => trim((string) $code))
+            ->unique()
+            ->values()
+            ->all();
+
+        $profilesByCode = collect();
+        if (!empty($referralCodes)) {
+            $profilesByCode = AffiliateProfile::whereIn('referral_code', $referralCodes)
+                ->with(['upline:id,name,role'])
+                ->get()
+                ->keyBy(fn ($p) => trim((string) $p->referral_code));
+        }
+
+        $allUserIds = collect($salesIds)
+            ->merge($profilesByCode->pluck('user_id'))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $usersById = collect();
+        $profilesByUserId = collect();
+        if (!empty($allUserIds)) {
+            $usersById = User::withoutGlobalScopes()
+                ->whereIn('id', $allUserIds)
+                ->with(['employee', 'roles', 'reseller:id,user_id,tier'])
+                ->get(['id', 'name', 'role', 'email', 'booking_fee', 'base_salary', 'company_id'])
+                ->keyBy('id');
+
+            $profilesByUserId = AffiliateProfile::whereIn('user_id', $allUserIds)
+                ->with(['upline:id,name,role'])
+                ->get()
+                ->keyBy('user_id');
+        }
+
+        $recordedBookingCommissions = !empty($customerIds)
+            ? AffiliateCommission::whereIn('customer_id', $customerIds)
+                ->where('type', 'booking')
+                ->orderByDesc('id')
+                ->get()
+                ->unique('customer_id')
+                ->keyBy('customer_id')
+            : collect();
+
+        $settingsCache = [];
+        $companyCache = [];
+        $empCache = [];
+        $masterBookingFee = (float) \App\Models\MasterFee::getFeeNominal('Fee Booking', 35000);
+
+        foreach ($items as $customer) {
+            $refCode = trim((string) ($customer->referral_code ?? ''));
+            $hasReferralCode = $refCode !== '';
+            $profileByCode = $hasReferralCode ? $profilesByCode->get($refCode) : null;
+
+            $targetUserId = $customer->sales_id ?: $profileByCode?->user_id;
+            $salesUser = $targetUserId ? $usersById->get($targetUserId) : null;
+
+            if ($salesUser && (!$customer->relationLoaded('sales') || !$customer->sales)) {
+                $customer->setRelation('sales', $salesUser);
+            }
+
+            $profile = $profileByCode ?: ($salesUser ? $profilesByUserId->get($salesUser->id) : null);
+
+            if ($salesUser) {
+                if (!array_key_exists($salesUser->id, $empCache)) {
+                    $empCache[$salesUser->id] = self::isInternalEmployee($salesUser);
+                }
+                $isEmployee = $empCache[$salesUser->id];
+            } else {
+                $isEmployee = false;
+            }
+
+            $isAffiliatePartner = $salesUser && !$isEmployee;
+            $isAffiliateBooking = $hasReferralCode || $isAffiliatePartner;
+
+            $companyId = (int) ($customer->company_id ?: ($salesUser?->company_id ?: ($defaultCompanyId ?: 1)));
+            if (!array_key_exists($companyId, $companyCache)) {
+                $companyCache[$companyId] = \App\Models\Company::findSafe($companyId);
+            }
+            if (!array_key_exists($companyId, $settingsCache)) {
+                $settingsCache[$companyId] = self::getSettings($companyId);
+            }
+
+            $custCompany = $companyCache[$companyId];
+            $settings = $settingsCache[$companyId];
+            $feeBookingEnabled = !$custCompany || $custCompany->hasFeature('fee_booking_enabled');
+
+            $rawRole = $salesUser ? strtolower(trim((string) $salesUser->role)) : ($profile ? 'affiliate' : null);
+            $referrerRoleLabel = self::resolveActivationReferrerRoleLabel($salesUser, $rawRole, $isEmployee);
+
+            $isPureReseller = $customer->isPureReseller();
+            $bookingCommissionRate = 0.0;
+            if ($feeBookingEnabled && !$isPureReseller && $salesUser) {
+                if ($isEmployee) {
+                    $bookingCommissionRate = ((float) $salesUser->booking_fee > 0)
+                        ? (float) $salesUser->booking_fee
+                        : $masterBookingFee;
+                } else {
+                    $bookingCommissionRate = (float) ($settings['affiliate_commission_booking'] ?? 35000);
+                }
+            }
+
+            if ($isPureReseller || in_array($customer->service_status, ['gratis', 'free_home'], true)) {
+                $commissionDestination = 'none';
+            } elseif ($isEmployee) {
+                $commissionDestination = 'payroll';
+            } else {
+                $commissionDestination = 'wallet';
+            }
+
+            $recorded = $recordedBookingCommissions->get($customer->id);
+
+            $customer->setAttribute('affiliate_info', [
+                'is_affiliate_booking' => $isAffiliateBooking,
+                'referral_code' => $hasReferralCode ? $refCode : ($profile?->referral_code ?: null),
+                'via_portal_code' => $hasReferralCode,
+                'referrer_id' => $salesUser?->id ?: $profile?->user_id,
+                'referrer_name' => $salesUser?->name,
+                'referrer_role' => $rawRole,
+                'referrer_role_label' => $referrerRoleLabel,
+                'is_internal_employee' => $isEmployee,
+                'commission_destination' => $commissionDestination,
+                'commission_destination_label' => match ($commissionDestination) {
+                    'wallet' => 'Saldo Dompet Afiliasi',
+                    'payroll' => 'Insentif Payroll Karyawan',
+                    default => 'Tanpa Komisi (Gratis / Reseller Voucher)',
+                },
+                'fee_booking_enabled' => $feeBookingEnabled,
+                'booking_commission_rate' => $bookingCommissionRate,
+                'monthly_commission_rate' => (float) ($settings['affiliate_commission_monthly'] ?? 5000),
+                'upline_name' => $profile?->upline?->name,
+                'upline_1_rate' => $profile?->upline_id ? (float) ($settings['affiliate_commission_upline_1'] ?? 0) : 0,
+                'is_operational_fee_eligible' => self::isOperationalFeeEligible($customer),
+                'is_monthly_commission_eligible' => self::isMonthlyCommissionEligible($customer),
+                'recorded_commission' => $recorded ? [
+                    'id' => $recorded->id,
+                    'amount' => (float) $recorded->amount,
+                    'status' => $recorded->status,
+                    'paid_at' => $recorded->paid_at ? Carbon::parse($recorded->paid_at)->toIso8601String() : null,
+                ] : null,
+            ]);
+        }
+    }
+
+    private static function resolveActivationReferrerRoleLabel(?User $salesUser, ?string $rawRole, bool $isEmployee): string
+    {
+        if ($isEmployee) {
+            return 'Karyawan (Portal Affiliate)';
+        }
+
+        if ($rawRole === 'reseller') {
+            $tier = strtolower(trim((string) ($salesUser?->reseller?->tier ?? '')));
+            return $tier === 'master' ? 'Master Reseller (Affiliate)' : 'Reseller (Affiliate)';
+        }
+
+        return match ($rawRole) {
+            'affiliate', 'affiliator' => 'Mitra Afiliasi',
+            'biller' => 'Loket Biller (Affiliate)',
+            'customer', 'pelanggan' => 'Pelanggan (Affiliate)',
+            'sales' => 'Sales Luar (Affiliate)',
+            'mitra' => 'Mitra (Affiliate)',
+            default => 'Mitra Afiliasi',
+        };
+    }
 }
