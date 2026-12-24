@@ -771,7 +771,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { router, usePage, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ClientAreaLayout from '@/Layouts/ClientAreaLayout.vue';
@@ -789,6 +789,7 @@ const props = defineProps({
     currentReseller: { type: Object, default: null },
     areas: { type: Array, default: () => [] },
     isResellerPortal: { type: Boolean, default: false },
+    initialCategory: { type: String, default: '' },
 });
 
 const isClientArea = computed(() => {
@@ -826,11 +827,15 @@ const canDeleteExpired = computed(() => {
 });
 
 const refreshing = ref(false);
-const categoryFilter = ref('');
+const categoryFilter = ref(props.initialCategory || '');
 const search = ref('');
 const profileFilter = ref('');
 const resellerFilter = ref('');
 const areaFilter = ref('');
+
+watch(() => props.initialCategory, (nextCategory) => {
+    categoryFilter.value = nextCategory || '';
+});
 
 const getRowCategory = (v) => {
     if (v?.sale_category) return v.sale_category;
@@ -972,25 +977,9 @@ function toggleSelectAll(e) {
     }
 }
 
-// Aggregations for computed stats
-const totalDurationSeconds = computed(() => {
-    return (props.expiredUsers || []).reduce((acc, v) => acc + (Number(v.total_time) || 0), 0);
-});
-
-const totalDownloadBytes = computed(() => {
-    return (props.expiredUsers || []).reduce((acc, v) => acc + (Number(v.download) || 0), 0);
-});
-
-const totalUploadBytes = computed(() => {
-    return (props.expiredUsers || []).reduce((acc, v) => acc + (Number(v.upload) || 0), 0);
-});
-
-const totalTrafficBytes = computed(() => {
-    return totalDownloadBytes.value + totalUploadBytes.value;
-});
-
-const totalValueNominal = computed(() => {
-    return (props.expiredUsers || []).reduce((acc, v) => acc + (Number(v.price) || 0), 0);
+watch([search, profileFilter, resellerFilter, areaFilter, categoryFilter], () => {
+    selectedVouchers.value = [];
+    currentPage.value = 1;
 });
 
 const filteredTotalDuration = computed(() => {
@@ -1117,25 +1106,29 @@ function bulkDelete() {
 }
 
 function purgeAllExpired() {
+    const targetRows = filteredData.value || [];
+    if (targetRows.length === 0) return;
+
+    const scopedLabel = hasActiveFilter.value ? ' sesuai filter/tab aktif' : '';
     Swal.fire({
-        title: 'Bersihkan Semua Voucher Expired?',
-        text: `Semua ${props.expiredUsers.length} voucher expired akan dihapus permanen sekaligus dari database dan VizBillRadius. Tindakan ini tidak dapat dibatalkan.`,
+        title: 'Bersihkan Voucher Expired?',
+        text: `${targetRows.length} voucher expired${scopedLabel} akan dihapus permanen sekaligus dari database dan VizBillRadius. Tindakan ini tidak dapat dibatalkan.`,
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#e11d48',
         cancelButtonColor: '#64748b',
-        confirmButtonText: 'Ya, Bersihkan Semua!'
+        confirmButtonText: 'Ya, Bersihkan!'
     }).then((result) => {
         if (result.isConfirmed) {
-            const allIds = props.expiredUsers.map(v => v.id);
-            router.post(route('vouchers.bulk-destroy'), { ids: allIds }, {
+            const targetIds = targetRows.map(v => v.id);
+            router.post(route('vouchers.bulk-destroy'), { ids: targetIds }, {
                 preserveScroll: true,
                 onSuccess: (page) => {
                     if (page?.props?.flash?.error) {
                         Swal.fire('Tidak Dapat Dihapus', page.props.flash.error, 'warning');
                     } else {
                         selectedVouchers.value = [];
-                        Swal.fire('Selesai!', page?.props?.flash?.success || 'Seluruh voucher expired berhasil dibersihkan.', 'success');
+                        Swal.fire('Selesai!', page?.props?.flash?.success || 'Voucher expired terpilih berhasil dibersihkan.', 'success');
                     }
                 }
             });

@@ -272,16 +272,16 @@
                         v-model="search" 
                         type="text" 
                         placeholder="Cari kode/username/nama pembeli/no hp/reseller..." 
-                        class="w-full pl-10 pr-4 py-2 bg-white border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm shadow-2xs"
+                        class="w-full pl-10 pr-4 py-2 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm shadow-2xs"
                         @keyup.enter="doFilter"
                     >
-                    <svg class="w-5 h-5 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="w-5 h-5 text-gray-400 dark:text-slate-500 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                     </svg>
                 </div>
 
                 <!-- Status Filter -->
-                <select v-model="statusFilter" @change="doFilter" class="bg-white border-gray-300 rounded-xl text-sm shadow-2xs focus:ring-indigo-500 focus:border-indigo-500">
+                <select v-model="statusFilter" @change="doFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-sm shadow-2xs focus:ring-indigo-500 focus:border-indigo-500">
                     <option value="">Semua Status</option>
                     <option value="available">Tersedia</option>
                     <option value="used">Digunakan</option>
@@ -295,7 +295,7 @@
                 </select>
 
                 <!-- Reseller Filter -->
-                <select v-if="layoutComponent === AppLayout && categoryFilter !== 'office'" v-model="resellerFilter" @change="doFilter" class="bg-white border-gray-300 rounded-xl text-sm shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px]">
+                <select v-if="layoutComponent === AppLayout && categoryFilter !== 'office'" v-model="resellerFilter" @change="doFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-sm shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px]">
                     <option value="">Semua Pemilik / Reseller</option>
                     <option v-if="categoryFilter === ''" value="system">🏢 Kantor / System</option>
                     <option v-for="res in resellers" :key="res.id" :value="res.id">
@@ -304,7 +304,7 @@
                 </select>
 
                 <!-- Area / Wilayah Filter -->
-                <select v-if="layoutComponent === AppLayout" v-model="areaFilter" @change="doFilter" class="bg-white border-gray-300 rounded-xl text-sm shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px]">
+                <select v-if="layoutComponent === AppLayout" v-model="areaFilter" @change="doFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-sm shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px]">
                     <option value="">Semua Area / Wilayah</option>
                     <option v-for="area in areas" :key="area.id" :value="area.id">
                         📍 {{ area.name }}
@@ -315,7 +315,7 @@
                 <button 
                     v-if="search || statusFilter || resellerFilter || areaFilter || categoryFilter" 
                     @click="resetFilter" 
-                    class="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-2xs"
+                    class="px-3 py-2 bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 text-gray-600 dark:text-slate-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-2xs"
                     title="Reset Filter"
                 >
                     <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -2024,13 +2024,17 @@ function getSelectedProfileDuration(profileId) {
 }
 
 const doFilter = () => {
-    router.get(route('vouchers.index'), { 
-        category: categoryFilter.value,
-        search: search.value, 
-        status: statusFilter.value,
-        reseller_id: resellerFilter.value,
-        area_id: areaFilter.value,
-    }, { preserveState: true, replace: true });
+    selectedVouchers.value = [];
+    const params = Object.fromEntries(
+        Object.entries({
+            category: categoryFilter.value,
+            search: search.value,
+            status: statusFilter.value,
+            reseller_id: resellerFilter.value,
+            area_id: areaFilter.value,
+        }).filter(([, v]) => v !== '' && v !== null && v !== undefined)
+    );
+    router.get(route('vouchers.index'), params, { preserveState: true, replace: true });
 };
 
 const selectCategory = (cat) => {
@@ -2331,7 +2335,8 @@ const printVisible = () => {
 };
 
 const isAllSelected = computed(() => {
-    return props.vouchers.data.length > 0 && selectedVouchers.value.length === props.vouchers.data.length;
+    const rows = props.vouchers?.data || [];
+    return rows.length > 0 && rows.every(v => selectedVouchers.value.includes(v.id));
 });
 
 const toggleSelectAll = (e) => {

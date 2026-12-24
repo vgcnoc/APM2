@@ -963,7 +963,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { router, usePage, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ClientAreaLayout from '@/Layouts/ClientAreaLayout.vue';
@@ -1030,6 +1030,15 @@ const profileFilter = ref(props.filters?.profile_id || '');
 const resellerFilter = ref(props.filters?.reseller_id || '');
 const areaFilter = ref(props.filters?.area_id || '');
 
+watch(() => props.filters, (nextFilters) => {
+    activeTab.value = props.tab || nextFilters?.tab || 'online';
+    categoryFilter.value = nextFilters?.category || '';
+    search.value = nextFilters?.search || '';
+    profileFilter.value = nextFilters?.profile_id || '';
+    resellerFilter.value = nextFilters?.reseller_id || '';
+    areaFilter.value = nextFilters?.area_id || '';
+});
+
 const activeChannelCounts = computed(() => {
     if (activeTab.value === 'offline') {
         return props.stats?.offline_category_counts || props.stats?.category_counts || { all: 0, consignment: 0, reseller: 0, office: 0 };
@@ -1085,14 +1094,17 @@ const switchTab = (tabName) => {
 const doFilter = () => {
     currentOnlinePage.value = 1;
     currentOfflinePage.value = 1;
-    router.get(route('vouchers.online'), {
-        tab: activeTab.value,
-        category: categoryFilter.value,
-        search: search.value,
-        profile_id: profileFilter.value,
-        reseller_id: resellerFilter.value,
-        area_id: areaFilter.value,
-    }, { preserveState: true, replace: true });
+    const params = Object.fromEntries(
+        Object.entries({
+            tab: activeTab.value,
+            category: categoryFilter.value,
+            search: search.value,
+            profile_id: profileFilter.value,
+            reseller_id: resellerFilter.value,
+            area_id: areaFilter.value,
+        }).filter(([, v]) => v !== '' && v !== null && v !== undefined)
+    );
+    router.get(route('vouchers.online'), params, { preserveState: true, replace: true });
 };
 
 const resetFilter = () => {

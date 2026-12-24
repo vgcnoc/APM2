@@ -1639,6 +1639,10 @@ class VoucherController extends Controller
             'total_value' => (int) $rows->sum('price'),
         ];
 
+        $rawCategory = (string) $request->input('category', '');
+        $allowedCategories = $isResellerPortal ? ['consignment', 'reseller'] : ['consignment', 'reseller', 'office'];
+        $category = in_array($rawCategory, $allowedCategories, true) ? $rawCategory : '';
+
         return Inertia::render('Vouchers/Expired', [
             'expiredUsers' => $rows->values(),
             'stats' => $stats,
@@ -1647,6 +1651,7 @@ class VoucherController extends Controller
             'currentReseller' => $currentReseller,
             'areas' => $areas,
             'isResellerPortal' => $isResellerPortal,
+            'initialCategory' => $category,
         ]);
     }
 
