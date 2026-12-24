@@ -1350,7 +1350,10 @@ const menuItems = [
         active: (url) => (url || '').startsWith('/vouchers') && !(url || '').startsWith('/vouchers/profiles'),
         permission: ['menu_vouchers', 'menu_vouchers_monitoring', 'menu_vouchers_free'],
         children: [
-            { href: '/vouchers', label: 'Data Voucher', active: (url) => (url || '') === '/vouchers' || (url || '').startsWith('/vouchers?'), permission: 'menu_vouchers' },
+            { href: '/vouchers', label: 'Data Voucher', active: (url) => (url || '') === '/vouchers' || ((url || '').startsWith('/vouchers?') && !(url || '').includes('category=')), permission: 'menu_vouchers' },
+            { href: '/vouchers?category=consignment', label: '• Konsinyasi', active: (url) => (url || '').startsWith('/vouchers?') && (url || '').includes('category=consignment'), permission: 'menu_vouchers' },
+            { href: '/vouchers?category=reseller', label: '• Paket Reseller', active: (url) => (url || '').startsWith('/vouchers?') && (url || '').includes('category=reseller'), permission: 'menu_vouchers' },
+            { href: '/vouchers?category=office', label: '• Dijual Kantor', active: (url) => (url || '').startsWith('/vouchers?') && (url || '').includes('category=office'), permission: 'menu_vouchers' },
             { href: '/vouchers/online', label: 'Monitoring Sesi Voucher', active: (url) => (url || '').startsWith('/vouchers/online') || (url || '').startsWith('/vouchers/offline'), permission: 'menu_vouchers_monitoring' },
             { href: '/vouchers/expired', label: 'Voucher Expired', active: (url) => (url || '').startsWith('/vouchers/expired'), permission: 'menu_vouchers' },
             { href: '/vouchers/free', label: 'Voucher Gratis', active: (url) => (url || '').startsWith('/vouchers/free'), permission: 'menu_vouchers_free' },

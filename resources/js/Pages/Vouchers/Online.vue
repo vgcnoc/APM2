@@ -20,6 +20,14 @@
             </div>
         </div>
 
+        <!-- TAB PEMISAH KANAL VOUCHER (KONSINYASI / PAKET RESELLER / DIJUAL KANTOR) -->
+        <VoucherChannelTabs
+            :model-value="categoryFilter"
+            :counts="activeChannelCounts"
+            :is-reseller="isClientArea"
+            @select="selectCategory"
+        />
+
         <!-- EXECUTIVE KPI STATS CARDS -->
         <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4 mb-6">
             <!-- Card 1: Voucher Online -->
@@ -205,9 +213,9 @@
                 </select>
 
                 <!-- Reseller Filter -->
-                <select v-if="layoutComponent === AppLayout" v-model="resellerFilter" @change="doFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-sm shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px]">
+                <select v-if="layoutComponent === AppLayout && categoryFilter !== 'office'" v-model="resellerFilter" @change="doFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-sm shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px]">
                     <option value="">Semua Pemilik / Reseller</option>
-                    <option value="system">🏢 Kantor / System</option>
+                    <option v-if="categoryFilter === ''" value="system">🏢 Kantor / System</option>
                     <option v-for="res in resellers" :key="res.id" :value="res.id">
                         👤 {{ res.name }}
                     </option>
@@ -345,10 +353,12 @@
                             </td>
                             <td class="px-6 py-3.5 whitespace-nowrap">
                                 <div class="flex flex-col items-start gap-0.5">
-                                    <div class="flex items-center gap-1.5">
+                                    <div class="flex items-center gap-1.5 flex-wrap">
                                         <span class="text-xs font-bold text-gray-900 dark:text-slate-100">{{ row.reseller }}</span>
-                                        <span v-if="row.reseller_type === 'system'" class="text-[9px] font-bold px-1.5 py-0.2 bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 rounded border border-gray-200 dark:border-slate-700">Pusat</span>
-                                        <span v-else-if="row.reseller_type === 'mitra_user'" class="text-[9px] font-bold px-1.5 py-0.2 bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 rounded border border-purple-200 dark:border-purple-800">Mitra User</span>
+                                        <span v-if="row.sale_category === 'consignment'" class="text-[9px] font-bold px-1.5 py-0.5 bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 rounded border border-teal-200 dark:border-teal-800">🤝 Konsinyasi</span>
+                                        <span v-else-if="row.sale_category === 'reseller'" class="text-[9px] font-bold px-1.5 py-0.5 bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 rounded border border-sky-200 dark:border-sky-800">📦 Paket Reseller</span>
+                                        <span v-else class="text-[9px] font-bold px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded border border-slate-200 dark:border-slate-700">🏢 Dijual Kantor</span>
+                                        <span v-if="row.reseller_type === 'mitra_user'" class="text-[9px] font-bold px-1.5 py-0.2 bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 rounded border border-purple-200 dark:border-purple-800">Mitra User</span>
                                     </div>
                                     <span v-if="row.reseller_type === 'system' && row.creator_name" class="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-1.5 py-0.5 rounded border border-indigo-200 dark:border-indigo-800" :title="'Digenerate oleh: ' + row.creator_name">
                                         ✍️ {{ row.creator_name }}
@@ -518,10 +528,12 @@
                             </td>
                             <td class="px-6 py-3.5 whitespace-nowrap">
                                 <div class="flex flex-col items-start gap-0.5">
-                                    <div class="flex items-center gap-1.5">
+                                    <div class="flex items-center gap-1.5 flex-wrap">
                                         <span class="text-xs font-bold text-gray-900 dark:text-slate-100">{{ row.reseller }}</span>
-                                        <span v-if="row.reseller_type === 'system'" class="text-[9px] font-bold px-1.5 py-0.2 bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 rounded border border-gray-200 dark:border-slate-700">Pusat</span>
-                                        <span v-else-if="row.reseller_type === 'mitra_user'" class="text-[9px] font-bold px-1.5 py-0.2 bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 rounded border border-purple-200 dark:border-purple-800">Mitra User</span>
+                                        <span v-if="row.sale_category === 'consignment'" class="text-[9px] font-bold px-1.5 py-0.5 bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 rounded border border-teal-200 dark:border-teal-800">🤝 Konsinyasi</span>
+                                        <span v-else-if="row.sale_category === 'reseller'" class="text-[9px] font-bold px-1.5 py-0.5 bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 rounded border border-sky-200 dark:border-sky-800">📦 Paket Reseller</span>
+                                        <span v-else class="text-[9px] font-bold px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded border border-slate-200 dark:border-slate-700">🏢 Dijual Kantor</span>
+                                        <span v-if="row.reseller_type === 'mitra_user'" class="text-[9px] font-bold px-1.5 py-0.2 bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 rounded border border-purple-200 dark:border-purple-800">Mitra User</span>
                                     </div>
                                     <span v-if="row.reseller_type === 'system' && row.creator_name" class="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-1.5 py-0.5 rounded border border-indigo-200 dark:border-indigo-800" :title="'Digenerate oleh: ' + row.creator_name">
                                         ✍️ {{ row.creator_name }}
@@ -955,6 +967,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { router, usePage, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ClientAreaLayout from '@/Layouts/ClientAreaLayout.vue';
+import VoucherChannelTabs from '@/Components/VoucherChannelTabs.vue';
 import Swal from 'sweetalert2';
 
 const page = usePage();
@@ -1011,10 +1024,18 @@ const canKickSession = computed(() => {
 });
 
 const activeTab = ref(props.tab || props.filters?.tab || 'online');
+const categoryFilter = ref(props.filters?.category || '');
 const search = ref(props.filters?.search || '');
 const profileFilter = ref(props.filters?.profile_id || '');
 const resellerFilter = ref(props.filters?.reseller_id || '');
 const areaFilter = ref(props.filters?.area_id || '');
+
+const activeChannelCounts = computed(() => {
+    if (activeTab.value === 'offline') {
+        return props.stats?.offline_category_counts || props.stats?.category_counts || { all: 0, consignment: 0, reseller: 0, office: 0 };
+    }
+    return props.stats?.online_category_counts || props.stats?.category_counts || { all: 0, consignment: 0, reseller: 0, office: 0 };
+});
 
 const refreshing = ref(false);
 const kicking = ref(null);
@@ -1031,17 +1052,28 @@ const showPrintModal = ref(false);
 
 // Active filters count
 const hasActiveFilter = computed(() => {
-    return Boolean(search.value || profileFilter.value || resellerFilter.value || areaFilter.value);
+    return Boolean(categoryFilter.value || search.value || profileFilter.value || resellerFilter.value || areaFilter.value);
 });
 
 const activeFilterCount = computed(() => {
     let count = 0;
+    if (categoryFilter.value) count++;
     if (search.value) count++;
     if (profileFilter.value) count++;
     if (resellerFilter.value) count++;
     if (areaFilter.value) count++;
     return count;
 });
+
+const selectCategory = (cat) => {
+    categoryFilter.value = cat;
+    if (cat === 'office') {
+        resellerFilter.value = '';
+    } else if ((cat === 'consignment' || cat === 'reseller') && resellerFilter.value === 'system') {
+        resellerFilter.value = '';
+    }
+    doFilter();
+};
 
 const switchTab = (tabName) => {
     activeTab.value = tabName;
@@ -1055,6 +1087,7 @@ const doFilter = () => {
     currentOfflinePage.value = 1;
     router.get(route('vouchers.online'), {
         tab: activeTab.value,
+        category: categoryFilter.value,
         search: search.value,
         profile_id: profileFilter.value,
         reseller_id: resellerFilter.value,
@@ -1063,6 +1096,7 @@ const doFilter = () => {
 };
 
 const resetFilter = () => {
+    categoryFilter.value = '';
     search.value = '';
     profileFilter.value = '';
     resellerFilter.value = '';

@@ -49,6 +49,37 @@ class VoucherCategorySeparationTest extends TestCase
             $t->timestamps();
         });
 
+        Schema::create('roles', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('guard_name')->default('web');
+            $t->timestamps();
+        });
+
+        Schema::create('permissions', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('guard_name')->default('web');
+            $t->timestamps();
+        });
+
+        Schema::create('model_has_roles', function (Blueprint $t) {
+            $t->unsignedBigInteger('role_id');
+            $t->string('model_type');
+            $t->unsignedBigInteger('model_id');
+        });
+
+        Schema::create('model_has_permissions', function (Blueprint $t) {
+            $t->unsignedBigInteger('permission_id');
+            $t->string('model_type');
+            $t->unsignedBigInteger('model_id');
+        });
+
+        Schema::create('role_has_permissions', function (Blueprint $t) {
+            $t->unsignedBigInteger('permission_id');
+            $t->unsignedBigInteger('role_id');
+        });
+
         Schema::create('areas', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('company_id')->nullable();
@@ -98,6 +129,7 @@ class VoucherCategorySeparationTest extends TestCase
             $t->string('username');
             $t->string('password')->nullable();
             $t->string('status')->default('available');
+            $t->boolean('is_active')->default(true);
             $t->boolean('is_free')->default(false);
             $t->decimal('sell_price', 12, 2)->nullable();
             $t->decimal('fee_reseller', 12, 2)->nullable();
@@ -298,5 +330,50 @@ class VoucherCategorySeparationTest extends TestCase
         // Status consignment_settled di dalam tab Konsinyasi hanya mengembalikan KNS02
         $propsSettled = $this->fetchIndexProps(['category' => 'consignment', 'status' => 'consignment_settled']);
         $this->assertSame([102], array_column($propsSettled['vouchers']['data'], 'id'));
+    }
+
+    public function test_online_monitoring_separates_consignment_reseller_and_office_tabs(): void
+    {
+        $this->actAsAdmin();
+
+        $controller = new VoucherController();
+        $runOnline = function (array $query) use ($controller): array {
+            $request = \Illuminate\Http\Request::create('/vouchers/online', 'GET', $query);
+            $request->headers->set('X-Inertia', 'true');
+            $route = new \Illuminate\Routing\Route(['GET'], '/vouchers/online', fn () => null);
+            $route->name('vouchers.online');
+            $request->setRouteResolver(fn () => $route);
+            $this->app->instance('request', $request);
+
+            /** @var \Inertia\Response $inertiaResponse */
+            $inertiaResponse = $controller->online($request);
+            $httpResponse = $inertiaResponse->toResponse($request);
+            $this->assertSame(200, $httpResponse->getStatusCode());
+
+            return json_decode($httpResponse->getContent(), true)['props'] ?? [];
+        };
+
+        // Offline tab (KNS01, KNS02 = consignment, RSL02 = reseller, VCMES58 = office -> all status 'used')
+        $propsAllOffline = $runOnline(['tab' => 'offline']);
+        $this->assertSame([
+            'all' => 4,
+            'consignment' => 2,
+            'reseller' => 1,
+            'office' => 1,
+        ], $propsAllOffline['stats']['offline_category_counts']);
+
+        $propsConsOffline = $runOnline(['tab' => 'offline', 'category' => 'consignment']);
+        $this->assertCount(2, $propsConsOffline['offlineUsers']);
+        $this->assertSame(['consignment', 'consignment'], array_column($propsConsOffline['offlineUsers'], 'sale_category'));
+
+        $propsResOffline = $runOnline(['tab' => 'offline', 'category' => 'reseller']);
+        $this->assertCount(1, $propsResOffline['offlineUsers']);
+        $this->assertSame('RSL02', $propsResOffline['offlineUsers'][0]['code']);
+        $this->assertSame('reseller', $propsResOffline['offlineUsers'][0]['sale_category']);
+
+        $propsOffOffline = $runOnline(['tab' => 'offline', 'category' => 'office']);
+        $this->assertCount(1, $propsOffOffline['offlineUsers']);
+        $this->assertSame('VCMES58', $propsOffOffline['offlineUsers'][0]['code']);
+        $this->assertSame('office', $propsOffOffline['offlineUsers'][0]['sale_category']);
     }
 }

@@ -20,6 +20,14 @@
             </div>
         </div>
 
+        <!-- TAB PEMISAH KANAL VOUCHER (KONSINYASI / PAKET RESELLER / DIJUAL KANTOR) -->
+        <VoucherChannelTabs
+            :model-value="categoryFilter"
+            :counts="categoryCounts"
+            :is-reseller="isClientArea"
+            @select="selectCategory"
+        />
+
         <!-- EXECUTIVE KPI STATS CARDS -->
         <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 mb-6">
             <!-- Card 1: Total Expired -->
@@ -35,7 +43,7 @@
                 </div>
                 <div class="mt-3">
                     <div class="text-2xl font-extrabold text-rose-700 dark:text-rose-300 tracking-tight tabular-nums flex items-baseline gap-1.5">
-                        <span>{{ Number(stats?.total_expired || expiredUsers.length || 0).toLocaleString('id-ID') }}</span>
+                        <span>{{ Number(filteredData.length || 0).toLocaleString('id-ID') }}</span>
                         <span class="text-xs font-semibold text-rose-500 dark:text-rose-400">Voucher</span>
                     </div>
                     <div class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
@@ -57,7 +65,7 @@
                 </div>
                 <div class="mt-3">
                     <div class="text-xl font-extrabold text-indigo-700 dark:text-indigo-300 tracking-tight tabular-nums">
-                        {{ formatSecondsFull(stats?.total_time || totalDurationSeconds) }}
+                        {{ formatSecondsFull(filteredTotalDuration) }}
                     </div>
                     <div class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
                         Akumulasi waktu pemakaian
@@ -78,10 +86,10 @@
                 </div>
                 <div class="mt-3">
                     <div class="text-xl font-extrabold text-blue-700 dark:text-blue-300 tracking-tight tabular-nums">
-                        {{ formatBytes((stats?.total_download || 0) + (stats?.total_upload || 0) || totalTrafficBytes) }}
+                        {{ formatBytes(filteredTotalTraffic) }}
                     </div>
                     <div class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5 tabular-nums">
-                        ↓ {{ formatBytes(stats?.total_download || totalDownloadBytes) }} | ↑ {{ formatBytes(stats?.total_upload || totalUploadBytes) }}
+                        ↓ {{ formatBytes(filteredTotalDownload) }} | ↑ {{ formatBytes(filteredTotalUpload) }}
                     </div>
                 </div>
             </div>
@@ -99,7 +107,7 @@
                 </div>
                 <div class="mt-3">
                     <div class="text-xl font-extrabold text-emerald-700 dark:text-emerald-300 tracking-tight tabular-nums">
-                        Rp {{ Number(stats?.total_value || totalValueNominal).toLocaleString('id-ID') }}
+                        Rp {{ Number(filteredTotalValue || 0).toLocaleString('id-ID') }}
                     </div>
                     <div class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
                         Nilai omset voucher habis
@@ -138,9 +146,9 @@
                 </select>
 
                 <!-- Reseller Filter -->
-                <select v-if="layoutComponent === AppLayout" v-model="resellerFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-sm shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px]">
+                <select v-if="layoutComponent === AppLayout && categoryFilter !== 'office'" v-model="resellerFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-sm shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px]">
                     <option value="">Semua Pemilik / Reseller</option>
-                    <option value="Kantor / System">🏢 Kantor / System</option>
+                    <option v-if="categoryFilter === ''" value="Kantor / System">🏢 Kantor / System</option>
                     <option v-for="res in resellers" :key="res.id" :value="res.name">
                         👤 {{ res.name }}
                     </option>
@@ -320,10 +328,12 @@
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap">
                                 <div class="flex flex-col items-start gap-0.5">
-                                    <div class="flex items-center gap-1.5">
+                                    <div class="flex items-center gap-1.5 flex-wrap">
                                         <span class="text-xs font-bold text-gray-900 dark:text-slate-100">{{ row.reseller }}</span>
-                                        <span v-if="row.reseller_type === 'system'" class="text-[9px] font-bold px-1.5 py-0.2 bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 rounded border border-gray-200 dark:border-slate-700">Pusat</span>
-                                        <span v-else-if="row.reseller_type === 'mitra_user'" class="text-[9px] font-bold px-1.5 py-0.2 bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 rounded border border-purple-200 dark:border-purple-800">Mitra User</span>
+                                        <span v-if="row.sale_category === 'consignment'" class="text-[9px] font-bold px-1.5 py-0.5 bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 rounded border border-teal-200 dark:border-teal-800">🤝 Konsinyasi</span>
+                                        <span v-else-if="row.sale_category === 'reseller'" class="text-[9px] font-bold px-1.5 py-0.5 bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 rounded border border-sky-200 dark:border-sky-800">📦 Paket Reseller</span>
+                                        <span v-else class="text-[9px] font-bold px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded border border-slate-200 dark:border-slate-700">🏢 Dijual Kantor</span>
+                                        <span v-if="row.reseller_type === 'mitra_user'" class="text-[9px] font-bold px-1.5 py-0.2 bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 rounded border border-purple-200 dark:border-purple-800">Mitra User</span>
                                     </div>
                                     <span v-if="row.reseller_type === 'system' && row.creator_name" class="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-1.5 py-0.5 rounded border border-indigo-200 dark:border-indigo-800" :title="'Digenerate oleh: ' + row.creator_name">
                                         ✍️ {{ row.creator_name }}
@@ -766,6 +776,7 @@ import { router, usePage, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ClientAreaLayout from '@/Layouts/ClientAreaLayout.vue';
 import VoucherRenewModal from '@/Components/VoucherRenewModal.vue';
+import VoucherChannelTabs from '@/Components/VoucherChannelTabs.vue';
 import Swal from 'sweetalert2';
 
 const page = usePage();
@@ -815,10 +826,27 @@ const canDeleteExpired = computed(() => {
 });
 
 const refreshing = ref(false);
+const categoryFilter = ref('');
 const search = ref('');
 const profileFilter = ref('');
 const resellerFilter = ref('');
 const areaFilter = ref('');
+
+const getRowCategory = (v) => {
+    if (v?.sale_category) return v.sale_category;
+    if (v?.payment_method === 'consignment') return 'consignment';
+    return v?.reseller_id ? 'reseller' : 'office';
+};
+
+const selectCategory = (cat) => {
+    categoryFilter.value = cat;
+    if (cat === 'office') {
+        resellerFilter.value = '';
+    } else if ((cat === 'consignment' || cat === 'reseller') && resellerFilter.value === 'Kantor / System') {
+        resellerFilter.value = '';
+    }
+    currentPage.value = 1;
+};
 const selectedVouchers = ref([]);
 const currentPage = ref(1);
 const perPage = 15;
@@ -841,11 +869,12 @@ function closeRenewModal() {
 }
 
 const hasActiveFilter = computed(() => {
-    return Boolean(search.value || profileFilter.value || resellerFilter.value || areaFilter.value);
+    return Boolean(categoryFilter.value || search.value || profileFilter.value || resellerFilter.value || areaFilter.value);
 });
 
 const activeFilterCount = computed(() => {
     let count = 0;
+    if (categoryFilter.value) count++;
     if (search.value) count++;
     if (profileFilter.value) count++;
     if (resellerFilter.value) count++;
@@ -854,6 +883,7 @@ const activeFilterCount = computed(() => {
 });
 
 function resetFilter() {
+    categoryFilter.value = '';
     search.value = '';
     profileFilter.value = '';
     resellerFilter.value = '';
@@ -861,7 +891,7 @@ function resetFilter() {
     currentPage.value = 1;
 }
 
-const filteredData = computed(() => {
+const filteredPreCategoryData = computed(() => {
     let result = props.expiredUsers || [];
 
     if (search.value) {
@@ -891,6 +921,23 @@ const filteredData = computed(() => {
     }
 
     return result;
+});
+
+const categoryCounts = computed(() => {
+    const counts = { all: 0, consignment: 0, reseller: 0, office: 0 };
+    for (const row of filteredPreCategoryData.value) {
+        const cat = getRowCategory(row);
+        counts.all++;
+        if (counts[cat] !== undefined) counts[cat]++;
+    }
+    return counts;
+});
+
+const filteredData = computed(() => {
+    if (!categoryFilter.value) {
+        return filteredPreCategoryData.value;
+    }
+    return filteredPreCategoryData.value.filter(v => getRowCategory(v) === categoryFilter.value);
 });
 
 const paginatedData = computed(() => {
@@ -950,8 +997,16 @@ const filteredTotalDuration = computed(() => {
     return filteredData.value.reduce((acc, v) => acc + (Number(v.total_time) || 0), 0);
 });
 
+const filteredTotalDownload = computed(() => {
+    return filteredData.value.reduce((acc, v) => acc + (Number(v.download) || 0), 0);
+});
+
+const filteredTotalUpload = computed(() => {
+    return filteredData.value.reduce((acc, v) => acc + (Number(v.upload) || 0), 0);
+});
+
 const filteredTotalTraffic = computed(() => {
-    return filteredData.value.reduce((acc, v) => acc + (Number(v.download) || 0) + (Number(v.upload) || 0), 0);
+    return filteredTotalDownload.value + filteredTotalUpload.value;
 });
 
 const filteredTotalValue = computed(() => {

@@ -1009,9 +1009,17 @@ class VoucherController extends Controller
         self::checkAndExpireVouchers(false);
 
         $tab = $request->input('tab', 'online');
+        $rawCategory = (string) $request->input('category', '');
+        $allowedCategories = $isResellerPortal ? ['consignment', 'reseller'] : ['consignment', 'reseller', 'office'];
+        $category = in_array($rawCategory, $allowedCategories, true) ? $rawCategory : '';
         $search = $request->input('search');
         $profileId = $request->input('profile_id');
         $resellerId = $request->input('reseller_id');
+        if ($category === 'office') {
+            $resellerId = null;
+        } elseif (in_array($category, ['consignment', 'reseller'], true) && $resellerId === 'system') {
+            $resellerId = null;
+        }
         $areaId = $request->input('area_id');
 
         // Master dropdown filters
@@ -1200,6 +1208,7 @@ class VoucherController extends Controller
         // 3. Build Online List: Hanya sesi online yang benar-benar merupakan voucher aktif
         $onlineList = collect();
         $processedOnlineVoucherIds = [];
+        $onlineCategoryCounts = ['all' => 0, 'consignment' => 0, 'reseller' => 0, 'office' => 0];
         foreach ($onlineSessionsRaw as $s) {
             $rawU = trim((string)$s->username);
             $atPos = strpos($rawU, '@');
@@ -1230,6 +1239,14 @@ class VoucherController extends Controller
                 continue;
             }
 
+            $saleCategory = $this->getSaleCategory($v);
+            $onlineCategoryCounts['all']++;
+            $onlineCategoryCounts[$saleCategory]++;
+
+            if ($category !== '' && $saleCategory !== $category) {
+                continue;
+            }
+
             $resInfo = $getResellerInfo($v);
 
             $onlineList->push([
@@ -1243,6 +1260,8 @@ class VoucherController extends Controller
                 'profile_price' => (int) ($v->profile?->price ?? 0),
                 'reseller' => $resInfo['name'],
                 'reseller_type' => $resInfo['type'],
+                'sale_category' => $saleCategory,
+                'payment_method' => $v->payment_method,
                 'reseller_phone' => $resInfo['phone'],
                 'creator_name' => $v->reseller_id ? null : $v->creator?->name,
                 'area' => $resInfo['area'],
@@ -1338,6 +1357,7 @@ class VoucherController extends Controller
         }
 
         $offlineList = collect();
+        $offlineCategoryCounts = ['all' => 0, 'consignment' => 0, 'reseller' => 0, 'office' => 0];
         foreach ($offlineCandidates as $v) {
             $u = strtolower(trim((string)$v->username));
             $c = strtolower(trim((string)$v->code));
@@ -1370,6 +1390,14 @@ class VoucherController extends Controller
                 continue;
             }
 
+            $saleCategory = $this->getSaleCategory($v);
+            $offlineCategoryCounts['all']++;
+            $offlineCategoryCounts[$saleCategory]++;
+
+            if ($category !== '' && $saleCategory !== $category) {
+                continue;
+            }
+
             $resInfo = $getResellerInfo($v);
 
             $offlineList->push([
@@ -1383,6 +1411,8 @@ class VoucherController extends Controller
                 'profile_price' => (int) ($v->profile?->price ?? 0),
                 'reseller' => $resInfo['name'],
                 'reseller_type' => $resInfo['type'],
+                'sale_category' => $saleCategory,
+                'payment_method' => $v->payment_method,
                 'reseller_phone' => $resInfo['phone'],
                 'creator_name' => $v->reseller_id ? null : $v->creator?->name,
                 'area' => $resInfo['area'],
@@ -1414,6 +1444,9 @@ class VoucherController extends Controller
             'total_count' => $onlineList->count() + $offlineList->count(),
             'total_download' => $totalDownloadBytes,
             'total_upload' => $totalUploadBytes,
+            'category_counts' => $tab === 'offline' ? $offlineCategoryCounts : $onlineCategoryCounts,
+            'online_category_counts' => $onlineCategoryCounts,
+            'offline_category_counts' => $offlineCategoryCounts,
         ];
 
         return Inertia::render('Vouchers/Online', [
@@ -1426,6 +1459,7 @@ class VoucherController extends Controller
             'areas' => $areas,
             'filters' => [
                 'tab' => $tab,
+                'category' => $category,
                 'search' => $search ?: '',
                 'profile_id' => $profileId ?: '',
                 'reseller_id' => $resellerId ?: '',
@@ -1528,6 +1562,7 @@ class VoucherController extends Controller
                 'reseller' => $resInfo['name'],
                 'reseller_id' => $v->reseller_id,
                 'reseller_type' => $resInfo['type'],
+                'sale_category' => $this->getSaleCategory($v),
                 'reseller_phone' => $resInfo['phone'],
                 'creator_name' => $v->reseller_id ? null : $v->creator?->name,
                 'area' => $resInfo['area'],
@@ -1817,6 +1852,14 @@ class VoucherController extends Controller
                       ->orWhere('vouchers.payment_method', '!=', 'consignment');
                 });
         }
+    }
+
+    private function getSaleCategory(Voucher $voucher): string
+    {
+        if ($voucher->payment_method === 'consignment') {
+            return 'consignment';
+        }
+        return $voucher->reseller_id !== null ? 'reseller' : 'office';
     }
 
     public function store(Request $request)

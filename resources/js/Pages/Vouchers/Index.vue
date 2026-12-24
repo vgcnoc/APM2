@@ -19,32 +19,13 @@
                 </Link>
             </div>
         </div>
-        <!-- KANAL PENJUALAN VOUCHER (TERPISAH: KONSINYASI / PAKET RESELLER / DIJUAL KANTOR) -->
-        <div class="mb-5 bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700/70 rounded-2xl p-2 shadow-xs">
-            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <button
-                    v-for="tab in categoryTabs"
-                    :key="tab.key || 'all'"
-                    type="button"
-                    @click="selectCategory(tab.key)"
-                    :class="categoryFilter === tab.key
-                        ? tab.activeClass
-                        : 'bg-transparent text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 border-transparent'"
-                    class="flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs sm:text-[13px] font-bold transition-all cursor-pointer"
-                >
-                    <span aria-hidden="true">{{ tab.icon }}</span>
-                    <span>{{ tab.label }}</span>
-                    <span
-                        :class="categoryFilter === tab.key
-                            ? 'bg-white/25 text-white'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'"
-                        class="px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums"
-                    >
-                        {{ Number(tab.count || 0).toLocaleString('id-ID') }}
-                    </span>
-                </button>
-            </div>
-        </div>
+        <!-- TAB PEMISAH KANAL PENJUALAN VOUCHER -->
+        <VoucherChannelTabs
+            :model-value="categoryFilter"
+            :counts="stats?.category_counts || { all: stats?.total ?? 0, consignment: 0, reseller: 0, office: 0 }"
+            :is-reseller="isReseller"
+            @select="selectCategory"
+        />
 
         <!-- EXECUTIVE KPI CARDS -->
         <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4 mb-6">
@@ -1537,6 +1518,7 @@ import { useForm, router, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ClientAreaLayout from '@/Layouts/ClientAreaLayout.vue';
 import VoucherRenewModal from '@/Components/VoucherRenewModal.vue';
+import VoucherChannelTabs from '@/Components/VoucherChannelTabs.vue';
 import Swal from 'sweetalert2';
 import { usePermission } from '@/Composables/usePermission';
 
@@ -1664,43 +1646,6 @@ watch(() => props.filters, (nextFilters) => {
     statusFilter.value = nextFilters?.status || '';
     resellerFilter.value = nextFilters?.reseller_id || '';
     areaFilter.value = nextFilters?.area_id || '';
-});
-
-const categoryTabs = computed(() => {
-    const counts = props.stats?.category_counts || {};
-    const tabs = [
-        {
-            key: '',
-            icon: '📋',
-            label: 'Semua Voucher',
-            count: counts.all ?? props.stats?.total ?? 0,
-            activeClass: 'bg-slate-900 dark:bg-indigo-600 text-white border-slate-900 dark:border-indigo-500 shadow-xs',
-        },
-        {
-            key: 'consignment',
-            icon: '🤝',
-            label: 'Konsinyasi',
-            count: counts.consignment ?? 0,
-            activeClass: 'bg-teal-600 text-white border-teal-600 shadow-xs',
-        },
-        {
-            key: 'reseller',
-            icon: '📦',
-            label: 'Voucher Paket Reseller',
-            count: counts.reseller ?? 0,
-            activeClass: 'bg-indigo-600 text-white border-indigo-600 shadow-xs',
-        },
-    ];
-    if (!isReseller.value) {
-        tabs.push({
-            key: 'office',
-            icon: '🏢',
-            label: 'Dijual oleh Kantor',
-            count: counts.office ?? 0,
-            activeClass: 'bg-sky-700 text-white border-sky-700 shadow-xs',
-        });
-    }
-    return tabs;
 });
 
 const activeCategorySubtitle = computed(() => {
