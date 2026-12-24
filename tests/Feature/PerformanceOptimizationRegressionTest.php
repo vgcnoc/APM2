@@ -142,7 +142,7 @@ class PerformanceOptimizationRegressionTest extends TestCase
         $this->assertSame('offline', $results[$nas->id]['status']);
     }
 
-    public function test_radius_disconnect_broadcasts_across_multiple_nases_concurrently(): void
+    public function test_radius_disconnect_without_accounting_does_not_broadcast_to_other_nases(): void
     {
         Nas::create([
             'nasname' => '10.99.1.10',
@@ -166,7 +166,8 @@ class PerformanceOptimizationRegressionTest extends TestCase
         ]);
 
         $count = app(RadiusService::class)->disconnect('TESTUSER');
-        $this->assertGreaterThanOrEqual(1, $count);
+        $this->assertSame(0, $count);
+        Process::assertNothingRan();
     }
 
     public function test_voucher_expire_throttle_skips_repeat_http_checks_within_window(): void

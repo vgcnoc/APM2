@@ -968,7 +968,7 @@ class RadiusService
         $scopedNases = Nas::forCurrentCompany()->get();
         $scopedNasIps = $scopedNases->flatMap->accountingAddresses()->filter()->values()->all();
 
-        $sessionsQuery = RadAcct::online()->where('username', $username);
+        $sessionsQuery = RadAcct::online()->fresh()->where('username', $username);
         if ((auth()->check() || app()->has('forced_company_id')) && !empty($scopedNasIps)) {
             $sessionsQuery->whereIn('nasipaddress', $scopedNasIps);
         } elseif (auth()->check() || app()->has('forced_company_id')) {
@@ -979,106 +979,14 @@ class RadiusService
 
         foreach ($sessions as $session) {
             if ($this->disconnectSession($session)) {
-                $session->acctstoptime = now();
-                $session->acctterminatecause = 'Admin-Reset';
-                $session->save();
+                RadAcct::online()->whereKey($session->getKey())->update([
+                    'acctstoptime' => now(), 'acctterminatecause' => 'Admin-Reset',
+                ]);
                 $count++;
             }
         }
-
-        // Jika berhasil disconnect, bersihkan sisa sesi stale/ghost untuk user ini di RadAcct
-        if ($count > 0) {
-            $cleanup = RadAcct::online()->where('username', $username);
-            if (!empty($scopedNasIps)) {
-                $cleanup->whereIn('nasipaddress', $scopedNasIps);
-            }
-            $cleanup->update([
-                'acctstoptime' => now(),
-                'acctterminatecause' => 'Admin-Reset',
-            ]);
-        }
-
-        // Jika tidak ada sesi di RadAcct atau belum berhasil, coba kirim ke NAS router terdaftar secara paralel
-        if ($count === 0) {
-            $nases = $scopedNases->filter(function ($n) {
-                return !empty($n->vpn_ip) || $n->nasname !== '0.0.0.0/0';
-            });
-
-            $targets = [];
-            foreach ($nases as $nas) {
-                $ip = $nas->vpn_ip ?: $nas->nasname;
-                if (!$ip || $ip === '0.0.0.0' || str_contains($ip, '/')) {
-                    continue;
-                }
-                $targets[] = ['nas' => $nas, 'ip' => $ip, 'port' => $nas->coa_port ?: 3799];
-            }
-
-            if (count($targets) > 1) {
-                $radclient = config('radius.radclient', '/usr/bin/radclient');
-                $attrs = "User-Name = \"" . addslashes($username) . "\"\n";
-                try {
-                    $poolResults = Process::pool(function (\Illuminate\Process\Pool $pool) use ($targets, $radclient, $attrs) {
-                        foreach ($targets as $idx => $t) {
-                            $pool->as((string) $idx)
-                                ->timeout(4)
-                                ->input($attrs)
-                                ->command([$radclient, '-r', '1', '-t', '1', "{$t['ip']}:{$t['port']}", 'disconnect', $t['nas']->secret]);
-                        }
-                    })->start()->wait();
-
-                    foreach ($targets as $idx => $t) {
-                        $res = $poolResults[(string) $idx] ?? null;
-                        $ok = $res && $res->successful() && str_contains($res->output(), 'Disconnect-ACK');
-                        if ($ok) {
-                            $count++;
-                            Log::info("[RADIUS] Disconnect {$username} pada NAS {$t['ip']}:{$t['port']} BERHASIL (Disconnect-ACK).");
-                        } else {
-                            $msg = $res ? trim($res->output() . ' ' . $res->errorOutput()) : 'timeout';
-                            Log::warning("[RADIUS] Disconnect {$username} pada NAS {$t['ip']}:{$t['port']} gagal: {$msg}");
-                        }
-                    }
-
-                    if ($count > 0) {
-                        $cleanupPool = RadAcct::online()->where('username', $username);
-                        if (!empty($scopedNasIps)) {
-                            $cleanupPool->whereIn('nasipaddress', $scopedNasIps);
-                        }
-                        $cleanupPool->update([
-                            'acctstoptime' => now(),
-                            'acctterminatecause' => 'Admin-Reset',
-                        ]);
-                    }
-                } catch (\Throwable $e) {
-                    foreach ($targets as $t) {
-                        if ($this->sendDisconnectToNas($t['nas'], $username, null, $t['ip'])) {
-                            $count++;
-                            $cleanupFallback = RadAcct::online()->where('username', $username);
-                            if (!empty($scopedNasIps)) {
-                                $cleanupFallback->whereIn('nasipaddress', $scopedNasIps);
-                            }
-                            $cleanupFallback->update([
-                                'acctstoptime' => now(),
-                                'acctterminatecause' => 'Admin-Reset',
-                            ]);
-                        }
-                    }
-                }
-            } elseif (count($targets) === 1) {
-                $t = $targets[0];
-                if ($this->sendDisconnectToNas($t['nas'], $username, null, $t['ip'])) {
-                    $count++;
-                    $cleanupSingle = RadAcct::online()->where('username', $username);
-                    if (!empty($scopedNasIps)) {
-                        $cleanupSingle->whereIn('nasipaddress', $scopedNasIps);
-                    }
-                    $cleanupSingle->update([
-                        'acctstoptime' => now(),
-                        'acctterminatecause' => 'Admin-Reset',
-                    ]);
-                }
-            }
-        }
-
+        // No accounting session means there is no verified CoA destination.
+        // Do not broadcast usernames, or close unacknowledged/roaming sessions.
         return $count;
     }
 
@@ -1104,16 +1012,21 @@ class RadiusService
             $normTargetMac = null;
         }
 
+        $scopedNases = Nas::forCurrentCompany()->get();
+        $nasAddresses = $scopedNases->flatMap->accountingAddresses()->unique()->values()->all();
+        if (!$nasAddresses) return 0;
+        $sessionQuery = RadAcct::online()->fresh()->where('username', $username)->whereIn('nasipaddress', $nasAddresses);
+        if ($nasIp) $sessionQuery->where('nasipaddress', $nasIp);
         $matchedSessions = collect();
         if ($radacctId) {
-            $byId = RadAcct::online()->where('radacctid', $radacctId)->first();
+            $byId = (clone $sessionQuery)->where('radacctid', $radacctId)->first();
             if ($byId) {
                 $matchedSessions = collect([$byId]);
             }
         }
 
         if ($matchedSessions->isEmpty()) {
-            $candidates = RadAcct::online()->where('username', $username)->orderByDesc('acctstarttime')->get();
+            $candidates = (clone $sessionQuery)->orderByDesc('acctstarttime')->get();
             $matchedSessions = $candidates->filter(function (RadAcct $s) use ($framedIp, $normTargetMac) {
                 $sIp = trim((string) ($s->framedipaddress ?? ''));
                 if ($framedIp && $sIp !== '' && $sIp === $framedIp) {
@@ -1141,26 +1054,16 @@ class RadiusService
         }
 
         // Jika tidak ada record RadAcct yang cocok, coba kirim CoA langsung dengan User-Name + Framed-IP-Address
-        if ($count === 0 && $framedIp) {
-            $nases = collect();
-            if ($nasIp) {
-                $cleanNas = \App\Support\NasAddress::ip($nasIp) ?: $nasIp;
-                $exactNas = Nas::where('nasname', $cleanNas)->orWhere('vpn_ip', $cleanNas)->first();
-                if ($exactNas) {
-                    $nases = collect([$exactNas]);
-                }
-            }
-            if ($nases->isEmpty()) {
-                $nases = Nas::whereNotNull('vpn_ip')
-                    ->orWhere('nasname', '!=', '0.0.0.0/0')
-                    ->get();
-            }
+        if ($matchedSessions->isEmpty() && $framedIp && $nasIp) {
+            $cleanNas = \App\Support\NasAddress::ip($nasIp);
+            $nases = $scopedNases->filter(fn (Nas $nas) => $cleanNas && in_array($cleanNas, $nas->accountingAddresses(), true));
             foreach ($nases as $nas) {
                 if ($this->sendDisconnectToNas($nas, $username, $framedIp, null, false)) {
                     $count++;
                     RadAcct::online()
                         ->where('username', $username)
                         ->where('framedipaddress', $framedIp)
+                        ->whereIn('nasipaddress', $nas->accountingAddresses())
                         ->update([
                             'acctstoptime' => now(),
                             'acctterminatecause' => 'Admin-Reset',
@@ -1176,8 +1079,9 @@ class RadiusService
     public function disconnectSession(RadAcct $session, bool $allowFallbackWithoutIp = true): bool
     {
         // 1. Cari NAS berdasarkan nasname atau vpn_ip
-        $nas = Nas::where('nasname', $session->nasipaddress)
-            ->orWhere('vpn_ip', $session->nasipaddress)
+        $nas = Nas::forCurrentCompany()->where(function ($query) use ($session) {
+            $query->where('nasname', $session->nasipaddress)->orWhere('vpn_ip', $session->nasipaddress);
+        })
             ->first();
 
         if (!$nas) {
@@ -1209,8 +1113,18 @@ class RadiusService
         ?string $targetIp = null,
         bool $allowFallbackWithoutIp = true
     ): bool {
-        $ip = $targetIp ?: ($nas->vpn_ip ?: $nas->nasname);
-        if (!$ip || $ip === '0.0.0.0' || str_contains($ip, '/')) {
+        $ip = $targetIp ?: $nas->apiHost();
+        if (!$ip || !in_array($ip, $nas->accountingAddresses(), true)
+            || !filter_var($ip, FILTER_VALIDATE_IP) || $ip === '0.0.0.0') {
+            return false;
+        }
+
+        // MikroTik Hotspot requires the client's IPv4 address. Never retry
+        // without it: that produces "Radius disconnect with no ip provided".
+        // Keep allowFallbackWithoutIp in the signature for existing callers only.
+        $framedIp = trim((string) $framedIp);
+        if (!filter_var($framedIp, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)
+            || $framedIp === '0.0.0.0' || $username === '' || preg_match('/[\x00-\x1f\x7f]/', $username)) {
             return false;
         }
 
@@ -1218,14 +1132,7 @@ class RadiusService
         $secret = $nas->secret;
         $radclient = config('radius.radclient', '/usr/bin/radclient');
 
-        // CATATAN PENTING UNTUK MIKROTIK ROUTEROS:
-        // Jangan sertakan Acct-Session-Id! MikroTik RouterOS akan merespons
-        // dengan "Disconnect-NAK: Error-Cause = Unsupported-Extension".
-        // Gunakan User-Name dan (opsional) Framed-IP-Address.
-        $attrs = "User-Name = \"" . addslashes($username) . "\"\n";
-        if ($framedIp) {
-            $attrs .= "Framed-IP-Address = {$framedIp}\n";
-        }
+        $attrs = 'User-Name = "' . addcslashes($username, "\\\"") . "\"\nFramed-IP-Address = {$framedIp}\n";
 
         $result = Process::timeout(10)->input($attrs)->run([
             $radclient, '-r', '2', '-t', '3',
@@ -1234,17 +1141,6 @@ class RadiusService
         ]);
 
         $ok = $result->successful() && str_contains($result->output(), 'Disconnect-ACK');
-
-        // Jika kombinasi gagal dan mode bukan strict single-device, coba kirim kembali hanya dengan User-Name
-        if (!$ok && $framedIp && $allowFallbackWithoutIp) {
-            $retryAttrs = "User-Name = \"" . addslashes($username) . "\"\n";
-            $retryResult = Process::timeout(10)->input($retryAttrs)->run([
-                $radclient, '-r', '2', '-t', '3',
-                "{$ip}:{$port}",
-                'disconnect', $secret,
-            ]);
-            $ok = $retryResult->successful() && str_contains($retryResult->output(), 'Disconnect-ACK');
-        }
 
         if (!$ok) {
             Log::warning("[RADIUS] Disconnect {$username} pada NAS {$ip}:{$port} gagal: " . trim($result->output() . ' ' . $result->errorOutput()));
@@ -1478,7 +1374,7 @@ class RadiusService
      * @param  string[]  $usernames
      * @param  string[]  $knownMacs
      * @param  string[]  $knownIps
-     * @return array{api_kicked: int, cookies_removed: int, hosts_removed: int, matched_users: string[]}
+     * @return array{api_kicked: int, cookies_removed: int, hosts_removed: int, matched_users: string[], kicked_sessions: array<array{username: string, ip: string}>}
      */
     public function purgeHotspotStateOnClient(
         RouterOsApiClient $client,
@@ -1493,6 +1389,7 @@ class RadiusService
             'cookies_removed' => 0,
             'hosts_removed' => 0,
             'matched_users' => [],
+            'kicked_sessions' => [],
         ];
 
         $targets = array_values(array_unique(array_filter(
@@ -1591,6 +1488,7 @@ class RadiusService
                 $client->command('/ip/hotspot/active/remove', ['.id' => $id]);
                 $removedActiveIds[$id] = true;
                 $result['api_kicked']++;
+                $result['kicked_sessions'][] = ['username' => mb_strtolower(trim((string) ($hr['user'] ?? ''))), 'ip' => (string) ($hr['address'] ?? '')];
             } catch (\Throwable $e) {
                 Log::debug("[RADIUS] Hotspot active remove {$id} error: " . $e->getMessage());
             }
@@ -1641,6 +1539,7 @@ class RadiusService
                         $client->command('/ip/hotspot/active/remove', ['.id' => $id]);
                         $removedActiveIds[$id] = true;
                         $result['api_kicked']++;
+                        $result['kicked_sessions'][] = ['username' => $u, 'ip' => (string) ($rr['address'] ?? '')];
                     }
                 } catch (\Throwable $e) {
                     Log::debug("[RADIUS] Hotspot post-kick active recheck error: " . $e->getMessage());
@@ -1697,10 +1596,15 @@ class RadiusService
         $knownHotspotIps = [];
         $exactUsernamePool = $targets;
         $customerLabel = $customer ? "customer #{$customer->id} ({$customer->customer_code})" : 'standalone voucher';
+        $companyId = (int) ($customer?->company_id ?: ($fallbackCompanyId ?: (auth()->user()?->company_id ?: 1)));
+        $allNases = $customer || $fallbackCompanyId
+            ? \App\Models\Company::scoped($companyId, fn () => Nas::forCurrentCompany()->get())
+            : Nas::forCurrentCompany()->get();
+        $allowedNasAddresses = $allNases->flatMap->accountingAddresses()->unique()->values()->all();
 
         if ($this->enabled()) {
             try {
-                $onlineQuery = RadAcct::online()
+                $onlineQuery = RadAcct::online()->fresh()->whereIn('nasipaddress', $allowedNasAddresses)
                     ->whereIn(DB::raw('LOWER(TRIM(username))'), $targetLowers);
                 if (!$includePpp) {
                     $onlineQuery->whereRaw("UPPER(COALESCE(framedprotocol, '')) != 'PPP'");
@@ -1729,7 +1633,8 @@ class RadiusService
                 }
 
                 // Ambil riwayat sesi terbaru untuk melengkapi NAS roaming & MAC perangkat (hanya Hotspot, bukan PPPoE)
-                $recentQuery = RadAcct::whereIn(DB::raw('LOWER(TRIM(username))'), $targetLowers);
+                $recentQuery = RadAcct::whereIn('nasipaddress', $allowedNasAddresses)
+                    ->whereIn(DB::raw('LOWER(TRIM(username))'), $targetLowers);
                 if (!$includePpp) {
                     $recentQuery->whereRaw("UPPER(COALESCE(framedprotocol, '')) != 'PPP'");
                 }
@@ -1769,8 +1674,6 @@ class RadiusService
                 ->whereNotNull('nas_id')
                 ->pluck('api_port', 'nas_id');
 
-            $allNases = Nas::all();
-
             // Prioritas 1: NAS yang tercatat di radacct (paling akurat untuk Hotspot roaming)
             if (!empty($acctNasIps)) {
                 foreach ($allNases as $nas) {
@@ -1788,6 +1691,7 @@ class RadiusService
                 $areaRouters = \App\Models\Router::withoutGlobalScopes()
                     ->with('nas')
                     ->where('area_id', $customer->area_id)
+                    ->whereIn('nas_id', $allNases->pluck('id'))
                     ->whereNotNull('nas_id')
                     ->get();
 
@@ -1802,7 +1706,6 @@ class RadiusService
             }
 
             // Prioritas 3 (fallback roaming): NAS lain dalam company yang sama
-            $companyId = (int) ($customer?->company_id ?: ($fallbackCompanyId ?: (auth()->user()?->company_id ?: 1)));
             foreach ($allNases as $nas) {
                 if (isset($nasTargets[$nas->id])) {
                     continue;
@@ -1828,15 +1731,14 @@ class RadiusService
         }
 
         // Track NAS yang berhasil ditangani langsung oleh RouterOS API agar CoA tidak redundan
-        $apiKickedNasIds = [];
-        $apiKickedUserKeys = [];
+        $apiKickedNasUserIps = [];
+        $acknowledgedSessionIds = [];
 
         // Layer 1 (PRIORITAS UTAMA — ANTI-RACE): MikroTik RouterOS API
         // Hapus /ip/hotspot/cookie LEBIH DULU (mencegah mac-cookie auto-relogin!), lalu kick /ip/hotspot/active & /ip/hotspot/host, lalu post-sweep.
         $kickViaRouterApi = function (array $entries) use (
             &$summary,
-            &$apiKickedNasIds,
-            &$apiKickedUserKeys,
+            &$apiKickedNasUserIps,
             $exactUsernamePool,
             $targetLowers,
             $knownHotspotMacs,
@@ -1874,23 +1776,19 @@ class RadiusService
                     $summary['api_kicked'] += $hsRes['api_kicked'];
                     $summary['hosts_removed'] += $hsRes['hosts_removed'];
 
-                    if ($hsRes['api_kicked'] > 0) {
-                        $apiKickedNasIds[$nas->id] = true;
-                        foreach ($hsRes['matched_users'] as $mu) {
-                            $apiKickedUserKeys[$mu] = true;
-                        }
+                    foreach ($hsRes['kicked_sessions'] ?? [] as $kickedSession) {
+                        $apiKickedNasUserIps[$nas->id][$kickedSession['username']][$kickedSession['ip']] = true;
                     }
 
                     if ($includePpp) {
                         try {
-                            $pppRows = $client->command('/ppp/active/print', ['.proplist' => '.id,name'])['rows'] ?? [];
+                            $pppRows = $client->command('/ppp/active/print', ['.proplist' => '.id,name,address'])['rows'] ?? [];
                             foreach ($pppRows as $pr) {
                                 $u = mb_strtolower(trim((string) ($pr['name'] ?? '')));
                                 if (!empty($pr['.id']) && $u !== '' && in_array($u, $targetLowers, true)) {
                                     $client->command('/ppp/active/remove', ['.id' => $pr['.id']]);
                                     $summary['api_kicked']++;
-                                    $apiKickedNasIds[$nas->id] = true;
-                                    $apiKickedUserKeys[$u] = true;
+                                    $apiKickedNasUserIps[$nas->id][$u][(string) ($pr['address'] ?? '')] = true;
                                 }
                             }
                         } catch (\Throwable $e) {
@@ -1912,14 +1810,13 @@ class RadiusService
 
         // Layer 2 (SETELAH COOKIE BERSIH): RADIUS CoA Disconnect-Request untuk NAS/sesi yang belum terputus via API
         // (mis. API port diblokir/kredensial kosong atau sesi baru terdeteksi via RADIUS).
-        $coaAckUsers = $apiKickedUserKeys;
         if ($this->enabled()) {
             foreach ($onlineSessions as $session) {
                 $sessUserKey = mb_strtolower(trim((string) $session->username));
                 // Cari apakah NAS sesi ini sudah berhasil di-kick bersih via RouterOS API
                 $alreadyKickedOnThisNas = false;
                 foreach ($nasTargets as $nasId => $entry) {
-                    if (!empty($apiKickedNasIds[$nasId]) && in_array($session->nasipaddress, $entry['nas']->accountingAddresses(), true)) {
+                    if (!empty($apiKickedNasUserIps[$nasId][$sessUserKey][(string) $session->framedipaddress]) && in_array($session->nasipaddress, $entry['nas']->accountingAddresses(), true)) {
                         $alreadyKickedOnThisNas = true;
                         break;
                     }
@@ -1930,61 +1827,33 @@ class RadiusService
                 try {
                     if ($this->disconnectSession($session)) {
                         $summary['coa_kicked']++;
-                        $coaAckUsers[$sessUserKey] = true;
+                        $acknowledgedSessionIds[] = $session->getKey();
                     }
                 } catch (\Throwable $e) {
                     Log::warning("[RADIUS] CoA disconnectSession error {$customerLabel}: " . $e->getMessage());
                 }
             }
-
-            $coaPairs = [];
-            foreach ($targets as $targetUser) {
-                $tKey = mb_strtolower($targetUser);
-                if (!empty($coaAckUsers[$tKey])) {
-                    continue;
-                }
-                foreach ($nasTargets as $nasId => $entry) {
-                    if (!empty($apiKickedNasIds[$nasId])) {
-                        continue;
-                    }
-                    $coaPairs[] = ['nas' => $entry['nas'], 'username' => $targetUser, 'key' => $tKey];
-                }
-            }
-            foreach ($this->runConcurrentDisconnectPairs($coaPairs, $customerLabel) as $ackedKey) {
-                $summary['coa_kicked']++;
-                $coaAckUsers[$ackedKey] = true;
-            }
         }
 
         // Jika belum ada sesi yang terputus di NAS prioritas dan masih ada NAS company lain (roaming Hotspot),
-        // jalankan fallback RouterOS API (cookie-first) lalu CoA paralel ke NAS tersisa.
+        // cari sesi langsung melalui RouterOS API; jangan kirim CoA tanpa IP.
         if ($summary['coa_kicked'] === 0 && $summary['api_kicked'] === 0 && !empty($fallbackNasTargets)) {
             $kickViaRouterApi($fallbackNasTargets);
-
-            if ($summary['api_kicked'] === 0 && $this->enabled()) {
-                $fallbackPairs = [];
-                foreach ($targets as $targetUser) {
-                    $tKey = mb_strtolower($targetUser);
-                    foreach ($fallbackNasTargets as $nasId => $entry) {
-                        if (!empty($apiKickedNasIds[$nasId])) {
-                            continue;
-                        }
-                        $fallbackPairs[] = ['nas' => $entry['nas'], 'username' => $targetUser, 'key' => $tKey];
-                    }
-                }
-                $summary['coa_kicked'] += count($this->runConcurrentDisconnectPairs($fallbackPairs, $customerLabel));
-            }
         }
 
         // Layer 3: Tutup sesi online di radacct (case-insensitive, jangan sentuh PPPoE jika $includePpp = false) & bersihkan cache live
         if ($this->enabled()) {
             try {
-                $closeQuery = RadAcct::online()
-                    ->whereIn(DB::raw('LOWER(TRIM(username))'), $targetLowers);
-                if (!$includePpp) {
-                    $closeQuery->whereRaw("UPPER(COALESCE(framedprotocol, '')) != 'PPP'");
+                foreach ($onlineSessions as $session) {
+                    $key = mb_strtolower(trim((string) $session->username));
+                    foreach (array_replace($nasTargets, $fallbackNasTargets) as $nasId => $entry) {
+                        if (!empty($apiKickedNasUserIps[$nasId][$key][(string) $session->framedipaddress]) && in_array($session->nasipaddress, $entry['nas']->accountingAddresses(), true)) {
+                            $acknowledgedSessionIds[] = $session->getKey();
+                            break;
+                        }
+                    }
                 }
-                $summary['radacct_closed'] = $closeQuery->update([
+                $summary['radacct_closed'] = RadAcct::online()->whereKey(array_unique($acknowledgedSessionIds))->update([
                     'acctstoptime' => now(),
                     'acctterminatecause' => $terminateCause,
                 ]);
@@ -2008,80 +1877,6 @@ class RadiusService
         ]);
 
         return $summary;
-    }
-
-    /**
-     * Send RADIUS CoA Disconnect-Request packets concurrently across multiple (NAS, username) pairs.
-     *
-     * @param array<int, array{nas: Nas, username: string, key: string}> $pairs
-     * @return array<int, string> List of matched lowercase username keys that returned Disconnect-ACK
-     */
-    private function runConcurrentDisconnectPairs(array $pairs, string $customerLabel): array
-    {
-        if (empty($pairs)) {
-            return [];
-        }
-
-        $ackedKeys = [];
-        $validJobs = [];
-        foreach ($pairs as $pair) {
-            /** @var Nas $nas */
-            $nas = $pair['nas'];
-            $ip = $nas->vpn_ip ?: $nas->nasname;
-            if (!$ip || $ip === '0.0.0.0' || str_contains($ip, '/')) {
-                continue;
-            }
-            $validJobs[] = [
-                'nas' => $nas,
-                'ip' => $ip,
-                'port' => $nas->coa_port ?: 3799,
-                'username' => $pair['username'],
-                'key' => $pair['key'],
-            ];
-        }
-
-        if (empty($validJobs)) {
-            return [];
-        }
-
-        if (count($validJobs) === 1 || static::class !== self::class) {
-            foreach ($validJobs as $job) {
-                try {
-                    if ($this->sendDisconnectToNas($job['nas'], $job['username'], null, $job['ip'])) {
-                        $ackedKeys[] = $job['key'];
-                    }
-                } catch (\Throwable $e) {
-                    Log::warning("[RADIUS] CoA sendDisconnectToNas error {$customerLabel}: " . $e->getMessage());
-                }
-            }
-            return $ackedKeys;
-        }
-
-        $radclient = config('radius.radclient', '/usr/bin/radclient');
-        try {
-            $poolResults = Process::pool(function (\Illuminate\Process\Pool $pool) use ($validJobs, $radclient) {
-                foreach ($validJobs as $idx => $job) {
-                    $attrs = "User-Name = \"" . addslashes($job['username']) . "\"\n";
-                    $pool->as((string) $idx)
-                        ->timeout(4)
-                        ->input($attrs)
-                        ->command([$radclient, '-r', '1', '-t', '1', "{$job['ip']}:{$job['port']}", 'disconnect', $job['nas']->secret]);
-                }
-            })->start()->wait();
-
-            foreach ($validJobs as $idx => $job) {
-                $res = $poolResults[(string) $idx] ?? null;
-                $ok = $res && $res->successful() && str_contains($res->output(), 'Disconnect-ACK');
-                if ($ok) {
-                    $ackedKeys[] = $job['key'];
-                    Log::info("[RADIUS] Disconnect {$job['username']} pada NAS {$job['ip']}:{$job['port']} BERHASIL (Disconnect-ACK).");
-                }
-            }
-        } catch (\Throwable $e) {
-            Log::warning("[RADIUS] CoA pool error {$customerLabel}: " . $e->getMessage());
-        }
-
-        return $ackedKeys;
     }
 
     /**
@@ -2226,7 +2021,7 @@ class RadiusService
     public function auditSimultaneousSessions(): int
     {
         try {
-            $onlineSessions = RadAcct::online()->get()->groupBy('username');
+            $onlineSessions = RadAcct::online()->fresh()->get()->groupBy('username');
             if ($onlineSessions->isEmpty()) {
                 return 0;
             }
@@ -2261,7 +2056,7 @@ class RadiusService
                     $excess = $sorted->slice($maxLimit);
 
                     foreach ($excess as $session) {
-                        $this->disconnectSession($session);
+                        if (!$this->disconnectSession($session, false)) continue;
                         $session->acctstoptime = now();
                         $session->acctterminatecause = 'Simultaneous-Limit-Exceeded';
                         $session->save();
