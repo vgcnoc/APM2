@@ -652,6 +652,20 @@ class CompanyController extends Controller
         if (isset($validated['isolate_time'])) {
             $saveDualSetting('isolate_time', (string) $validated['isolate_time']);
         }
+
+        // Prabayar + Kalender Serentak tidak menggunakan mode H+Hari (due_days)
+        $effectiveCompanyType = $validated['billing_type'] ?? $company->getSetting('billing_type', 'prabayar');
+        $effectiveCompanyCycle = $validated['billing_cycle'] ?? $company->getSetting('billing_cycle', 'anniversary');
+        $effectiveCompanyIsoMode = $validated['isolate_mode'] ?? $company->getSetting('isolate_mode', 'due_days');
+        $coercedIso = false;
+        if ($effectiveCompanyType === 'prabayar' && $effectiveCompanyCycle === 'calendar' && $effectiveCompanyIsoMode === 'due_days') {
+            $saveDualSetting('isolate_mode', 'fixed_date');
+            if (!$company->getSetting('isolate_day')) {
+                $saveDualSetting('isolate_day', '12');
+            }
+            $coercedIso = true;
+        }
+
         if (isset($validated['tax_ppn'])) {
             $saveDualSetting('tax_ppn', (string) $validated['tax_ppn']);
         }
@@ -662,7 +676,7 @@ class CompanyController extends Controller
             $saveDualSetting('tax_uso', (string) $validated['tax_uso']);
         }
 
-        if ($company->wasRecentlyCreated === false && (isset($validated['isolate_mode']) || isset($validated['isolate_day']) || isset($validated['isolate_time']) || isset($validated['isolate_days']))) {
+        if ($company->wasRecentlyCreated === false && ($coercedIso || isset($validated['isolate_mode']) || isset($validated['isolate_day']) || isset($validated['isolate_time']) || isset($validated['isolate_days']))) {
             app(\App\Services\BillingIsolationSchedule::class)->refreshOutstanding((int) $company->id);
         }
 

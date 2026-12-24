@@ -106,85 +106,68 @@
                             </div>
                             <div v-if="form.errors.billing_type" class="mt-1 text-sm text-red-600">{{ form.errors.billing_type }}</div>
 
-                            <!-- Info Mode Prabayar (Opsi Prorata disembunyikan otomatis) -->
-                            <div v-if="form.billing_type === 'prabayar'" class="bg-cyan-50/70 rounded-xl p-4 border border-cyan-200 flex items-start gap-3">
-                                <div class="w-8 h-8 rounded-lg bg-cyan-100 text-cyan-700 flex items-center justify-center shrink-0 mt-0.5">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                            <!-- Mode Anniversary: Flat 1 Bulan Penuh -->
+                            <div v-if="form.billing_cycle === 'anniversary'" class="bg-purple-50/70 rounded-xl p-4 border border-purple-200 flex items-start gap-3">
+                                <div class="w-8 h-8 rounded-lg bg-purple-100 text-purple-600 flex items-center justify-center shrink-0 mt-0.5">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                 </div>
                                 <div class="text-xs">
-                                    <span class="font-bold text-cyan-900 block">Mode Prabayar Aktif (Tanpa Prorata &amp; Bayar di Muka)</span>
-                                    <p class="text-cyan-800 mt-1 leading-relaxed">
-                                        <span v-if="form.billing_cycle === 'anniversary'">Pelanggan membayar penuh 1 bulan saat aktivasi sebelum internet menyala. Tagihan perpanjangan bulan berikutnya terbit otomatis pada tanggal yang sama dengan tanggal aktivasi masing-masing pelanggan.</span>
-                                        <span v-else>Pelanggan membayar penuh saat aktivasi sebelum internet menyala, lalu perpanjangan bulan berikutnya diterbitkan serentak pada tanggal kalender rutin.</span>
+                                    <span class="font-bold text-purple-900 block">Siklus Sesuai Tanggal Aktivasi (Anniversary Billing)</span>
+                                    <p class="text-purple-700 mt-1 leading-relaxed">
+                                        Pada mode Anniversary ({{ form.billing_type === 'prabayar' ? 'Prabayar' : 'Pascabayar' }}), tagihan pelanggan berjalan <strong>1 bulan penuh (flat)</strong> terhitung sejak tanggal aktivasi tanpa pemotongan prorata kalender. Tagihan rutin berikutnya otomatis terbit di tanggal yang sama setiap bulan.
                                     </p>
                                 </div>
                             </div>
 
-                            <!-- Opsi Prorata saat Pascabayar -->
-                            <div v-else class="space-y-4">
-                                <!-- Mode Anniversary: Flat 1 Bulan Penuh -->
-                                <div v-if="form.billing_cycle === 'anniversary'" class="bg-purple-50/70 rounded-xl p-4 border border-purple-200 flex items-start gap-3">
-                                    <div class="w-8 h-8 rounded-lg bg-purple-100 text-purple-600 flex items-center justify-center shrink-0 mt-0.5">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                                    </div>
-                                    <div class="text-xs">
-                                        <span class="font-bold text-purple-900 block">Siklus Sesuai Tanggal Aktivasi (Anniversary Billing)</span>
-                                        <p class="text-purple-700 mt-1 leading-relaxed">
-                                            Pada mode Anniversary, tagihan pelanggan berjalan <strong>1 bulan penuh (flat)</strong> terhitung sejak tanggal aktivasi tanpa pemotongan prorata kalender. Tagihan rutin berikutnya otomatis terbit di tanggal yang sama setiap bulan.
+                            <!-- Mode Kalender Serentak: Pilihan Prorata Tagihan Pertama (berlaku untuk Prabayar maupun Pascabayar) -->
+                            <div v-else class="bg-indigo-50/50 rounded-xl p-5 border border-indigo-100 space-y-4">
+                                <div class="flex items-start justify-between gap-4 pb-3 border-b border-indigo-100">
+                                    <div>
+                                        <h4 class="text-sm font-bold text-indigo-900 flex items-center gap-2">
+                                            <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                            Prorata Tagihan Pertama (Kalender Serentak)
+                                        </h4>
+                                        <p class="text-xs text-indigo-700 mt-1">
+                                            Aktifkan prorata otomatis untuk tagihan pertama pelanggan baru (<strong>{{ form.billing_type === 'prabayar' ? 'Prabayar' : 'Pascabayar' }}</strong>). Pengaturan ini <strong>hanya berlaku 1 kali</strong> saat bulan aktivasi, bulan berikutnya otomatis normal serentak.
                                         </p>
                                     </div>
+                                    <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                        <input type="checkbox" v-model="form.prorata_first_month" class="sr-only peer">
+                                        <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                                    </label>
                                 </div>
 
-                                <!-- Mode Kalender: Pilihan Prorata Tagihan Pertama -->
-                                <div v-else class="bg-indigo-50/50 rounded-xl p-5 border border-indigo-100 space-y-4">
-                                    <div class="flex items-start justify-between gap-4 pb-3 border-b border-indigo-100">
-                                        <div>
-                                            <h4 class="text-sm font-bold text-indigo-900 flex items-center gap-2">
-                                                <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                                                Prorata Tagihan Pertama (Kalender Serentak)
-                                            </h4>
-                                            <p class="text-xs text-indigo-700 mt-1">
-                                                Aktifkan prorata otomatis untuk tagihan pertama pelanggan baru. Pengaturan ini <strong>hanya berlaku 1 kali</strong> saat bulan aktivasi, bulan berikutnya otomatis normal pascabayar serentak.
-                                            </p>
+                                <div v-if="form.prorata_first_month" class="space-y-3">
+                                    <label class="block text-xs font-bold text-indigo-900">Pilih Rumusan Prorata:</label>
+                                    <label class="flex items-start p-3 bg-white border border-gray-200 rounded-lg cursor-pointer hover:border-indigo-300 transition-colors" :class="form.prorata_formula === 'exact_days' ? 'border-indigo-500 ring-1 ring-indigo-500' : ''">
+                                        <div class="flex items-center h-5">
+                                            <input type="radio" v-model="form.prorata_formula" value="exact_days" class="w-4 h-4 text-indigo-600 bg-gray-100 border-gray-300 focus:ring-indigo-500">
                                         </div>
-                                        <label class="relative inline-flex items-center cursor-pointer shrink-0">
-                                            <input type="checkbox" v-model="form.prorata_first_month" class="sr-only peer">
-                                            <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
-                                        </label>
-                                    </div>
+                                        <div class="ml-3 text-sm">
+                                            <span class="font-bold text-gray-900 block">Sangat Akurat (Bulan Berjalan) <span class="ml-2 text-[10px] font-medium bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">Disarankan</span></span>
+                                            <span class="text-gray-500 text-xs mt-0.5 block">Harga / Total Hari di Bulan Ini x Hari Pemakaian (Adil untuk pelanggan)</span>
+                                        </div>
+                                    </label>
 
-                                    <div v-if="form.prorata_first_month" class="space-y-3">
-                                        <label class="block text-xs font-bold text-indigo-900">Pilih Rumusan Prorata:</label>
-                                        <label class="flex items-start p-3 bg-white border border-gray-200 rounded-lg cursor-pointer hover:border-indigo-300 transition-colors" :class="form.prorata_formula === 'exact_days' ? 'border-indigo-500 ring-1 ring-indigo-500' : ''">
-                                            <div class="flex items-center h-5">
-                                                <input type="radio" v-model="form.prorata_formula" value="exact_days" class="w-4 h-4 text-indigo-600 bg-gray-100 border-gray-300 focus:ring-indigo-500">
-                                            </div>
-                                            <div class="ml-3 text-sm">
-                                                <span class="font-bold text-gray-900 block">Sangat Akurat (Bulan Berjalan) <span class="ml-2 text-[10px] font-medium bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">Disarankan</span></span>
-                                                <span class="text-gray-500 text-xs mt-0.5 block">Harga / Total Hari di Bulan Ini x Hari Pemakaian (Adil untuk pelanggan)</span>
-                                            </div>
-                                        </label>
-                                        
-                                        <label class="flex items-start p-3 bg-white border border-gray-200 rounded-lg cursor-pointer hover:border-indigo-300 transition-colors" :class="form.prorata_formula === 'fixed_30' ? 'border-indigo-500 ring-1 ring-indigo-500' : ''">
-                                            <div class="flex items-center h-5">
-                                                <input type="radio" v-model="form.prorata_formula" value="fixed_30" class="w-4 h-4 text-indigo-600 bg-gray-100 border-gray-300 focus:ring-indigo-500">
-                                            </div>
-                                            <div class="ml-3 text-sm">
-                                                <span class="font-bold text-gray-900 block">Konstan 30 Hari</span>
-                                                <span class="text-gray-500 text-xs mt-0.5 block">Harga / 30 x Hari Pemakaian (Bulan apapun dianggap rata 30 hari)</span>
-                                            </div>
-                                        </label>
+                                    <label class="flex items-start p-3 bg-white border border-gray-200 rounded-lg cursor-pointer hover:border-indigo-300 transition-colors" :class="form.prorata_formula === 'fixed_30' ? 'border-indigo-500 ring-1 ring-indigo-500' : ''">
+                                        <div class="flex items-center h-5">
+                                            <input type="radio" v-model="form.prorata_formula" value="fixed_30" class="w-4 h-4 text-indigo-600 bg-gray-100 border-gray-300 focus:ring-indigo-500">
+                                        </div>
+                                        <div class="ml-3 text-sm">
+                                            <span class="font-bold text-gray-900 block">Konstan 30 Hari</span>
+                                            <span class="text-gray-500 text-xs mt-0.5 block">Harga / 30 x Hari Pemakaian (Bulan apapun dianggap rata 30 hari)</span>
+                                        </div>
+                                    </label>
 
-                                        <label class="flex items-start p-3 bg-white border border-gray-200 rounded-lg cursor-pointer hover:border-indigo-300 transition-colors" :class="form.prorata_formula === 'mid_month' ? 'border-indigo-500 ring-1 ring-indigo-500' : ''">
-                                            <div class="flex items-center h-5">
-                                                <input type="radio" v-model="form.prorata_formula" value="mid_month" class="w-4 h-4 text-indigo-600 bg-gray-100 border-gray-300 focus:ring-indigo-500">
-                                            </div>
-                                            <div class="ml-3 text-sm">
-                                                <span class="font-bold text-gray-900 block">Paruh Bulan (Cut-Off Tengah)</span>
-                                                <span class="text-gray-500 text-xs mt-0.5 block">Aktivasi sebelum pertengahan siklus = Bayar Penuh. Lewat pertengahan = Diskon 50%</span>
-                                            </div>
-                                        </label>
-                                    </div>
+                                    <label class="flex items-start p-3 bg-white border border-gray-200 rounded-lg cursor-pointer hover:border-indigo-300 transition-colors" :class="form.prorata_formula === 'mid_month' ? 'border-indigo-500 ring-1 ring-indigo-500' : ''">
+                                        <div class="flex items-center h-5">
+                                            <input type="radio" v-model="form.prorata_formula" value="mid_month" class="w-4 h-4 text-indigo-600 bg-gray-100 border-gray-300 focus:ring-indigo-500">
+                                        </div>
+                                        <div class="ml-3 text-sm">
+                                            <span class="font-bold text-gray-900 block">Paruh Bulan (Cut-Off Tengah)</span>
+                                            <span class="text-gray-500 text-xs mt-0.5 block">Aktivasi sebelum pertengahan siklus = Bayar Penuh. Lewat pertengahan = Diskon 50%</span>
+                                        </div>
+                                    </label>
                                 </div>
                             </div>
 
@@ -264,9 +247,9 @@
                                         </div>
                                     </div>
 
-                                    <!-- Pilihan Mode Isolir (2 kartu eksklusif) -->
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                        <label class="relative flex cursor-pointer rounded-xl border p-3.5 shadow-sm transition-all duration-200 hover:border-red-300" :class="form.isolate_mode === 'due_days' ? 'border-red-500 bg-white ring-2 ring-red-400' : 'border-red-100 bg-white/70'">
+                                    <!-- Pilihan Mode Isolir (H+Hari disembunyikan bila Prabayar + Kalender Serentak) -->
+                                    <div :class="['grid grid-cols-1 gap-3', isPrabayarKalender ? 'sm:grid-cols-1' : 'sm:grid-cols-2']">
+                                        <label v-if="!isPrabayarKalender" class="relative flex cursor-pointer rounded-xl border p-3.5 shadow-sm transition-all duration-200 hover:border-red-300" :class="form.isolate_mode === 'due_days' ? 'border-red-500 bg-white ring-2 ring-red-400' : 'border-red-100 bg-white/70'">
                                             <input type="radio" name="isolate_mode" value="due_days" v-model="form.isolate_mode" class="sr-only">
                                             <span class="flex flex-1 flex-col pr-2">
                                                 <span class="flex items-center gap-1.5 flex-wrap">
@@ -299,8 +282,8 @@
                                         </label>
                                     </div>
 
-                                    <!-- Panel H+Hari (hanya tampil jika due_days) -->
-                                    <div v-if="form.isolate_mode === 'due_days'" class="bg-white p-4 rounded-xl border border-red-200/80 space-y-3">
+                                    <!-- Panel H+Hari (hanya tampil jika due_days dan bukan Prabayar Kalender Serentak) -->
+                                    <div v-if="form.isolate_mode === 'due_days' && !isPrabayarKalender" class="bg-white p-4 rounded-xl border border-red-200/80 space-y-3">
                                         <div class="flex flex-wrap items-center justify-between gap-2">
                                             <span class="text-xs font-bold text-gray-800">Masa Tenggang (Hari) &amp; Jam Isolir WIB</span>
                                             <div class="flex flex-wrap gap-1.5">
@@ -1112,12 +1095,14 @@
                     </div>
 
                     <!-- Hasil Perhitungan Tagihan Pertama (Simulasi) -->
-                    <!-- Skenario 1: Pascabayar + Kalender Serentak + Prorata Aktif -->
-                    <div v-if="form.billing_type === 'pascabayar' && form.billing_cycle === 'calendar' && form.prorata_first_month" class="bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/40 rounded-xl p-3.5 space-y-2.5">
+                    <!-- Skenario 1: Kalender Serentak + Prorata Aktif (Pascabayar maupun Prabayar) -->
+                    <div v-if="form.billing_cycle === 'calendar' && form.prorata_first_month" class="bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/40 rounded-xl p-3.5 space-y-2.5">
                         <div class="flex items-center justify-between pb-1.5 border-b border-indigo-200 dark:border-indigo-700/50">
                             <div class="flex items-center gap-1.5">
                                 <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 002 2v14a2 2 0 002 2z"/></svg>
-                                <h4 class="text-xs font-bold text-emerald-700 dark:text-emerald-300 uppercase tracking-wide">Rincian Prorata Kalender</h4>
+                                <h4 class="text-xs font-bold text-emerald-700 dark:text-emerald-300 uppercase tracking-wide">
+                                    {{ form.billing_type === 'prabayar' ? 'Rincian Prorata Prabayar Kalender' : 'Rincian Prorata Kalender' }}
+                                </h4>
                             </div>
                             <span class="text-[9px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300 font-bold">1x di Bulan Pertama</span>
                         </div>
@@ -1347,6 +1332,13 @@ const form = useForm({
     tax_bhp: props.tax_bhp !== undefined ? props.tax_bhp : 0,
     tax_uso: props.tax_uso !== undefined ? props.tax_uso : 0,
 });
+
+const isPrabayarKalender = computed(() => form.billing_type === 'prabayar' && form.billing_cycle === 'calendar');
+watch(isPrabayarKalender, (val) => {
+    if (val && form.isolate_mode === 'due_days') {
+        form.isolate_mode = 'fixed_date';
+    }
+}, { immediate: true });
 
 // Sync watchers when props change (e.g. after save redirect)
 watch(() => props.billing_cycle, (val) => { if (val) form.billing_cycle = val; });
@@ -1662,7 +1654,7 @@ function sanitizeBanks() {
 const billingCycleChanged = ref(false);
 function onBillingCycleChange(mode) {
     billingCycleChanged.value = true;
-    form.isolate_mode = mode === 'anniversary' ? 'due_days' : 'fixed_date';
+    form.isolate_mode = (mode === 'anniversary') ? 'due_days' : 'fixed_date';
 }
 
 function saveSection(sectionKey, sectionLabel) {
@@ -1697,8 +1689,8 @@ function saveSection(sectionKey, sectionLabel) {
         payload.billing_type = form.billing_type;
         payload.prorata_formula = form.prorata_formula;
         payload.prorata_first_month = form.prorata_first_month;
-        if (billingCycleChanged.value) {
-            payload.isolate_mode = form.isolate_mode;
+        if (billingCycleChanged.value || (form.billing_type === 'prabayar' && form.billing_cycle === 'calendar')) {
+            payload.isolate_mode = (form.billing_type === 'prabayar' && form.billing_cycle === 'calendar') ? 'fixed_date' : form.isolate_mode;
             billingCycleChanged.value = false;
         }
     } else if (sectionKey === 'timeline') {
@@ -1948,8 +1940,8 @@ const simSubtotal = computed(() => {
     const base = Math.round(Number(simPrice.value) || 0);
     if (base <= 0) return 0;
 
-    // Mode Anniversary, Prabayar, atau tanpa Prorata: Bayar 1 bulan penuh (flat)
-    if (form.billing_type === 'prabayar' || form.billing_cycle === 'anniversary' || !form.prorata_first_month) {
+    // Mode Anniversary atau tanpa Prorata: Bayar 1 bulan penuh (flat); Kalender + Prorata berlaku untuk Prabayar & Pascabayar
+    if (form.billing_cycle === 'anniversary' || !form.prorata_first_month) {
         return base;
     }
 

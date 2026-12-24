@@ -68,8 +68,8 @@
                     </div>
                 </div>
 
-                <!-- Prorata: HANYA tampil jika Kalender + Pascabayar -->
-                <div v-if="form.billing_type === 'pascabayar'" class="space-y-2">
+                <!-- Prorata: tampil untuk Kalender Serentak (Prabayar maupun Pascabayar) -->
+                <div class="space-y-2">
                     <label class="flex items-center justify-between gap-2 cursor-pointer">
                         <span class="text-xs font-bold text-gray-700 dark:text-gray-300">Hitung Prorata Bulan Pertama</span>
                         <input
@@ -107,7 +107,7 @@
                 <div>
                     <label class="block text-[10px] font-bold text-gray-600 dark:text-gray-300 mb-1">Mode Jatuh Tempo</label>
                     <select v-model="form.isolate_mode" class="input-text w-full text-xs">
-                        <option value="due_days">H+Hari dari Terbit / Aktivasi</option>
+                        <option v-if="!isPrabayarKalender" value="due_days">H+Hari dari Terbit / Aktivasi</option>
                         <option value="fixed_date">Tanggal Tetap Setiap Bulan</option>
                     </select>
                 </div>
@@ -182,7 +182,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 
 const props = defineProps({
     form: {
@@ -190,6 +190,16 @@ const props = defineProps({
         required: true,
     },
 });
+
+const isPrabayarKalender = computed(() =>
+    props.form.billing_type === 'prabayar' && props.form.billing_cycle === 'calendar'
+);
+
+watch(isPrabayarKalender, (val) => {
+    if (val && props.form.isolate_mode === 'due_days') {
+        props.form.isolate_mode = 'fixed_date';
+    }
+}, { immediate: true });
 
 const summaryBadge = computed(() => {
     const typeLabel = props.form.billing_type === 'pascabayar' ? 'Pascabayar' : 'Prabayar';

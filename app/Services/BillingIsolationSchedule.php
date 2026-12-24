@@ -49,10 +49,18 @@ class BillingIsolationSchedule
             $effectiveIssueDay = max(1, min(31, (int) Carbon::parse($customer->activation_date)->day));
         }
 
+        $targetCompanyId = $customer->company_id ?: $fallbackCompanyId;
+        $rawCycle = trim((string) ($customer->billing_cycle ?? 'default'));
+        $effectiveCycle = ($rawCycle === '' || $rawCycle === 'default')
+            ? (string) Setting::forCompany($targetCompanyId, 'billing_cycle', 'anniversary')
+            : $rawCycle;
+        $effectiveBillingType = trim((string) ($customer->billing_type ?: Setting::forCompany($targetCompanyId, 'billing_type', 'prabayar')));
+        $disallowDueDays = ($effectiveBillingType === 'prabayar' && $effectiveCycle === 'calendar');
+
         $customMode = trim((string) ($customer->isolate_mode ?? ''));
         $customTime = $this->normalizeTime($customer->isolate_time);
 
-        if ($customMode === 'due_days') {
+        if ($customMode === 'due_days' && !$disallowDueDays) {
             return [
                 'isolate_mode' => 'due_days',
                 'isolate_day' => null,
@@ -64,7 +72,7 @@ class BillingIsolationSchedule
             ];
         }
 
-        if ($customMode === 'fixed_date') {
+        if ($customMode === 'fixed_date' || ($disallowDueDays && ($customMode === 'due_days' || ($base['isolate_mode'] ?? 'due_days') === 'due_days'))) {
             $fixedDay = $customer->isolate_day !== null
                 ? max(1, min(31, (int) $customer->isolate_day))
                 : ($base['isolate_day'] ?: 12);

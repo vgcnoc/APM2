@@ -924,15 +924,11 @@
                                 </div>
                             </div>
 
-                            <!-- Sistem Sembunyi Fitur: Prorata & Rumusan hanya tampil jika Pascabayar & non-Anniversary -->
-                            <div v-if="activationForm.billing_type === 'prabayar'" class="p-3 bg-cyan-50/70 border border-cyan-200 rounded-xl text-[11px] text-cyan-900">
-                                <span class="font-bold block">Mode Prabayar (Tanpa Prorata)</span>
-                                <span class="text-cyan-800">Pelanggan membayar penuh di muka saat aktivasi. Perpanjangan bulan berikutnya mengikuti siklus {{ effectiveActivationCycle === 'anniversary' ? 'tanggal aktivasi' : `kalender tgl ${effectiveActivationIssueDay}` }}.</span>
-                            </div>
-
-                            <div v-else-if="effectiveActivationCycle === 'anniversary'" class="p-3 bg-purple-50/70 border border-purple-200 rounded-xl text-[11px] text-purple-900">
+                            <!-- Sistem Sembunyi Fitur: Prorata & Rumusan tampil saat siklus Kalender/Tgl Khusus (Prabayar maupun Pascabayar) -->
+                            <div v-if="effectiveActivationCycle === 'anniversary'" class="p-3 bg-purple-50/70 border border-purple-200 rounded-xl text-[11px] text-purple-900">
                                 <span class="font-bold block">Siklus Sesuai Tanggal Aktivasi (Anniversary — Flat)</span>
-                                <span class="text-purple-800">Tagihan berjalan 1 bulan penuh terhitung sejak tanggal aktivasi tanpa pemotongan prorata kalender.</span>
+                                <span v-if="activationForm.billing_type === 'prabayar'" class="text-purple-800">Pelanggan Prabayar membayar penuh 1 bulan di muka saat aktivasi tanpa pemotongan prorata kalender. Perpanjangan bulan berikutnya jatuh di tanggal yang sama setiap bulan.</span>
+                                <span v-else class="text-purple-800">Tagihan berjalan 1 bulan penuh terhitung sejak tanggal aktivasi tanpa pemotongan prorata kalender.</span>
                             </div>
 
                             <div v-else class="p-3.5 bg-purple-50/70 border border-purple-200 rounded-xl space-y-2.5 animate-fade-in">
@@ -955,9 +951,13 @@
                                         <option value="fixed_30">Konstan 30 Hari — Harga / 30 × Hari Pakai</option>
                                         <option value="mid_month">Paruh Bulan (Cut-Off Tengah) — Diskon 50% Lewat Tengah Siklus</option>
                                     </select>
+                                    <p v-if="activationForm.billing_type === 'prabayar'" class="text-[10.5px] text-purple-700 leading-snug">
+                                        Tagihan pertama Prabayar dihitung prorata hingga akhir siklus kalender (s/d sebelum tgl {{ effectiveActivationIssueDay }}) dan dibayar di muka saat aktivasi; bulan berikutnya normal penuh.
+                                    </p>
                                 </div>
                                 <p v-else class="text-[11px] text-purple-700 leading-relaxed pl-6.5">
-                                    Prorata dimatikan untuk pelanggan ini. Tagihan pertama ditagih penuh 1 bulan pada tanggal terbit siklus berikutnya.
+                                    <span v-if="activationForm.billing_type === 'prabayar'">Prorata dimatikan untuk pelanggan ini. Tagihan pertama Prabayar dibayar penuh 1 bulan di muka saat aktivasi.</span>
+                                    <span v-else>Prorata dimatikan untuk pelanggan ini. Tagihan pertama ditagih penuh 1 bulan pada tanggal terbit siklus berikutnya.</span>
                                 </p>
                             </div>
 
@@ -973,12 +973,12 @@
                                     </span>
                                 </div>
 
-                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                    <label :class="['flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-all text-xs', activationForm.isolate_mode === 'default' ? 'border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-600 font-bold text-indigo-950' : 'border-gray-200 bg-white text-slate-700 hover:border-gray-300']">
+                                <div :class="['grid grid-cols-1 gap-2', (isActivationPrabayarKalender && defaultIsolationIsDueDays) ? 'sm:grid-cols-1' : (isActivationPrabayarKalender ? 'sm:grid-cols-2' : 'sm:grid-cols-3')]">
+                                    <label v-if="!(isActivationPrabayarKalender && defaultIsolationIsDueDays)" :class="['flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-all text-xs', activationForm.isolate_mode === 'default' ? 'border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-600 font-bold text-indigo-950' : 'border-gray-200 bg-white text-slate-700 hover:border-gray-300']">
                                         <input type="radio" value="default" v-model="activationForm.isolate_mode" class="sr-only">
                                         <span>Ikuti Default</span>
                                     </label>
-                                    <label :class="['flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-all text-xs', activationForm.isolate_mode === 'due_days' ? 'border-rose-600 bg-rose-50/70 ring-1 ring-rose-600 font-bold text-rose-950' : 'border-gray-200 bg-white text-slate-700 hover:border-gray-300']">
+                                    <label v-if="!isActivationPrabayarKalender" :class="['flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-all text-xs', activationForm.isolate_mode === 'due_days' ? 'border-rose-600 bg-rose-50/70 ring-1 ring-rose-600 font-bold text-rose-950' : 'border-gray-200 bg-white text-slate-700 hover:border-gray-300']">
                                         <input type="radio" value="due_days" v-model="activationForm.isolate_mode" class="sr-only">
                                         <span>H+Hari (Toleransi)</span>
                                     </label>
@@ -988,7 +988,7 @@
                                     </label>
                                 </div>
 
-                                <div v-if="activationForm.isolate_mode === 'due_days'" class="p-3 bg-rose-50/60 border border-rose-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 gap-3 animate-fade-in">
+                                <div v-if="activationForm.isolate_mode === 'due_days' && !isActivationPrabayarKalender" class="p-3 bg-rose-50/60 border border-rose-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 gap-3 animate-fade-in">
                                     <div>
                                         <label class="block text-[11px] font-bold text-rose-900 mb-1">Toleransi Hari (H+X dari Terbit)</label>
                                         <div class="flex items-center gap-1.5">
@@ -1719,8 +1719,8 @@
                                     </div>
                                 </div>
 
-                                <!-- Rumusan Prorata Pelanggan (jika Pascabayar & non-Anniversary) -->
-                                <div v-if="editForm.billing_type === 'pascabayar' && (editForm.billing_cycle === 'default' ? defaultBillingCycle : editForm.billing_cycle) !== 'anniversary'" class="space-y-1.5 pt-1">
+                                <!-- Rumusan Prorata Pelanggan (tampil jika non-Anniversary, termasuk Prabayar Kalender) -->
+                                <div v-if="effectiveEditCycle !== 'anniversary'" class="space-y-1.5 pt-1">
                                     <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider">Rumusan Prorata Pelanggan</label>
                                     <select v-model="editForm.prorata_formula" class="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:ring-2 focus:ring-purple-500 shadow-sm">
                                         <option value="default">Ikuti Default Perusahaan ({{ formatProrataFormulaName(page.props.billingSettings?.prorata_formula || 'exact_days') }})</option>
@@ -1728,6 +1728,10 @@
                                         <option value="fixed_30">Konstan 30 Hari</option>
                                         <option value="mid_month">Paruh Bulan (Cut-Off Tengah)</option>
                                     </select>
+                                    <p class="text-[10.5px] text-purple-700 leading-snug">
+                                        <span v-if="editForm.billing_type === 'prabayar'">Prorata tetap tersedia sebagai pilihan acuan perhitungan pelanggan Prabayar pada siklus {{ effectiveEditCycle === 'calendar' ? 'Kalender Serentak' : 'Tanggal Khusus' }}.</span>
+                                        <span v-else>Digunakan saat perhitungan prorata kalender atau sisa pemakaian cuti pelanggan.</span>
+                                    </p>
                                 </div>
 
                                 <!-- Mode Jatuh Tempo & Jadwal Isolir Per Pelanggan -->
@@ -1738,12 +1742,12 @@
                                             Default: {{ defaultIsolationSummary }}
                                         </span>
                                     </div>
-                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                        <label :class="['flex items-center gap-2 p-2 rounded-xl border cursor-pointer text-xs', editForm.isolate_mode === 'default' ? 'border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-600 font-bold text-indigo-950' : 'border-gray-200 bg-white text-slate-700']">
+                                    <div :class="['grid grid-cols-1 gap-2', (isEditPrabayarKalender && defaultIsolationIsDueDays) ? 'sm:grid-cols-1' : (isEditPrabayarKalender ? 'sm:grid-cols-2' : 'sm:grid-cols-3')]">
+                                        <label v-if="!(isEditPrabayarKalender && defaultIsolationIsDueDays)" :class="['flex items-center gap-2 p-2 rounded-xl border cursor-pointer text-xs', editForm.isolate_mode === 'default' ? 'border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-600 font-bold text-indigo-950' : 'border-gray-200 bg-white text-slate-700']">
                                             <input type="radio" value="default" v-model="editForm.isolate_mode" class="sr-only">
                                             <span>Ikuti Default</span>
                                         </label>
-                                        <label :class="['flex items-center gap-2 p-2 rounded-xl border cursor-pointer text-xs', editForm.isolate_mode === 'due_days' ? 'border-rose-600 bg-rose-50/70 ring-1 ring-rose-600 font-bold text-rose-950' : 'border-gray-200 bg-white text-slate-700']">
+                                        <label v-if="!isEditPrabayarKalender" :class="['flex items-center gap-2 p-2 rounded-xl border cursor-pointer text-xs', editForm.isolate_mode === 'due_days' ? 'border-rose-600 bg-rose-50/70 ring-1 ring-rose-600 font-bold text-rose-950' : 'border-gray-200 bg-white text-slate-700']">
                                             <input type="radio" value="due_days" v-model="editForm.isolate_mode" class="sr-only">
                                             <span>H+Hari</span>
                                         </label>
@@ -1752,7 +1756,7 @@
                                             <span>Tanggal Tetap</span>
                                         </label>
                                     </div>
-                                    <div v-if="editForm.isolate_mode === 'due_days'" class="p-2.5 bg-rose-50/60 border border-rose-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <div v-if="editForm.isolate_mode === 'due_days' && !isEditPrabayarKalender" class="p-2.5 bg-rose-50/60 border border-rose-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                         <div>
                                             <label class="block text-[10px] font-bold text-rose-900 mb-1">Toleransi Hari (H+X)</label>
                                             <input type="number" v-model.number="editForm.isolate_days" min="0" max="31" required class="w-full bg-white border border-rose-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-rose-900" />
@@ -2776,6 +2780,14 @@ function openEditActivationModal(customer) {
     editForm.billing_day = customer.billing_day || null;
     editForm.prorata_formula = ['exact_days', 'fixed_30', 'mid_month'].includes(customer.prorata_formula) ? customer.prorata_formula : 'default';
     editForm.isolate_mode = ['due_days', 'fixed_date'].includes(customer.isolate_mode) ? customer.isolate_mode : 'default';
+    const effCycle = editForm.billing_cycle === 'default' ? defaultBillingCycle.value : editForm.billing_cycle;
+    if (editForm.billing_type === 'prabayar' && effCycle === 'calendar') {
+        if (editForm.isolate_mode === 'due_days') {
+            editForm.isolate_mode = defaultIsolationIsDueDays.value ? 'fixed_date' : 'default';
+        } else if (editForm.isolate_mode === 'default' && defaultIsolationIsDueDays.value) {
+            editForm.isolate_mode = 'fixed_date';
+        }
+    }
     editForm.isolate_days = customer.isolate_days !== null && customer.isolate_days !== undefined ? Number(customer.isolate_days) : Number(page.props.billingSettings?.isolate_days ?? 3);
     editForm.isolate_day = customer.isolate_day !== null && customer.isolate_day !== undefined ? Number(customer.isolate_day) : Number(page.props.billingSettings?.isolate_day || 12);
     editForm.isolate_time = customer.isolate_time || page.props.billingSettings?.isolate_time || '00:00';
@@ -3543,6 +3555,42 @@ const effectiveActivationCycle = computed(() => {
     return c === 'default' ? defaultBillingCycle.value : c;
 });
 
+const effectiveEditCycle = computed(() => {
+    const c = editForm.billing_cycle || 'default';
+    return c === 'default' ? defaultBillingCycle.value : c;
+});
+
+const defaultIsolationIsDueDays = computed(() => {
+    const b = page.props.billingSettings || {};
+    return b.isolate_mode === 'due_days' || (b.isolate_mode !== 'fixed_date' && !b.isolate_day);
+});
+
+const isActivationPrabayarKalender = computed(() =>
+    activationForm.billing_type === 'prabayar' && effectiveActivationCycle.value === 'calendar'
+);
+
+const isEditPrabayarKalender = computed(() =>
+    editForm.billing_type === 'prabayar' && effectiveEditCycle.value === 'calendar'
+);
+
+watch(isActivationPrabayarKalender, (val) => {
+    if (!val) return;
+    if (activationForm.isolate_mode === 'due_days') {
+        activationForm.isolate_mode = defaultIsolationIsDueDays.value ? 'fixed_date' : 'default';
+    } else if (activationForm.isolate_mode === 'default' && defaultIsolationIsDueDays.value) {
+        activationForm.isolate_mode = 'fixed_date';
+    }
+}, { immediate: true });
+
+watch(isEditPrabayarKalender, (val) => {
+    if (!val) return;
+    if (editForm.isolate_mode === 'due_days') {
+        editForm.isolate_mode = defaultIsolationIsDueDays.value ? 'fixed_date' : 'default';
+    } else if (editForm.isolate_mode === 'default' && defaultIsolationIsDueDays.value) {
+        editForm.isolate_mode = 'fixed_date';
+    }
+}, { immediate: true });
+
 const effectiveActivationIssueDay = computed(() => {
     if (effectiveActivationCycle.value === 'custom_date') {
         return Math.max(1, Math.min(28, Number(activationForm.billing_day || 1)));
@@ -3573,7 +3621,7 @@ const invoiceSimulation = computed(() => {
     const isGratis = activationForm.service_status === 'gratis';
     const bType = activationForm.billing_type || 'prabayar';
     const effCycle = effectiveActivationCycle.value;
-    const isProrataChecked = bType === 'pascabayar' && effCycle !== 'anniversary' && Boolean(activationForm.is_prorata);
+    const isProrataChecked = effCycle !== 'anniversary' && Boolean(activationForm.is_prorata);
 
     const bSettings = page.props.billingSettings || {};
     const issueDateSetting = effectiveActivationIssueDay.value;
@@ -3623,66 +3671,71 @@ const invoiceSimulation = computed(() => {
     let periodText = '';
     let badgeLabel = 'Prabayar (Bayar di Muka)';
 
-    if (bType === 'pascabayar') {
-        if (effCycle === 'anniversary') {
+    if (effCycle === 'anniversary') {
+        isProrataApplied = false;
+        subtotal = basePrice;
+        if (bType === 'pascabayar') {
             nextCutOffDate = new Date(actDate.getFullYear(), actDate.getMonth() + 1, Math.min(actDate.getDate(), new Date(actDate.getFullYear(), actDate.getMonth() + 2, 0).getDate()));
-            isProrataApplied = false;
             badgeLabel = 'Pascabayar Anniversary (Flat)';
-            subtotal = basePrice;
             periodText = `${formatDateShort(actDate)} s/d ${formatDateShort(nextCutOffDate)} (1 Bulan Penuh)`;
             dueDate = billingIsolationDate(nextCutOffDate, effectiveIsoSettings);
         } else {
-            const actYear = actDate.getFullYear();
-            const actMonth = actDate.getMonth();
-            const actDay = actDate.getDate();
-
-            if (actDay >= issueDateSetting) {
-                const nmDays = new Date(actYear, actMonth + 2, 0).getDate();
-                nextCutOffDate = new Date(actYear, actMonth + 1, Math.min(issueDateSetting, nmDays));
-            } else {
-                const cmDays = new Date(actYear, actMonth + 1, 0).getDate();
-                nextCutOffDate = new Date(actYear, actMonth, Math.min(issueDateSetting, cmDays));
-            }
-
-            const periodEnd = new Date(nextCutOffDate.getFullYear(), nextCutOffDate.getMonth(), nextCutOffDate.getDate() - 1);
-            daysUsed = Math.max(1, Math.round((nextCutOffDate.getTime() - actDate.getTime()) / 86400000));
-            totalDaysInCycle = issueDateSetting === 1
-                ? totalDaysInMonth
-                : new Date(nextCutOffDate.getFullYear(), nextCutOffDate.getMonth(), 0).getDate();
-
-            if (isProrataChecked && basePrice > 0 && daysUsed > 0 && daysUsed < totalDaysInCycle) {
-                isProrataApplied = true;
-                badgeLabel = 'Pascabayar - Prorata (1x)';
-                if (prorataFormula === 'fixed_30') {
-                    subtotal = Math.round((basePrice / 30) * daysUsed);
-                    formulaDesc = `(${formatRupiah(basePrice)} / 30 hr) × ${daysUsed} hr`;
-                } else if (prorataFormula === 'mid_month') {
-                    if (daysUsed < (totalDaysInCycle - 14)) {
-                        subtotal = Math.round(basePrice / 2);
-                        formulaDesc = `Lewat pertengahan siklus (50%)`;
-                    } else {
-                        subtotal = basePrice;
-                        formulaDesc = `Awal siklus (100% normal)`;
-                    }
-                } else {
-                    subtotal = Math.round((basePrice / totalDaysInCycle) * daysUsed);
-                    formulaDesc = `(${formatRupiah(basePrice)} / ${totalDaysInCycle} hr) × ${daysUsed} hr`;
-                }
-                periodText = `${formatDateShort(actDate)} s/d ${formatDateShort(periodEnd)} (${daysUsed} hr aktif)`;
-            } else {
-                badgeLabel = effCycle === 'custom_date' ? `Pascabayar (Tgl ${issueDateSetting})` : 'Pascabayar Kalender';
-                subtotal = basePrice;
-                periodText = `1 Bulan Penuh (Terbit tgl ${issueDateSetting} ${nextCutOffDate.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' })})`;
-            }
-
-            dueDate = billingIsolationDate(nextCutOffDate, effectiveIsoSettings);
+            const endDate = new Date(actDate.getFullYear(), actDate.getMonth() + 1, actDate.getDate());
+            badgeLabel = 'Prabayar (Bayar di Muka)';
+            periodText = `${formatDateShort(actDate)} s/d ${formatDateShort(endDate)} (1 Bulan di Muka)`;
+            dueDate = billingIsolationDate(actDate, effectiveIsoSettings);
         }
     } else {
-        badgeLabel = 'Prabayar (Bayar di Muka)';
-        subtotal = basePrice;
-        const endDate = new Date(actDate.getFullYear(), actDate.getMonth() + 1, actDate.getDate());
-        periodText = `${formatDateShort(actDate)} s/d ${formatDateShort(endDate)} (1 Bulan di Muka)`;
-        dueDate = billingIsolationDate(actDate, effectiveIsoSettings);
+        const actYear = actDate.getFullYear();
+        const actMonth = actDate.getMonth();
+        const actDay = actDate.getDate();
+
+        if (actDay >= issueDateSetting) {
+            const nmDays = new Date(actYear, actMonth + 2, 0).getDate();
+            nextCutOffDate = new Date(actYear, actMonth + 1, Math.min(issueDateSetting, nmDays));
+        } else {
+            const cmDays = new Date(actYear, actMonth + 1, 0).getDate();
+            nextCutOffDate = new Date(actYear, actMonth, Math.min(issueDateSetting, cmDays));
+        }
+
+        const periodEnd = new Date(nextCutOffDate.getFullYear(), nextCutOffDate.getMonth(), nextCutOffDate.getDate() - 1);
+        daysUsed = Math.max(1, Math.round((nextCutOffDate.getTime() - actDate.getTime()) / 86400000));
+        totalDaysInCycle = issueDateSetting === 1
+            ? totalDaysInMonth
+            : new Date(nextCutOffDate.getFullYear(), nextCutOffDate.getMonth(), 0).getDate();
+
+        if (isProrataChecked && basePrice > 0 && daysUsed > 0 && daysUsed < totalDaysInCycle) {
+            isProrataApplied = true;
+            badgeLabel = bType === 'prabayar' ? 'Prabayar - Prorata (1x)' : 'Pascabayar - Prorata (1x)';
+            if (prorataFormula === 'fixed_30') {
+                subtotal = Math.round((basePrice / 30) * daysUsed);
+                formulaDesc = `(${formatRupiah(basePrice)} / 30 hr) × ${daysUsed} hr`;
+            } else if (prorataFormula === 'mid_month') {
+                if (daysUsed < (totalDaysInCycle - 14)) {
+                    subtotal = Math.round(basePrice / 2);
+                    formulaDesc = `Lewat pertengahan siklus (50%)`;
+                } else {
+                    subtotal = basePrice;
+                    formulaDesc = `Awal siklus (100% normal)`;
+                }
+            } else {
+                subtotal = Math.round((basePrice / totalDaysInCycle) * daysUsed);
+                formulaDesc = `(${formatRupiah(basePrice)} / ${totalDaysInCycle} hr) × ${daysUsed} hr`;
+            }
+            periodText = `${formatDateShort(actDate)} s/d ${formatDateShort(periodEnd)} (${daysUsed} hr aktif)`;
+        } else {
+            const modeLabel = bType === 'prabayar' ? 'Prabayar' : 'Pascabayar';
+            badgeLabel = effCycle === 'custom_date' ? `${modeLabel} (Tgl ${issueDateSetting})` : `${modeLabel} Kalender`;
+            subtotal = basePrice;
+            if (bType === 'prabayar') {
+                const endDate = new Date(actDate.getFullYear(), actDate.getMonth() + 1, actDate.getDate());
+                periodText = `${formatDateShort(actDate)} s/d ${formatDateShort(endDate)} (1 Bulan di Muka)`;
+            } else {
+                periodText = `1 Bulan Penuh (Terbit tgl ${issueDateSetting} ${nextCutOffDate.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' })})`;
+            }
+        }
+
+        dueDate = billingIsolationDate(bType === 'pascabayar' ? nextCutOffDate : actDate, effectiveIsoSettings);
     }
 
     if (isGratis) {
@@ -3767,6 +3820,13 @@ function openActivationModal(customer) {
         activationForm.isolate_days = customer.isolate_days !== null && customer.isolate_days !== undefined ? Number(customer.isolate_days) : Number(page.props.billingSettings?.isolate_days ?? 3);
         activationForm.isolate_day = customer.isolate_day !== null && customer.isolate_day !== undefined ? Number(customer.isolate_day) : Number(page.props.billingSettings?.isolate_day || 12);
         activationForm.isolate_time = customer.isolate_time || page.props.billingSettings?.isolate_time || '00:00';
+        if (activationForm.billing_type === 'prabayar' && (activationForm.billing_cycle === 'default' ? defaultBillingCycle.value : activationForm.billing_cycle) === 'calendar') {
+            if (activationForm.isolate_mode === 'due_days') {
+                activationForm.isolate_mode = defaultIsolationIsDueDays.value ? 'fixed_date' : 'default';
+            } else if (activationForm.isolate_mode === 'default' && defaultIsolationIsDueDays.value) {
+                activationForm.isolate_mode = 'fixed_date';
+            }
+        }
         activationForm.is_prorata = page.props.billingSettings?.prorata_first_month !== false;
         activationForm.service_status = customer.service_status === 'free_home' ? 'free_home' : (customer.service_status === 'gratis' ? 'gratis' : 'berbayar');
 

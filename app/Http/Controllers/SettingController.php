@@ -871,7 +871,21 @@ class SettingController extends Controller
         if ($request->filled('isolate_day')) {
             Setting::setForActiveCompany('isolate_day', $request->isolate_day);
         }
-        if ($request->hasAny(['isolate_mode', 'isolate_day', 'isolate_time', 'isolate_days'])) {
+
+        // Prabayar + Kalender Serentak tidak menggunakan mode H+Hari (due_days)
+        $effectiveBillingType = (string) Setting::forActiveCompany('billing_type', 'prabayar');
+        $effectiveBillingCycle = (string) Setting::forActiveCompany('billing_cycle', 'anniversary');
+        $effectiveIsolateMode = (string) Setting::forActiveCompany('isolate_mode', '');
+        $coercedPrabayarKalender = false;
+        if ($effectiveBillingType === 'prabayar' && $effectiveBillingCycle === 'calendar' && $effectiveIsolateMode === 'due_days') {
+            Setting::setForActiveCompany('isolate_mode', 'fixed_date');
+            if (!Setting::forActiveCompany('isolate_day', null)) {
+                Setting::setForActiveCompany('isolate_day', '12');
+            }
+            $coercedPrabayarKalender = true;
+        }
+
+        if ($coercedPrabayarKalender || $request->hasAny(['isolate_mode', 'isolate_day', 'isolate_time', 'isolate_days'])) {
             app(\App\Services\BillingIsolationSchedule::class)->refreshOutstanding();
         }
         if ($request->has('invoice_template')) {

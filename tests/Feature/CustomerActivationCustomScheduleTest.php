@@ -575,4 +575,121 @@ class CustomerActivationCustomScheduleTest extends TestCase
         $this->assertSame(28, $custDueDays->isolate_day);
         $this->assertSame('15:00', $custDueDays->isolate_time);
     }
+
+    public function test_prabayar_kalender_serentak_disallows_due_days_and_supports_prorata_first_month(): void
+    {
+        $this->actingAs($this->admin);
+        $this->withoutExceptionHandling();
+
+        // Set default perusahaan sementara ke due_days (H+3) agar menguji proteksi fallback Prabayar + Kalender Serentak
+        \App\Models\Setting::setForCompany(1, 'isolate_mode', 'due_days');
+        \App\Models\Setting::setForCompany(1, 'isolate_days', '3');
+        \App\Models\Setting::setForCompany(1, 'isolate_day', '15');
+
+        // 1. Prabayar + Kalender Serentak + is_prorata = true (fixed_30) meskipun request mengirim due_days
+        $custProrata = Customer::create([
+            'company_id' => 1,
+            'customer_code' => 'CUS-PRA-PRO-01',
+            'name' => 'Prabayar Prorata Kalender',
+            'area_id' => $this->area->id,
+            'area' => $this->area->name,
+            'package_id' => $this->package->id,
+            'base_amount' => 300000,
+            'installation_fee' => 0,
+            'service_status' => 'berbayar',
+            'status' => 'installing',
+            'is_audited' => true,
+            'registration_date' => '2026-12-16',
+        ]);
+
+        $this->post("/customers/{$custProrata->id}/activate", [
+            'activation_date' => '2026-12-16',
+            'service_status' => 'berbayar',
+            'billing_type' => 'prabayar',
+            'billing_cycle' => 'calendar',
+            'is_prorata' => true,
+            'prorata_formula' => 'fixed_30',
+            'isolate_mode' => 'due_days',
+            'isolate_days' => 5,
+            'isolate_time' => '20:00',
+            'enable_tax' => false,
+            'tax_ppn' => 0,
+            'psb_payment_status' => 'free',
+        ])->assertRedirect();
+
+        $custProrata->refresh();
+        $this->assertSame('prabayar', $custProrata->billing_type);
+        $this->assertSame('calendar', $custProrata->billing_cycle);
+        $this->assertSame('fixed_30', $custProrata->prorata_formula);
+        // H+Hari (due_days) wajib dipaksa menjadi fixed_date pada Prabayar + Kalender Serentak
+        $this->assertSame('fixed_date', $custProrata->isolate_mode);
+        $this->assertNull($custProrata->isolate_days);
+        $this->assertSame(15, $custProrata->isolate_day);
+
+        $invProrata = Invoice::where('customer_id', $custProrata->id)->firstOrFail();
+        // Aktivasi 16 Des -> siklus berikutnya 1 Jan (16 hari aktif); fixed_30 => round(300000 / 30 * 16) = 160000
+        $this->assertTrue((bool) $invProrata->is_prorata);
+        $this->assertSame('prorata', $invProrata->billing_type);
+        $this->assertSame(160000.0, (float) $invProrata->amount);
+        // Prabayar tetap terbit saat aktivasi dan isolir mengikuti fixed_date (15 Jan karena tgl 15 < 16 Des)
+        $this->assertSame('2026-12-16', $invProrata->issued_date->format('Y-m-d'));
+        $this->assertSame('2027-01-15 20:00', Carbon::parse($invProrata->isolation_at)->setTimezone('Asia/Jakarta')->format('Y-m-d H:i'));
+
+        // 2. Prabayar + Kalender Serentak + is_prorata = false (bayar penuh 1 bulan) & isolate_mode = 'default' -> tidak mewarisi due_days
+        $custFull = Customer::create([
+            'company_id' => 1,
+            'customer_code' => 'CUS-PRA-FULL-02',
+            'name' => 'Prabayar Penuh Kalender',
+            'area_id' => $this->area->id,
+            'area' => $this->area->name,
+            'package_id' => $this->package->id,
+            'base_amount' => 300000,
+            'installation_fee' => 0,
+            'service_status' => 'berbayar',
+            'status' => 'installing',
+            'is_audited' => true,
+            'registration_date' => '2026-12-16',
+        ]);
+
+        $this->post("/customers/{$custFull->id}/activate", [
+            'activation_date' => '2026-12-16',
+            'service_status' => 'berbayar',
+            'billing_type' => 'prabayar',
+            'billing_cycle' => 'calendar',
+            'is_prorata' => false,
+            'isolate_mode' => 'default',
+            'enable_tax' => false,
+            'tax_ppn' => 0,
+            'psb_payment_status' => 'free',
+        ])->assertRedirect();
+
+        $custFull->refresh();
+        $this->assertSame('fixed_date', $custFull->isolate_mode);
+        $this->assertSame(15, $custFull->isolate_day);
+
+        $invFull = Invoice::where('customer_id', $custFull->id)->firstOrFail();
+        $this->assertFalse((bool) $invFull->is_prorata);
+        $this->assertSame('prabayar', $invFull->billing_type);
+        $this->assertSame(300000.0, (float) $invFull->amount);
+
+        // 3. Edit Aktivasi yang mempertahankan prorata_formula namun beralih ke Prabayar + Kalender -> H+Hari otomatis dinormalkan ke fixed_date
+        $this->post("/customers/{$custProrata->id}/update-activation", [
+            'activation_date' => '2026-12-16',
+            'service_status' => 'berbayar',
+            'billing_type' => 'prabayar',
+            'billing_cycle' => 'calendar',
+            'prorata_formula' => 'mid_month',
+            'isolate_mode' => 'due_days',
+            'isolate_days' => 4,
+            'isolate_day' => 22,
+            'isolate_time' => '17:00',
+        ])->assertRedirect();
+
+        $custProrata->refresh();
+        $this->assertSame('mid_month', $custProrata->prorata_formula);
+        $this->assertSame('fixed_date', $custProrata->isolate_mode);
+        $this->assertSame(22, $custProrata->isolate_day);
+        $this->assertNull($custProrata->isolate_days);
+        $this->assertSame('17:00', $custProrata->isolate_time);
+    }
 }
