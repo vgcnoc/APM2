@@ -112,7 +112,7 @@ onBeforeUnmount(() => {
                 ></span>
             </span>
 
-            <span class="hidden lg:inline text-[11px] font-bold max-w-[105px] truncate">
+            <span class="hidden 2xl:inline text-[11px] font-bold max-w-[105px] truncate">
                 {{ activeTheme.name }}
             </span>
 

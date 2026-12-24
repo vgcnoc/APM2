@@ -130,9 +130,11 @@ const logoScaleStyle = computed(() => {
     else if (props.context === 'login' || props.context === 'register') basePx = 54;
 
     const scaledPx = Math.round((basePx * logoScale.value) / 100);
+    const isTopbar = props.context === 'navbar' || props.context === 'mobile' || props.context === 'tablet';
     return {
         height: `${scaledPx}px`,
-        maxWidth: props.context === 'login' || props.context === 'register' ? '100%' : '190px',
+        maxHeight: isTopbar ? '44px' : undefined,
+        maxWidth: props.context === 'login' || props.context === 'register' ? '100%' : '180px',
         width: 'auto',
     };
 });
@@ -141,6 +143,9 @@ const logoScaleStyle = computed(() => {
 const sizeClasses = computed(() => {
     if (props.sidebarCollapsed) {
         return 'h-[32px] sm:h-[40px] max-w-[48px] w-auto px-1'; // Shrink when sidebar collapsed
+    }
+    if (props.context === 'navbar') {
+        return 'w-auto max-w-[130px] sm:max-w-[175px] max-h-10 sm:max-h-11';
     }
     return 'w-auto max-w-full';
 });

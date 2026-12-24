@@ -2,11 +2,11 @@
     <div class="apm-shell workspace-ui workspace-customer min-h-screen text-slate-900 dark:text-slate-100 flex flex-col font-sans transition-colors">
         <!-- Top Navbar -->
         <nav class="apm-topbar bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-xs border-b border-slate-200 dark:border-slate-800 sticky top-0 z-50 transition-colors print:hidden">
-            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div class="flex justify-between h-16">
-                    <div class="flex items-center gap-2.5 md:gap-5 min-w-0">
+            <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+                <div class="flex items-center justify-between gap-2 sm:gap-3 lg:gap-4 h-16">
+                    <div class="flex items-center gap-2 md:gap-4 min-w-0 flex-1">
                         <!-- Mobile & Small-Tablet menu button -->
-                        <div class="flex items-center md:hidden">
+                        <div class="flex items-center md:hidden shrink-0">
                             <button @click="showMobileMenu = !showMobileMenu" type="button" class="inline-flex items-center justify-center p-2 rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-slate-800 focus:outline-hidden">
                                 <span class="sr-only">Buka menu</span>
                                 <svg v-if="!showMobileMenu" class="block h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -19,66 +19,66 @@
                         </div>
 
                         <!-- Logo Perusahaan dengan Badge Area Pelanggan -->
-                        <Link href="/my/dashboard" class="shrink-0 flex items-center gap-2.5 sm:gap-3 group">
+                        <Link href="/my/dashboard" class="shrink-0 flex items-center gap-2.5 group">
                             <AppLogo context="navbar" :prefer-company-logo="true" />
-                            <div class="hidden lg:flex items-center pl-2.5 border-l border-slate-200 dark:border-slate-700">
-                                <span class="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-0.5 rounded-full border border-indigo-200/80 dark:border-indigo-800/60 leading-none flex items-center gap-1.5 shadow-2xs">
-                                    <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span>
-                                    Area Pelanggan
+                            <div class="hidden xl:flex items-center pl-2.5 border-l border-slate-200 dark:border-slate-700 shrink-0">
+                                <span class="whitespace-nowrap shrink-0 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-1 rounded-full border border-indigo-200/80 dark:border-indigo-800/60 leading-none inline-flex items-center gap-1.5 shadow-2xs">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse shrink-0"></span>
+                                    <span>Area Pelanggan</span>
                                 </span>
                             </div>
                         </Link>
                         
-                        <!-- Desktop & Landscape Tablet Navigation -->
-                        <div class="hidden md:flex items-center gap-1 lg:gap-1.5 mt-0.5">
-                            <Link href="/my/dashboard" :class="[route().current('customer-area.dashboard') ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium', 'px-2.5 lg:px-3.5 py-2 rounded-xl text-xs whitespace-nowrap transition-colors flex items-center gap-1.5']">
+                        <!-- Desktop & Landscape Tablet Navigation (Anti-Overlap Scroll Container) -->
+                        <div class="hidden md:flex items-center gap-1 lg:gap-1.5 min-w-0 flex-1 overflow-x-auto py-1" style="scrollbar-width: none;">
+                            <Link href="/my/dashboard" :class="[route().current('customer-area.dashboard') ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium', 'px-2.5 lg:px-3 py-2 rounded-xl text-xs whitespace-nowrap shrink-0 transition-colors flex items-center gap-1.5']">
                                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-                                Beranda
+                                <span>Beranda</span>
                             </Link>
-                            <Link href="/my/billing" :class="[route().current('customer-area.billing') ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium', 'px-2.5 lg:px-3.5 py-2 rounded-xl text-xs whitespace-nowrap transition-colors flex items-center gap-1.5']">
+                            <Link href="/my/billing" :class="[route().current('customer-area.billing') ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium', 'px-2.5 lg:px-3 py-2 rounded-xl text-xs whitespace-nowrap shrink-0 transition-colors flex items-center gap-1.5']">
                                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                                Tagihan
+                                <span>Tagihan</span>
                             </Link>
                             <Link
                                 v-if="canAffiliateBook"
                                 href="/affiliate/booking/create"
-                                class="px-2.5 lg:px-3.5 py-2 rounded-xl text-xs whitespace-nowrap text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium transition-colors flex items-center gap-1.5"
+                                class="px-2.5 lg:px-3 py-2 rounded-xl text-xs whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium transition-colors flex items-center gap-1.5"
                             >
                                 <svg class="w-4 h-4 shrink-0 text-violet-500 dark:text-violet-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
-                                Booking Affiliate
+                                <span>Booking<span class="hidden lg:inline"> Affiliate</span></span>
                             </Link>
                             <Link
                                 v-if="canAffiliateBook"
                                 href="/affiliate/dashboard"
-                                class="hidden xl:flex px-3.5 py-2 rounded-xl text-xs whitespace-nowrap text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium transition-colors items-center gap-1.5"
+                                class="px-2.5 lg:px-3 py-2 rounded-xl text-xs whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium transition-colors flex items-center gap-1.5"
                             >
-                                <svg class="w-4 h-4 text-emerald-500 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                                Komisi Affiliate
+                                <svg class="w-4 h-4 shrink-0 text-emerald-500 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                <span>Komisi<span class="hidden xl:inline"> Affiliate</span></span>
                             </Link>
-                            <a href="#kontak-support" class="px-2.5 lg:px-3.5 py-2 rounded-xl text-xs whitespace-nowrap text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium transition-colors">Support</a>
+                            <a href="#kontak-support" class="px-2.5 lg:px-3 py-2 rounded-xl text-xs whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium transition-colors">Support</a>
                         </div>
                     </div>
 
                     <!-- Right Controls -->
-                    <div class="flex items-center gap-2 sm:gap-2.5">
+                    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
                         <ThemeToggle />
                         <!-- Pintasan ke Portal Reseller bagi akun hybrid Pelanggan + Reseller -->
                         <Link
                             v-if="isReseller"
                             href="/client-area/dashboard"
-                            class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 rounded-xl text-xs font-semibold transition-colors"
+                            class="hidden 2xl:inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
                         >
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
-                            Portal Reseller
+                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+                            <span>Portal Reseller</span>
                         </Link>
                         <!-- Admin Return Button (jika yang login adalah staf/admin) -->
                         <Link
                             v-if="isStaff"
                             href="/switch-portal/staff"
-                            class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold transition-colors"
+                            class="hidden 2xl:inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
                         >
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
-                            Panel Admin
+                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+                            <span>Panel Admin</span>
                         </Link>
 
                         <!-- User Profile Dropdown -->
@@ -94,7 +94,7 @@
                                     :src="'https://ui-avatars.com/api/?name='+encodeURIComponent(userName)+'&color=4F46E5&background=EEF2FF'"
                                     :alt="userName"
                                 />
-                                <span class="text-xs font-semibold text-slate-700 dark:text-slate-200 hidden md:block max-w-[140px] truncate">
+                                <span class="text-xs font-semibold text-slate-700 dark:text-slate-200 hidden lg:block max-w-[120px] truncate">
                                     {{ userName }}
                                 </span>
                                 <svg class="w-4 h-4 text-slate-400 transition-transform" :class="showUserMenu ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">

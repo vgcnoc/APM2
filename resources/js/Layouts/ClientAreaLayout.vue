@@ -3,7 +3,7 @@
         <!-- Top Navbar (Executive Glass Fintech Shell) -->
         <nav class="apm-topbar bg-white/85 dark:bg-slate-950/85 backdrop-blur-2xl shadow-[0_1px_0_rgba(15,23,42,0.06)] dark:shadow-[0_1px_0_rgba(148,163,184,0.12)] border-b border-slate-200/80 dark:border-slate-800/80 sticky top-0 z-50 transition-colors print:hidden">
             <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-                <div class="flex justify-between items-center h-16 gap-3 lg:gap-5">
+                <div class="flex justify-between items-center h-16 gap-2 sm:gap-3 lg:gap-4">
                     <!-- Sisi Kiri: Hamburger Mobile & Logo -->
                     <div class="flex items-center gap-2 sm:gap-3 shrink-0">
                         <button
@@ -47,7 +47,7 @@
                             <Link
                                 v-if="canPayBills"
                                 href="/client-area/biller"
-                                class="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200"
+                                class="inline-flex items-center gap-1.5 px-2 lg:px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200"
                                 :class="isBillerActive
                                     ? 'bg-white dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 font-bold shadow-xs ring-1 ring-emerald-200/90 dark:ring-emerald-400/35'
                                     : 'text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-300 hover:bg-white/70 dark:hover:bg-slate-800/70 font-semibold'"
@@ -55,7 +55,7 @@
                                 <svg class="w-4 h-4 shrink-0 opacity-85" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/>
                                 </svg>
-                                <span>Loket Bayar</span>
+                                <span>Loket<span class="hidden lg:inline"> Bayar</span></span>
                             </Link>
 
                             <!-- 3. Voucher (Dropdown) -->
@@ -291,7 +291,7 @@
                         <Link
                             v-if="isAdmin"
                             href="/switch-portal/staff"
-                            class="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/80 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition whitespace-nowrap"
+                            class="hidden 2xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/80 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition whitespace-nowrap shrink-0"
                             title="Beralih ke Panel Utama Admin ISP"
                         >
                             <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
