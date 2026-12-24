@@ -185,7 +185,7 @@
                     <p class="text-xs sm:text-sm font-bold text-rose-900 dark:text-rose-200">
                         {{ Number(stats?.kasbon_count || 0).toLocaleString('id-ID') }}
                         {{ categoryFilter === 'reseller'
-                            ? 'Voucher Kasbon Paket Reseller Belum Lunas'
+                            ? 'Voucher Kasbon Dijual Reseller Belum Lunas'
                             : (categoryFilter === 'office'
                                 ? 'Voucher Kasbon Dijual oleh Kantor Belum Lunas'
                                 : 'Voucher Kasbon Belum Lunas') }}
@@ -200,7 +200,7 @@
                             @click="selectCategoryAndStatus('reseller', 'kasbon')"
                             class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold transition cursor-pointer tabular-nums"
                         >
-                            <span>📦 Paket Reseller: {{ Number(stats?.kasbon_reseller_count || 0).toLocaleString('id-ID') }}</span>
+                            <span>📦 Dijual Reseller: {{ Number(stats?.kasbon_reseller_count || 0).toLocaleString('id-ID') }}</span>
                             <span class="text-indigo-600 font-extrabold">(Rp {{ Number(stats?.kasbon_reseller_nominal || 0).toLocaleString('id-ID') }})</span>
                         </button>
                         <button
@@ -500,9 +500,9 @@
                                         <span
                                             v-else
                                             class="inline-flex items-center gap-1 text-[10px] font-bold text-sky-800 bg-sky-50 px-1.5 py-0.5 rounded border border-sky-200"
-                                            title="Kanal: Voucher Paket Reseller"
+                                            title="Kanal: Voucher Dijual Reseller"
                                         >
-                                            📦 Paket Reseller
+                                            📦 Dijual Reseller
                                         </span>
                                         <span v-if="voucher.reseller?.customer?.area_model?.name || voucher.reseller?.customer?.areaModel?.name || voucher.reseller?.customer?.area" class="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
                                             📍 {{ voucher.reseller?.customer?.area_model?.name || voucher.reseller?.customer?.areaModel?.name || voucher.reseller?.customer?.area }}
@@ -1650,7 +1650,7 @@ watch(() => props.filters, (nextFilters) => {
 
 const activeCategorySubtitle = computed(() => {
     if (categoryFilter.value === 'consignment') return 'Kanal: Konsinyasi (Titip Jual)';
-    if (categoryFilter.value === 'reseller') return 'Kanal: Voucher Paket Reseller';
+    if (categoryFilter.value === 'reseller') return 'Kanal: Dijual Reseller';
     if (categoryFilter.value === 'office') return 'Kanal: Dijual oleh Kantor';
     return 'Semua kanal voucher';
 });

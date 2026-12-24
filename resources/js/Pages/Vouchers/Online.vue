@@ -20,7 +20,7 @@
             </div>
         </div>
 
-        <!-- TAB PEMISAH KANAL VOUCHER (KONSINYASI / PAKET RESELLER / DIJUAL KANTOR) -->
+        <!-- TAB PEMISAH KANAL VOUCHER (KONSINYASI / DIJUAL RESELLER / DIJUAL KANTOR) -->
         <VoucherChannelTabs
             :model-value="categoryFilter"
             :counts="activeChannelCounts"
@@ -356,7 +356,7 @@
                                     <div class="flex items-center gap-1.5 flex-wrap">
                                         <span class="text-xs font-bold text-gray-900 dark:text-slate-100">{{ row.reseller }}</span>
                                         <span v-if="row.sale_category === 'consignment'" class="text-[9px] font-bold px-1.5 py-0.5 bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 rounded border border-teal-200 dark:border-teal-800">🤝 Konsinyasi</span>
-                                        <span v-else-if="row.sale_category === 'reseller'" class="text-[9px] font-bold px-1.5 py-0.5 bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 rounded border border-sky-200 dark:border-sky-800">📦 Paket Reseller</span>
+                                        <span v-else-if="row.sale_category === 'reseller'" class="text-[9px] font-bold px-1.5 py-0.5 bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 rounded border border-sky-200 dark:border-sky-800">📦 Dijual Reseller</span>
                                         <span v-else class="text-[9px] font-bold px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded border border-slate-200 dark:border-slate-700">🏢 Dijual Kantor</span>
                                         <span v-if="row.reseller_type === 'mitra_user'" class="text-[9px] font-bold px-1.5 py-0.2 bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 rounded border border-purple-200 dark:border-purple-800">Mitra User</span>
                                     </div>
@@ -531,7 +531,7 @@
                                     <div class="flex items-center gap-1.5 flex-wrap">
                                         <span class="text-xs font-bold text-gray-900 dark:text-slate-100">{{ row.reseller }}</span>
                                         <span v-if="row.sale_category === 'consignment'" class="text-[9px] font-bold px-1.5 py-0.5 bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 rounded border border-teal-200 dark:border-teal-800">🤝 Konsinyasi</span>
-                                        <span v-else-if="row.sale_category === 'reseller'" class="text-[9px] font-bold px-1.5 py-0.5 bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 rounded border border-sky-200 dark:border-sky-800">📦 Paket Reseller</span>
+                                        <span v-else-if="row.sale_category === 'reseller'" class="text-[9px] font-bold px-1.5 py-0.5 bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 rounded border border-sky-200 dark:border-sky-800">📦 Dijual Reseller</span>
                                         <span v-else class="text-[9px] font-bold px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded border border-slate-200 dark:border-slate-700">🏢 Dijual Kantor</span>
                                         <span v-if="row.reseller_type === 'mitra_user'" class="text-[9px] font-bold px-1.5 py-0.2 bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 rounded border border-purple-200 dark:border-purple-800">Mitra User</span>
                                     </div>

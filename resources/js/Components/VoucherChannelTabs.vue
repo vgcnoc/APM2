@@ -47,7 +47,7 @@ const tabs = computed(() => {
         {
             key: 'reseller',
             icon: '📦',
-            label: 'Paket Reseller',
+            label: 'Dijual Reseller',
             count: props.counts?.reseller ?? 0,
             activeBorder: 'border-sky-600 dark:border-sky-400',
             activeBg: 'bg-sky-50/70 dark:bg-sky-950/40',
