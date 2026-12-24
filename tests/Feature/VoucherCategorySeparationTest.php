@@ -136,6 +136,7 @@ class VoucherCategorySeparationTest extends TestCase
             $t->string('payment_method')->nullable();
             $t->timestamp('kasbon_paid_at')->nullable();
             $t->timestamp('used_at')->nullable();
+            $t->decimal('consignment_paid_amount', 12, 2)->default(0);
             $t->timestamp('consignment_settled_at')->nullable();
             $t->string('buyer_name')->nullable();
             $t->string('buyer_phone')->nullable();
@@ -310,6 +311,13 @@ class VoucherCategorySeparationTest extends TestCase
         $this->assertSame([102, 101], array_column($propsCons['vouchers']['data'], 'id'));
         $this->assertSame(2, $propsCons['stats']['total']);
         $this->assertSame(0, $propsCons['stats']['kasbon_count']);
+
+        // Partial consignment settlement (Rp 1.500 out of Rp 4.000) MUST reduce consignment_unsettled_nominal to Rp 2.500
+        DB::table('vouchers')->where('id', 101)->update(['consignment_paid_amount' => 1500]);
+        $propsPartialCons = $this->fetchIndexProps(['category' => 'consignment']);
+        $this->assertSame(1, $propsPartialCons['stats']['consignment_unsettled_count']);
+        $this->assertEquals(2500.0, $propsPartialCons['stats']['consignment_unsettled_nominal']);
+        DB::table('vouchers')->where('id', 101)->update(['consignment_paid_amount' => 0]);
 
         // Tab Paket Reseller + reseller_id=system lama tidak bentrok -> tetap menampilkan 201 & 202
         $propsPkg = $this->fetchIndexProps(['category' => 'reseller', 'reseller_id' => 'system']);

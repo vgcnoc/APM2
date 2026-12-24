@@ -858,11 +858,14 @@ class VoucherController extends Controller
             ->whereNull('vouchers.consignment_settled_at')
             ->where('vouchers.is_free', false);
         $consignmentUnsettledCount = (clone $consignmentUnsettledBase)->count();
+        $consPaidExpr = \Illuminate\Support\Facades\Schema::hasColumn('vouchers', 'consignment_paid_amount')
+            ? 'COALESCE(vouchers.consignment_paid_amount, 0)'
+            : '0';
         $consignmentUnsettledNominal = (float) (clone $consignmentUnsettledBase)
             ->leftJoin('voucher_profiles', 'vouchers.voucher_profile_id', '=', 'voucher_profiles.id')
             ->sum(\Illuminate\Support\Facades\DB::raw(
-                'CASE WHEN (COALESCE(NULLIF(vouchers.sell_price, 0), voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) > 0 ' .
-                'THEN (COALESCE(NULLIF(vouchers.sell_price, 0), voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) ELSE 0 END'
+                "CASE WHEN (COALESCE(NULLIF(vouchers.sell_price, 0), voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0) - {$consPaidExpr}) > 0 " .
+                "THEN (COALESCE(NULLIF(vouchers.sell_price, 0), voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0) - {$consPaidExpr}) ELSE 0 END"
             ));
 
         // Statistik KPI utama mengikuti kategori + reseller aktif

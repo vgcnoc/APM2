@@ -221,17 +221,24 @@ class VoucherDeletionService
         $totalRefunded = 0.0;
         $deletedTargets = [];
         $affectedUnpaidKasbonInvoiceIds = [];
+        $lockedError = null;
 
-        DB::transaction(function () use ($vouchers, &$deletedCount, &$refundedCount, &$totalRefunded, &$deletedTargets, &$affectedUnpaidKasbonInvoiceIds) {
-            foreach ($vouchers as $v) {
-                $locked = Voucher::withoutGlobalScopes()
-                    ->whereKey($v->getKey())
-                    ->lockForUpdate()
-                    ->first();
+        try {
+            DB::transaction(function () use ($vouchers, $user, $portal, &$deletedCount, &$refundedCount, &$totalRefunded, &$deletedTargets, &$affectedUnpaidKasbonInvoiceIds, &$lockedError) {
+                foreach ($vouchers as $v) {
+                    $locked = Voucher::withoutGlobalScopes()
+                        ->whereKey($v->getKey())
+                        ->lockForUpdate()
+                        ->first();
 
-                if (!$locked) {
-                    continue;
-                }
+                    if (!$locked) {
+                        continue;
+                    }
+
+                    if ($err = $this->validateDeletable($locked, $user, $portal)) {
+                        $lockedError = $err;
+                        throw new \RuntimeException($err);
+                    }
 
                 if ((string) $locked->payment_method === 'kasbon' && $locked->kasbon_paid_at === null && !empty($locked->kasbon_invoice_id)) {
                     $affectedUnpaidKasbonInvoiceIds[(int) $locked->kasbon_invoice_id] = true;
@@ -304,7 +311,19 @@ class VoucherDeletionService
                     $inv->save();
                 }
             }
-        });
+            });
+        } catch (\RuntimeException $e) {
+            if ($lockedError !== null) {
+                return [
+                    'success' => false,
+                    'message' => $lockedError,
+                    'deleted_count' => 0,
+                    'refunded_count' => 0,
+                    'total_refunded' => 0.0,
+                ];
+            }
+            throw $e;
+        }
 
         if ($deletedCount > 0 && $this->radius->enabled()) {
             foreach ($deletedTargets as $item) {

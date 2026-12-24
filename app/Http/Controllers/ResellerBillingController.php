@@ -314,12 +314,9 @@ class ResellerBillingController extends Controller
 
             $paidVouchers = $vList->filter(fn ($v) => !$v->is_free);
             $voucherTotalCount = $paidVouchers->count();
-            $voucherSoldCount = $paidVouchers->whereIn('status', ['used', 'expired'])->count();
-            $voucherNetSetoran = (float) $paidVouchers->whereIn('status', ['used', 'expired'])->sum(function ($v) {
-                $price = (float) ($v->profile?->price ?? 0);
-                $fee = (float) ($v->profile?->fee_reseller ?? 0);
-                return max(0, $price - $fee);
-            });
+            $soldVouchers = $paidVouchers->filter(fn ($v) => $v->status === 'used' || $v->used_at !== null);
+            $voucherSoldCount = $soldVouchers->count();
+            $voucherNetSetoran = (float) $soldVouchers->sum($calcNet);
 
             $txCount = $txList->count() + $reqList->count() + $invList->count() + $voucherTotalCount;
 
@@ -1099,24 +1096,38 @@ class ResellerBillingController extends Controller
         if ($endDate) $voucherQuery->whereDate('created_at', '<=', $endDate);
         $vouchers = $voucherQuery->get();
 
-        $voucherSummary = $vouchers->groupBy('voucher_profile_id')->map(function ($group) {
+        $calcNet = function ($v): float {
+            $sell = $v->sell_price !== null ? (float) $v->sell_price : (float) ($v->profile?->price ?? 0);
+            $fee = $v->fee_reseller !== null ? (float) $v->fee_reseller : (float) ($v->profile?->fee_reseller ?? 0);
+            return max(0.0, round($sell - $fee, 2));
+        };
+        $calcPaid = function ($v) use ($calcNet): float {
+            $net = $calcNet($v);
+            if ($v->consignment_settled_at !== null) {
+                return $net;
+            }
+            return min($net, max(0.0, round((float) ($v->consignment_paid_amount ?? 0), 2)));
+        };
+        $calcRem = fn ($v): float => max(0.0, round($calcNet($v) - $calcPaid($v), 2));
+
+        $voucherSummary = $vouchers->groupBy('voucher_profile_id')->map(function ($group) use ($calcNet, $calcRem) {
             $profile = $group->first()?->profile;
             $price = (float) ($profile?->price ?? 0);
             $fee = (float) ($profile?->fee_reseller ?? 0);
             $net = max(0, $price - $fee);
-            $sold = $group->whereIn('status', ['used', 'expired'])->count();
-            $consUnsettled = $group->filter(fn ($v) => $v->payment_method === 'consignment' && ($v->status === 'used' || $v->used_at !== null) && $v->consignment_settled_at === null);
+            $soldList = $group->filter(fn ($v) => $v->status === 'used' || $v->used_at !== null);
+            $consUnsettled = $soldList->filter(fn ($v) => $v->payment_method === 'consignment' && $v->consignment_settled_at === null && $calcRem($v) > 0.009);
             return [
                 'profile_name' => $profile?->name ?? 'Voucher',
                 'price' => $price,
                 'fee_reseller' => $fee,
                 'net_price' => $net,
                 'total_qty' => $group->count(),
-                'available_qty' => $group->where('status', 'available')->count(),
-                'sold_qty' => $sold,
-                'sold_net_total' => $sold * $net,
+                'available_qty' => $group->where('status', 'available')->whereNull('used_at')->count(),
+                'sold_qty' => $soldList->count(),
+                'sold_net_total' => (float) round($soldList->sum($calcNet), 2),
                 'consignment_unsettled_qty' => $consUnsettled->count(),
-                'consignment_unsettled_total' => $consUnsettled->count() * $net,
+                'consignment_unsettled_total' => (float) round($consUnsettled->sum($calcRem), 2),
             ];
         })->values();
 
@@ -1126,14 +1137,9 @@ class ResellerBillingController extends Controller
             ->where(fn ($q) => $q->where('status', 'used')->orWhereNotNull('used_at'))
             ->whereNull('consignment_settled_at')
             ->where(fn ($q) => $q->whereNull('is_free')->orWhere('is_free', false))
-            ->get();
-        $consignmentUnsettledAmount = (float) $allConsUnsettled->sum(function ($v) {
-            $sell = $v->sell_price !== null ? (float) $v->sell_price : (float) ($v->profile?->price ?? 0);
-            $fee = $v->fee_reseller !== null ? (float) $v->fee_reseller : (float) ($v->profile?->fee_reseller ?? 0);
-            $net = max(0.0, $sell - $fee);
-            $paid = max(0.0, (float) ($v->consignment_paid_amount ?? 0));
-            return max(0.0, $net - $paid);
-        });
+            ->get()
+            ->filter(fn ($v) => $calcRem($v) > 0.009);
+        $consignmentUnsettledAmount = (float) round($allConsUnsettled->sum($calcRem), 2);
         $consignmentUnsettledQty = $allConsUnsettled->count();
 
         $totalKasbon = (float) $invoices->sum('amount');
