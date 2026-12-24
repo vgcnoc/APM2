@@ -603,7 +603,7 @@ class AffiliateService
      * Khusus karyawan: Masuk ke Insentif Payroll (Status Pending).
      * Mitra Luar: Masuk ke Saldo Dompet Afiliasi (Balance bertambah).
      */
-    public static function recordBookingCommission(Customer $customer, ?float $overrideAmount = null): ?AffiliateCommission
+    public static function recordBookingCommission(Customer $customer, ?float $overrideAmount = null, string $employeePayoutMode = 'payroll'): ?AffiliateCommission
     {
         if ((\App\Models\Customer::$isMigrating && \App\Models\Customer::$migrationBypassCommission) || !self::isOperationalFeeEligible($customer)) {
             return null;
@@ -659,8 +659,9 @@ class AffiliateService
         }
 
         $affiliate = self::ensureAffiliateProfile($user);
+        $isImmediateEmployee = $isEmployee && $employeePayoutMode === 'immediate';
 
-        return DB::transaction(function () use ($affiliate, $user, $customer, $amount, $isEmployee) {
+        return DB::transaction(function () use ($affiliate, $user, $customer, $amount, $isEmployee, $isImmediateEmployee) {
             $codeLabel = ($customer->customer_code && !preg_match('/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/i', $customer->customer_code))
                 ? " ({$customer->customer_code})"
                 : '';
@@ -669,7 +670,7 @@ class AffiliateService
                 // ── KARYAWAN: Masuk ke Insentif Payroll (Status Pending jika belum ada) ──
                 $alreadyInIncentive = \App\Models\Incentive::where('reference_id', 'booking_cust_' . $customer->id)->exists();
                 if (!$alreadyInIncentive) {
-                    \App\Models\Incentive::create([
+                    $incData = [
                         'user_id' => $user->id,
                         'amount' => $amount,
                         'type' => 'auto',
@@ -677,10 +678,14 @@ class AffiliateService
                         'reference_id' => 'booking_cust_' . $customer->id,
                         'incentive_date' => now(),
                         'status' => 'pending',
-                    ]);
+                    ];
+                    if (\Illuminate\Support\Facades\Schema::hasColumn('incentives', 'payout_mode')) {
+                        $incData['payout_mode'] = $isImmediateEmployee ? 'immediate' : 'payroll';
+                    }
+                    \App\Models\Incentive::create($incData);
                 }
 
-                // Catat di AffiliateCommission untuk riwayat audit log & perhitungan total komisi (status 'payroll', dompet saldo aktif tidak ditambah)
+                // Catat di AffiliateCommission untuk riwayat audit log & perhitungan total komisi (dompet saldo aktif tidak ditambah)
                 $commission = AffiliateCommission::create([
                     'affiliate_id' => $user->id,
                     'customer_id' => $customer->id,
@@ -688,9 +693,9 @@ class AffiliateService
                     'type' => 'booking',
                     'tier_level' => 0,
                     'amount' => $amount,
-                    'description' => "Fee Booking Pelanggan: {$customer->name}{$codeLabel} [Masuk Insentif Payroll]",
-                    'status' => 'payroll',
-                    'paid_at' => null,
+                    'description' => "Fee Booking Pelanggan: {$customer->name}{$codeLabel} " . ($isImmediateEmployee ? '[Cair Selesai Aktivasi]' : '[Masuk Insentif Payroll]'),
+                    'status' => $isImmediateEmployee ? 'approved' : 'payroll',
+                    'paid_at' => $isImmediateEmployee ? now() : null,
                 ]);
 
                 $affiliate->increment('total_earned', $amount);

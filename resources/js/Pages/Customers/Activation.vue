@@ -2750,12 +2750,15 @@ const editForm = useForm({
     fee_booking_mode: 'off',
     apply_fee_booking: false,
     fee_booking_amount: '',
+    fee_booking_payout: 'default',
     fee_survey_mode: 'off',
     apply_fee_survey: false,
     fee_survey_amount: '',
+    fee_survey_payout: 'default',
     fee_pasang_mode: 'off',
     apply_fee_pasang: false,
     fee_pasang_amount: '',
+    fee_pasang_payout: 'default',
 });
 
 function openEditActivationModal(customer) {
@@ -2838,10 +2841,12 @@ function openEditActivationModal(customer) {
         editForm.fee_booking_mode = isMasterMatch ? 'master' : 'custom';
         editForm.apply_fee_booking = true;
         editForm.fee_booking_amount = isMasterMatch ? '' : Number(rec.booking.amount);
+        editForm.fee_booking_payout = rec.booking.payout_mode || 'default';
     } else {
         editForm.fee_booking_mode = 'off';
         editForm.apply_fee_booking = false;
         editForm.fee_booking_amount = 0;
+        editForm.fee_booking_payout = 'default';
     }
 
     if (!isReseller && rec.survey?.has_record) {
@@ -2849,10 +2854,12 @@ function openEditActivationModal(customer) {
         editForm.fee_survey_mode = isMasterMatch ? 'master' : 'custom';
         editForm.apply_fee_survey = true;
         editForm.fee_survey_amount = isMasterMatch ? '' : Number(rec.survey.amount);
+        editForm.fee_survey_payout = rec.survey.payout_mode || 'default';
     } else {
         editForm.fee_survey_mode = 'off';
         editForm.apply_fee_survey = false;
         editForm.fee_survey_amount = 0;
+        editForm.fee_survey_payout = 'default';
     }
 
     if (!isReseller && rec.pasang?.has_record) {
@@ -2860,10 +2867,12 @@ function openEditActivationModal(customer) {
         editForm.fee_pasang_mode = isMasterMatch ? 'master' : 'custom';
         editForm.apply_fee_pasang = true;
         editForm.fee_pasang_amount = isMasterMatch ? '' : (rec.pasang.amount !== null && rec.pasang.amount !== undefined ? Number(rec.pasang.amount) : resolvedPasangDef);
+        editForm.fee_pasang_payout = rec.pasang.payout_mode || 'default';
     } else {
         editForm.fee_pasang_mode = 'off';
         editForm.apply_fee_pasang = false;
         editForm.fee_pasang_amount = 0;
+        editForm.fee_pasang_payout = 'default';
     }
 
     editPppoeStatus.value = 'idle';
@@ -3114,12 +3123,15 @@ const activationForm = useForm({
     fee_booking_mode: 'master',
     apply_fee_booking: true,
     fee_booking_amount: '',
+    fee_booking_payout: 'default',
     fee_survey_mode: 'master',
     apply_fee_survey: true,
     fee_survey_amount: '',
+    fee_survey_payout: 'default',
     fee_pasang_mode: 'master',
     apply_fee_pasang: true,
     fee_pasang_amount: '',
+    fee_pasang_payout: 'default',
 });
 
 const showActivationNetworkFields = computed(() => {
@@ -3327,6 +3339,14 @@ const buildIncentivesPreview = (cust, form, isReseller, isEditMode = false) => {
     const masterSurvey = Number(surveyCfg.default ?? props.masterFees?.survey ?? 15000);
     const masterPasang = Number(pasangCfg.default ?? props.masterFees?.pasang ?? props.masterFeePasang ?? 35000);
 
+    const resolveEffPayout = (val, cfg) => {
+        if (val === 'payroll' || val === 'immediate') return val;
+        return cfg?.payout_mode === 'immediate' ? 'immediate' : 'payroll';
+    };
+    const bookingPayoutMode = resolveEffPayout(form.fee_booking_payout, bookingCfg);
+    const surveyPayoutMode = resolveEffPayout(form.fee_survey_payout, surveyCfg);
+    const pasangPayoutMode = resolveEffPayout(form.fee_pasang_payout, pasangCfg);
+
     const refDate = form.activation_date || cust.activation_date || cust.registration_date || cust.created_at;
     const opEligible = refDate ? String(refDate).slice(0, 10) >= '2026-10-01' : Boolean(affInfo?.is_operational_fee_eligible);
 
@@ -3384,6 +3404,7 @@ const buildIncentivesPreview = (cust, form, isReseller, isEditMode = false) => {
                 role: isAffBooking ? (affInfo?.referrer_role_label || 'Mitra Afiliasi') : (cust.sales?.role || 'Sales'),
                 referralCode: affInfo?.referral_code || null,
                 destination,
+                payoutMode: destination === 'wallet' ? 'immediate' : bookingPayoutMode,
                 amount: rate,
             },
             reason: null,
@@ -3496,6 +3517,9 @@ const buildIncentivesPreview = (cust, form, isReseller, isEditMode = false) => {
         bookingLocked,
         surveyLocked,
         pasangLocked,
+        bookingPayoutMode,
+        surveyPayoutMode,
+        pasangPayoutMode,
         surveys,
         installers,
         totalAmount,
@@ -3843,14 +3867,17 @@ function openActivationModal(customer) {
     activationForm.fee_booking_mode = isReseller ? 'off' : 'master';
     activationForm.apply_fee_booking = !isReseller && Boolean(bookingCfg.feature_enabled !== false) && (bookingCfg.default_apply !== false);
     activationForm.fee_booking_amount = '';
+    activationForm.fee_booking_payout = 'default';
 
     activationForm.fee_survey_mode = (isReseller || isMigratedCust) ? 'off' : 'master';
     activationForm.apply_fee_survey = !isReseller && !isMigratedCust && Boolean(surveyCfg.feature_enabled !== false) && (surveyCfg.default_apply !== false);
     activationForm.fee_survey_amount = '';
+    activationForm.fee_survey_payout = 'default';
 
     activationForm.fee_pasang_mode = (isReseller || isMigratedCust) ? 'off' : 'master';
     activationForm.apply_fee_pasang = !isReseller && !isMigratedCust && Boolean(pasangCfg.feature_enabled !== false) && (pasangCfg.default_apply !== false);
     activationForm.fee_pasang_amount = '';
+    activationForm.fee_pasang_payout = 'default';
 
     activationPppoeStatus.value = 'idle';
     activationPppoeConflictMessage.value = '';

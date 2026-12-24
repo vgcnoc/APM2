@@ -308,7 +308,12 @@ class PayrollController extends Controller
                     } elseif ((float) $payroll->total_incentive > 0) {
                         $relevantIncentives = $user->incentives->filter(function ($inc) {
                             $ref = (string) ($inc->reference_id ?? '');
-                            return $inc->status === 'paid' && is_null($inc->payroll_id) && !str_starts_with($ref, 'exp_');
+                            $payoutMode = (string) ($inc->payout_mode ?? 'payroll');
+                            return $inc->status === 'paid'
+                                && is_null($inc->payroll_id)
+                                && is_null($inc->expense_id ?? null)
+                                && $payoutMode !== 'immediate'
+                                && !str_starts_with($ref, 'exp_');
                         });
                     } else {
                         $relevantIncentives = collect();

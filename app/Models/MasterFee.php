@@ -60,27 +60,32 @@ class MasterFee extends Model
 
         $types = array_column($definitions, 'type');
 
+        $hasPayoutModeCol = \Illuminate\Support\Facades\Schema::hasColumn('master_fees', 'payout_mode');
+        $selectCols = $hasPayoutModeCol
+            ? ['id', 'name', 'type', 'nominal', 'mode', 'payout_mode', 'description', 'is_active']
+            : ['id', 'name', 'type', 'nominal', 'mode', 'description', 'is_active'];
+
         $companyRows = $companyId !== null
             ? static::withoutGlobalScopes()
                 ->where('company_id', $companyId)
                 ->whereIn('type', $types)
                 ->orderByDesc('is_active')
                 ->orderBy('id')
-                ->get(['id', 'name', 'type', 'nominal', 'mode', 'description', 'is_active'])
+                ->get($selectCols)
             : static::whereIn('type', $types)
                 ->orderByDesc('is_active')
                 ->orderBy('id')
-                ->get(['id', 'name', 'type', 'nominal', 'mode', 'description', 'is_active']);
+                ->get($selectCols);
 
         $holdingRows = null;
-        $getHoldingRows = function () use (&$holdingRows, $types) {
+        $getHoldingRows = function () use (&$holdingRows, $types, $selectCols) {
             if ($holdingRows === null) {
                 $holdingRows = static::withoutGlobalScopes()
                     ->where('company_id', 1)
                     ->whereIn('type', $types)
                     ->orderByDesc('is_active')
                     ->orderBy('id')
-                    ->get(['id', 'name', 'type', 'nominal', 'mode', 'description', 'is_active']);
+                    ->get($selectCols);
             }
             return $holdingRows;
         };
@@ -100,6 +105,7 @@ class MasterFee extends Model
                     'default' => (float) $meta['fallback'],
                     'is_active' => true,
                     'mode' => 'Auto',
+                    'payout_mode' => 'payroll',
                     'default_apply' => true,
                     'options' => [],
                 ];
@@ -114,6 +120,7 @@ class MasterFee extends Model
                 'default' => $primary ? (float) $primary->nominal : 0.0,
                 'is_active' => $activeRows->isNotEmpty(),
                 'mode' => $primary?->mode ?? ($rows->first()->mode ?? 'Auto'),
+                'payout_mode' => ($primary?->payout_mode ?? ($rows->first()->payout_mode ?? 'payroll')) ?: 'payroll',
                 'default_apply' => $primary ? ($primary->mode !== 'Manual') : false,
                 'options' => $activeRows->map(fn ($row) => [
                     'id' => $row->id,
@@ -121,6 +128,7 @@ class MasterFee extends Model
                     'type' => $row->type,
                     'nominal' => (float) $row->nominal,
                     'mode' => $row->mode ?? 'Auto',
+                    'payout_mode' => ($row->payout_mode ?? 'payroll') ?: 'payroll',
                     'description' => $row->description,
                 ])->values()->all(),
             ];

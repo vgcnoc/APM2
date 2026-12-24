@@ -204,6 +204,7 @@
                                 <th scope="col" class="px-6 py-4 text-left text-[11px] font-black text-slate-500 uppercase tracking-wider">Tipe</th>
                                 <th scope="col" class="px-6 py-4 text-left text-[11px] font-black text-slate-500 uppercase tracking-wider">Nominal Standar</th>
                                 <th scope="col" class="px-6 py-4 text-left text-[11px] font-black text-slate-500 uppercase tracking-wider">Mode</th>
+                                <th scope="col" class="px-6 py-4 text-left text-[11px] font-black text-slate-500 uppercase tracking-wider">Pencairan Default</th>
                                 <th scope="col" class="px-6 py-4 text-left text-[11px] font-black text-slate-500 uppercase tracking-wider">Keterangan</th>
                                 <th scope="col" class="px-6 py-4 text-center text-[11px] font-black text-slate-500 uppercase tracking-wider">Status Aktif</th>
                                 <th scope="col" class="px-6 py-4 text-center text-[11px] font-black text-slate-500 uppercase tracking-wider">Aksi</th>
@@ -243,6 +244,22 @@
                                         <svg v-if="fee.mode === 'Auto'" class="w-3.5 h-3.5 mr-1 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
                                         <svg v-else class="w-3.5 h-3.5 mr-1 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 11.5V14m0-2.5v-6a1.5 1.5 0 113 0m-3 6a1.5 1.5 0 00-3 0v2a7.5 7.5 0 0015 0v-5a1.5 1.5 0 00-3 0m-6-3V11m0-5.5v-1a1.5 1.5 0 013 0v1m0 0V11m0-5.5a1.5 1.5 0 013 0v3m0 0V11"/></svg>
                                         {{ fee.mode }}
+                                    </span>
+                                </td>
+
+                                <!-- Pencairan Default -->
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <span
+                                        v-if="fee.payout_mode === 'immediate'"
+                                        class="px-2.5 py-1 inline-flex text-xs leading-4 font-bold rounded-xl items-center border bg-amber-50 text-amber-800 border-amber-200"
+                                    >
+                                        ⚡ Cair Selesai Aktif
+                                    </span>
+                                    <span
+                                        v-else
+                                        class="px-2.5 py-1 inline-flex text-xs leading-4 font-bold rounded-xl items-center border bg-teal-50 text-teal-800 border-teal-200"
+                                    >
+                                        💳 Gabung Gaji
                                     </span>
                                 </td>
 
@@ -290,7 +307,7 @@
 
                             <!-- Empty State -->
                             <tr v-if="!fees.data || fees.data.length === 0">
-                                <td colspan="7" class="px-6 py-16 text-center text-slate-500">
+                                <td colspan="8" class="px-6 py-16 text-center text-slate-500">
                                     <div class="max-w-xs mx-auto space-y-3">
                                         <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-100 flex items-center justify-center text-2xl">
                                             🔍
@@ -434,6 +451,22 @@
                                     </div>
                                 </div>
 
+                                <!-- Sistem Pencairan Default -->
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                                        Sistem Pencairan Default
+                                    </label>
+                                    <select
+                                        v-model="form.payout_mode"
+                                        class="block w-full text-xs sm:text-sm border-slate-300 rounded-xl shadow-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-medium text-slate-800"
+                                    >
+                                        <option value="payroll">💳 Gabung Gaji (Masuk Slip Gaji Bulanan)</option>
+                                        <option value="immediate">⚡ Cair Ketika Selesai Aktif (Langsung ke Buku Kas)</option>
+                                    </select>
+                                    <p class="mt-1 text-[11px] text-slate-500">Tetap dapat disesuaikan per pelanggan saat proses aktivasi.</p>
+                                    <p v-if="form.errors.payout_mode" class="mt-1 text-xs text-rose-600 font-medium">{{ form.errors.payout_mode }}</p>
+                                </div>
+
                                 <!-- Nominal -->
                                 <div>
                                     <div class="flex justify-between items-center mb-1">
@@ -552,6 +585,7 @@ const form = useForm({
     name: '',
     type: 'Fee Booking',
     mode: 'Auto',
+    payout_mode: 'payroll',
     nominal: 0,
     description: '',
     is_active: true,
@@ -624,6 +658,7 @@ const openModal = (fee = null) => {
         form.name = fee.name;
         form.type = fee.type;
         form.mode = fee.mode;
+        form.payout_mode = fee.payout_mode || 'payroll';
         form.nominal = Number(fee.nominal);
         form.description = fee.description || '';
         form.is_active = Boolean(fee.is_active);
@@ -633,6 +668,7 @@ const openModal = (fee = null) => {
         form.id = null;
         form.type = currentTab.value !== 'semua' ? currentTab.value : 'Fee Booking';
         form.mode = 'Auto';
+        form.payout_mode = 'payroll';
         form.nominal = 0;
         form.description = '';
         form.is_active = true;

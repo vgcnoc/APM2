@@ -69,12 +69,18 @@ class MasterFeeController extends Controller
             'name' => 'required|string|max:255',
             'type' => 'required|string|in:Fee Booking,Fee Survey,Fee Pasang,Fee Freelance per Paket,Bonus Target Booking',
             'mode' => 'required|in:Auto,Manual',
+            'payout_mode' => 'nullable|in:payroll,immediate',
             'nominal' => 'required|numeric|min:0',
             'description' => 'nullable|string|max:500',
             'is_active' => 'boolean',
         ]);
 
         $validated['name'] = trim($validated['name']);
+        if (\Illuminate\Support\Facades\Schema::hasColumn('master_fees', 'payout_mode')) {
+            $validated['payout_mode'] = $validated['payout_mode'] ?? 'payroll';
+        } else {
+            unset($validated['payout_mode']);
+        }
         if (!isset($validated['is_active'])) {
             $validated['is_active'] = true;
         }
@@ -92,12 +98,18 @@ class MasterFeeController extends Controller
             'name' => 'required|string|max:255',
             'type' => 'required|string|in:Fee Booking,Fee Survey,Fee Pasang,Fee Freelance per Paket,Bonus Target Booking',
             'mode' => 'required|in:Auto,Manual',
+            'payout_mode' => 'nullable|in:payroll,immediate',
             'nominal' => 'required|numeric|min:0',
             'description' => 'nullable|string|max:500',
             'is_active' => 'boolean',
         ]);
 
         $validated['name'] = trim($validated['name']);
+        if (\Illuminate\Support\Facades\Schema::hasColumn('master_fees', 'payout_mode')) {
+            $validated['payout_mode'] = $validated['payout_mode'] ?? ($masterFee->payout_mode ?: 'payroll');
+        } else {
+            unset($validated['payout_mode']);
+        }
 
         $masterFee->update($validated);
 

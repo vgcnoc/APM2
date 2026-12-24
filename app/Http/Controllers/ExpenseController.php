@@ -103,6 +103,38 @@ class ExpenseController extends Controller
                 'disbursed_at' => null,
                 'reference_id' => null,
             ]);
+
+            if (\Illuminate\Support\Facades\Schema::hasColumn('incentives', 'expense_id')) {
+                $linked = \App\Models\Incentive::where('expense_id', $expenseId)->get(['id', 'reference_id']);
+                if ($linked->isNotEmpty()) {
+                    $revertUpdates = [
+                        'status' => 'pending',
+                        'disbursed_at' => null,
+                        'expense_id' => null,
+                    ];
+                    if (\Illuminate\Support\Facades\Schema::hasColumn('incentives', 'payout_mode')) {
+                        $revertUpdates['payout_mode'] = 'payroll';
+                    }
+                    \App\Models\Incentive::where('expense_id', $expenseId)->update($revertUpdates);
+
+                    foreach ($linked as $inc) {
+                        $ref = (string) ($inc->reference_id ?? '');
+                        if (str_starts_with($ref, 'booking_cust_') && \Illuminate\Support\Facades\Schema::hasTable('affiliate_commissions')) {
+                            $custId = (int) str_replace('booking_cust_', '', $ref);
+                            if ($custId > 0) {
+                                \App\Models\AffiliateCommission::where('customer_id', $custId)
+                                    ->where('type', 'booking')
+                                    ->where('tier_level', 0)
+                                    ->where('status', 'approved')
+                                    ->update([
+                                        'status' => 'payroll',
+                                        'paid_at' => null,
+                                    ]);
+                            }
+                        }
+                    }
+                }
+            }
         });
 
         return back()->with('success', "Catatan pengeluaran '{$desc}' (Rp {$amountFormatted}) berhasil dihapus.");

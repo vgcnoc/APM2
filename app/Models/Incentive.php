@@ -27,6 +27,11 @@ class Incentive extends Model
         return $this->belongsTo(Payroll::class);
     }
 
+    public function expense()
+    {
+        return $this->belongsTo(Expense::class, 'expense_id');
+    }
+
     /**
      * Prefix reference_id insentif sistem yang TIDAK terkait pelanggan
      * (Target Market, Presensi, Tugas Luar, Reward Absensi Terbaik, Tim Khusus, Komisi Affiliate).

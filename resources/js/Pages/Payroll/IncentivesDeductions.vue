@@ -445,6 +445,17 @@
                                         <svg class="w-3 h-3 text-emerald-600 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z" clip-rule="evenodd"/></svg>
                                         <span>Cair: {{ formatDate(record.disbursed_at) }}</span>
                                     </div>
+                                    <div v-if="record.record_type === 'Insentif'" class="mt-0.5">
+                                        <span v-if="record.payout_mode === 'immediate'" class="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                            ⚡ Cair Selesai Aktif
+                                        </span>
+                                        <span v-else-if="record.payroll_id" class="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-teal-50 text-teal-800 border border-teal-200">
+                                            💳 Slip Gaji
+                                        </span>
+                                        <span v-else-if="record.status === 'pending'" class="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                            💳 Menunggu Gaji
+                                        </span>
+                                    </div>
                                 </td>
                                 <td class="px-5 py-4 whitespace-nowrap text-center text-xs font-medium">
                                     <div v-if="record.status === 'pending'" class="flex items-center justify-center gap-1.5">

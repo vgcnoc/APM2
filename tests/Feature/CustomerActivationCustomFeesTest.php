@@ -6,6 +6,7 @@ use App\Models\AffiliateCommission;
 use App\Models\AffiliateProfile;
 use App\Models\Area;
 use App\Models\Customer;
+use App\Models\Expense;
 use App\Models\Incentive;
 use App\Models\InternetPackage;
 use App\Models\MasterFee;
@@ -234,6 +235,7 @@ class CustomerActivationCustomFeesTest extends TestCase
             $t->string('type');
             $t->decimal('nominal', 15, 2)->default(0);
             $t->string('mode')->default('Auto');
+            $t->string('payout_mode', 20)->default('payroll');
             $t->string('description')->nullable();
             $t->boolean('is_active')->default(true);
             $t->timestamps();
@@ -324,7 +326,40 @@ class CustomerActivationCustomFeesTest extends TestCase
             $t->text('description')->nullable();
             $t->string('reference_id')->nullable();
             $t->timestamp('incentive_date')->nullable();
+            $t->unsignedBigInteger('payroll_id')->nullable();
+            $t->unsignedBigInteger('expense_id')->nullable();
             $t->string('status')->default('pending');
+            $t->string('payout_mode', 20)->default('payroll');
+            $t->date('disbursed_at')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('expense_categories', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('name');
+            $t->string('code')->nullable();
+            $t->boolean('is_active')->default(true);
+            $t->timestamps();
+        });
+
+        Schema::create('expenses', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->decimal('amount', 15, 2)->default(0);
+            $t->unsignedBigInteger('expense_category_id')->nullable();
+            $t->unsignedBigInteger('area_id')->nullable();
+            $t->string('area')->nullable();
+            $t->text('description')->nullable();
+            $t->date('expense_date')->nullable();
+            $t->unsignedBigInteger('user_id')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('material_transactions', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('expense_id')->nullable();
             $t->timestamps();
         });
 
@@ -728,5 +763,110 @@ class CustomerActivationCustomFeesTest extends TestCase
         $this->assertEquals(50000.0, (float) AffiliateProfile::where('user_id', $this->externalAffiliate->id)->value('balance'));
         $this->assertEquals(20000.0, (float) Incentive::where('reference_id', 'survey_cust_' . $custAff->id . '_user_' . $this->surveyor->id)->value('amount'));
         $this->assertEquals(40000.0, (float) Incentive::where('reference_id', 'install_cust_' . $custAff->id . '_user_' . $this->techA->id)->value('amount'));
+    }
+
+    public function test_payout_mode_immediate_vs_payroll_disbursement_and_revert(): void
+    {
+        $this->actingAs($this->admin);
+
+        DB::table('expense_categories')->insert([
+            'company_id' => 1,
+            'name' => 'Insentif Teknisi & Sales',
+            'code' => 'INS',
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // 1. Mixed payout at activation: Booking = payroll, Survey = immediate, Pasang = immediate
+        $cust = $this->makePendingCustomer('PAYOUT-1', $this->employeeSales->id);
+        $this->post(route('customers.activate', $cust->id), [
+            'activation_date' => '2026-12-05',
+            'billing_type' => 'prabayar',
+            'service_status' => 'berbayar',
+            'psb_payment_status' => 'free',
+            'fee_booking_payout' => 'payroll',
+            'fee_survey_payout' => 'immediate',
+            'fee_pasang_payout' => 'immediate',
+        ])->assertRedirect();
+
+        $bookingInc = Incentive::where('reference_id', 'booking_cust_' . $cust->id)->first();
+        $this->assertNotNull($bookingInc);
+        $this->assertEquals('pending', $bookingInc->status);
+        $this->assertEquals('payroll', $bookingInc->payout_mode);
+        $this->assertNull($bookingInc->expense_id);
+        $this->assertEquals('payroll', AffiliateCommission::where('customer_id', $cust->id)->where('type', 'booking')->value('status'));
+
+        $surveyInc = Incentive::where('reference_id', 'survey_cust_' . $cust->id . '_user_' . $this->surveyor->id)->first();
+        $this->assertNotNull($surveyInc);
+        $this->assertEquals('paid', $surveyInc->status);
+        $this->assertEquals('immediate', $surveyInc->payout_mode);
+        $this->assertNotNull($surveyInc->expense_id);
+        $this->assertEquals('2026-12-05', $surveyInc->disbursed_at->toDateString());
+
+        $techAInc = Incentive::where('reference_id', 'install_cust_' . $cust->id . '_user_' . $this->techA->id)->first();
+        $techBInc = Incentive::where('reference_id', 'install_cust_' . $cust->id . '_user_' . $this->techB->id)->first();
+        $this->assertEquals('paid', $techAInc->status);
+        $this->assertEquals('paid', $techBInc->status);
+        $this->assertNotNull($techAInc->expense_id);
+        $this->assertNotNull($techBInc->expense_id);
+
+        // Exactly 3 expenses created in Buku Kas Umum (survey + techA + techB)
+        $this->assertEquals(3, Expense::count());
+        $this->assertEquals(85000.0, (float) Expense::sum('amount'));
+
+        // 2. Converting pending Booking fee to 'immediate' in updateActivation disburses once & locks it
+        $this->post(route('customers.update-activation', $cust->id), [
+            'activation_date' => '2026-12-05',
+            'service_status' => 'berbayar',
+            'billing_type' => 'prabayar',
+            'sync_fees' => true,
+            'apply_fee_booking' => true,
+            'fee_booking_amount' => 40000,
+            'fee_booking_payout' => 'immediate',
+            // Attempt to modify already-disbursed survey/pasang must be ignored (no double expense!)
+            'apply_fee_survey' => false,
+            'apply_fee_pasang' => false,
+        ])->assertRedirect();
+
+        $bookingInc->refresh();
+        $this->assertEquals('paid', $bookingInc->status);
+        $this->assertEquals('immediate', $bookingInc->payout_mode);
+        $this->assertEquals(40000.0, (float) $bookingInc->amount);
+        $this->assertNotNull($bookingInc->expense_id);
+        $this->assertEquals('approved', AffiliateCommission::where('customer_id', $cust->id)->where('type', 'booking')->value('status'));
+        $this->assertEquals(4, Expense::count());
+        $this->assertEquals(125000.0, (float) Expense::sum('amount'));
+
+        // Survey & install remain paid and protected
+        $this->assertEquals('paid', $surveyInc->fresh()->status);
+        $this->assertEquals('paid', $techAInc->fresh()->status);
+
+        // 3. MasterFee default payout_mode = 'immediate' applies automatically when fee_*_payout = 'default'
+        MasterFee::where('type', 'Fee Survey')->update(['payout_mode' => 'immediate']);
+        $custMaster = $this->makePendingCustomer('PAYOUT-MST-2', $this->employeeSales->id);
+        $this->post(route('customers.activate', $custMaster->id), [
+            'activation_date' => '2026-12-05',
+            'billing_type' => 'prabayar',
+            'service_status' => 'berbayar',
+            'psb_payment_status' => 'free',
+            'fee_booking_payout' => 'default',
+            'fee_survey_payout' => 'default',
+            'fee_pasang_payout' => 'default',
+        ])->assertRedirect();
+
+        $this->assertEquals('pending', Incentive::where('reference_id', 'booking_cust_' . $custMaster->id)->value('status'));
+        $this->assertEquals('paid', Incentive::where('reference_id', 'survey_cust_' . $custMaster->id . '_user_' . $this->surveyor->id)->value('status'));
+        $this->assertEquals('pending', Incentive::where('reference_id', 'install_cust_' . $custMaster->id . '_user_' . $this->techA->id)->value('status'));
+
+        // 4. Deleting linked Expense reverts incentive cleanly back to 'pending' ('payroll')
+        $bookingExpense = Expense::find($bookingInc->expense_id);
+        $this->delete(route('expenses.destroy', $bookingExpense->id))->assertRedirect();
+        $bookingInc->refresh();
+        $this->assertEquals('pending', $bookingInc->status);
+        $this->assertEquals('payroll', $bookingInc->payout_mode);
+        $this->assertNull($bookingInc->expense_id);
+        $this->assertNull($bookingInc->disbursed_at);
+        $this->assertEquals('payroll', AffiliateCommission::where('customer_id', $cust->id)->where('type', 'booking')->value('status'));
     }
 }

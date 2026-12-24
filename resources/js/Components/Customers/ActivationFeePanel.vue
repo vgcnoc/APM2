@@ -11,8 +11,8 @@
                     </h4>
                     <p class="text-[10px] text-emerald-700">
                         {{ preview.booking?.destination === 'wallet'
-                            ? 'Pilih Ikuti Master Fee, Sesuaikan Nominal, atau Nonaktifkan (Rp 0). Fee Booking masuk Dompet Afiliasi; Survey & Instalasi masuk Insentif.'
-                            : 'Pilih Ikuti Master Fee untuk memakai standar Master Fee, Sesuaikan Nominal untuk ubah tarif, atau Nonaktifkan (Rp 0).' }}
+                            ? 'Atur nominal & sistem pencairan per pelanggan (Dompet Afiliasi otomatis cair; Insentif Karyawan bisa Cair Selesai Aktif atau Gabung Gaji).'
+                            : 'Atur nominal (Ikuti Master Fee / Custom / Nonaktif) dan sistem pencairan (Cair Ketika Selesai Aktif atau Gabung Gaji).' }}
                     </p>
                 </div>
             </div>
@@ -20,6 +20,34 @@
                 <span class="text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-emerald-600 text-white shadow-2xs">
                     Total: {{ formatRupiah(preview.totalAmount) }}
                 </span>
+            </div>
+        </div>
+
+        <!-- Quick Toggle Pencairan Massal untuk Karyawan -->
+        <div v-if="hasAnyPayrollSelectablePayout" class="flex items-center justify-between gap-2 flex-wrap bg-white/80 border border-emerald-100 rounded-lg px-3 py-2">
+            <span class="text-[10.5px] font-bold text-emerald-900">Atur Semua Pencairan (Karyawan):</span>
+            <div class="flex items-center gap-1.5 flex-wrap">
+                <button
+                    type="button"
+                    @click="setAllPayoutMode('default')"
+                    class="px-2 py-1 rounded-md text-[10px] font-bold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 cursor-pointer"
+                >
+                    ✓ Ikuti Master Fee
+                </button>
+                <button
+                    type="button"
+                    @click="setAllPayoutMode('immediate')"
+                    class="px-2 py-1 rounded-md text-[10px] font-bold border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 cursor-pointer"
+                >
+                    ⚡ Semua Cair Selesai Aktif
+                </button>
+                <button
+                    type="button"
+                    @click="setAllPayoutMode('payroll')"
+                    class="px-2 py-1 rounded-md text-[10px] font-bold border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-800 cursor-pointer"
+                >
+                    💳 Semua Gabung Gaji
+                </button>
             </div>
         </div>
 
@@ -33,7 +61,7 @@
                             {{ preview.booking?.destination === 'wallet' ? 'Komisi Booking (Affiliate)' : 'Fee Booking (Sales / Referral)' }}
                         </span>
                         <span v-if="preview.bookingLocked" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-bold">
-                            🔒 Sudah Dibayar Payroll
+                            {{ lockLabel(customer?.recorded_fees?.booking) }}
                         </span>
                         <span v-else-if="isEditMode && customer?.recorded_fees?.booking?.has_record" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
                             Tercatat ({{ customer.recorded_fees.booking.status || 'pending' }})
@@ -118,6 +146,49 @@
                     </div>
                 </div>
 
+                <!-- Sistem Pencairan Fee Booking (Hanya untuk Karyawan Internal) -->
+                <div v-if="preview.booking && preview.booking.destination === 'payroll' && !preview.bookingLocked" class="flex items-center justify-between gap-2 flex-wrap pt-1 border-t border-slate-100">
+                    <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Sistem Pencairan:</span>
+                    <div class="flex items-center gap-1 flex-wrap">
+                        <button
+                            type="button"
+                            @click="form.fee_booking_payout = 'default'"
+                            :class="[
+                                'px-2 py-1 rounded-md border text-[10px] font-bold transition-all cursor-pointer',
+                                form.fee_booking_payout === 'default'
+                                    ? 'bg-slate-700 text-white border-slate-700'
+                                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                            ]"
+                        >
+                            Ikut Master ({{ masterPayoutLabel('booking') }})
+                        </button>
+                        <button
+                            type="button"
+                            @click="form.fee_booking_payout = 'immediate'"
+                            :class="[
+                                'px-2 py-1 rounded-md border text-[10px] font-bold transition-all cursor-pointer',
+                                form.fee_booking_payout === 'immediate'
+                                    ? 'bg-amber-500 text-white border-amber-500 shadow-2xs'
+                                    : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                            ]"
+                        >
+                            ⚡ Cair Selesai Aktif
+                        </button>
+                        <button
+                            type="button"
+                            @click="form.fee_booking_payout = 'payroll'"
+                            :class="[
+                                'px-2 py-1 rounded-md border text-[10px] font-bold transition-all cursor-pointer',
+                                form.fee_booking_payout === 'payroll'
+                                    ? 'bg-teal-600 text-white border-teal-600 shadow-2xs'
+                                    : 'bg-teal-50 text-teal-800 border-teal-200 hover:bg-teal-100'
+                            ]"
+                        >
+                            💳 Gabung Gaji
+                        </button>
+                    </div>
+                </div>
+
                 <div v-if="preview.booking" class="flex items-center justify-between text-[11px] text-slate-600 gap-2 flex-wrap">
                     <span>
                         {{ preview.booking.name }}
@@ -125,10 +196,13 @@
                         <span v-if="preview.booking.referralCode" class="ml-1 font-mono text-[10px] text-indigo-600 font-semibold">[{{ preview.booking.referralCode }}]</span>
                     </span>
                     <span v-if="preview.booking.destination === 'wallet'" class="text-[10px] text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200 font-semibold">
-                        Masuk Dompet Afiliasi
+                        Masuk Dompet Afiliasi (Langsung Cair)
                     </span>
-                    <span v-else class="text-[10px] text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                        Masuk Insentif Payroll
+                    <span v-else-if="preview.booking.payoutMode === 'immediate'" class="text-[10px] text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 font-semibold">
+                        ⚡ Cair Selesai Aktif (Buku Kas)
+                    </span>
+                    <span v-else class="text-[10px] text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200 font-semibold">
+                        💳 Gabung Gaji (Payroll)
                     </span>
                 </div>
             </div>
@@ -140,7 +214,7 @@
                         <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
                         <span class="text-[11px] font-bold text-emerald-950">Fee Survey</span>
                         <span v-if="preview.surveyLocked" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-bold">
-                            🔒 Sudah Dibayar Payroll
+                            {{ lockLabel(customer?.recorded_fees?.survey) }}
                         </span>
                         <span v-else-if="isEditMode && customer?.recorded_fees?.survey?.has_record" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
                             Tercatat ({{ customer.recorded_fees.survey.status || 'pending' }})
@@ -225,10 +299,57 @@
                     </div>
                 </div>
 
+                <!-- Sistem Pencairan Fee Survey -->
+                <div v-if="preview.surveys.length > 0 && !preview.surveyLocked" class="flex items-center justify-between gap-2 flex-wrap pt-1 border-t border-slate-100">
+                    <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Sistem Pencairan:</span>
+                    <div class="flex items-center gap-1 flex-wrap">
+                        <button
+                            type="button"
+                            @click="form.fee_survey_payout = 'default'"
+                            :class="[
+                                'px-2 py-1 rounded-md border text-[10px] font-bold transition-all cursor-pointer',
+                                form.fee_survey_payout === 'default'
+                                    ? 'bg-slate-700 text-white border-slate-700'
+                                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                            ]"
+                        >
+                            Ikut Master ({{ masterPayoutLabel('survey') }})
+                        </button>
+                        <button
+                            type="button"
+                            @click="form.fee_survey_payout = 'immediate'"
+                            :class="[
+                                'px-2 py-1 rounded-md border text-[10px] font-bold transition-all cursor-pointer',
+                                form.fee_survey_payout === 'immediate'
+                                    ? 'bg-amber-500 text-white border-amber-500 shadow-2xs'
+                                    : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                            ]"
+                        >
+                            ⚡ Cair Selesai Aktif
+                        </button>
+                        <button
+                            type="button"
+                            @click="form.fee_survey_payout = 'payroll'"
+                            :class="[
+                                'px-2 py-1 rounded-md border text-[10px] font-bold transition-all cursor-pointer',
+                                form.fee_survey_payout === 'payroll'
+                                    ? 'bg-teal-600 text-white border-teal-600 shadow-2xs'
+                                    : 'bg-teal-50 text-teal-800 border-teal-200 hover:bg-teal-100'
+                            ]"
+                        >
+                            💳 Gabung Gaji
+                        </button>
+                    </div>
+                </div>
+
                 <div v-if="preview.surveys.length > 0" class="space-y-1">
-                    <div v-for="s in preview.surveys" :key="'srv-' + s.id" class="flex items-center justify-between text-[11px] text-slate-600">
+                    <div v-for="s in preview.surveys" :key="'srv-' + s.id" class="flex items-center justify-between text-[11px] text-slate-600 gap-2">
                         <span>{{ s.name }} <span class="text-[10px] text-slate-400">({{ s.role || 'Surveyor' }})</span></span>
-                        <span class="font-mono text-emerald-700 font-semibold">{{ formatRupiah(s.amount) }}</span>
+                        <div class="flex items-center gap-2">
+                            <span v-if="preview.surveyPayoutMode === 'immediate'" class="text-[9.5px] text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 font-semibold">⚡ Cair Selesai Aktif</span>
+                            <span v-else class="text-[9.5px] text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200 font-semibold">💳 Gabung Gaji</span>
+                            <span class="font-mono text-emerald-700 font-semibold">{{ formatRupiah(s.amount) }}</span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -240,7 +361,7 @@
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                         <span class="text-[11px] font-bold text-emerald-950">Fee Pasang / Instalasi (Teknisi)</span>
                         <span v-if="preview.pasangLocked" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-bold">
-                            🔒 Sudah Dibayar Payroll
+                            {{ lockLabel(customer?.recorded_fees?.pasang) }}
                         </span>
                         <span v-else-if="isEditMode && customer?.recorded_fees?.pasang?.has_record" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
                             Tercatat ({{ customer.recorded_fees.pasang.status || 'pending' }})
@@ -318,29 +439,78 @@
                             type="number"
                             min="0"
                             step="1000"
-                            v-model="form.fee_pasang_amount"
+                            v-model.number="form.fee_pasang_amount"
                             placeholder="Nominal Fee Pasang / teknisi"
                             class="w-full bg-white border border-indigo-200 rounded-lg px-2.5 py-1 text-[11px] font-mono font-bold text-indigo-950 focus:ring-1 focus:ring-indigo-500"
                         />
                     </div>
                 </div>
 
+                <!-- Sistem Pencairan Fee Pasang -->
+                <div v-if="preview.installers.length > 0 && !preview.pasangLocked" class="flex items-center justify-between gap-2 flex-wrap pt-1 border-t border-slate-100">
+                    <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Sistem Pencairan:</span>
+                    <div class="flex items-center gap-1 flex-wrap">
+                        <button
+                            type="button"
+                            @click="form.fee_pasang_payout = 'default'"
+                            :class="[
+                                'px-2 py-1 rounded-md border text-[10px] font-bold transition-all cursor-pointer',
+                                form.fee_pasang_payout === 'default'
+                                    ? 'bg-slate-700 text-white border-slate-700'
+                                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                            ]"
+                        >
+                            Ikut Master ({{ masterPayoutLabel('pasang') }})
+                        </button>
+                        <button
+                            type="button"
+                            @click="form.fee_pasang_payout = 'immediate'"
+                            :class="[
+                                'px-2 py-1 rounded-md border text-[10px] font-bold transition-all cursor-pointer',
+                                form.fee_pasang_payout === 'immediate'
+                                    ? 'bg-amber-500 text-white border-amber-500 shadow-2xs'
+                                    : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                            ]"
+                        >
+                            ⚡ Cair Selesai Aktif
+                        </button>
+                        <button
+                            type="button"
+                            @click="form.fee_pasang_payout = 'payroll'"
+                            :class="[
+                                'px-2 py-1 rounded-md border text-[10px] font-bold transition-all cursor-pointer',
+                                form.fee_pasang_payout === 'payroll'
+                                    ? 'bg-teal-600 text-white border-teal-600 shadow-2xs'
+                                    : 'bg-teal-50 text-teal-800 border-teal-200 hover:bg-teal-100'
+                            ]"
+                        >
+                            💳 Gabung Gaji
+                        </button>
+                    </div>
+                </div>
+
                 <div v-if="preview.installers.length > 0" class="space-y-1">
-                    <div v-for="t in preview.installers" :key="'inst-' + t.id" class="flex items-center justify-between text-[11px] text-slate-600">
+                    <div v-for="t in preview.installers" :key="'inst-' + t.id" class="flex items-center justify-between text-[11px] text-slate-600 gap-2">
                         <span>{{ t.name }} <span class="text-[10px] text-slate-400">({{ t.role || 'Teknisi' }})</span></span>
-                        <span class="font-mono text-emerald-700 font-semibold">{{ formatRupiah(t.amount) }}</span>
+                        <div class="flex items-center gap-2">
+                            <span v-if="preview.pasangPayoutMode === 'immediate'" class="text-[9.5px] text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 font-semibold">⚡ Cair Selesai Aktif</span>
+                            <span v-else class="text-[9.5px] text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200 font-semibold">💳 Gabung Gaji</span>
+                            <span class="font-mono text-emerald-700 font-semibold">{{ formatRupiah(t.amount) }}</span>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
 
         <p class="text-[10px] text-emerald-800 leading-tight">
-            💡 <em>Default <strong>Ikuti Master Fee</strong> memakai tarif standar dari Master Data → Master Fee (atau tarif khusus sales/teknisi). Setiap teknisi instalasi menerima nominal penuh masing-masing (fee berstatus sudah dibayar payroll dikunci otomatis).</em>
+            💡 <em><strong>Gabung Gaji</strong> masuk ke antrian slip gaji bulanan. <strong>Cair Ketika Selesai Aktif</strong> langsung membukukan pengeluaran ke Buku Kas Umum dan menandai insentif cair seketika. Fee yang sudah dibayar/dicairkan terkunci otomatis agar tidak dobel.</em>
         </p>
     </div>
 </template>
 
 <script setup>
+import { computed } from 'vue';
+
 const props = defineProps({
     preview: { type: Object, required: true },
     form: { type: Object, required: true },
@@ -352,6 +522,39 @@ const props = defineProps({
 });
 
 const formatRupiah = (val) => 'Rp ' + Number(val || 0).toLocaleString('id-ID');
+
+const masterPayoutLabel = (feeKey) => {
+    const mode = props.masterFeeConfig?.[feeKey]?.payout_mode || 'payroll';
+    return mode === 'immediate' ? 'Cair Aktif' : 'Gabung Gaji';
+};
+
+const lockLabel = (rec) => {
+    if (!rec) return '🔒 Terkunci';
+    if (rec.is_disbursed_cash) {
+        const dt = rec.disbursed_at ? ` (${rec.disbursed_at})` : '';
+        return `🔒 Sudah Cair ke Kas${dt}`;
+    }
+    return '🔒 Sudah Dibayar Payroll';
+};
+
+const hasAnyPayrollSelectablePayout = computed(() => {
+    const bookingEditable = props.preview.booking?.destination === 'payroll' && !props.preview.bookingLocked;
+    const surveyEditable = props.preview.surveys.length > 0 && !props.preview.surveyLocked;
+    const pasangEditable = props.preview.installers.length > 0 && !props.preview.pasangLocked;
+    return bookingEditable || surveyEditable || pasangEditable;
+});
+
+const setAllPayoutMode = (mode) => {
+    if (props.preview.booking?.destination === 'payroll' && !props.preview.bookingLocked) {
+        props.form.fee_booking_payout = mode;
+    }
+    if (props.preview.surveys.length > 0 && !props.preview.surveyLocked) {
+        props.form.fee_survey_payout = mode;
+    }
+    if (props.preview.installers.length > 0 && !props.preview.pasangLocked) {
+        props.form.fee_pasang_payout = mode;
+    }
+};
 
 const resolveDefaultFee = (feeKey) => {
     const cust = props.customer;

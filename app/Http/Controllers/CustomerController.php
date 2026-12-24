@@ -6404,10 +6404,13 @@ class CustomerController extends Controller
             'psb_notes' => 'nullable|string',
             'apply_fee_booking' => 'nullable|boolean',
             'fee_booking_amount' => 'nullable|numeric|min:0|max:100000000',
+            'fee_booking_payout' => 'nullable|in:default,payroll,immediate',
             'apply_fee_survey' => 'nullable|boolean',
             'fee_survey_amount' => 'nullable|numeric|min:0|max:100000000',
+            'fee_survey_payout' => 'nullable|in:default,payroll,immediate',
             'apply_fee_pasang' => 'nullable|boolean',
             'fee_pasang_amount' => 'nullable|numeric|min:0|max:100000000',
+            'fee_pasang_payout' => 'nullable|in:default,payroll,immediate',
         ]);
 
         if ($isEligibleForActivation) {
@@ -8357,10 +8360,13 @@ class CustomerController extends Controller
             'sync_fees' => 'nullable|boolean',
             'apply_fee_booking' => 'nullable|boolean',
             'fee_booking_amount' => 'nullable|numeric|min:0|max:100000000',
+            'fee_booking_payout' => 'nullable|in:default,payroll,immediate',
             'apply_fee_survey' => 'nullable|boolean',
             'fee_survey_amount' => 'nullable|numeric|min:0|max:100000000',
+            'fee_survey_payout' => 'nullable|in:default,payroll,immediate',
             'apply_fee_pasang' => 'nullable|boolean',
             'fee_pasang_amount' => 'nullable|numeric|min:0|max:100000000',
+            'fee_pasang_payout' => 'nullable|in:default,payroll,immediate',
         ]);
 
         $isPureReseller = !empty($customer->is_reseller) && empty($validated['package_id']);
@@ -8590,6 +8596,13 @@ class CustomerController extends Controller
             return;
         }
 
+        $cols = ['id', 'user_id', 'amount', 'reference_id', 'status', 'payroll_id'];
+        foreach (['payout_mode', 'disbursed_at', 'expense_id'] as $optCol) {
+            if (\Illuminate\Support\Facades\Schema::hasColumn('incentives', $optCol)) {
+                $cols[] = $optCol;
+            }
+        }
+
         $incentives = \App\Models\Incentive::query()
             ->where(function ($q) use ($custIds) {
                 foreach ($custIds as $cid) {
@@ -8598,7 +8611,7 @@ class CustomerController extends Controller
                         ->orWhere('reference_id', 'like', 'install_cust_' . $cid . '_user_%');
                 }
             })
-            ->get(['id', 'user_id', 'amount', 'reference_id', 'status']);
+            ->get($cols);
 
         foreach ($customers as $cust) {
             $cid = (int) $cust->id;
@@ -8612,17 +8625,20 @@ class CustomerController extends Controller
             $surveyPrefix = 'survey_cust_' . $cid . '_user_';
             $surveyIncs = $incentives->filter(fn ($inc) => str_starts_with((string) $inc->reference_id, $surveyPrefix))->values();
             $surveyLocked = $surveyIncs->contains(fn ($inc) => $inc->status && $inc->status !== 'pending');
+            $firstSurvey = $surveyIncs->first();
 
             $installPrefix = 'install_cust_' . $cid . '_user_';
             $installIncs = $incentives->filter(fn ($inc) => str_starts_with((string) $inc->reference_id, $installPrefix))->values();
             $installLocked = $installIncs->contains(fn ($inc) => $inc->status && $inc->status !== 'pending');
             $installDistinctAmounts = $installIncs->pluck('amount')->map(fn ($v) => (float) $v)->unique()->values();
+            $firstInstall = $installIncs->first();
 
             $byUser = [];
             foreach ($installIncs as $inc) {
                 $byUser[(string) $inc->user_id] = [
                     'amount' => (float) $inc->amount,
                     'status' => $inc->status,
+                    'payout_mode' => $inc->payout_mode ?? 'payroll',
                 ];
             }
 
@@ -8631,14 +8647,22 @@ class CustomerController extends Controller
                     'has_record' => $bookingHasRecord,
                     'amount' => $bookingAmount,
                     'status' => $bookingStatus,
+                    'payout_mode' => $bookingInc ? ($bookingInc->payout_mode ?? (!empty($bookingInc->expense_id) ? 'immediate' : 'payroll')) : ($affRec ? 'immediate' : 'payroll'),
+                    'disbursed_at' => $bookingInc?->disbursed_at ? \Carbon\Carbon::parse($bookingInc->disbursed_at)->toDateString() : null,
+                    'is_paid_payroll' => $bookingInc ? ($bookingInc->status !== 'pending' && empty($bookingInc->expense_id) && ($bookingInc->payout_mode ?? 'payroll') !== 'immediate') : false,
+                    'is_disbursed_cash' => $bookingInc ? ($bookingInc->status !== 'pending' && (!empty($bookingInc->expense_id) || ($bookingInc->payout_mode ?? 'payroll') === 'immediate')) : false,
                     'is_locked' => $bookingInc ? ($bookingInc->status !== 'pending') : false,
                 ],
                 'survey' => [
                     'has_record' => $surveyIncs->isNotEmpty(),
-                    'amount' => $surveyIncs->isNotEmpty() ? (float) $surveyIncs->first()->amount : null,
+                    'amount' => $firstSurvey ? (float) $firstSurvey->amount : null,
                     'total_amount' => (float) $surveyIncs->sum('amount'),
                     'count' => $surveyIncs->count(),
-                    'status' => $surveyLocked ? 'paid' : ($surveyIncs->first()?->status),
+                    'status' => $surveyLocked ? 'paid' : $firstSurvey?->status,
+                    'payout_mode' => $firstSurvey ? ($firstSurvey->payout_mode ?? (!empty($firstSurvey->expense_id) ? 'immediate' : 'payroll')) : 'payroll',
+                    'disbursed_at' => $firstSurvey?->disbursed_at ? \Carbon\Carbon::parse($firstSurvey->disbursed_at)->toDateString() : null,
+                    'is_paid_payroll' => $surveyLocked && $surveyIncs->contains(fn ($inc) => empty($inc->expense_id) && ($inc->payout_mode ?? 'payroll') !== 'immediate'),
+                    'is_disbursed_cash' => $surveyLocked && $surveyIncs->contains(fn ($inc) => !empty($inc->expense_id) || ($inc->payout_mode ?? 'payroll') === 'immediate'),
                     'is_locked' => $surveyLocked,
                 ],
                 'pasang' => [
@@ -8646,7 +8670,11 @@ class CustomerController extends Controller
                     'amount' => $installDistinctAmounts->count() === 1 ? (float) $installDistinctAmounts->first() : null,
                     'total_amount' => (float) $installIncs->sum('amount'),
                     'count' => $installIncs->count(),
-                    'status' => $installLocked ? 'paid' : ($installIncs->first()?->status),
+                    'status' => $installLocked ? 'paid' : $firstInstall?->status,
+                    'payout_mode' => $firstInstall ? ($firstInstall->payout_mode ?? (!empty($firstInstall->expense_id) ? 'immediate' : 'payroll')) : 'payroll',
+                    'disbursed_at' => $firstInstall?->disbursed_at ? \Carbon\Carbon::parse($firstInstall->disbursed_at)->toDateString() : null,
+                    'is_paid_payroll' => $installLocked && $installIncs->contains(fn ($inc) => empty($inc->expense_id) && ($inc->payout_mode ?? 'payroll') !== 'immediate'),
+                    'is_disbursed_cash' => $installLocked && $installIncs->contains(fn ($inc) => !empty($inc->expense_id) || ($inc->payout_mode ?? 'payroll') === 'immediate'),
                     'is_locked' => $installLocked,
                     'by_user' => $byUser,
                 ],
@@ -8692,6 +8720,22 @@ class CustomerController extends Controller
             ? (float) $validated['fee_pasang_amount']
             : null;
 
+        $masterFeeCfg = \App\Models\MasterFee::getActivationFeeConfig($customer->company_id ?: ($custCompany?->id ?: null));
+        $resolvePayoutMode = function (string $inputKey, string $cfgKey) use ($validated, $masterFeeCfg): string {
+            $raw = strtolower(trim((string) ($validated[$inputKey] ?? 'default')));
+            if (in_array($raw, ['payroll', 'immediate'], true)) {
+                return $raw;
+            }
+            $masterPayout = $masterFeeCfg[$cfgKey]['payout_mode'] ?? 'payroll';
+            return in_array($masterPayout, ['payroll', 'immediate'], true) ? $masterPayout : 'payroll';
+        };
+
+        $bookingPayoutMode = $resolvePayoutMode('fee_booking_payout', 'booking');
+        $surveyPayoutMode = $resolvePayoutMode('fee_survey_payout', 'survey');
+        $pasangPayoutMode = $resolvePayoutMode('fee_pasang_payout', 'pasang');
+        $hasIncPayoutModeCol = \Illuminate\Support\Facades\Schema::hasColumn('incentives', 'payout_mode');
+        $actorUserId = auth()->id();
+
         if (!$customer->sales_id && !empty($customer->referral_code)) {
             $refOwnerId = \App\Models\AffiliateProfile::where('referral_code', trim((string) $customer->referral_code))->value('user_id');
             if ($refOwnerId) {
@@ -8723,11 +8767,22 @@ class CustomerController extends Controller
                 if ($existingBookingInc) {
                     if ($syncExisting && $existingBookingInc->status === 'pending') {
                         if ($resolvedBookingAmount > 0) {
-                            $existingBookingInc->update([
+                            $incUpdate = [
                                 'user_id' => $salesUser->id,
                                 'amount' => $resolvedBookingAmount,
                                 'incentive_date' => $targetIncentiveDate,
-                            ]);
+                            ];
+                            if ($hasIncPayoutModeCol) {
+                                $incUpdate['payout_mode'] = $bookingPayoutMode;
+                            }
+                            $existingBookingInc->update($incUpdate);
+                            if ($bookingPayoutMode === 'immediate') {
+                                \App\Services\IncentiveDisbursementService::disburseImmediately(
+                                    $existingBookingInc,
+                                    (string) $targetIncentiveDate,
+                                    $actorUserId
+                                );
+                            }
                         } else {
                             $existingBookingInc->delete();
                         }
@@ -8743,7 +8798,7 @@ class CustomerController extends Controller
                         ->exists();
 
                     if (!$alreadyLegacy) {
-                        \App\Models\Incentive::create([
+                        $incData = [
                             'user_id' => $salesUser->id,
                             'amount' => $resolvedBookingAmount,
                             'type' => 'auto',
@@ -8751,7 +8806,18 @@ class CustomerController extends Controller
                             'reference_id' => $bookingRef,
                             'incentive_date' => $targetIncentiveDate,
                             'status' => 'pending',
-                        ]);
+                        ];
+                        if ($hasIncPayoutModeCol) {
+                            $incData['payout_mode'] = $bookingPayoutMode;
+                        }
+                        $createdBookingInc = \App\Models\Incentive::create($incData);
+                        if ($bookingPayoutMode === 'immediate') {
+                            \App\Services\IncentiveDisbursementService::disburseImmediately(
+                                $createdBookingInc,
+                                (string) $targetIncentiveDate,
+                                $actorUserId
+                            );
+                        }
                     }
                 }
             }
@@ -8791,7 +8857,11 @@ class CustomerController extends Controller
                     }
                 } elseif (!$existingAffComm && $resolvedBookingAmount > 0) {
                     try {
-                        \App\Services\AffiliateService::recordBookingCommission($customer, $resolvedBookingAmount);
+                        \App\Services\AffiliateService::recordBookingCommission(
+                            $customer,
+                            $resolvedBookingAmount,
+                            $isEmployee ? $bookingPayoutMode : 'immediate'
+                        );
                     } catch (\Throwable $e) {
                         \Illuminate\Support\Facades\Log::warning('[Affiliate] Activation booking fee error: ' . $e->getMessage());
                     }
@@ -8837,10 +8907,21 @@ class CustomerController extends Controller
                     $existingSurveyInc = \App\Models\Incentive::where('reference_id', $surveyRef)->first();
                     if ($existingSurveyInc) {
                         if ($syncExisting && $existingSurveyInc->status === 'pending') {
-                            $existingSurveyInc->update([
+                            $srvUpdate = [
                                 'amount' => $masterFeeSurvey,
                                 'incentive_date' => $targetIncentiveDate,
-                            ]);
+                            ];
+                            if ($hasIncPayoutModeCol) {
+                                $srvUpdate['payout_mode'] = $surveyPayoutMode;
+                            }
+                            $existingSurveyInc->update($srvUpdate);
+                            if ($surveyPayoutMode === 'immediate') {
+                                \App\Services\IncentiveDisbursementService::disburseImmediately(
+                                    $existingSurveyInc,
+                                    (string) $targetIncentiveDate,
+                                    $actorUserId
+                                );
+                            }
                         }
                         continue;
                     }
@@ -8855,7 +8936,7 @@ class CustomerController extends Controller
                         ->exists();
 
                     if (!$alreadySurvey) {
-                        \App\Models\Incentive::create([
+                        $srvData = [
                             'user_id' => $surveyorUser->id,
                             'amount' => $masterFeeSurvey,
                             'type' => 'auto',
@@ -8863,7 +8944,18 @@ class CustomerController extends Controller
                             'reference_id' => $surveyRef,
                             'incentive_date' => $targetIncentiveDate,
                             'status' => 'pending',
-                        ]);
+                        ];
+                        if ($hasIncPayoutModeCol) {
+                            $srvData['payout_mode'] = $surveyPayoutMode;
+                        }
+                        $createdSurveyInc = \App\Models\Incentive::create($srvData);
+                        if ($surveyPayoutMode === 'immediate') {
+                            \App\Services\IncentiveDisbursementService::disburseImmediately(
+                                $createdSurveyInc,
+                                (string) $targetIncentiveDate,
+                                $actorUserId
+                            );
+                        }
                     }
                 }
             }
@@ -8908,10 +9000,21 @@ class CustomerController extends Controller
                 if ($existingInstallInc) {
                     if ($syncExisting && $existingInstallInc->status === 'pending') {
                         if ($feeAmount > 0) {
-                            $existingInstallInc->update([
+                            $instUpdate = [
                                 'amount' => $feeAmount,
                                 'incentive_date' => $targetIncentiveDate,
-                            ]);
+                            ];
+                            if ($hasIncPayoutModeCol) {
+                                $instUpdate['payout_mode'] = $pasangPayoutMode;
+                            }
+                            $existingInstallInc->update($instUpdate);
+                            if ($pasangPayoutMode === 'immediate') {
+                                \App\Services\IncentiveDisbursementService::disburseImmediately(
+                                    $existingInstallInc,
+                                    (string) $targetIncentiveDate,
+                                    $actorUserId
+                                );
+                            }
                         } else {
                             $existingInstallInc->delete();
                         }
@@ -8930,7 +9033,7 @@ class CustomerController extends Controller
                         ->exists();
 
                     if (!$alreadyExists) {
-                        \App\Models\Incentive::create([
+                        $instData = [
                             'user_id' => $techUser->id,
                             'amount' => $feeAmount,
                             'type' => 'auto',
@@ -8938,7 +9041,18 @@ class CustomerController extends Controller
                             'reference_id' => $installRef,
                             'incentive_date' => $targetIncentiveDate,
                             'status' => 'pending',
-                        ]);
+                        ];
+                        if ($hasIncPayoutModeCol) {
+                            $instData['payout_mode'] = $pasangPayoutMode;
+                        }
+                        $createdInstallInc = \App\Models\Incentive::create($instData);
+                        if ($pasangPayoutMode === 'immediate') {
+                            \App\Services\IncentiveDisbursementService::disburseImmediately(
+                                $createdInstallInc,
+                                (string) $targetIncentiveDate,
+                                $actorUserId
+                            );
+                        }
                     }
                 }
             }
