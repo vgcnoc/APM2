@@ -820,8 +820,8 @@
                             </tr>
                             <tr v-if="!consignmentResellers.length">
                                 <td colspan="5" class="px-6 py-12 text-center text-gray-500 dark:text-slate-400">
-                                    <p class="font-bold text-gray-600 dark:text-slate-300">Belum ada reseller dengan skema Konsinyasi / Titip Jual.</p>
-                                    <p class="text-xs text-gray-400 mt-1">Pilih metode pembayaran <strong>🤝 Konsinyasi</strong> saat generate voucher reseller agar muncul di sini.</p>
+                                    <p class="font-bold text-gray-600 dark:text-slate-300">Tidak ada setoran konsinyasi yang belum lunas / perlu ditagih.</p>
+                                    <p class="text-xs text-gray-400 mt-1">Semua voucher konsinyasi yang terjual sudah lunas disetor &amp; tervalidasi, atau stok titip belum ada yang terjual. Cek riwayat di tab <strong>Reseller Transaksi</strong> atau menu <strong>Pelunasan Reseller</strong>.</p>
                                 </td>
                             </tr>
                         </tbody>

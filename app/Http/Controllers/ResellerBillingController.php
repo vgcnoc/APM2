@@ -771,14 +771,14 @@ class ResellerBillingController extends Controller
         }
         $areas = $areasQuery->get(['id', 'name']);
 
-        // Daftar Reseller yang memiliki transaksi (untuk Tab "Reseller Transaksi", Tab "Konsinyasi", & cetak penagihan)
+        // Daftar Reseller yang memiliki kewajiban setor konsinyasi aktif (atau masih menunggu validasi Finance)
         $transactingResellers = $this->buildTransactingResellers($request, $userAccessibleAreaIds);
         $consignmentResellers = $transactingResellers
-            ->filter(fn (array $r) => ($r['consignment_total_count'] ?? 0) > 0 || ($r['consignment_unsettled_amount'] ?? 0) > 0)
+            ->filter(fn (array $r) => ($r['consignment_unsettled_amount'] ?? 0) > 0.009 || ($r['consignment_pending_amount'] ?? 0) > 0.009)
             ->sortByDesc(fn (array $r) => [
-                ($r['consignment_unsettled_amount'] ?? 0) > 0 ? 1 : 0,
+                ($r['consignment_unsettled_amount'] ?? 0) > 0.009 ? 1 : 0,
                 $r['consignment_unsettled_amount'] ?? 0,
-                $r['consignment_total_count'] ?? 0,
+                $r['consignment_pending_amount'] ?? 0,
             ])
             ->values();
 
@@ -839,13 +839,13 @@ class ResellerBillingController extends Controller
                     'count' => $paidCount,
                 ],
                 'consignment' => [
-                    'count' => $consignmentResellers->filter(fn ($r) => ($r['consignment_unsettled_amount'] ?? 0) > 0)->count(),
+                    'count' => $consignmentResellers->filter(fn ($r) => ($r['consignment_unsettled_amount'] ?? 0) > 0.009)->count(),
                     'total_resellers' => $consignmentResellers->count(),
                     'total' => (float) $consignmentResellers->sum('consignment_unsettled_amount'),
                     'pending_total' => (float) $consignmentResellers->sum('consignment_pending_amount'),
                     'effective_total' => (float) $consignmentResellers->sum('consignment_effective_remaining'),
                     'total_qty' => (int) $consignmentResellers->sum('consignment_unsettled_qty'),
-                    'settled_total' => (float) $consignmentResellers->sum('consignment_settled_amount'),
+                    'settled_total' => (float) $transactingResellers->sum('consignment_settled_amount'),
                 ],
                 'resellers' => [
                     'count' => $transactingResellers->count(),
@@ -901,7 +901,7 @@ class ResellerBillingController extends Controller
             $resellersData = $this->buildTransactingResellers($request, $userAccessibleAreaIds);
             if ($activeTab === 'consignment') {
                 $resellersData = $resellersData
-                    ->filter(fn ($r) => ($r['consignment_total_count'] ?? 0) > 0 || ($r['consignment_unsettled_amount'] ?? 0) > 0)
+                    ->filter(fn ($r) => ($r['consignment_unsettled_amount'] ?? 0) > 0.009 || ($r['consignment_pending_amount'] ?? 0) > 0.009)
                     ->values();
             }
         } else {

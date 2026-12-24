@@ -74,6 +74,13 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
             $t->unsignedBigInteger('role_id');
         });
 
+        Schema::create('areas', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('name');
+            $t->timestamps();
+        });
+
         Schema::create('reseller_voucher_profiles', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('user_id');
@@ -84,8 +91,10 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
         Schema::create('users', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('area_id')->nullable();
             $t->string('name');
             $t->string('email')->unique();
+            $t->string('phone')->nullable();
             $t->string('password');
             $t->string('role')->default('admin');
             $t->boolean('is_active')->default(true);
@@ -101,6 +110,7 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
             $t->string('name');
             $t->string('customer_code')->nullable();
             $t->string('phone')->nullable();
+            $t->boolean('is_reseller')->default(true);
             $t->timestamps();
         });
 
@@ -132,6 +142,21 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
             $t->timestamps();
         });
 
+        Schema::create('reseller_balance_requests', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('reseller_id');
+            $t->decimal('amount', 15, 2);
+            $t->string('payment_method')->default('kasbon');
+            $t->date('order_date')->nullable();
+            $t->date('due_date')->nullable();
+            $t->string('status')->default('approved');
+            $t->text('notes')->nullable();
+            $t->unsignedBigInteger('created_by')->nullable();
+            $t->unsignedBigInteger('approved_by')->nullable();
+            $t->timestamps();
+        });
+
         Schema::create('reseller_transactions', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('company_id')->nullable();
@@ -154,6 +179,7 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
             $t->string('status')->default('unpaid');
             $t->date('issued_date')->nullable();
             $t->date('due_date')->nullable();
+            $t->date('promise_date')->nullable();
             $t->integer('period_month')->nullable();
             $t->integer('period_year')->nullable();
             $t->boolean('is_reseller_balance')->default(false);
@@ -229,6 +255,24 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
             $t->decimal('remaining_after', 15, 2)->default(0);
             $t->json('allocations')->nullable();
             $t->string('notes', 255)->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('employees', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('user_id')->nullable();
+            $t->string('name')->nullable();
+            $t->string('email')->nullable();
+            $t->string('position')->nullable();
+            $t->string('status')->default('active');
+            $t->timestamps();
+        });
+
+        Schema::create('affiliate_profiles', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('user_id');
+            $t->string('status')->default('active');
             $t->timestamps();
         });
 
@@ -978,6 +1022,17 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
         $this->assertSame(12000.0, $svc->getSummary($start, $end)['consignment_settled_amount']);
         $this->assertSame(12000.0, $svc->getSummary($start, $end)['total']);
 
+        // After all sold consignment vouchers are validated/settled, reseller MUST disappear from `tab=consignment` even if unsold stock remains!
+        $this->actingAs($admin)
+            ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
+            ->get('/reseller-billing?tab=consignment')
+            ->assertOk()
+            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+                ->where('stats.consignment.count', 0)
+                ->where('stats.consignment.settled_total', 12000)
+                ->has('consignmentResellers', 0)
+            );
+
         // 9. Cancel that VERIFIED Rp 2.500 settlement -> MUST reverse voucher #3 back to paid=1500, settled_at=null & Buku Kas=9500!
         $verifiedFinal = ConsignmentSettlement::withoutGlobalScopes()->where('status', 'verified')->latest('id')->firstOrFail();
         $this->actingAs($admin)
@@ -988,5 +1043,16 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
         $this->assertSame(1500.0, (float) $thirdVoucher->fresh()->consignment_paid_amount);
         $this->assertSame(9500.0, $svc->getSummary($start, $end)['consignment_settled_amount']);
         $this->assertSame(9500.0, $svc->getSummary($start, $end)['total']);
+
+        // Reversing verified settlement brings reseller back into `tab=consignment` with Rp 2.500 due
+        $this->actingAs($admin)
+            ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
+            ->get('/reseller-billing?tab=consignment')
+            ->assertOk()
+            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+                ->where('stats.consignment.count', 1)
+                ->where('stats.consignment.total', 2500)
+                ->has('consignmentResellers', 1)
+            );
     }
 }
