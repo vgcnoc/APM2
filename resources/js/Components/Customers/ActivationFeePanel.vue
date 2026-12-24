@@ -11,8 +11,8 @@
                     </h4>
                     <p class="text-[10px] text-emerald-700">
                         {{ preview.booking?.destination === 'wallet'
-                            ? 'Sesuaikan fee per pelanggan. Fee Booking masuk Dompet Afiliasi; Survey & Instalasi masuk Insentif.'
-                            : 'Sesuaikan aktif/nominal Fee Booking, Fee Survey & Fee Instalasi (Master Fee) sesuai kebutuhan.' }}
+                            ? 'Pilih Ikuti Master Fee, Sesuaikan Nominal, atau Nonaktifkan (Rp 0). Fee Booking masuk Dompet Afiliasi; Survey & Instalasi masuk Insentif.'
+                            : 'Pilih Ikuti Master Fee untuk memakai standar Master Fee, Sesuaikan Nominal untuk ubah tarif, atau Nonaktifkan (Rp 0).' }}
                     </p>
                 </div>
             </div>
@@ -25,45 +25,79 @@
 
         <div class="space-y-2.5 text-xs">
             <!-- 1. Fee Booking (Sales / Affiliate) -->
-            <div class="p-2.5 rounded-lg bg-white/90 border border-emerald-100 space-y-2">
+            <div class="p-3 rounded-lg bg-white/95 border border-emerald-100 space-y-2">
                 <div class="flex items-center justify-between gap-2 flex-wrap">
-                    <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-                        <input
-                            type="checkbox"
-                            v-model="form.apply_fee_booking"
-                            :disabled="!preview.canEditBooking || preview.bookingLocked"
-                            class="rounded border-emerald-300 text-emerald-600 focus:ring-emerald-500 disabled:opacity-50"
-                        />
+                    <div class="flex items-center gap-1.5 flex-wrap">
                         <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-                        <span class="text-[11px] font-bold text-emerald-900">
+                        <span class="text-[11px] font-bold text-emerald-950">
                             {{ preview.booking?.destination === 'wallet' ? 'Komisi Booking (Affiliate)' : 'Fee Booking (Sales / Referral)' }}
                         </span>
                         <span v-if="preview.bookingLocked" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-bold">
                             🔒 Sudah Dibayar Payroll
                         </span>
-                        <span v-else-if="masterFeeConfig?.booking?.mode === 'Manual'" class="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
-                            Mode Manual
-                        </span>
-                        <span v-else-if="masterFeeConfig?.booking && !masterFeeConfig.booking.is_active" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold">
-                            Nonaktif di Master Fee
-                        </span>
-                        <span v-if="isEditMode && customer?.recorded_fees?.booking?.has_record && !preview.bookingLocked" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
+                        <span v-else-if="isEditMode && customer?.recorded_fees?.booking?.has_record" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
                             Tercatat ({{ customer.recorded_fees.booking.status || 'pending' }})
                         </span>
-                    </label>
+                        <span v-if="masterFeeConfig?.booking?.mode === 'Manual'" class="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
+                            Master Fee: Manual
+                        </span>
+                        <span v-else-if="masterFeeConfig?.booking && !masterFeeConfig.booking.is_active" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold">
+                            Master Fee: Nonaktif
+                        </span>
+                    </div>
                     <span v-if="preview.booking" class="font-mono font-bold text-emerald-700">
                         {{ formatRupiah(preview.booking.amount) }}
                     </span>
                     <span v-else class="text-[10px] text-slate-400 font-semibold italic">
-                        {{ preview.bookingDisabledReason || 'Rp 0 (Tidak Diterapkan)' }}
+                        {{ preview.bookingDisabledReason || 'Rp 0' }}
                     </span>
                 </div>
 
-                <div v-if="preview.canEditBooking && !preview.bookingLocked && form.apply_fee_booking" class="pl-5 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                <!-- Mode Selector Fee Booking -->
+                <div v-if="preview.canEditBooking && !preview.bookingLocked" class="grid grid-cols-3 gap-1.5 pt-0.5">
+                    <button
+                        type="button"
+                        @click="setFeeMode('booking', 'master')"
+                        :class="[
+                            'px-2 py-1.5 rounded-lg border text-[10.5px] font-bold transition-all text-center cursor-pointer',
+                            form.fee_booking_mode === 'master'
+                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        ]"
+                    >
+                        ✓ Ikuti Master Fee
+                    </button>
+                    <button
+                        type="button"
+                        @click="setFeeMode('booking', 'custom')"
+                        :class="[
+                            'px-2 py-1.5 rounded-lg border text-[10.5px] font-bold transition-all text-center cursor-pointer',
+                            form.fee_booking_mode === 'custom'
+                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        ]"
+                    >
+                        ✏️ Sesuaikan Nominal
+                    </button>
+                    <button
+                        type="button"
+                        @click="setFeeMode('booking', 'off')"
+                        :class="[
+                            'px-2 py-1.5 rounded-lg border text-[10.5px] font-bold transition-all text-center cursor-pointer',
+                            form.fee_booking_mode === 'off'
+                                ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
+                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        ]"
+                    >
+                        ⊘ Nonaktifkan (Rp 0)
+                    </button>
+                </div>
+
+                <div v-if="preview.canEditBooking && !preview.bookingLocked && form.fee_booking_mode === 'custom'" class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center pt-1">
                     <div v-if="masterFeeConfig?.booking?.options?.length" class="sm:col-span-6">
                         <select
                             @change="applyPreset('booking', $event)"
-                            class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-[11px] text-slate-700 focus:ring-1 focus:ring-emerald-500"
+                            class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] text-slate-700 focus:ring-1 focus:ring-indigo-500"
                         >
                             <option value="">— Pilih Master Fee Booking —</option>
                             <option v-for="opt in masterFeeConfig.booking.options" :key="'mb-' + opt.id" :value="opt.nominal">
@@ -79,20 +113,12 @@
                             step="1000"
                             v-model.number="form.fee_booking_amount"
                             placeholder="Nominal Fee Booking"
-                            class="w-full bg-white border border-emerald-200 rounded-lg px-2.5 py-1 text-[11px] font-mono font-bold text-emerald-900 focus:ring-1 focus:ring-emerald-500"
+                            class="w-full bg-white border border-indigo-200 rounded-lg px-2.5 py-1 text-[11px] font-mono font-bold text-indigo-950 focus:ring-1 focus:ring-indigo-500"
                         />
-                        <button
-                            type="button"
-                            @click="resetDefault('booking')"
-                            title="Kembalikan ke tarif standar"
-                            class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600 whitespace-nowrap"
-                        >
-                            Default
-                        </button>
                     </div>
                 </div>
 
-                <div v-if="preview.booking" class="flex items-center justify-between text-[11px] text-slate-600 pl-5 gap-2 flex-wrap">
+                <div v-if="preview.booking" class="flex items-center justify-between text-[11px] text-slate-600 gap-2 flex-wrap">
                     <span>
                         {{ preview.booking.name }}
                         <span class="text-[10px] text-slate-400">({{ preview.booking.role || 'Sales' }})</span>
@@ -108,43 +134,77 @@
             </div>
 
             <!-- 2. Fee Survey (Surveyor) -->
-            <div class="p-2.5 rounded-lg bg-white/90 border border-emerald-100 space-y-2">
+            <div class="p-3 rounded-lg bg-white/95 border border-emerald-100 space-y-2">
                 <div class="flex items-center justify-between gap-2 flex-wrap">
-                    <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-                        <input
-                            type="checkbox"
-                            v-model="form.apply_fee_survey"
-                            :disabled="!preview.canEditSurvey || preview.surveyLocked"
-                            class="rounded border-emerald-300 text-emerald-600 focus:ring-emerald-500 disabled:opacity-50"
-                        />
+                    <div class="flex items-center gap-1.5 flex-wrap">
                         <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                        <span class="text-[11px] font-bold text-emerald-900">Fee Survey</span>
+                        <span class="text-[11px] font-bold text-emerald-950">Fee Survey</span>
                         <span v-if="preview.surveyLocked" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-bold">
                             🔒 Sudah Dibayar Payroll
                         </span>
-                        <span v-else-if="masterFeeConfig?.survey?.mode === 'Manual'" class="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
-                            Mode Manual
-                        </span>
-                        <span v-else-if="masterFeeConfig?.survey && !masterFeeConfig.survey.is_active" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold">
-                            Nonaktif di Master Fee
-                        </span>
-                        <span v-if="isEditMode && customer?.recorded_fees?.survey?.has_record && !preview.surveyLocked" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
+                        <span v-else-if="isEditMode && customer?.recorded_fees?.survey?.has_record" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
                             Tercatat ({{ customer.recorded_fees.survey.status || 'pending' }})
                         </span>
-                    </label>
+                        <span v-if="masterFeeConfig?.survey?.mode === 'Manual'" class="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
+                            Master Fee: Manual
+                        </span>
+                        <span v-else-if="masterFeeConfig?.survey && !masterFeeConfig.survey.is_active" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold">
+                            Master Fee: Nonaktif
+                        </span>
+                    </div>
                     <span v-if="preview.surveys.length > 0" class="font-mono font-bold text-emerald-700">
                         {{ formatRupiah(preview.surveys.reduce((sum, s) => sum + s.amount, 0)) }}
                     </span>
                     <span v-else class="text-[10px] text-slate-400 font-semibold italic">
-                        {{ preview.surveyDisabledReason || 'Rp 0 (Tanpa Survey)' }}
+                        {{ preview.surveyDisabledReason || 'Rp 0' }}
                     </span>
                 </div>
 
-                <div v-if="preview.canEditSurvey && !preview.surveyLocked && form.apply_fee_survey" class="pl-5 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                <!-- Mode Selector Fee Survey -->
+                <div v-if="preview.canEditSurvey && !preview.surveyLocked" class="grid grid-cols-3 gap-1.5 pt-0.5">
+                    <button
+                        type="button"
+                        @click="setFeeMode('survey', 'master')"
+                        :class="[
+                            'px-2 py-1.5 rounded-lg border text-[10.5px] font-bold transition-all text-center cursor-pointer',
+                            form.fee_survey_mode === 'master'
+                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        ]"
+                    >
+                        ✓ Ikuti Master Fee
+                    </button>
+                    <button
+                        type="button"
+                        @click="setFeeMode('survey', 'custom')"
+                        :class="[
+                            'px-2 py-1.5 rounded-lg border text-[10.5px] font-bold transition-all text-center cursor-pointer',
+                            form.fee_survey_mode === 'custom'
+                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        ]"
+                    >
+                        ✏️ Sesuaikan Nominal
+                    </button>
+                    <button
+                        type="button"
+                        @click="setFeeMode('survey', 'off')"
+                        :class="[
+                            'px-2 py-1.5 rounded-lg border text-[10.5px] font-bold transition-all text-center cursor-pointer',
+                            form.fee_survey_mode === 'off'
+                                ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
+                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        ]"
+                    >
+                        ⊘ Nonaktifkan (Rp 0)
+                    </button>
+                </div>
+
+                <div v-if="preview.canEditSurvey && !preview.surveyLocked && form.fee_survey_mode === 'custom'" class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center pt-1">
                     <div v-if="masterFeeConfig?.survey?.options?.length" class="sm:col-span-6">
                         <select
                             @change="applyPreset('survey', $event)"
-                            class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-[11px] text-slate-700 focus:ring-1 focus:ring-emerald-500"
+                            class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] text-slate-700 focus:ring-1 focus:ring-indigo-500"
                         >
                             <option value="">— Pilih Master Fee Survey —</option>
                             <option v-for="opt in masterFeeConfig.survey.options" :key="'ms-' + opt.id" :value="opt.nominal">
@@ -160,20 +220,12 @@
                             step="1000"
                             v-model.number="form.fee_survey_amount"
                             placeholder="Nominal Fee Survey / surveyor"
-                            class="w-full bg-white border border-emerald-200 rounded-lg px-2.5 py-1 text-[11px] font-mono font-bold text-emerald-900 focus:ring-1 focus:ring-emerald-500"
+                            class="w-full bg-white border border-indigo-200 rounded-lg px-2.5 py-1 text-[11px] font-mono font-bold text-indigo-950 focus:ring-1 focus:ring-indigo-500"
                         />
-                        <button
-                            type="button"
-                            @click="resetDefault('survey')"
-                            title="Kembalikan ke tarif standar"
-                            class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600 whitespace-nowrap"
-                        >
-                            Default
-                        </button>
                     </div>
                 </div>
 
-                <div v-if="preview.surveys.length > 0" class="space-y-1 pl-5">
+                <div v-if="preview.surveys.length > 0" class="space-y-1">
                     <div v-for="s in preview.surveys" :key="'srv-' + s.id" class="flex items-center justify-between text-[11px] text-slate-600">
                         <span>{{ s.name }} <span class="text-[10px] text-slate-400">({{ s.role || 'Surveyor' }})</span></span>
                         <span class="font-mono text-emerald-700 font-semibold">{{ formatRupiah(s.amount) }}</span>
@@ -182,43 +234,77 @@
             </div>
 
             <!-- 3. Fee Instalasi / Pasang (Teknisi) -->
-            <div class="p-2.5 rounded-lg bg-white/90 border border-emerald-100 space-y-2">
+            <div class="p-3 rounded-lg bg-white/95 border border-emerald-100 space-y-2">
                 <div class="flex items-center justify-between gap-2 flex-wrap">
-                    <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-                        <input
-                            type="checkbox"
-                            v-model="form.apply_fee_pasang"
-                            :disabled="!preview.canEditPasang || preview.pasangLocked"
-                            class="rounded border-emerald-300 text-emerald-600 focus:ring-emerald-500 disabled:opacity-50"
-                        />
+                    <div class="flex items-center gap-1.5 flex-wrap">
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                        <span class="text-[11px] font-bold text-emerald-900">Fee Pasang / Instalasi (Teknisi)</span>
+                        <span class="text-[11px] font-bold text-emerald-950">Fee Pasang / Instalasi (Teknisi)</span>
                         <span v-if="preview.pasangLocked" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-bold">
                             🔒 Sudah Dibayar Payroll
                         </span>
-                        <span v-else-if="masterFeeConfig?.pasang?.mode === 'Manual'" class="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
-                            Mode Manual
-                        </span>
-                        <span v-else-if="masterFeeConfig?.pasang && !masterFeeConfig.pasang.is_active" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold">
-                            Nonaktif di Master Fee
-                        </span>
-                        <span v-if="isEditMode && customer?.recorded_fees?.pasang?.has_record && !preview.pasangLocked" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
+                        <span v-else-if="isEditMode && customer?.recorded_fees?.pasang?.has_record" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
                             Tercatat ({{ customer.recorded_fees.pasang.status || 'pending' }})
                         </span>
-                    </label>
+                        <span v-if="masterFeeConfig?.pasang?.mode === 'Manual'" class="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
+                            Master Fee: Manual
+                        </span>
+                        <span v-else-if="masterFeeConfig?.pasang && !masterFeeConfig.pasang.is_active" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold">
+                            Master Fee: Nonaktif
+                        </span>
+                    </div>
                     <span v-if="preview.installers.length > 0" class="font-mono font-bold text-emerald-700">
                         {{ formatRupiah(preview.installers.reduce((sum, i) => sum + i.amount, 0)) }}
                     </span>
                     <span v-else class="text-[10px] text-slate-400 font-semibold italic">
-                        {{ preview.pasangDisabledReason || 'Rp 0 (Belum ada Teknisi)' }}
+                        {{ preview.pasangDisabledReason || 'Rp 0' }}
                     </span>
                 </div>
 
-                <div v-if="preview.canEditPasang && !preview.pasangLocked && form.apply_fee_pasang" class="pl-5 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                <!-- Mode Selector Fee Pasang -->
+                <div v-if="preview.canEditPasang && !preview.pasangLocked" class="grid grid-cols-3 gap-1.5 pt-0.5">
+                    <button
+                        type="button"
+                        @click="setFeeMode('pasang', 'master')"
+                        :class="[
+                            'px-2 py-1.5 rounded-lg border text-[10.5px] font-bold transition-all text-center cursor-pointer',
+                            form.fee_pasang_mode === 'master'
+                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        ]"
+                    >
+                        ✓ Ikuti Master Fee
+                    </button>
+                    <button
+                        type="button"
+                        @click="setFeeMode('pasang', 'custom')"
+                        :class="[
+                            'px-2 py-1.5 rounded-lg border text-[10.5px] font-bold transition-all text-center cursor-pointer',
+                            form.fee_pasang_mode === 'custom'
+                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        ]"
+                    >
+                        ✏️ Sesuaikan Nominal
+                    </button>
+                    <button
+                        type="button"
+                        @click="setFeeMode('pasang', 'off')"
+                        :class="[
+                            'px-2 py-1.5 rounded-lg border text-[10.5px] font-bold transition-all text-center cursor-pointer',
+                            form.fee_pasang_mode === 'off'
+                                ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
+                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        ]"
+                    >
+                        ⊘ Nonaktifkan (Rp 0)
+                    </button>
+                </div>
+
+                <div v-if="preview.canEditPasang && !preview.pasangLocked && form.fee_pasang_mode === 'custom'" class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center pt-1">
                     <div v-if="masterFeeConfig?.pasang?.options?.length" class="sm:col-span-6">
                         <select
                             @change="applyPreset('pasang', $event)"
-                            class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-[11px] text-slate-700 focus:ring-1 focus:ring-emerald-500"
+                            class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] text-slate-700 focus:ring-1 focus:ring-indigo-500"
                         >
                             <option value="">— Pilih Master Fee Pasang —</option>
                             <option v-for="opt in masterFeeConfig.pasang.options" :key="'mp-' + opt.id" :value="opt.nominal">
@@ -233,21 +319,13 @@
                             min="0"
                             step="1000"
                             v-model="form.fee_pasang_amount"
-                            placeholder="Sesuai tarif teknisi / Master Fee"
-                            class="w-full bg-white border border-emerald-200 rounded-lg px-2.5 py-1 text-[11px] font-mono font-bold text-emerald-900 focus:ring-1 focus:ring-emerald-500"
+                            placeholder="Nominal Fee Pasang / teknisi"
+                            class="w-full bg-white border border-indigo-200 rounded-lg px-2.5 py-1 text-[11px] font-mono font-bold text-indigo-950 focus:ring-1 focus:ring-indigo-500"
                         />
-                        <button
-                            type="button"
-                            @click="resetDefault('pasang')"
-                            title="Kembalikan ke tarif standar"
-                            class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600 whitespace-nowrap"
-                        >
-                            Default
-                        </button>
                     </div>
                 </div>
 
-                <div v-if="preview.installers.length > 0" class="space-y-1 pl-5">
+                <div v-if="preview.installers.length > 0" class="space-y-1">
                     <div v-for="t in preview.installers" :key="'inst-' + t.id" class="flex items-center justify-between text-[11px] text-slate-600">
                         <span>{{ t.name }} <span class="text-[10px] text-slate-400">({{ t.role || 'Teknisi' }})</span></span>
                         <span class="font-mono text-emerald-700 font-semibold">{{ formatRupiah(t.amount) }}</span>
@@ -257,7 +335,7 @@
         </div>
 
         <p class="text-[10px] text-emerald-800 leading-tight">
-            💡 <em>Anda dapat mengaktifkan/menonaktifkan maupun menyesuaikan nominal setiap fee sesuai kebutuhan. Setiap teknisi instalasi menerima nominal penuh masing-masing (fee yang sudah berstatus dibayar pada payroll otomatis dikunci).</em>
+            💡 <em>Default <strong>Ikuti Master Fee</strong> memakai tarif standar dari Master Data → Master Fee (atau tarif khusus sales/teknisi). Setiap teknisi instalasi menerima nominal penuh masing-masing (fee berstatus sudah dibayar payroll dikunci otomatis).</em>
         </p>
     </div>
 </template>
@@ -293,41 +371,38 @@ const resolveDefaultFee = (feeKey) => {
     }
     if (feeKey === 'pasang') {
         const cfg = props.masterFeeConfig?.pasang || {};
-        const masterPasang = Number(cfg.default ?? props.masterFees?.pasang ?? props.masterFeePasang ?? 35000);
-        const installTechs = Array.isArray(cust?.technician_schedules)
-            ? cust.technician_schedules.filter(s => s.type === 'installation' && s.technician).map(s => s.technician)
-            : [];
-        const hasCustomTechRate = installTechs.some(t => Number(t.installation_fee) > 0 && Number(t.installation_fee) !== masterPasang);
-        return hasCustomTechRate ? '' : masterPasang;
+        return Number(cfg.default ?? props.masterFees?.pasang ?? props.masterFeePasang ?? 35000);
     }
     return 0;
+};
+
+const setFeeMode = (feeKey, mode) => {
+    const cfg = props.masterFeeConfig?.[feeKey] || {};
+    props.form[`fee_${feeKey}_mode`] = mode;
+
+    if (mode === 'master') {
+        const isMasterAutoActive = cfg.feature_enabled !== false && cfg.default_apply !== false;
+        props.form[`apply_fee_${feeKey}`] = Boolean(isMasterAutoActive);
+        props.form[`fee_${feeKey}_amount`] = '';
+    } else if (mode === 'custom') {
+        props.form[`apply_fee_${feeKey}`] = true;
+        const cur = props.form[`fee_${feeKey}_amount`];
+        if (cur === '' || cur === null || cur === undefined || Number(cur) <= 0) {
+            props.form[`fee_${feeKey}_amount`] = resolveDefaultFee(feeKey);
+        }
+    } else {
+        props.form[`apply_fee_${feeKey}`] = false;
+        props.form[`fee_${feeKey}_amount`] = 0;
+    }
 };
 
 const applyPreset = (feeKey, event) => {
     const raw = event?.target?.value;
     if (raw === '' || raw === null || raw === undefined) return;
     const val = Math.max(0, Number(raw));
-    if (feeKey === 'booking') {
-        props.form.apply_fee_booking = true;
-        props.form.fee_booking_amount = val;
-    } else if (feeKey === 'survey') {
-        props.form.apply_fee_survey = true;
-        props.form.fee_survey_amount = val;
-    } else if (feeKey === 'pasang') {
-        props.form.apply_fee_pasang = true;
-        props.form.fee_pasang_amount = val;
-    }
+    props.form[`fee_${feeKey}_mode`] = 'custom';
+    props.form[`apply_fee_${feeKey}`] = true;
+    props.form[`fee_${feeKey}_amount`] = val;
     event.target.value = '';
-};
-
-const resetDefault = (feeKey) => {
-    const defVal = resolveDefaultFee(feeKey);
-    if (feeKey === 'booking') {
-        props.form.fee_booking_amount = defVal;
-    } else if (feeKey === 'survey') {
-        props.form.fee_survey_amount = defVal;
-    } else if (feeKey === 'pasang') {
-        props.form.fee_pasang_amount = defVal;
-    }
 };
 </script>

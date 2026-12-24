@@ -2747,10 +2747,13 @@ const editForm = useForm({
     hotspot_password: '',
     hotspot_vlan_id: '',
     sync_fees: true,
+    fee_booking_mode: 'off',
     apply_fee_booking: false,
-    fee_booking_amount: 35000,
+    fee_booking_amount: '',
+    fee_survey_mode: 'off',
     apply_fee_survey: false,
-    fee_survey_amount: 15000,
+    fee_survey_amount: '',
+    fee_pasang_mode: 'off',
     apply_fee_pasang: false,
     fee_pasang_amount: '',
 });
@@ -2823,23 +2826,45 @@ function openEditActivationModal(customer) {
     const editInstallTechs = Array.isArray(customer.technician_schedules)
         ? customer.technician_schedules.filter(s => s.type === 'installation' && s.technician).map(s => s.technician)
         : [];
-    const editHasCustomTechRate = editInstallTechs.some(t => Number(t.installation_fee) > 0 && Number(t.installation_fee) !== resolvedPasangDef);
+    const editAllDefaultPasang = editInstallTechs.every(t => {
+        const expected = Number(t.installation_fee) > 0 ? Number(t.installation_fee) : resolvedPasangDef;
+        const saved = rec.pasang?.by_user?.[String(t.id)]?.amount;
+        return saved !== undefined && Number(saved) === Number(expected);
+    });
 
     editForm.sync_fees = true;
-    editForm.apply_fee_booking = !isReseller && Boolean(rec.booking?.has_record);
-    editForm.fee_booking_amount = rec.booking?.has_record && rec.booking.amount !== null && rec.booking.amount !== undefined
-        ? Number(rec.booking.amount)
-        : resolvedBookingDef;
+    if (!isReseller && rec.booking?.has_record) {
+        const isMasterMatch = bookingCfg.default_apply !== false && Number(rec.booking.amount) === Number(resolvedBookingDef);
+        editForm.fee_booking_mode = isMasterMatch ? 'master' : 'custom';
+        editForm.apply_fee_booking = true;
+        editForm.fee_booking_amount = isMasterMatch ? '' : Number(rec.booking.amount);
+    } else {
+        editForm.fee_booking_mode = 'off';
+        editForm.apply_fee_booking = false;
+        editForm.fee_booking_amount = 0;
+    }
 
-    editForm.apply_fee_survey = !isReseller && Boolean(rec.survey?.has_record);
-    editForm.fee_survey_amount = rec.survey?.has_record && rec.survey.amount !== null && rec.survey.amount !== undefined
-        ? Number(rec.survey.amount)
-        : resolvedSurveyDef;
+    if (!isReseller && rec.survey?.has_record) {
+        const isMasterMatch = surveyCfg.default_apply !== false && Number(rec.survey.amount) === Number(resolvedSurveyDef);
+        editForm.fee_survey_mode = isMasterMatch ? 'master' : 'custom';
+        editForm.apply_fee_survey = true;
+        editForm.fee_survey_amount = isMasterMatch ? '' : Number(rec.survey.amount);
+    } else {
+        editForm.fee_survey_mode = 'off';
+        editForm.apply_fee_survey = false;
+        editForm.fee_survey_amount = 0;
+    }
 
-    editForm.apply_fee_pasang = !isReseller && Boolean(rec.pasang?.has_record);
-    editForm.fee_pasang_amount = rec.pasang?.has_record
-        ? (rec.pasang.amount !== null && rec.pasang.amount !== undefined ? Number(rec.pasang.amount) : '')
-        : (editHasCustomTechRate ? '' : resolvedPasangDef);
+    if (!isReseller && rec.pasang?.has_record) {
+        const isMasterMatch = pasangCfg.default_apply !== false && editAllDefaultPasang;
+        editForm.fee_pasang_mode = isMasterMatch ? 'master' : 'custom';
+        editForm.apply_fee_pasang = true;
+        editForm.fee_pasang_amount = isMasterMatch ? '' : (rec.pasang.amount !== null && rec.pasang.amount !== undefined ? Number(rec.pasang.amount) : resolvedPasangDef);
+    } else {
+        editForm.fee_pasang_mode = 'off';
+        editForm.apply_fee_pasang = false;
+        editForm.fee_pasang_amount = 0;
+    }
 
     editPppoeStatus.value = 'idle';
     editPppoeConflictMessage.value = '';
@@ -3086,10 +3111,13 @@ const activationForm = useForm({
     odp_id: '',
     port_number: '',
     rx_power: '',
+    fee_booking_mode: 'master',
     apply_fee_booking: true,
-    fee_booking_amount: 35000,
+    fee_booking_amount: '',
+    fee_survey_mode: 'master',
     apply_fee_survey: true,
-    fee_survey_amount: 15000,
+    fee_survey_amount: '',
+    fee_pasang_mode: 'master',
     apply_fee_pasang: true,
     fee_pasang_amount: '',
 });
@@ -3324,8 +3352,8 @@ const buildIncentivesPreview = (cust, form, isReseller, isEditMode = false) => {
         if (!opEligible && !rec.booking?.has_record) {
             return { item: null, reason: 'Rp 0 (Aktivasi Pra-Oktober 2026)' };
         }
-        if (!form.apply_fee_booking && !bookingLocked) {
-            return { item: null, reason: isEditMode ? 'Rp 0 (Belum Tercatat / Nonaktif)' : 'Rp 0 (Dinonaktifkan saat aktivasi)' };
+        if (form.fee_booking_mode === 'off' || (!form.apply_fee_booking && !bookingLocked)) {
+            return { item: null, reason: isEditMode ? 'Rp 0 (Nonaktif / Belum Tercatat)' : (masterBooking <= 0 || bookingCfg.default_apply === false ? 'Rp 0 (Ikut Master Fee: Nonaktif / Manual)' : 'Rp 0 (Dinonaktifkan saat aktivasi)') };
         }
 
         const isAffBooking = Boolean(affInfo?.is_affiliate_booking);
@@ -3339,9 +3367,11 @@ const buildIncentivesPreview = (cust, form, isReseller, isEditMode = false) => {
         const rawOverride = form.fee_booking_amount;
         const rate = bookingLocked && rec.booking?.amount !== undefined && rec.booking?.amount !== null
             ? Number(rec.booking.amount)
-            : ((rawOverride !== '' && rawOverride !== null && rawOverride !== undefined && !isNaN(Number(rawOverride)))
-                ? Math.max(0, Number(rawOverride))
-                : defaultRate);
+            : (form.fee_booking_mode === 'master'
+                ? defaultRate
+                : ((rawOverride !== '' && rawOverride !== null && rawOverride !== undefined && !isNaN(Number(rawOverride)))
+                    ? Math.max(0, Number(rawOverride))
+                    : defaultRate));
 
         if (rate <= 0) {
             return { item: null, reason: 'Rp 0' };
@@ -3390,15 +3420,17 @@ const buildIncentivesPreview = (cust, form, isReseller, isEditMode = false) => {
     const rawSurveyors = Array.from(surveyMap.values());
     const canEditSurvey = rawSurveyors.length > 0 && feeSurveyFeature && opEligible && !surveyLocked;
     const rawSurveyAmt = form.fee_survey_amount;
-    const resolvedSurveyAmt = (rawSurveyAmt !== '' && rawSurveyAmt !== null && rawSurveyAmt !== undefined && !isNaN(Number(rawSurveyAmt)))
-        ? Math.max(0, Number(rawSurveyAmt))
-        : masterSurvey;
+    const resolvedSurveyAmt = form.fee_survey_mode === 'master'
+        ? masterSurvey
+        : ((rawSurveyAmt !== '' && rawSurveyAmt !== null && rawSurveyAmt !== undefined && !isNaN(Number(rawSurveyAmt)))
+            ? Math.max(0, Number(rawSurveyAmt))
+            : masterSurvey);
 
     let surveyDisabledReason = null;
     if (rawSurveyors.length === 0) surveyDisabledReason = 'Rp 0 (Tanpa Surveyor)';
     else if (!feeSurveyFeature) surveyDisabledReason = 'Rp 0 (Fitur Fee Survey Nonaktif)';
     else if (!opEligible && !rec.survey?.has_record) surveyDisabledReason = 'Rp 0 (Aktivasi Pra-Oktober 2026)';
-    else if (!form.apply_fee_survey && !surveyLocked) surveyDisabledReason = isEditMode ? 'Rp 0 (Belum Tercatat / Nonaktif)' : 'Rp 0 (Dinonaktifkan saat aktivasi)';
+    else if (form.fee_survey_mode === 'off' || (!form.apply_fee_survey && !surveyLocked)) surveyDisabledReason = form.fee_survey_mode === 'master' ? 'Rp 0 (Ikut Master Fee: Nonaktif / Manual)' : (isEditMode ? 'Rp 0 (Nonaktif / Belum Tercatat)' : 'Rp 0 (Dinonaktifkan saat aktivasi)');
     else if (resolvedSurveyAmt <= 0) surveyDisabledReason = 'Rp 0';
 
     const surveys = ((canEditSurvey && form.apply_fee_survey && resolvedSurveyAmt > 0) || surveyLocked)
@@ -3427,14 +3459,14 @@ const buildIncentivesPreview = (cust, form, isReseller, isEditMode = false) => {
     const rawInstallers = Array.from(installMap.values());
     const canEditPasang = rawInstallers.length > 0 && feePasangFeature && opEligible && !pasangLocked;
     const rawPasangAmt = form.fee_pasang_amount;
-    const hasCustomPasangAmt = rawPasangAmt !== '' && rawPasangAmt !== null && rawPasangAmt !== undefined && !isNaN(Number(rawPasangAmt));
+    const hasCustomPasangAmt = form.fee_pasang_mode === 'custom' && rawPasangAmt !== '' && rawPasangAmt !== null && rawPasangAmt !== undefined && !isNaN(Number(rawPasangAmt));
     const overridePasangAmt = hasCustomPasangAmt ? Math.max(0, Number(rawPasangAmt)) : null;
 
     let pasangDisabledReason = null;
     if (rawInstallers.length === 0) pasangDisabledReason = 'Rp 0 (Belum ada Teknisi)';
     else if (!feePasangFeature) pasangDisabledReason = 'Rp 0 (Fitur Fee Pasang Nonaktif)';
     else if (!opEligible && !rec.pasang?.has_record) pasangDisabledReason = 'Rp 0 (Aktivasi Pra-Oktober 2026)';
-    else if (!form.apply_fee_pasang && !pasangLocked) pasangDisabledReason = isEditMode ? 'Rp 0 (Belum Tercatat / Nonaktif)' : 'Rp 0 (Dinonaktifkan saat aktivasi)';
+    else if (form.fee_pasang_mode === 'off' || (!form.apply_fee_pasang && !pasangLocked)) pasangDisabledReason = form.fee_pasang_mode === 'master' ? 'Rp 0 (Ikut Master Fee: Nonaktif / Manual)' : (isEditMode ? 'Rp 0 (Nonaktif / Belum Tercatat)' : 'Rp 0 (Dinonaktifkan saat aktivasi)');
     else if (overridePasangAmt !== null && overridePasangAmt <= 0) pasangDisabledReason = 'Rp 0';
 
     const installers = ((canEditPasang && form.apply_fee_pasang) || pasangLocked)
@@ -3808,19 +3840,17 @@ function openActivationModal(customer) {
     const resolvedPasangDefault = Number(pasangCfg.default ?? props.masterFees?.pasang ?? props.masterFeePasang ?? 35000);
 
     const isMigratedCust = Boolean(customer.is_migrated);
+    activationForm.fee_booking_mode = isReseller ? 'off' : 'master';
     activationForm.apply_fee_booking = !isReseller && Boolean(bookingCfg.feature_enabled !== false) && (bookingCfg.default_apply !== false);
-    activationForm.fee_booking_amount = isReseller ? 0 : resolvedBookingDefault;
+    activationForm.fee_booking_amount = '';
 
+    activationForm.fee_survey_mode = (isReseller || isMigratedCust) ? 'off' : 'master';
     activationForm.apply_fee_survey = !isReseller && !isMigratedCust && Boolean(surveyCfg.feature_enabled !== false) && (surveyCfg.default_apply !== false);
-    activationForm.fee_survey_amount = isReseller ? 0 : resolvedSurveyDefault;
+    activationForm.fee_survey_amount = '';
 
-    const installTechs = Array.isArray(customer.technician_schedules)
-        ? customer.technician_schedules.filter(s => s.type === 'installation' && s.technician).map(s => s.technician)
-        : [];
-    const hasCustomTechRate = installTechs.some(t => Number(t.installation_fee) > 0 && Number(t.installation_fee) !== resolvedPasangDefault);
-
+    activationForm.fee_pasang_mode = (isReseller || isMigratedCust) ? 'off' : 'master';
     activationForm.apply_fee_pasang = !isReseller && !isMigratedCust && Boolean(pasangCfg.feature_enabled !== false) && (pasangCfg.default_apply !== false);
-    activationForm.fee_pasang_amount = (isReseller || hasCustomTechRate) ? '' : resolvedPasangDefault;
+    activationForm.fee_pasang_amount = '';
 
     activationPppoeStatus.value = 'idle';
     activationPppoeConflictMessage.value = '';
