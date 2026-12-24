@@ -342,6 +342,8 @@
                                 placeholder="Silakan pilih router di atas untuk memunculkan script konfigurasi..."
                             ></textarea>
                         </div>
+                        <RouterOsScriptDownload :script="generatedScript" :router-id="selectedNasId"
+                            :mode="isForceScript ? 'force' : isFailoverOnly ? 'failover' : 'normal'" />
                     </div>
                 </div>
             </div>
@@ -771,6 +773,7 @@ import axios from 'axios';
 import Swal from 'sweetalert2';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { buildRouterOsScript, defaultRouterOsVersion, getRouterOsProfile, routerOsProfiles } from '@/Utils/routeros-script.mjs';
+import RouterOsScriptDownload from '@/Components/RouterOsScriptDownload.vue';
 import OntRemotePreparationButton from '@/Components/OntRemotePreparationButton.vue';
 import { useSnmpScriptConfig } from '@/Composables/useSnmpScriptConfig';
 
@@ -951,7 +954,6 @@ function generateScript() {
             clientPool: props.clientPool,
             isolirUrl: props.isolirUrl,
             apiPort: nasItem.api_port || 8728,
-            footerTitle: 'DATA UNTUK MENU "DATA ROUTER" VIZBILL:',
             force: isForceScript.value,
             failoverOnly: isFailoverOnly.value,
             snmp: nasItem.noc_protocol === 'snmp' ? scriptSnmpConfig.value : null,

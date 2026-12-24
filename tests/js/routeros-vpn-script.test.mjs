@@ -369,6 +369,7 @@ test('force direct-IP mode rebuilds RADIUS without adding an unwanted VPN client
     const script = generate('Routers', 'buildRouterScript', 'generatedRouterScript', 'v7-modern', { vpn: { enabled: false } }, true);
     assert.match(script, /\/radius add address=139\.190\.109\.74/);
     assert.doesNotMatch(script, /\/interface ovpn-client add/);
+    assert.doesNotMatch(script, /\/interface (ovpn-client|sstp-client|l2tp-client) remove|\/system scheduler remove|\/ip route remove/);
 });
 
 test('Force Script UI is pale red, explicit, and has a visible disruption warning on both pages', () => {

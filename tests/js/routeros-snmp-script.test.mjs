@@ -76,6 +76,11 @@ test('actual normal and force output uses a direct outer block, never quoted ins
         const executableLines = source.split('\n').filter(line => line.trim() && !line.trimStart().startsWith('#'));
         assert.equal(executableLines[0], '{');
         assert.equal(executableLines.at(-1), '}');
+        assert.equal(executableLines.filter(line => line === '{').length, 1, 'Force must not nest the entire Normal installer');
+        for (const variable of ['vizbillSnmpRos', 'vizbillSnmpIds', 'vizbillSnmpV6', 'vizbillOntNatIds', 'vizbillOntReady']) {
+            assert.equal(source.split(':local ' + variable + ' ').length - 1, 1, `${variable} is checked once in a shared scope`);
+        }
+        assert.equal(source.split('VIZBILL: konfigurasi selesai.').length - 1, 1);
         assert.doesNotMatch(source, /vizbillInstaller|^\s*".*(?: \.|;)\s*$/m);
         assert.doesNotMatch(source, /^\s*"/m, 'Quoted source fragments must never be pasted as commands');
         assert.match(source, /# VIZBILL SNMP DIRECT BLOCK/);

@@ -22,8 +22,22 @@ for(const osVersion of ['universal','v6-legacy','v6-modern','v6','v7-legacy','v7
  assert.ok(s.includes('comment="Vizbill ONT"'));
  assert.equal(s.split('to-addresses=192.0.2.1 to-ports=80 disabled=yes comment="Vizbill ONT"').length-1,2); // addFirst branches
  assert.ok(s.indexOf('rule Vizbill ONT duplikat')<s.indexOf('/system identity set'));
+ assert.equal(s.split(':local vizbillOntNatIds ').length-1,1);
+ const duplicateGuard=s.split('\n').find(line=>line.includes('rule Vizbill ONT duplikat'));
+ assert.match(duplicateGuard,/:set vizbillOntReady false; :put "PERINGATAN:/);
+ assert.doesNotMatch(duplicateGuard,/:error/);
+ assert.match(s,/:if \(\$vizbillOntReady\) do=\{\n:if \(\[:len \$vizbillOntNatIds\] = 0\) do=/);
+ assert.match(s,/konfigurasi selesai dengan peringatan\. Remote ONT BELUM siap/);
+ assert.doesNotMatch(s,/\/ip firewall nat (?:set|remove|rem) \$vizbillOntNatIds/);
  assert.doesNotMatch(s,/\/ip firewall nat remove \[find comment="Vizbill ONT"\]/);
  if(force)assert.ok(s.indexOf('berbeda dari standar')<s.indexOf('### HAPUS HANYA'));
+});
+
+test('standalone ONT preparation still refuses conflicting rules instead of reporting success',()=>{
+ const s=buildOntRemoteNatScript();
+ assert.match(s,/:error "Script dibatalkan: rule Vizbill ONT duplikat/);
+ assert.match(s,/:error "Script dibatalkan: rule Vizbill ONT berbeda dari standar/);
+ assert.doesNotMatch(s,/PERINGATAN:|konfigurasi selesai/);
 });
 test('failover-only does not introduce a NAT/firewall change',()=>{
  const s=buildRouterOsScript({nasItem:nas,osVersion:'v6',serverIp:'139.190.109.74',failoverOnly:true,vpn:{enabled:true,gateway:'10.9.0.1',endpoints:['139.190.109.74','157.66.140.17']}});

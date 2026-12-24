@@ -34,7 +34,10 @@ feature remains opt-in and initially disabled. It does not change WebFig's port
 or affect DHCP, PPPoE or VPN. Port 8088 avoids WebFig's default port; audit existing
 services, forwarding and firewall rules for any other use of 8088.
 
-Duplicate rules or an existing comment with a different definition abort before
+Duplicate rules or an existing comment with a different definition cause Normal
+and Force installers to warn and skip only ONT preparation. Their final output
+explicitly reports that remote ONT is not ready; the API/RADIUS/SNMP installation
+can continue. Standalone ONT preparation still aborts on these conflicts before
 writes. Reinstall and Force preserve an existing managed rule's target/disabled
 state; neither deletes it. The previous built-in `VIZBILL-ONT-ADMINS` ACL is accepted
 for migration but cleared only on a validated application open action. Custom

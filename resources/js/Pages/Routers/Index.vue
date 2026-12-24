@@ -889,6 +889,8 @@
                         <strong>Watchdog Backup PPPoE &amp; Hotspot Lokal:</strong> mengecek koneksi ke server RADIUS setiap 30 detik. Jika 3x gagal berturut-turut, PPPoE secret &amp; Hotspot user bertanda <code>VIZBILL-BACKUP:AKTIF</code> diaktifkan; akun terisolir (<code>VIZBILL-BACKUP:ISOLIR</code>) tetap terkunci. Saat RADIUS pulih (3x cek sukses), backup lokal dinonaktifkan kembali dan sesi lokal di-reconnect ke RADIUS.
                     </div>
                     <!-- Script Textarea -->
+                    <RouterOsScriptDownload :script="generatedRouterScript" :router-id="activeScriptRouter?.nas_id"
+                        :mode="isForceScript ? 'force' : isFailoverOnly ? 'failover' : isBackupWatchdogScript ? 'watchdog' : 'normal'" />
                     <div class="relative">
                         <textarea 
                             :value="generatedRouterScript" 
@@ -951,6 +953,7 @@ import axios from 'axios';
 import Swal from 'sweetalert2';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { buildRouterOsScript, buildRadiusBackupWatchdogScript, defaultRouterOsVersion, getRouterOsProfile, routerOsProfiles } from '@/Utils/routeros-script.mjs';
+import RouterOsScriptDownload from '@/Components/RouterOsScriptDownload.vue';
 import OntRemotePreparationButton from '@/Components/OntRemotePreparationButton.vue';
 import { useSnmpScriptConfig } from '@/Composables/useSnmpScriptConfig';
 
@@ -1315,7 +1318,6 @@ function buildRouterScript() {
             clientPool: props.clientPool,
             isolirUrl: props.isolirUrl,
             apiPort: routerItem.api_port || 8728,
-            footerTitle: 'KREDENSI AKSES API VIZBILL:',
             force: isForceScript.value,
             failoverOnly: isFailoverOnly.value,
             snmp: routerItem.noc_protocol === 'snmp' ? scriptSnmpConfig.value : null,

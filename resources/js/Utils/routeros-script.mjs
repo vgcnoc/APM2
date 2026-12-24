@@ -139,11 +139,15 @@ function addOntNatFirst(menu, settings) {
     return `:if ([:len ${existing}] > 0) do={ ${menu} add ${settings} place-before=[:pick ${existing} 0] } else={ ${menu} add ${settings} };`;
 }
 
-function ontRemoteNatPreflight() {
+function ontRemoteNatPreflight({ strict = true } = {}) {
+    const conflict = reason => strict
+        ? ':error ' + quote('Script dibatalkan: ' + reason + '. Belum ada perubahan.')
+        : ':set vizbillOntReady false; :put ' + quote('PERINGATAN: ' + reason + '. Persiapan ONT dilewati; periksa NAT di Winbox.');
     return [
         ':local vizbillOntNatIds [/ip firewall nat find where comment="Vizbill ONT"];',
-        ':if ([:len $vizbillOntNatIds] > 1) do={ :error "Script dibatalkan: rule Vizbill ONT duplikat. Belum ada perubahan." };',
-        ':if ([:len $vizbillOntNatIds] = 1) do={ :if (([/ip firewall nat get $vizbillOntNatIds chain] != "dstnat") || ([/ip firewall nat get $vizbillOntNatIds action] != "dst-nat") || ([/ip firewall nat get $vizbillOntNatIds protocol] != "tcp") || ([/ip firewall nat get $vizbillOntNatIds dst-port] != "8088") || ([/ip firewall nat get $vizbillOntNatIds to-ports] != "80") || ([/ip firewall nat get $vizbillOntNatIds dst-address-type] != "local") || (([/ip firewall nat get $vizbillOntNatIds src-address-list] != "") && ([/ip firewall nat get $vizbillOntNatIds src-address-list] != "VIZBILL-ONT-ADMINS"))) do={ :error "Script dibatalkan: rule Vizbill ONT berbeda dari standar. Periksa manual; belum ada perubahan." } };',
+        ':local vizbillOntReady true;',
+        ':if ([:len $vizbillOntNatIds] > 1) do={ ' + conflict('rule Vizbill ONT duplikat') + ' };',
+        ':if ([:len $vizbillOntNatIds] = 1) do={ :if (([/ip firewall nat get $vizbillOntNatIds chain] != "dstnat") || ([/ip firewall nat get $vizbillOntNatIds action] != "dst-nat") || ([/ip firewall nat get $vizbillOntNatIds protocol] != "tcp") || ([/ip firewall nat get $vizbillOntNatIds dst-port] != "8088") || ([/ip firewall nat get $vizbillOntNatIds to-ports] != "80") || ([/ip firewall nat get $vizbillOntNatIds dst-address-type] != "local") || (([/ip firewall nat get $vizbillOntNatIds src-address-list] != "") && ([/ip firewall nat get $vizbillOntNatIds src-address-list] != "VIZBILL-ONT-ADMINS"))) do={ ' + conflict('rule Vizbill ONT berbeda dari standar') + ' } };',
     ];
 }
 
@@ -153,9 +157,11 @@ function ontRemoteNatBody() {
         '# Rule baru NONAKTIF. 192.0.2.1 hanya placeholder, bukan IP pelanggan.',
         '# Tanpa batasan IP sumber. Mode publik dapat diakses siapa saja selama remote dibuka.',
         '# Aksi remote mengikuti IP VPN/NAS, memverifikasi sesi, lalu mengisi dst-address dan to-addresses.',
+        ':if ($vizbillOntReady) do={',
         ':if ([:len $vizbillOntNatIds] = 0) do={',
         '  ' + addOntNatFirst('/ip firewall nat', 'chain=dstnat action=dst-nat protocol=tcp dst-port=8088 dst-address-type=local to-addresses=192.0.2.1 to-ports=80 disabled=yes comment="Vizbill ONT"'),
         '} else={ :put "Vizbill ONT sudah ada: tujuan dan status rule dipertahankan. Jalur dan ACL bawaan lama disesuaikan saat aksi remote aplikasi." };',
+        '};',
     ];
 }
 
@@ -429,7 +435,6 @@ export function buildRouterOsScript({
     clientPool,
     isolirUrl,
     apiPort,
-    footerTitle = 'KREDENSI AKSES API VIZBILL:',
     force = false,
     failoverOnly = false,
     snmp = null,
@@ -473,14 +478,12 @@ export function buildRouterOsScript({
     ];
 
     const L = [];
-    L.push(`# COPY PASTE ALL SCRIPTS TO THE NEW MIKROTIK TERMINAL`);
     L.push(`# VIZBILL RADIUS - ${osProfile.label} - Router: ${name}`);
-    L.push(`# ${osProfile.note}`);
-    L.push(`# Periksa versi router dengan /system resource print; pilih Otomatis untuk deteksi cerdas v6 & v7.`);
-    L.push(`#############################################################`);
+    if (osProfile.experimental) L.push(`# ${osProfile.note}`);
+    L.push('# Simpan backup; jalankan seluruh script via Winbox lokal/MAC atau import file .rsc.');
     L.push('{');
     L.push(...snmpSection.preflight);
-    L.push(...ontRemoteNatPreflight());
+    L.push(...ontRemoteNatPreflight({ strict: false }));
     L.push(`/system identity set name=${quote(name)};`);
     L.push(`/ip dns set allow-remote-requests=yes;`);
     L.push(``);
@@ -591,16 +594,9 @@ export function buildRouterOsScript({
     }
 
     L.push(...snmpSection.commands);
-    L.push(`#############################################################`);
-    L.push(`# ${footerTitle}`);
-    L.push(`#   Host API      : ${vpnOn ? nasItem.vpn_ip + ' (IP OpenVPN)' : (nasItem.nasname || '(IP router)')}`);
-    L.push(`#   Port API      : ${resolvedApiPort}`);
-    L.push(`#   Username API  : ${rosEscape(apiUser)}`);
-    L.push(`#   Password API  : ${rosEscape(apiPass)}`);
-
-    L.push(':put "VIZBILL: konfigurasi selesai. Jalankan Cek Koneksi di aplikasi.";');
+    L.push(':if ($vizbillOntReady) do={ :put "VIZBILL: konfigurasi selesai. Jalankan Cek Koneksi di aplikasi." } else={ :put "VIZBILL: konfigurasi selesai dengan peringatan. Remote ONT BELUM siap; rapikan rule Vizbill ONT di Winbox." };');
     L.push('}');
-    const script = L.join('\n');
+    const script = L.filter(line => line.trim()).join('\n');
     if (force) return buildForceRouterScript({ script, nas: nasItem, osVersion, snmp });
     return script;
 }
@@ -608,7 +604,7 @@ export function buildRouterOsScript({
 // Force rebuild reserved integration entries only. Subscriber accounts and
 // profile/pool bindings are preserved; preflight errors stop the outer block.
 export function buildForceRouterScript({ script, nas, osVersion, snmp = null }) {
-    const profile = getRouterOsProfile(osVersion);
+    getRouterOsProfile(osVersion);
     const apiUser = String(nas.api_user || 'VIZBILLAPI');
     if (!script?.trim() || !nas.api_password || !nas.secret) {
         throw new Error('Kredensial API dan secret RADIUS harus lengkap sebelum membuat Force Script.');
@@ -631,7 +627,17 @@ export function buildForceRouterScript({ script, nas, osVersion, snmp = null }) 
         .replace(/\\"/g, '"')
         .replace(/\\\\/g, '\\');
 
-    const body = script.replace(/\r\n/g, '\n').split('\n')
+    // Reuse one outer scope and one preflight. Wrapping the entire normal
+    // installer previously duplicated all checks and nested its local variables.
+    const lines = script.replace(/\r\n/g, '\n').split('\n').filter(line => line.trim());
+    const blockStart = lines.indexOf('{');
+    const preflight = [...buildSnmpSection({ snmp, osVersion }).preflight, ...ontRemoteNatPreflight({ strict: false })];
+    if (blockStart < 0 || lines.at(-1) !== '}'
+        || preflight.some((line, i) => lines[blockStart + 1 + i] !== line)) {
+        throw new Error('Format sumber Force Script tidak sesuai. Buat ulang Script Normal dahulu.');
+    }
+    const vpnOn = script.includes('/interface ovpn-client add ');
+    const body = lines.slice(blockStart + 1 + preflight.length, -1)
         .filter(line => {
             const trimmed = line.trim();
             const parseWrap = /^\[\[:parse "(.+)"\]\]$/.exec(trimmed);
@@ -662,12 +668,13 @@ export function buildForceRouterScript({ script, nas, osVersion, snmp = null }) 
         ':if (!($vizbillRosVersion ~ ' + quote(versionPattern) + ')) do={ :error "FORCE dibatalkan: kelompok RouterOS tidak sesuai. Belum ada konfigurasi yang dihapus." };',
         ':local vizbillApiIds [/user find name=' + quote(apiUser) + '];',
         ':if ([:len $vizbillApiIds] > 0) do={ :if ([/user get $vizbillApiIds group] != "VIZBILL-API") do={ :error "FORCE dibatalkan: akun API yang sama bukan milik grup VIZBILL-API. Belum ada konfigurasi yang dihapus." } };',
-        ...buildSnmpSection({ snmp, osVersion }).preflight,
-        ...ontRemoteNatPreflight(),
+        ...preflight,
         '### HAPUS HANYA ENTRI INTEGRASI DENGAN NAMA/KOMENTAR KHUSUS VIZBILL ###',
-        '/system scheduler remove [find name="vizbillfailovervpn"];',
-        '/ip route remove [find comment="STATIC ROUTE BY VIZBILL"];',
-        ...['ovpn-client', 'sstp-client', 'l2tp-client'].map(menu => '/interface ' + menu + ' remove [find name~' + vpnNames + '];'),
+        ...(vpnOn ? [
+            '/system scheduler remove [find name="vizbillfailovervpn"];',
+            '/ip route remove [find comment="STATIC ROUTE BY VIZBILL"];',
+            ...['ovpn-client', 'sstp-client', 'l2tp-client'].map(menu => '/interface ' + menu + ' remove [find name~' + vpnNames + '];'),
+        ] : []),
         ':if ([:len $vizbillApiIds] > 0) do={ /user remove $vizbillApiIds };',
         '/radius remove [find comment="VIZBILLRADIUS"];',
         '/ip proxy access remove [find comment="DENY OTHER THAN THE ISOLIR IP THAT GOES TO THE WEB PROXY BY VIZBILL"];',
@@ -676,7 +683,6 @@ export function buildForceRouterScript({ script, nas, osVersion, snmp = null }) 
         '/ip firewall address-list remove [find list="VIZBILLBYPASS"];',
         '### PASANG KONFIGURASI TERBARU; PERTAHANKAN RELASI PROFIL PELANGGAN ###',
         ...body,
-        ':put "VIZBILL Force Script selesai. Periksa status VPN dan RADIUS.";',
         '}',
     ].join('\n');
     return forceScript;
