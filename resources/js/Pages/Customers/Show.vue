@@ -5817,6 +5817,11 @@ const checkActiveHotspotUser = () => {
             });
             const res = await fetch(`/onts/check-hotspot-user?${params.toString()}`, { headers: { Accept: 'application/json' } });
             const data = await res.json();
+            if (!res.ok || typeof data?.available !== 'boolean') {
+                activeHotspotStatus.value = '';
+                activeHotspotMessage.value = '';
+                return;
+            }
             activeHotspotStatus.value = data.available ? 'available' : 'duplicate';
             activeHotspotMessage.value = data.message || '';
         } catch (e) {
@@ -7260,6 +7265,11 @@ const checkEditActHotspotUser = () => {
             });
             const res = await fetch(`/onts/check-hotspot-user?${params.toString()}`, { headers: { Accept: 'application/json' } });
             const data = await res.json();
+            if (!res.ok || typeof data?.available !== 'boolean') {
+                editActHotspotStatus.value = '';
+                editActHotspotMessage.value = '';
+                return;
+            }
             editActHotspotStatus.value = data.available ? 'available' : 'duplicate';
             editActHotspotMessage.value = data.message || '';
         } catch (e) {

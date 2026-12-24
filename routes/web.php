@@ -374,21 +374,21 @@ Route::middleware(['auth'])->group(function () {
         // Monitoring Kapasitas ODC & ODP
         Route::middleware(['permission:menu_network_capacity|menu_network_odc|menu_network_odp|menu_customers_booking'])->get('network/capacity-monitoring', [\App\Http\Controllers\CapacityMonitoringController::class, 'index'])->name('network.capacity-monitoring');
 
+        // Helper PPPoE & Hotspot Credential Generator/Checker (WAJIB sebelum resource onts/{ont} agar tidak tertangkap sebagai ID ONT)
+        Route::middleware(['company_module:customers|network|network_data|vouchers', 'permission:menu_network_ont|menu_customers_installed|menu_customers_activation|menu_customers_booking|menu_customers_active|customers_active_edit|menu_customers_all|customers_all_edit|customers_activation_activate|menu_vouchers'])->group(function () {
+            Route::get('onts/generate-pppoe', [OntController::class, 'generatePppoe'])->name('onts.generate-pppoe');
+            Route::get('onts/check-pppoe-user', [OntController::class, 'checkPppoeUser'])->name('onts.check-pppoe-user');
+            Route::get('onts/check-hotspot-user', [OntController::class, 'checkHotspotUser'])->name('onts.check-hotspot-user');
+        });
+
         Route::middleware(['permission:menu_network_ont|menu_customers_installed|menu_customers_activation'])->group(function () {
             Route::post('onts/update-pppoe-settings', [OntController::class, 'updatePppoeSettings'])->name('onts.update-pppoe-settings');
             Route::post('onts/bulk-destroy', [OntController::class, 'bulkDestroy'])->name('onts.bulk-destroy');
-            Route::resource('onts', OntController::class)->except(['create', 'edit']);
-            Route::post('onts/{ont}/update', [OntController::class, 'update'])->name('onts.update.post');
-            Route::post('onts/{ont}/delete', [OntController::class, 'destroy'])->name('onts.destroy.post');
+            Route::resource('onts', OntController::class)->except(['create', 'edit'])->whereNumber('ont');
+            Route::post('onts/{ont}/update', [OntController::class, 'update'])->whereNumber('ont')->name('onts.update.post');
+            Route::post('onts/{ont}/delete', [OntController::class, 'destroy'])->whereNumber('ont')->name('onts.destroy.post');
         });
         Route::middleware(['permission:menu_network_find_onu'])->get('find-onu', [OntController::class, 'findOnu'])->name('find-onu.index');
-    });
-
-    // Helper PPPoE & Hotspot Credential Generator/Checker (dibutuhkan modul Pelanggan, Aktivasi, maupun Jaringan)
-    Route::middleware(['company_module:customers|network|network_data|vouchers', 'permission:menu_network_ont|menu_customers_installed|menu_customers_activation|menu_customers_booking|menu_vouchers'])->group(function () {
-        Route::get('onts/generate-pppoe', [OntController::class, 'generatePppoe'])->name('onts.generate-pppoe');
-        Route::get('onts/check-pppoe-user', [OntController::class, 'checkPppoeUser'])->name('onts.check-pppoe-user');
-        Route::get('onts/check-hotspot-user', [OntController::class, 'checkHotspotUser'])->name('onts.check-hotspot-user');
     });
 
     // Smart GIS Map & Topologi Jaringan (Tersedia untuk modul network, network_data, dan radar_tikor)
