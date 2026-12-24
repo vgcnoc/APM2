@@ -133,6 +133,28 @@ function quote(value) {
     return '"' + rosEscape(value) + '"';
 }
 
+// Keep installer commands as quoted data until the whole program compiles.
+// A terminal parse error must not leave subsequent pasted commands executable.
+function compileSnmpInstaller(script) {
+    const fragments = script.replace(/\r\n/g, '\n').split('\n').flatMap(line => {
+        const chars = Array.from(line + '\n');
+        const parts = [];
+        // Bound individual quoted literals, including long scheduler payloads.
+        for (let at = 0; at < chars.length; at += 256) parts.push(quote(chars.slice(at, at + 256).join('')));
+        return parts;
+    });
+    return [
+        '# VIZBILL SNMP INSTALLER - PASTE SELURUH BLOK; JANGAN POTONG ATAU EDIT ISINYA',
+        '# Seluruh source dikompilasi sebelum dijalankan. Kredensial tetap rahasia.',
+        '{',
+        ':local vizbillInstaller [:parse (',
+        ...fragments.map((part, index) => part + (index < fragments.length - 1 ? ' .' : '')),
+        ')];',
+        '$vizbillInstaller;',
+        '}',
+    ].join('\n');
+}
+
 // ONT preparation must also work on an empty NAT table and retain Hotspot rules.
 function addOntNatFirst(menu, settings) {
     const existing = `[${menu} find where dynamic=no]`;
@@ -378,14 +400,16 @@ export function buildSnmpSection({ snmp, osVersion = defaultRouterOsVersion }) {
     const list = 'VIZBILL-SNMP-COLLECTORS';
     const filter = (menu, comment, conditions) => `:if ([:len [${menu} find comment=${quote(comment)}]] = 0) do={ ${menu} add ${conditions} comment=${quote(comment)} } else={ ${menu} set [find comment=${quote(comment)}] ${conditions} disabled=no }; ${menu} move [find comment=${quote(comment)}] 0;`;
     const v6Drop = filter('/ipv6 firewall filter', 'VIZBILL SNMP BLOCK IPv6', 'chain=input action=drop protocol=udp dst-port=161');
+    const supportedRos6Pattern = '^6[.](4[6-9]|[5-9][0-9]|[1-9][0-9][0-9]+)([.]|[a-z]| |$)';
+    const sha256Ros7Pattern = '^7[.](2[5-9]|[3-9][0-9]|[1-9][0-9][0-9]+)([.]|[a-z]| |$)';
     const preflight = [
         '### PREFLIGHT SNMPv3 - SEBELUM PERUBAHAN KONFIGURASI ###',
         ':local vizbillSnmpRos [/system resource get version];',
-        ':if (($vizbillSnmpRos ~ "^6[.]") && (!($vizbillSnmpRos ~ "^6[.](4[6-9]|[5-9][0-9]|[1-9][0-9][0-9]+)([.]|[a-z]| |$)"))) do={ :error "Generator SNMP memerlukan ROS 6.46+ atau v7; upgrade atau konfigurasi SNMP manual." };',
+        ':if (($vizbillSnmpRos ~ "^6[.]") && (!($vizbillSnmpRos ~ ' + quote(supportedRos6Pattern) + '))) do={ :error "Generator SNMP memerlukan ROS 6.46+ atau v7; upgrade atau konfigurasi SNMP manual." };',
         ':if ([:len [/interface find name=' + quote(snmp.interface) + ']] = 0) do={ :error "SNMP dibatalkan: interface uplink tidak ditemukan. Perbaiki nama interface di aplikasi." };',
         ...(snmp.auth_protocol === 'SHA256' ? [
             ':local vizbillSnmpVersion [/system resource get version];',
-            ':if (!(($vizbillSnmpVersion ~ "^7[.](2[5-9]|[3-9][0-9]|[1-9][0-9][0-9]+)([.]|[a-z]| |$)") || ($vizbillSnmpVersion ~ "^[89][.]"))) do={ :error "SNMP SHA256 memerlukan ROS 7.25+. Pilih SHA/SHA1 di Edit Router untuk versi lama." };',
+            ':if (!(($vizbillSnmpVersion ~ ' + quote(sha256Ros7Pattern) + ') || ($vizbillSnmpVersion ~ "^[89][.]"))) do={ :error "SNMP SHA256 memerlukan ROS 7.25+. Pilih SHA/SHA1 di Edit Router untuk versi lama." };',
         ] : []),
         ':local vizbillSnmpIds [/snmp community find name=' + quote(snmp.username) + '];',
         ':if ([:len $vizbillSnmpIds] > 1) do={ :error "SNMP dibatalkan: username community duplikat." };',
@@ -598,7 +622,8 @@ export function buildRouterOsScript({
     L.push(':put "VIZBILL: konfigurasi selesai. Jalankan Cek Koneksi di aplikasi.";');
     L.push('}');
     const script = L.join('\n');
-    return force ? buildForceRouterScript({ script, nas: nasItem, osVersion, snmp }) : script;
+    if (force) return buildForceRouterScript({ script, nas: nasItem, osVersion, snmp });
+    return snmp?.enabled ? compileSnmpInstaller(script) : script;
 }
 
 // Force rebuild reserved integration entries only. Subscriber accounts and
@@ -649,7 +674,7 @@ export function buildForceRouterScript({ script, nas, osVersion, snmp = null }) 
         });
     const versionPattern = getVersionGuardPattern(osVersion);
     const vpnNames = quote('^VIZBILL-VPN-([0-9]+|BACKUP-L2TP)$');
-    return [
+    const forceScript = [
         '# FORCE SCRIPT VIZBILL - HAPUS ENTRI INTEGRASI LAMA DAN PASANG KONFIGURASI BARU',
         '# Simpan backup dahulu. Jalankan via Winbox lokal/MAC, bukan melalui VPN yang akan diganti.',
         '# VPN/RADIUS dapat terputus sementara. Akun pelanggan tidak dihapus; profil/pool diperbarui di tempat.',
@@ -675,6 +700,7 @@ export function buildForceRouterScript({ script, nas, osVersion, snmp = null }) 
         ':put "VIZBILL Force Script selesai. Periksa status VPN dan RADIUS.";',
         '}',
     ].join('\n');
+    return snmp?.enabled ? compileSnmpInstaller(forceScript) : forceScript;
 }
 
 /**
