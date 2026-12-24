@@ -70,7 +70,12 @@ class GenerateInvoices extends Command
             $globalBillingType = $companyCfg['billing_type'];
             $globalTaxPpn = $companyCfg['tax_ppn'];
             $calendarIssueDay = $companyCfg['issue_day'];
-            $dueDateTime = $companyCfg['due_date_time'];
+            $dueDateTime = in_array($customer->isolate_mode, ['due_days', 'fixed_date'], true)
+                ? $isolationSchedule->forIssueDate(
+                    $today,
+                    $isolationSchedule->settingsForCustomer($customer, $customer->company_id ?: null)
+                )->setTimezone($billingTimezone)
+                : $companyCfg['due_date_time'];
 
             // Evaluasi siklus penagihan pelanggan: custom per pelanggan atau ikut default perusahaan
             $customerCycle = $customer->billing_cycle ?: 'default';

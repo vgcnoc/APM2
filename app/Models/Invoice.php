@@ -152,9 +152,12 @@ class Invoice extends Model
             if (!$invoice->is_reseller_balance && $invoice->issued_date
                 && (!$invoice->exists || $invoice->isDirty('issued_date') || !$invoice->isolation_at)) {
                 $isolationSvc = app(\App\Services\BillingIsolationSchedule::class);
+                $cust = $invoice->relationLoaded('customer')
+                    ? $invoice->customer
+                    : ($invoice->customer_id ? \App\Models\Customer::withoutGlobalScopes()->find($invoice->customer_id) : null);
                 $invoice->isolation_at = $isolationSvc->forIssueDate(
                     $invoice->issued_date,
-                    $isolationSvc->settings($invoice->company_id ?: null)
+                    $isolationSvc->settingsForCustomer($cust, $invoice->company_id ?: null)
                 );
             }
             if ($invoice->exists && $invoice->isDirty('amount') && $invoice->amount > 0) {

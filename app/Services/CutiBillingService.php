@@ -383,7 +383,7 @@ class CutiBillingService
             $monthlyBase,
             $daysUsed,
             $daysInMonth,
-            Setting::get('prorata_formula', 'exact_days'),
+            $customer->effectiveProrataFormula(),
         );
 
         $globalTaxPpn = (float) Setting::get('tax_ppn', '0');

@@ -223,6 +223,15 @@
                                 <span v-if="!(row.is_reseller && !row.package) && row.service_status !== 'free_home'" :class="['px-1.5 py-0.5 rounded text-[10px] font-semibold border', row.billing_type === 'pascabayar' ? 'bg-purple-50 text-purple-700 border-purple-200' : 'bg-blue-50 text-blue-700 border-blue-200']">
                                     {{ row.billing_type === 'pascabayar' ? 'Pascabayar' : 'Prabayar' }}
                                 </span>
+                                <span v-if="row.billing_cycle && row.billing_cycle !== 'default'" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                                    {{ row.billing_cycle === 'anniversary' ? 'Tgl Aktivasi' : (row.billing_cycle === 'custom_date' ? `Tgl ${row.billing_day || 1}` : 'Kalender') }}
+                                </span>
+                                <span v-if="row.isolate_mode === 'due_days'" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                                    Isolir H+{{ row.isolate_days ?? 3 }} ({{ row.isolate_time || '00:00' }})
+                                </span>
+                                <span v-else-if="row.isolate_mode === 'fixed_date'" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                                    Isolir Tgl {{ row.isolate_day ?? 12 }} ({{ row.isolate_time || '00:00' }})
+                                </span>
                             </div>
                             <p v-if="row.service_status === 'berbayar' && (row.base_amount || row.package?.price)" class="text-[11px] text-slate-500 font-medium">
                                 {{ formatRupiah(row.base_amount || row.package?.price) }} / bln
@@ -856,67 +865,78 @@
                             </div>
                         </div>
 
-                        <!-- Siklus Penagihan Invoice (Ditiadakan jika Free Home atau Reseller Voucher) -->
-                        <div v-if="!isResellerVoucher && activationForm.service_status !== 'free_home'" class="bg-gray-50 p-4 rounded-xl border border-gray-200 space-y-3">
-                            <div class="flex items-center justify-between">
+                        <!-- Siklus Penagihan & Timeline Jadwal Isolir Per Pelanggan (Ditiadakan jika Free Home atau Reseller Voucher) -->
+                        <div v-if="!isResellerVoucher && activationForm.service_status !== 'free_home'" class="bg-gray-50 p-4 rounded-xl border border-gray-200 space-y-4">
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
                                 <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider flex items-center gap-1.5">
                                     <svg class="w-4 h-4 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
-                                    Siklus Penagihan Invoice <span class="text-red-500">*</span>
+                                    Siklus Penagihan &amp; Jadwal Isolir <span class="text-red-500">*</span>
                                 </label>
-                                <span class="text-[11px] text-purple-700 bg-purple-100/70 px-2 py-0.5 rounded-md font-semibold">
-                                    Default: {{ formatBillingName(defaultBillingType) }}
+                                <span class="text-[10.5px] text-purple-700 bg-purple-100/70 px-2 py-0.5 rounded-md font-semibold">
+                                    Default: {{ defaultBillingCycle === 'anniversary' ? 'Tgl Aktivasi' : 'Kalender' }} &bull; {{ formatBillingName(defaultBillingType) }}
                                 </span>
                             </div>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <label :class="['relative flex flex-col p-3 rounded-xl border cursor-pointer transition-all', activationForm.billing_type === 'prabayar' ? 'border-purple-600 bg-purple-50/50 ring-1 ring-purple-600' : 'border-gray-200 bg-white hover:border-gray-300']">
-                                    <input type="radio" value="prabayar" v-model="activationForm.billing_type" class="sr-only">
-                                    <div class="flex items-center justify-between mb-1">
-                                        <span class="text-xs font-bold" :class="activationForm.billing_type === 'prabayar' ? 'text-purple-900' : 'text-gray-900'">Prabayar</span>
-                                        <div :class="['w-4 h-4 rounded-full border flex items-center justify-center', activationForm.billing_type === 'prabayar' ? 'border-purple-600 bg-purple-600' : 'border-gray-300']">
-                                            <div v-if="activationForm.billing_type === 'prabayar'" class="w-1.5 h-1.5 bg-white rounded-full"></div>
-                                        </div>
-                                    </div>
-                                    <span class="text-[10px] text-gray-500">Bayar dulu baru pakai (Full 1 bulan di muka)</span>
-                                </label>
-                                
-                                <label :class="['relative flex flex-col p-3 rounded-xl border cursor-pointer transition-all', activationForm.billing_type === 'pascabayar' ? 'border-purple-600 bg-purple-50/50 ring-1 ring-purple-600' : 'border-gray-200 bg-white hover:border-gray-300']">
-                                    <input type="radio" value="pascabayar" v-model="activationForm.billing_type" class="sr-only">
-                                    <div class="flex items-center justify-between mb-1">
-                                        <span class="text-xs font-bold" :class="activationForm.billing_type === 'pascabayar' ? 'text-purple-900' : 'text-gray-900'">Pasca Bayar</span>
-                                        <div :class="['w-4 h-4 rounded-full border flex items-center justify-center', activationForm.billing_type === 'pascabayar' ? 'border-purple-600 bg-purple-600' : 'border-gray-300']">
-                                            <div v-if="activationForm.billing_type === 'pascabayar'" class="w-1.5 h-1.5 bg-white rounded-full"></div>
-                                        </div>
-                                    </div>
-                                    <span class="text-[10px] text-gray-500">Pakai dulu baru bayar (Postpaid)</span>
-                                </label>
-                            </div>
 
-                            <!-- Pilihan Siklus Tanggal Tagihan (Billing Cycle) -->
-                            <div class="space-y-1.5 pt-1">
-                                <div class="flex items-center justify-between">
-                                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider">
-                                        Siklus Tanggal Tagihan
-                                    </label>
-                                    <span class="text-[10px] text-purple-700 bg-purple-100/70 px-2 py-0.5 rounded-md font-semibold">
-                                        Default: {{ defaultBillingCycle === 'anniversary' ? 'Sesuai Tgl Aktivasi' : 'Kalender Serentak' }}
-                                    </span>
-                                </div>
-                                <select v-model="activationForm.billing_cycle" class="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:ring-2 focus:ring-purple-500 shadow-sm">
-                                    <option value="default">Ikuti Default Sistem ({{ defaultBillingCycle === 'anniversary' ? 'Sesuai Tgl Aktivasi' : 'Kalender Serentak' }})</option>
-                                    <option value="anniversary">Sesuai Tanggal Aktivasi (Anniversary)</option>
-                                    <option value="calendar">Siklus Kalender (Tanggal Serentak)</option>
-                                    <option value="custom_date">Pilih Tanggal Khusus Sendiri</option>
+                            <!-- 1. Mode Penentuan Tanggal Tagihan -->
+                            <div class="space-y-1.5">
+                                <label class="block text-[11px] font-bold text-slate-700">1. Mode Penentuan Tanggal Tagihan (Billing Cycle)</label>
+                                <select v-model="activationForm.billing_cycle" class="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:ring-2 focus:ring-purple-500 shadow-sm font-medium">
+                                    <option value="default">Ikuti Default Perusahaan ({{ defaultBillingCycle === 'anniversary' ? 'Sesuai Tanggal Aktivasi' : `Tanggal Serentak / Kalender Tgl ${page.props.billingSettings?.invoice_issue_date || 1}` }})</option>
+                                    <option value="anniversary">Sesuai Tanggal Aktivasi (Anniversary — Flat 1 Bulan Penuh)</option>
+                                    <option value="calendar">Tanggal Serentak / Kalender (Tgl {{ page.props.billingSettings?.invoice_issue_date || 1 }} tiap bulan)</option>
+                                    <option value="custom_date">Pilih Tanggal Khusus Sendiri (1–28 tiap bulan)</option>
                                 </select>
-                                <div v-if="activationForm.billing_cycle === 'custom_date'" class="flex items-center gap-2 mt-2 p-2.5 bg-purple-50/50 border border-purple-200 rounded-xl">
-                                    <span class="text-xs text-purple-900 font-medium">Tanggal Tagihan Rutin:</span>
-                                    <input type="number" v-model="activationForm.billing_day" min="1" max="28" class="w-20 px-2.5 py-1 text-xs border border-purple-300 rounded-lg focus:ring-purple-500 font-bold text-purple-800 bg-white" placeholder="1-28" />
-                                    <span class="text-xs text-purple-700">tiap bulan</span>
+                                <div v-if="activationForm.billing_cycle === 'custom_date'" class="flex items-center justify-between gap-2 mt-2 p-2.5 bg-purple-50/60 border border-purple-200 rounded-xl">
+                                    <span class="text-xs text-purple-900 font-semibold">Tanggal Terbit Invoice Rutin:</span>
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="text-[11px] text-purple-700">Tgl</span>
+                                        <input type="number" v-model.number="activationForm.billing_day" min="1" max="28" required class="w-20 px-2.5 py-1 text-xs border border-purple-300 rounded-lg focus:ring-purple-500 font-bold text-purple-800 bg-white text-center" placeholder="1-28" />
+                                        <span class="text-xs text-purple-700">tiap bln</span>
+                                    </div>
                                 </div>
                             </div>
 
-                            <!-- Pilihan Prorata saat Pascabayar -->
-                            <div v-if="activationForm.billing_type === 'pascabayar'" class="p-3.5 bg-purple-50/70 border border-purple-200 rounded-xl space-y-2 animate-fade-in">
-                                <div class="flex items-center justify-between">
+                            <!-- 2. Metode Pembayaran Tagihan -->
+                            <div class="space-y-1.5">
+                                <label class="block text-[11px] font-bold text-slate-700">2. Metode Pembayaran Tagihan</label>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <label :class="['relative flex flex-col p-3 rounded-xl border cursor-pointer transition-all', activationForm.billing_type === 'prabayar' ? 'border-purple-600 bg-purple-50/50 ring-1 ring-purple-600' : 'border-gray-200 bg-white hover:border-gray-300']">
+                                        <input type="radio" value="prabayar" v-model="activationForm.billing_type" class="sr-only">
+                                        <div class="flex items-center justify-between mb-1">
+                                            <span class="text-xs font-bold" :class="activationForm.billing_type === 'prabayar' ? 'text-purple-900' : 'text-gray-900'">Prabayar</span>
+                                            <div :class="['w-4 h-4 rounded-full border flex items-center justify-center', activationForm.billing_type === 'prabayar' ? 'border-purple-600 bg-purple-600' : 'border-gray-300']">
+                                                <div v-if="activationForm.billing_type === 'prabayar'" class="w-1.5 h-1.5 bg-white rounded-full"></div>
+                                            </div>
+                                        </div>
+                                        <span class="text-[10px] text-gray-500">Bayar dulu baru pakai (Full 1 bulan di muka)</span>
+                                    </label>
+
+                                    <label :class="['relative flex flex-col p-3 rounded-xl border cursor-pointer transition-all', activationForm.billing_type === 'pascabayar' ? 'border-purple-600 bg-purple-50/50 ring-1 ring-purple-600' : 'border-gray-200 bg-white hover:border-gray-300']">
+                                        <input type="radio" value="pascabayar" v-model="activationForm.billing_type" class="sr-only">
+                                        <div class="flex items-center justify-between mb-1">
+                                            <span class="text-xs font-bold" :class="activationForm.billing_type === 'pascabayar' ? 'text-purple-900' : 'text-gray-900'">Pasca Bayar</span>
+                                            <div :class="['w-4 h-4 rounded-full border flex items-center justify-center', activationForm.billing_type === 'pascabayar' ? 'border-purple-600 bg-purple-600' : 'border-gray-300']">
+                                                <div v-if="activationForm.billing_type === 'pascabayar'" class="w-1.5 h-1.5 bg-white rounded-full"></div>
+                                            </div>
+                                        </div>
+                                        <span class="text-[10px] text-gray-500">Pakai dulu baru bayar (Postpaid)</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <!-- Sistem Sembunyi Fitur: Prorata & Rumusan hanya tampil jika Pascabayar & non-Anniversary -->
+                            <div v-if="activationForm.billing_type === 'prabayar'" class="p-3 bg-cyan-50/70 border border-cyan-200 rounded-xl text-[11px] text-cyan-900">
+                                <span class="font-bold block">Mode Prabayar (Tanpa Prorata)</span>
+                                <span class="text-cyan-800">Pelanggan membayar penuh di muka saat aktivasi. Perpanjangan bulan berikutnya mengikuti siklus {{ effectiveActivationCycle === 'anniversary' ? 'tanggal aktivasi' : `kalender tgl ${effectiveActivationIssueDay}` }}.</span>
+                            </div>
+
+                            <div v-else-if="effectiveActivationCycle === 'anniversary'" class="p-3 bg-purple-50/70 border border-purple-200 rounded-xl text-[11px] text-purple-900">
+                                <span class="font-bold block">Siklus Sesuai Tanggal Aktivasi (Anniversary — Flat)</span>
+                                <span class="text-purple-800">Tagihan berjalan 1 bulan penuh terhitung sejak tanggal aktivasi tanpa pemotongan prorata kalender.</span>
+                            </div>
+
+                            <div v-else class="p-3.5 bg-purple-50/70 border border-purple-200 rounded-xl space-y-2.5 animate-fade-in">
+                                <div class="flex items-center justify-between gap-2">
                                     <label class="flex items-center gap-2.5 cursor-pointer">
                                         <input type="checkbox" v-model="activationForm.is_prorata" class="w-4 h-4 text-purple-600 rounded border-gray-300 focus:ring-purple-500">
                                         <span class="text-xs font-bold text-purple-950">
@@ -927,10 +947,80 @@
                                         Hanya 1 Kali
                                     </span>
                                 </div>
-                                <p class="text-[11px] text-purple-700 leading-relaxed pl-6.5">
-                                    Tagihan pertama dihitung proporsional sisa hari aktif hingga tanggal cut-off. 
-                                    <strong>Setelah bulan depan, tagihan otomatis normal pascabayar (1 bulan penuh).</strong>
+                                <div v-if="activationForm.is_prorata" class="space-y-1.5 pt-1 border-t border-purple-200/70">
+                                    <label class="block text-[11px] font-bold text-purple-900">Rumusan Prorata Pelanggan Ini:</label>
+                                    <select v-model="activationForm.prorata_formula" class="w-full bg-white border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-purple-950 focus:ring-2 focus:ring-purple-500">
+                                        <option value="default">Ikuti Default Perusahaan ({{ formatProrataFormulaName(page.props.billingSettings?.prorata_formula || 'exact_days') }})</option>
+                                        <option value="exact_days">Sangat Akurat (Bulan Berjalan) — Harga / Hari Bulan Ini × Hari Pakai</option>
+                                        <option value="fixed_30">Konstan 30 Hari — Harga / 30 × Hari Pakai</option>
+                                        <option value="mid_month">Paruh Bulan (Cut-Off Tengah) — Diskon 50% Lewat Tengah Siklus</option>
+                                    </select>
+                                </div>
+                                <p v-else class="text-[11px] text-purple-700 leading-relaxed pl-6.5">
+                                    Prorata dimatikan untuk pelanggan ini. Tagihan pertama ditagih penuh 1 bulan pada tanggal terbit siklus berikutnya.
                                 </p>
+                            </div>
+
+                            <!-- 3. Mode Jatuh Tempo & Jadwal Isolir Per Pelanggan -->
+                            <div class="pt-2 border-t border-gray-200 space-y-2.5">
+                                <div class="flex items-center justify-between gap-2 flex-wrap">
+                                    <label class="block text-[11px] font-bold text-rose-700 uppercase tracking-wider flex items-center gap-1.5">
+                                        <span>⏱️</span>
+                                        <span>Mode Jatuh Tempo &amp; Jadwal Isolir (WIB)</span>
+                                    </label>
+                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
+                                        Default: {{ defaultIsolationSummary }}
+                                    </span>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                    <label :class="['flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-all text-xs', activationForm.isolate_mode === 'default' ? 'border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-600 font-bold text-indigo-950' : 'border-gray-200 bg-white text-slate-700 hover:border-gray-300']">
+                                        <input type="radio" value="default" v-model="activationForm.isolate_mode" class="sr-only">
+                                        <span>Ikuti Default</span>
+                                    </label>
+                                    <label :class="['flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-all text-xs', activationForm.isolate_mode === 'due_days' ? 'border-rose-600 bg-rose-50/70 ring-1 ring-rose-600 font-bold text-rose-950' : 'border-gray-200 bg-white text-slate-700 hover:border-gray-300']">
+                                        <input type="radio" value="due_days" v-model="activationForm.isolate_mode" class="sr-only">
+                                        <span>H+Hari (Toleransi)</span>
+                                    </label>
+                                    <label :class="['flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-all text-xs', activationForm.isolate_mode === 'fixed_date' ? 'border-rose-600 bg-rose-50/70 ring-1 ring-rose-600 font-bold text-rose-950' : 'border-gray-200 bg-white text-slate-700 hover:border-gray-300']">
+                                        <input type="radio" value="fixed_date" v-model="activationForm.isolate_mode" class="sr-only">
+                                        <span>Tanggal Tetap</span>
+                                    </label>
+                                </div>
+
+                                <div v-if="activationForm.isolate_mode === 'due_days'" class="p-3 bg-rose-50/60 border border-rose-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 gap-3 animate-fade-in">
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-rose-900 mb-1">Toleransi Hari (H+X dari Terbit)</label>
+                                        <div class="flex items-center gap-1.5">
+                                            <span class="text-xs font-bold text-rose-700">H+</span>
+                                            <input type="number" v-model.number="activationForm.isolate_days" min="0" max="31" required class="w-full bg-white border border-rose-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-rose-900" placeholder="3" />
+                                            <span class="text-[11px] text-rose-700 shrink-0">hari</span>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-rose-900 mb-1">Jam Isolir Otomatis (WIB)</label>
+                                        <input type="time" v-model="activationForm.isolate_time" required class="w-full bg-white border border-rose-200 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-rose-900" />
+                                    </div>
+                                </div>
+
+                                <div v-else-if="activationForm.isolate_mode === 'fixed_date'" class="p-3 bg-rose-50/60 border border-rose-200 rounded-xl space-y-2 animate-fade-in">
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-rose-900 mb-1">Tanggal Isolir Tetap (1–31)</label>
+                                            <div class="flex items-center gap-1.5">
+                                                <span class="text-[11px] text-rose-700">Tgl</span>
+                                                <input type="number" v-model.number="activationForm.isolate_day" min="1" max="31" required class="w-full bg-white border border-rose-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-rose-900" placeholder="12" />
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-rose-900 mb-1">Jam Isolir Otomatis (WIB)</label>
+                                            <input type="time" v-model="activationForm.isolate_time" required class="w-full bg-white border border-rose-200 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-rose-900" />
+                                        </div>
+                                    </div>
+                                    <p class="text-[10.5px] text-rose-700 leading-snug">
+                                        Jika tanggal isolir lebih kecil dari tanggal terbit invoice, jadwal otomatis masuk bulan berikutnya (tgl 29–31 menyesuaikan akhir bulan).
+                                    </p>
+                                </div>
                             </div>
                         </div>
 
@@ -1711,8 +1801,63 @@
                                     </select>
                                     <div v-if="editForm.billing_cycle === 'custom_date'" class="flex items-center gap-2 mt-2 p-2.5 bg-purple-50/50 border border-purple-200 rounded-xl">
                                         <span class="text-xs text-purple-900 font-medium">Tanggal Tagihan Rutin:</span>
-                                        <input type="number" v-model="editForm.billing_day" min="1" max="28" class="w-20 px-2.5 py-1 text-xs border border-purple-300 rounded-lg focus:ring-purple-500 font-bold text-purple-800 bg-white" placeholder="1-28" />
+                                        <input type="number" v-model.number="editForm.billing_day" min="1" max="28" required class="w-20 px-2.5 py-1 text-xs border border-purple-300 rounded-lg focus:ring-purple-500 font-bold text-purple-800 bg-white" placeholder="1-28" />
                                         <span class="text-xs text-purple-700">tiap bulan</span>
+                                    </div>
+                                </div>
+
+                                <!-- Rumusan Prorata Pelanggan (jika Pascabayar & non-Anniversary) -->
+                                <div v-if="editForm.billing_type === 'pascabayar' && (editForm.billing_cycle === 'default' ? defaultBillingCycle : editForm.billing_cycle) !== 'anniversary'" class="space-y-1.5 pt-1">
+                                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider">Rumusan Prorata Pelanggan</label>
+                                    <select v-model="editForm.prorata_formula" class="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:ring-2 focus:ring-purple-500 shadow-sm">
+                                        <option value="default">Ikuti Default Perusahaan ({{ formatProrataFormulaName(page.props.billingSettings?.prorata_formula || 'exact_days') }})</option>
+                                        <option value="exact_days">Sangat Akurat (Bulan Berjalan)</option>
+                                        <option value="fixed_30">Konstan 30 Hari</option>
+                                        <option value="mid_month">Paruh Bulan (Cut-Off Tengah)</option>
+                                    </select>
+                                </div>
+
+                                <!-- Mode Jatuh Tempo & Jadwal Isolir Per Pelanggan -->
+                                <div class="pt-2 border-t border-gray-200 space-y-2">
+                                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                                        <label class="block text-[11px] font-bold text-rose-700 uppercase tracking-wider">⏱️ Jadwal Jatuh Tempo &amp; Isolir (WIB)</label>
+                                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
+                                            Default: {{ defaultIsolationSummary }}
+                                        </span>
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                        <label :class="['flex items-center gap-2 p-2 rounded-xl border cursor-pointer text-xs', editForm.isolate_mode === 'default' ? 'border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-600 font-bold text-indigo-950' : 'border-gray-200 bg-white text-slate-700']">
+                                            <input type="radio" value="default" v-model="editForm.isolate_mode" class="sr-only">
+                                            <span>Ikuti Default</span>
+                                        </label>
+                                        <label :class="['flex items-center gap-2 p-2 rounded-xl border cursor-pointer text-xs', editForm.isolate_mode === 'due_days' ? 'border-rose-600 bg-rose-50/70 ring-1 ring-rose-600 font-bold text-rose-950' : 'border-gray-200 bg-white text-slate-700']">
+                                            <input type="radio" value="due_days" v-model="editForm.isolate_mode" class="sr-only">
+                                            <span>H+Hari</span>
+                                        </label>
+                                        <label :class="['flex items-center gap-2 p-2 rounded-xl border cursor-pointer text-xs', editForm.isolate_mode === 'fixed_date' ? 'border-rose-600 bg-rose-50/70 ring-1 ring-rose-600 font-bold text-rose-950' : 'border-gray-200 bg-white text-slate-700']">
+                                            <input type="radio" value="fixed_date" v-model="editForm.isolate_mode" class="sr-only">
+                                            <span>Tanggal Tetap</span>
+                                        </label>
+                                    </div>
+                                    <div v-if="editForm.isolate_mode === 'due_days'" class="p-2.5 bg-rose-50/60 border border-rose-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                        <div>
+                                            <label class="block text-[10px] font-bold text-rose-900 mb-1">Toleransi Hari (H+X)</label>
+                                            <input type="number" v-model.number="editForm.isolate_days" min="0" max="31" required class="w-full bg-white border border-rose-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-rose-900" />
+                                        </div>
+                                        <div>
+                                            <label class="block text-[10px] font-bold text-rose-900 mb-1">Jam Isolir (WIB)</label>
+                                            <input type="time" v-model="editForm.isolate_time" required class="w-full bg-white border border-rose-200 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-rose-900" />
+                                        </div>
+                                    </div>
+                                    <div v-else-if="editForm.isolate_mode === 'fixed_date'" class="p-2.5 bg-rose-50/60 border border-rose-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                        <div>
+                                            <label class="block text-[10px] font-bold text-rose-900 mb-1">Tanggal Isolir (1–31)</label>
+                                            <input type="number" v-model.number="editForm.isolate_day" min="1" max="31" required class="w-full bg-white border border-rose-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-rose-900" />
+                                        </div>
+                                        <div>
+                                            <label class="block text-[10px] font-bold text-rose-900 mb-1">Jam Isolir (WIB)</label>
+                                            <input type="time" v-model="editForm.isolate_time" required class="w-full bg-white border border-rose-200 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-rose-900" />
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -2647,6 +2792,11 @@ const editForm = useForm({
     billing_type: (page.props.billingSettings?.billing_type === 'pascabayar') ? 'pascabayar' : 'prabayar',
     billing_cycle: 'default',
     billing_day: null,
+    prorata_formula: 'default',
+    isolate_mode: 'default',
+    isolate_days: 3,
+    isolate_day: 12,
+    isolate_time: '00:00',
     package_id: '',
     wifi_ssid: '',
     wifi_password: '',
@@ -2677,6 +2827,11 @@ function openEditActivationModal(customer) {
     }
     editForm.billing_cycle = customer.billing_cycle || 'default';
     editForm.billing_day = customer.billing_day || null;
+    editForm.prorata_formula = ['exact_days', 'fixed_30', 'mid_month'].includes(customer.prorata_formula) ? customer.prorata_formula : 'default';
+    editForm.isolate_mode = ['due_days', 'fixed_date'].includes(customer.isolate_mode) ? customer.isolate_mode : 'default';
+    editForm.isolate_days = customer.isolate_days !== null && customer.isolate_days !== undefined ? Number(customer.isolate_days) : Number(page.props.billingSettings?.isolate_days ?? 3);
+    editForm.isolate_day = customer.isolate_day !== null && customer.isolate_day !== undefined ? Number(customer.isolate_day) : Number(page.props.billingSettings?.isolate_day || 12);
+    editForm.isolate_time = customer.isolate_time || page.props.billingSettings?.isolate_time || '00:00';
     editForm.package_id = customer.package_id || '';
 
     // Normalisasi Mode Akses
@@ -2925,6 +3080,11 @@ const activationForm = useForm({
     billing_type: (page.props.billingSettings?.billing_type === 'pascabayar') ? 'pascabayar' : 'prabayar',
     billing_cycle: 'default',
     billing_day: null,
+    prorata_formula: 'default',
+    isolate_mode: 'default',
+    isolate_days: Number(page.props.billingSettings?.isolate_days ?? 3),
+    isolate_day: Number(page.props.billingSettings?.isolate_day || 12),
+    isolate_time: page.props.billingSettings?.isolate_time || '00:00',
     is_prorata: true,
     service_status: 'berbayar',
     enable_tax: true,
@@ -3065,6 +3225,18 @@ watch(() => activationForm.enable_tax, (val) => {
     }
     if (val && !activationForm.tax_ppn) {
         activationForm.tax_ppn = page.props.taxSettings?.tax_ppn || 11;
+    }
+});
+
+watch(() => activationForm.billing_cycle, (val) => {
+    if (val === 'custom_date' && !activationForm.billing_day) {
+        activationForm.billing_day = Number(page.props.billingSettings?.invoice_issue_date || 1);
+    }
+});
+
+watch(() => editForm.billing_cycle, (val) => {
+    if (val === 'custom_date' && !editForm.billing_day) {
+        editForm.billing_day = Number(page.props.billingSettings?.invoice_issue_date || 1);
     }
 });
 
@@ -3245,6 +3417,33 @@ const customerIncentivesPreview = computed(() => {
 
 const assignedInstallationTechnicians = computed(() => customerIncentivesPreview.value.installers);
 
+const effectiveActivationCycle = computed(() => {
+    const c = activationForm.billing_cycle || 'default';
+    return c === 'default' ? defaultBillingCycle.value : c;
+});
+
+const effectiveActivationIssueDay = computed(() => {
+    if (effectiveActivationCycle.value === 'custom_date') {
+        return Math.max(1, Math.min(28, Number(activationForm.billing_day || 1)));
+    }
+    return Math.max(1, Math.min(28, Number(page.props.billingSettings?.invoice_issue_date || 1)));
+});
+
+const formatProrataFormulaName = (formula) => {
+    if (formula === 'fixed_30') return 'Konstan 30 Hari';
+    if (formula === 'mid_month') return 'Paruh Bulan (Cut-Off Tengah)';
+    return 'Sangat Akurat (Bulan Berjalan)';
+};
+
+const defaultIsolationSummary = computed(() => {
+    const b = page.props.billingSettings || {};
+    const time = b.isolate_time || '00:00';
+    if (b.isolate_mode === 'fixed_date' || (b.isolate_mode !== 'due_days' && b.isolate_day)) {
+        return `Tgl Tetap Tgl ${b.isolate_day || 12} (${time} WIB)`;
+    }
+    return `H+${Number(b.isolate_days ?? 3)} (${time} WIB)`;
+});
+
 const invoiceSimulation = computed(() => {
     const cust = activeCustomer.value;
     if (!cust || isResellerVoucher.value) return null;
@@ -3252,11 +3451,34 @@ const invoiceSimulation = computed(() => {
     const basePrice = Number(cust.base_amount || cust.package?.price || 0);
     const isGratis = activationForm.service_status === 'gratis';
     const bType = activationForm.billing_type || 'prabayar';
-    const isProrataChecked = bType === 'pascabayar' && Boolean(activationForm.is_prorata);
+    const effCycle = effectiveActivationCycle.value;
+    const isProrataChecked = bType === 'pascabayar' && effCycle !== 'anniversary' && Boolean(activationForm.is_prorata);
 
     const bSettings = page.props.billingSettings || {};
-    const issueDateSetting = Math.max(1, Math.min(28, Number(bSettings.invoice_issue_date || 1)));
-    const prorataFormula = bSettings.prorata_formula || 'exact_days';
+    const issueDateSetting = effectiveActivationIssueDay.value;
+    const prorataFormula = (activationForm.prorata_formula && activationForm.prorata_formula !== 'default')
+        ? activationForm.prorata_formula
+        : (bSettings.prorata_formula || 'exact_days');
+
+    const effectiveIsoSettings = (() => {
+        if (activationForm.isolate_mode === 'due_days') {
+            return {
+                isolate_mode: 'due_days',
+                isolate_days: Math.max(0, Math.min(31, Number(activationForm.isolate_days ?? bSettings.isolate_days ?? 3))),
+                isolate_day: null,
+                isolate_time: activationForm.isolate_time || bSettings.isolate_time || '00:00',
+            };
+        }
+        if (activationForm.isolate_mode === 'fixed_date') {
+            return {
+                isolate_mode: 'fixed_date',
+                isolate_day: Math.max(1, Math.min(31, Number(activationForm.isolate_day || bSettings.isolate_day || 12))),
+                isolate_days: Number(bSettings.isolate_days ?? 3),
+                isolate_time: activationForm.isolate_time || bSettings.isolate_time || '00:00',
+            };
+        }
+        return bSettings;
+    })();
 
     // Parse activation date safely (local date)
     let actDate = new Date();
@@ -3267,7 +3489,6 @@ const invoiceSimulation = computed(() => {
         }
     }
 
-    // Tanggal akhir bulan berjalan (misal 31 Okt 2026):
     const endOfMonthDate = new Date(actDate.getFullYear(), actDate.getMonth() + 1, 0);
     const totalDaysInMonth = endOfMonthDate.getDate();
 
@@ -3282,53 +3503,65 @@ const invoiceSimulation = computed(() => {
     let badgeLabel = 'Prabayar (Bayar di Muka)';
 
     if (bType === 'pascabayar') {
-        // Tanggal cut-off tagihan bulan berikutnya (misal 1 Nov 2026):
-        const actYear = actDate.getFullYear();
-        const actMonth = actDate.getMonth();
-        const actDay = actDate.getDate();
-
-        if (actDay > issueDateSetting) {
-            nextCutOffDate = new Date(actYear, actMonth + 1, issueDateSetting);
-        } else {
-            nextCutOffDate = new Date(actYear, actMonth, issueDateSetting);
-        }
-
-        // Hari aktif dihitung dari tanggal aktivasi sampai akhir bulan berjalan (inklusif):
-        daysUsed = Math.max(1, endOfMonthDate.getDate() - actDate.getDate() + 1);
-
-        if (isProrataChecked && basePrice > 0 && daysUsed > 0 && daysUsed < totalDaysInCycle) {
-            isProrataApplied = true;
-            badgeLabel = 'Pascabayar - Prorata (1x)';
-            if (prorataFormula === 'fixed_30') {
-                subtotal = Math.round((basePrice / 30) * daysUsed);
-                formulaDesc = `(${formatRupiah(basePrice)} / 30 hr) × ${daysUsed} hr`;
-            } else if (prorataFormula === 'mid_month') {
-                if (actDate.getDate() > 15) {
-                    subtotal = Math.round(basePrice / 2);
-                    formulaDesc = `Aktivasi > tengah bulan (50%)`;
-                } else {
-                    subtotal = basePrice;
-                    formulaDesc = `Aktivasi awal bulan (100% normal)`;
-                }
-            } else {
-                // exact_days: proporsional hari dalam bulan berjalan
-                subtotal = Math.round((basePrice / totalDaysInCycle) * daysUsed);
-                formulaDesc = `(${formatRupiah(basePrice)} / ${totalDaysInCycle} hr) × ${daysUsed} hr`;
-            }
-            periodText = `${formatDateShort(actDate)} s/d ${formatDateShort(endOfMonthDate)} (${daysUsed} hari aktif - Akhir Bulan)`;
-        } else {
-            badgeLabel = 'Pascabayar Normal (1 Bulan Penuh)';
+        if (effCycle === 'anniversary') {
+            nextCutOffDate = new Date(actDate.getFullYear(), actDate.getMonth() + 1, Math.min(actDate.getDate(), new Date(actDate.getFullYear(), actDate.getMonth() + 2, 0).getDate()));
+            isProrataApplied = false;
+            badgeLabel = 'Pascabayar Anniversary (Flat)';
             subtotal = basePrice;
-            periodText = `1 Bulan Penuh (Cut-off tgl ${issueDateSetting} ${nextCutOffDate.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' })})`;
-        }
+            periodText = `${formatDateShort(actDate)} s/d ${formatDateShort(nextCutOffDate)} (1 Bulan Penuh)`;
+            dueDate = billingIsolationDate(nextCutOffDate, effectiveIsoSettings);
+        } else {
+            const actYear = actDate.getFullYear();
+            const actMonth = actDate.getMonth();
+            const actDay = actDate.getDate();
 
-        dueDate = billingIsolationDate(nextCutOffDate, bSettings);
+            if (actDay >= issueDateSetting) {
+                const nmDays = new Date(actYear, actMonth + 2, 0).getDate();
+                nextCutOffDate = new Date(actYear, actMonth + 1, Math.min(issueDateSetting, nmDays));
+            } else {
+                const cmDays = new Date(actYear, actMonth + 1, 0).getDate();
+                nextCutOffDate = new Date(actYear, actMonth, Math.min(issueDateSetting, cmDays));
+            }
+
+            const periodEnd = new Date(nextCutOffDate.getFullYear(), nextCutOffDate.getMonth(), nextCutOffDate.getDate() - 1);
+            daysUsed = Math.max(1, Math.round((nextCutOffDate.getTime() - actDate.getTime()) / 86400000));
+            totalDaysInCycle = issueDateSetting === 1
+                ? totalDaysInMonth
+                : new Date(nextCutOffDate.getFullYear(), nextCutOffDate.getMonth(), 0).getDate();
+
+            if (isProrataChecked && basePrice > 0 && daysUsed > 0 && daysUsed < totalDaysInCycle) {
+                isProrataApplied = true;
+                badgeLabel = 'Pascabayar - Prorata (1x)';
+                if (prorataFormula === 'fixed_30') {
+                    subtotal = Math.round((basePrice / 30) * daysUsed);
+                    formulaDesc = `(${formatRupiah(basePrice)} / 30 hr) × ${daysUsed} hr`;
+                } else if (prorataFormula === 'mid_month') {
+                    if (daysUsed < (totalDaysInCycle - 14)) {
+                        subtotal = Math.round(basePrice / 2);
+                        formulaDesc = `Lewat pertengahan siklus (50%)`;
+                    } else {
+                        subtotal = basePrice;
+                        formulaDesc = `Awal siklus (100% normal)`;
+                    }
+                } else {
+                    subtotal = Math.round((basePrice / totalDaysInCycle) * daysUsed);
+                    formulaDesc = `(${formatRupiah(basePrice)} / ${totalDaysInCycle} hr) × ${daysUsed} hr`;
+                }
+                periodText = `${formatDateShort(actDate)} s/d ${formatDateShort(periodEnd)} (${daysUsed} hr aktif)`;
+            } else {
+                badgeLabel = effCycle === 'custom_date' ? `Pascabayar (Tgl ${issueDateSetting})` : 'Pascabayar Kalender';
+                subtotal = basePrice;
+                periodText = `1 Bulan Penuh (Terbit tgl ${issueDateSetting} ${nextCutOffDate.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' })})`;
+            }
+
+            dueDate = billingIsolationDate(nextCutOffDate, effectiveIsoSettings);
+        }
     } else {
         badgeLabel = 'Prabayar (Bayar di Muka)';
         subtotal = basePrice;
         const endDate = new Date(actDate.getFullYear(), actDate.getMonth() + 1, actDate.getDate());
         periodText = `${formatDateShort(actDate)} s/d ${formatDateShort(endDate)} (1 Bulan di Muka)`;
-        dueDate = billingIsolationDate(actDate, bSettings);
+        dueDate = billingIsolationDate(actDate, effectiveIsoSettings);
     }
 
     if (isGratis) {
@@ -3375,7 +3608,7 @@ const invoiceSimulation = computed(() => {
         endOfMonthText: formatDateShort(endOfMonthDate),
         nextCutOffDate: nextCutOffDate ? formatDateShort(nextCutOffDate) : null,
         periodText,
-        dueDate: dueDate ? `${formatDateShort(dueDate)} ${bSettings.isolate_time || '00:00'} WIB` : null,
+        dueDate: dueDate ? `${formatDateShort(dueDate)} ${effectiveIsoSettings.isolate_time || '00:00'} WIB` : null,
         taxPpn,
         taxBhp: 0,
         taxUso: 0,
@@ -3406,6 +3639,13 @@ function openActivationModal(customer) {
         let bType = customer.billing_type || defaultBillingType.value;
         if (bType !== 'pascabayar') bType = 'prabayar';
         activationForm.billing_type = bType;
+        activationForm.billing_cycle = customer.billing_cycle || 'default';
+        activationForm.billing_day = customer.billing_day || null;
+        activationForm.prorata_formula = ['exact_days', 'fixed_30', 'mid_month'].includes(customer.prorata_formula) ? customer.prorata_formula : 'default';
+        activationForm.isolate_mode = ['due_days', 'fixed_date'].includes(customer.isolate_mode) ? customer.isolate_mode : 'default';
+        activationForm.isolate_days = customer.isolate_days !== null && customer.isolate_days !== undefined ? Number(customer.isolate_days) : Number(page.props.billingSettings?.isolate_days ?? 3);
+        activationForm.isolate_day = customer.isolate_day !== null && customer.isolate_day !== undefined ? Number(customer.isolate_day) : Number(page.props.billingSettings?.isolate_day || 12);
+        activationForm.isolate_time = customer.isolate_time || page.props.billingSettings?.isolate_time || '00:00';
         activationForm.is_prorata = page.props.billingSettings?.prorata_first_month !== false;
         activationForm.service_status = customer.service_status === 'free_home' ? 'free_home' : (customer.service_status === 'gratis' ? 'gratis' : 'berbayar');
 

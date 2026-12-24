@@ -6359,6 +6359,11 @@ class CustomerController extends Controller
             'billing_type' => 'nullable|in:prabayar,pascabayar',
             'billing_cycle' => 'nullable|in:default,anniversary,calendar,custom_date',
             'billing_day' => 'nullable|integer|min:1|max:28',
+            'prorata_formula' => 'nullable|in:default,exact_days,fixed_30,mid_month',
+            'isolate_mode' => 'nullable|in:default,due_days,fixed_date',
+            'isolate_days' => 'nullable|integer|min:0|max:31',
+            'isolate_day' => 'nullable|integer|min:1|max:31',
+            'isolate_time' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'is_prorata' => 'nullable|boolean',
             'service_status' => 'nullable|in:berbayar,gratis,free_home',
             'direct_activate' => 'nullable|boolean',
@@ -6397,8 +6402,9 @@ class CustomerController extends Controller
 
                 if ($isResellerVoucher) {
                     $billingType = 'prabayar';
-                    $billingCycle = 'default';
-                    $billingDay = null;
+                    $scheduleFields = $this->resolveCustomerScheduleFields([], $customer, true);
+                    $billingCycle = $scheduleFields['billing_cycle'];
+                    $billingDay = $scheduleFields['billing_day'];
                     $serviceStatus = 'gratis';
                     $taxPpn = 0.0;
                     $taxBhp = 0.0;
@@ -6409,8 +6415,9 @@ class CustomerController extends Controller
                         $billingType = 'pascabayar';
                     }
 
-                    $billingCycle = $validated['billing_cycle'] ?? $customer->billing_cycle ?? 'default';
-                    $billingDay = $validated['billing_day'] ?? $customer->billing_day ?? null;
+                    $scheduleFields = $this->resolveCustomerScheduleFields($validated, $customer, false);
+                    $billingCycle = $scheduleFields['billing_cycle'];
+                    $billingDay = $scheduleFields['billing_day'];
 
                     $serviceStatus = $validated['service_status'] ?? $customer->service_status ?? 'berbayar';
 
@@ -6443,6 +6450,11 @@ class CustomerController extends Controller
                     'billing_type' => $billingType,
                     'billing_cycle' => $billingCycle,
                     'billing_day' => $billingDay,
+                    'prorata_formula' => $scheduleFields['prorata_formula'],
+                    'isolate_mode' => $scheduleFields['isolate_mode'],
+                    'isolate_days' => $scheduleFields['isolate_days'],
+                    'isolate_day' => $scheduleFields['isolate_day'],
+                    'isolate_time' => $scheduleFields['isolate_time'],
                     'service_status' => $serviceStatus,
                     'notes' => !empty($validated['notes']) ? ($customer->notes ? $customer->notes . "\n[Aktivasi]: " . $validated['notes'] : $validated['notes']) : $customer->notes,
                     'tax_ppn' => $taxPpn,
@@ -6550,8 +6562,11 @@ class CustomerController extends Controller
                 $amount = $basePrice;
                 $isProrata = false;
 
-                $prorataFormula = $getCustSetting('prorata_formula', 'exact_days');
-                $issueDateSetting = (int) $getCustSetting('invoice_issue_date', '1');
+                $prorataFormula = $customer->effectiveProrataFormula();
+                $effectiveCycle = ($billingCycle === 'default') ? $getCustSetting('billing_cycle', 'anniversary') : $billingCycle;
+                $issueDateSetting = ($effectiveCycle === 'custom_date' && $billingDay)
+                    ? max(1, min(28, (int) $billingDay))
+                    : max(1, min(28, (int) $getCustSetting('invoice_issue_date', '1')));
 
                 $isProrataFirstMonth = $request->has('is_prorata') 
                     ? $request->boolean('is_prorata') 
@@ -6568,14 +6583,13 @@ class CustomerController extends Controller
                     $invoiceNotes = 'Tagihan Pertama (Pelanggan Lama / Migrasi)';
                     $targetPeriodMonth = $now->month;
                     $targetPeriodYear = $now->year;
-                    $invoiceIssuedDate = $now->copy()->startOfMonth()->day($issueDateSetting);
+                    $invoiceIssuedDate = $now->copy()->startOfMonth()->day(min($issueDateSetting, $now->daysInMonth));
                     if ($invoiceIssuedDate->gt($now)) {
                         $invoiceIssuedDate = $now->copy();
                     }
                 } else {
                     $targetPeriodMonth = $activationDate->month;
                     $targetPeriodYear = $activationDate->year;
-                    $effectiveCycle = ($billingCycle === 'default') ? $getCustSetting('billing_cycle', 'anniversary') : $billingCycle;
 
                     if ($billingType === 'pascabayar') {
                         if ($effectiveCycle === 'anniversary') {
@@ -6586,31 +6600,34 @@ class CustomerController extends Controller
                             $invoiceNotes = 'Tagihan Pertama (Pascabayar Anniversary)';
                             $invoiceIssuedDate = $nextBillingDate;
                         } else {
-                            // Pascabayar Kalender Serentak: Hitung tanggal terbit berikutnya (misal tgl 1 bulan depan)
-                            $nextBillingDate = $activationDate->copy();
+                            // Pascabayar Kalender / Tanggal Khusus: Hitung tanggal terbit berikutnya
                             if ($activationDate->day >= $issueDateSetting) {
-                                $nextBillingDate->startOfMonth()->addMonthNoOverflow()->day($issueDateSetting);
+                                $nextMonth = $activationDate->copy()->startOfMonth()->addMonthNoOverflow();
+                                $nextBillingDate = $nextMonth->day(min($issueDateSetting, $nextMonth->daysInMonth));
                             } else {
-                                $nextBillingDate->day($issueDateSetting);
+                                $nextBillingDate = $activationDate->copy()->day(min($issueDateSetting, $activationDate->daysInMonth));
                             }
 
-                            $endOfMonth = $activationDate->copy()->endOfMonth();
-                            $totalDaysInMonth = $endOfMonth->day;
-                            $daysUsed = max(1, $totalDaysInMonth - $activationDate->day + 1);
+                            $periodEnd = $nextBillingDate->copy()->subDay();
+                            $daysUsed = max(1, (int) $activationDate->diffInDays($nextBillingDate));
+                            $totalDaysInCycle = $issueDateSetting === 1
+                                ? (int) $activationDate->daysInMonth
+                                : (int) $nextBillingDate->copy()->subMonthNoOverflow()->daysInMonth;
 
-                            // Hanya prorata jika pemakaian kurang dari 1 bulan penuh (misal aktivasi lewat dari tanggal terbit)
-                            if ($isProrataFirstMonth && $daysUsed < $totalDaysInMonth) {
-                                // Tagihan pertama dihitung prorata sampai akhir bulan berjalan
-                                $amount = ProrataCalculator::firstMonthAmount($amount, $activationDate, $prorataFormula);
+                            // Hanya prorata jika pemakaian kurang dari 1 siklus penuh
+                            if ($isProrataFirstMonth && $daysUsed < $totalDaysInCycle) {
+                                $amount = ProrataCalculator::amountForDays($amount, $daysUsed, $totalDaysInCycle, $prorataFormula);
 
                                 $isProrata = true;
                                 $invoiceBillingType = 'prorata';
-                                $invoiceNotes = 'Tagihan Pertama (Prorata s/d Akhir Bulan: ' . $activationDate->format('d M') . ' - ' . $endOfMonth->format('d M Y') . ')';
+                                $invoiceNotes = 'Tagihan Pertama (Prorata s/d Akhir Siklus: ' . $activationDate->format('d M') . ' - ' . $periodEnd->format('d M Y') . ')';
                             } else {
                                 // Pascabayar normal 1 bulan penuh
                                 $isProrata = false;
                                 $invoiceBillingType = 'pascabayar';
-                                $invoiceNotes = 'Tagihan Pertama (Pascabayar Kalender)';
+                                $invoiceNotes = $effectiveCycle === 'custom_date'
+                                    ? "Tagihan Pertama (Pascabayar Tgl Khusus {$issueDateSetting})"
+                                    : 'Tagihan Pertama (Pascabayar Kalender)';
                             }
                             $invoiceIssuedDate = $nextBillingDate;
                         }
@@ -6624,8 +6641,10 @@ class CustomerController extends Controller
                 }
                 
                 $isolationSvc = app(\App\Services\BillingIsolationSchedule::class);
-                $dueDateTime = $isolationSvc->forIssueDate($invoiceIssuedDate, $isolationSvc->settings($customer->company_id ?: null))
-                    ->setTimezone(config('billing.timezone', 'Asia/Jakarta'));
+                $dueDateTime = $isolationSvc->forIssueDate(
+                    $invoiceIssuedDate,
+                    $isolationSvc->settingsForCustomer($customer, $customer->company_id ?: null)
+                )->setTimezone(config('billing.timezone', 'Asia/Jakarta'));
 
                 // RESELLER VOUCHER MURNI TIDAK BOLEH ADA INVOICE PELANGGAN (BEGITUPUN STATUS GRATIS, FREE HOME, ATAU NOMINAL <= 0)
                 // Pelanggan Hybrid (Pelanggan Internet + Reseller Voucher) TETAP diterbitkan invoice langganan internet
@@ -8480,6 +8499,11 @@ class CustomerController extends Controller
             'billing_type' => 'required|in:prabayar,pascabayar',
             'billing_cycle' => 'nullable|in:default,anniversary,calendar,custom_date',
             'billing_day' => 'nullable|integer|min:1|max:28',
+            'prorata_formula' => 'nullable|in:default,exact_days,fixed_30,mid_month',
+            'isolate_mode' => 'nullable|in:default,due_days,fixed_date',
+            'isolate_days' => 'nullable|integer|min:0|max:31',
+            'isolate_day' => 'nullable|integer|min:1|max:31',
+            'isolate_time' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'package_id' => 'nullable|exists:internet_packages,id',
             'wifi_ssid' => 'nullable|string|max:100',
             'wifi_password' => 'nullable|string|max:100',
@@ -8497,15 +8521,21 @@ class CustomerController extends Controller
             'hotspot_vlan_id' => 'nullable|string',
         ]);
 
+        $isPureReseller = !empty($customer->is_reseller) && empty($validated['package_id']);
+        $scheduleFields = $this->resolveCustomerScheduleFields($validated, $customer, $isPureReseller);
+
         $custUpdates = [
             'activation_date' => $validated['activation_date'],
             'service_status' => $validated['service_status'],
             'billing_type' => $validated['billing_type'],
-            'billing_cycle' => $validated['billing_cycle'] ?? 'default',
-            'billing_day' => $validated['billing_day'] ?? null,
+            'billing_cycle' => $scheduleFields['billing_cycle'],
+            'billing_day' => $scheduleFields['billing_day'],
+            'prorata_formula' => $scheduleFields['prorata_formula'],
+            'isolate_mode' => $scheduleFields['isolate_mode'],
+            'isolate_days' => $scheduleFields['isolate_days'],
+            'isolate_day' => $scheduleFields['isolate_day'],
+            'isolate_time' => $scheduleFields['isolate_time'],
         ];
-
-        $isPureReseller = !empty($customer->is_reseller) && empty($validated['package_id']);
         if ($isPureReseller) {
             $custUpdates['service_status'] = 'gratis';
             $custUpdates['base_amount'] = 0;
@@ -8535,6 +8565,10 @@ class CustomerController extends Controller
             }
         }
         $customer->update($custUpdates);
+
+        if (!$isPureReseller && !in_array($custUpdates['service_status'], ['gratis', 'free_home'], true)) {
+            app(\App\Services\BillingIsolationSchedule::class)->refreshOutstandingForCustomer($customer->fresh());
+        }
 
         $ont = $customer->ont ?: \App\Models\Ont::where('customer_id', $customer->id)
             ->where(function ($q) {
@@ -9861,6 +9895,72 @@ class CustomerController extends Controller
                 $sub->whereIn('area', $stringVariants);
             }
         });
+    }
+
+    /**
+     * Normalisasi opsi siklus tagihan, rumus prorata, & jadwal isolir per pelanggan.
+     */
+    private function resolveCustomerScheduleFields(array $validated, Customer $customer, bool $isResellerVoucher = false): array
+    {
+        if ($isResellerVoucher) {
+            return [
+                'billing_cycle' => 'default',
+                'billing_day' => null,
+                'prorata_formula' => null,
+                'isolate_mode' => 'default',
+                'isolate_days' => null,
+                'isolate_day' => null,
+                'isolate_time' => null,
+            ];
+        }
+
+        $billingCycle = $validated['billing_cycle'] ?? $customer->billing_cycle ?? 'default';
+        if (!in_array($billingCycle, ['default', 'anniversary', 'calendar', 'custom_date'], true)) {
+            $billingCycle = 'default';
+        }
+        $billingDay = $billingCycle === 'custom_date'
+            ? max(1, min(28, (int) ($validated['billing_day'] ?? $customer->billing_day ?: 1)))
+            : null;
+
+        if (array_key_exists('prorata_formula', $validated)) {
+            $rawFormula = $validated['prorata_formula'];
+            $prorataFormula = in_array($rawFormula, ['exact_days', 'fixed_30', 'mid_month'], true) ? $rawFormula : null;
+        } else {
+            $prorataFormula = in_array($customer->prorata_formula, ['exact_days', 'fixed_30', 'mid_month'], true)
+                ? $customer->prorata_formula
+                : null;
+        }
+
+        if (array_key_exists('isolate_mode', $validated)) {
+            $rawIsoMode = $validated['isolate_mode'];
+            $isolateMode = in_array($rawIsoMode, ['due_days', 'fixed_date'], true) ? $rawIsoMode : 'default';
+        } else {
+            $isolateMode = in_array($customer->isolate_mode, ['due_days', 'fixed_date'], true)
+                ? $customer->isolate_mode
+                : 'default';
+        }
+
+        $isolateDays = $isolateMode === 'due_days'
+            ? max(0, min(31, (int) ($validated['isolate_days'] ?? $customer->isolate_days ?? 3)))
+            : null;
+        $isolateDay = $isolateMode === 'fixed_date'
+            ? max(1, min(31, (int) ($validated['isolate_day'] ?? $customer->isolate_day ?: 12)))
+            : null;
+
+        $rawTime = trim((string) ($validated['isolate_time'] ?? $customer->isolate_time ?? ''));
+        $isolateTime = in_array($isolateMode, ['due_days', 'fixed_date'], true)
+            ? (preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $rawTime) ? $rawTime : '00:00')
+            : null;
+
+        return [
+            'billing_cycle' => $billingCycle,
+            'billing_day' => $billingDay,
+            'prorata_formula' => $prorataFormula,
+            'isolate_mode' => $isolateMode,
+            'isolate_days' => $isolateDays,
+            'isolate_day' => $isolateDay,
+            'isolate_time' => $isolateTime,
+        ];
     }
 }
 

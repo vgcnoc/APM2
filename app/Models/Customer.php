@@ -55,6 +55,11 @@ class Customer extends Model
         'billing_type',
         'billing_cycle',
         'billing_day',
+        'prorata_formula',
+        'isolate_mode',
+        'isolate_days',
+        'isolate_day',
+        'isolate_time',
         'is_reseller',
         'status',
         'service_status',
@@ -106,7 +111,26 @@ class Customer extends Model
             'billing_isolated_at' => 'datetime',
             'billing_manual_active_at' => 'datetime',
             'billing_isolation_pending' => 'boolean',
+            'isolate_days' => 'integer',
+            'isolate_day' => 'integer',
         ];
+    }
+
+    /**
+     * Rumus prorata efektif pelanggan (custom pelanggan atau fallback default perusahaan).
+     */
+    public function effectiveProrataFormula(): string
+    {
+        $formula = trim((string) ($this->prorata_formula ?? ''));
+        if (in_array($formula, ['exact_days', 'fixed_30', 'mid_month'], true)) {
+            return $formula;
+        }
+
+        return (string) \App\Models\Setting::forCompany(
+            $this->company_id ?: null,
+            'prorata_formula',
+            'exact_days'
+        );
     }
 
     protected $appends = [
