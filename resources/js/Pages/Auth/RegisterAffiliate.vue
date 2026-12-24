@@ -34,15 +34,14 @@ const submit = () => {
         onFinish: () => form.reset('password', 'password_confirmation'),
     });
 };
-let previousZoom = '';
 onMounted(() => {
-    previousZoom = document.body.style.zoom;
     document.body.classList.add('auth-device-scale');
-    document.body.style.zoom = '100%';
+    document.body.classList.remove('auth-app-scale');
+    document.body.style.removeProperty('zoom');
 });
 onUnmounted(() => {
     document.body.classList.remove('auth-device-scale');
-    document.body.style.zoom = previousZoom;
+    document.body.style.removeProperty('zoom');
 });
 </script>
 
@@ -50,7 +49,7 @@ onUnmounted(() => {
     <Head title="Daftar Mitra Afiliasi" />
     <div class="affiliate-register">
         <header class="registration-header">
-            <Link :href="route('login')" aria-label="Kembali ke portal layanan"><AppLogo context="navbar" white /></Link>
+            <Link :href="route('login')" aria-label="Kembali ke portal layanan"><AppLogo context="login" align="left" white /></Link>
             <Link :href="route('login')" class="back-link"><ArrowLeftIcon /> Kembali ke portal</Link>
         </header>
 

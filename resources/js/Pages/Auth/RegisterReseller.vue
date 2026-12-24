@@ -144,14 +144,15 @@ const selectPartnerOption = (opt) => {
 onMounted(() => {
     if (typeof document !== 'undefined') {
         document.body.classList.add('auth-device-scale');
-        document.body.style.zoom = '100%';
+        document.body.classList.remove('auth-app-scale');
+        document.body.style.removeProperty('zoom');
     }
 });
 
 onUnmounted(() => {
     if (typeof document !== 'undefined') {
         document.body.classList.remove('auth-device-scale');
-        document.body.style.zoom = '80%';
+        document.body.style.removeProperty('zoom');
     }
 });
 

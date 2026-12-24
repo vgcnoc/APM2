@@ -1,5 +1,5 @@
 <template>
-    <div class="flex items-center w-full" :class="[justifyClass]">
+    <div class="flex items-center" :class="[isBlockLogo ? 'w-full' : 'w-auto shrink-0', justifyClass]">
         <!-- Logo from Settings (mengikuti Logo Perusahaan atau Logo Aplikasi) -->
         <img v-if="logoSrc && !imageError" 
              :src="logoSrc" 
@@ -69,13 +69,15 @@ const props = defineProps({
 
 const { isDarkMode } = useTheme();
 
+const isBlockLogo = computed(() => props.sidebarCollapsed || props.context === 'desktop' || props.context === 'register');
+
 const justifyClass = computed(() => {
     if (props.sidebarCollapsed) return 'justify-center';
     if (props.align === 'center') return 'justify-center';
     if (props.align === 'start' || props.align === 'left') return 'justify-start';
     if (props.align === 'end' || props.align === 'right') return 'justify-end';
     if (props.context === 'register') return 'justify-center';
-    if (props.context === 'login') return 'justify-start';
+    if (props.context === 'login' || props.context === 'navbar') return 'justify-start';
 
     const pos = page.props.app_logo_position || 'center';
     if (pos === 'left') return 'justify-start';
@@ -127,14 +129,15 @@ const logoScaleStyle = computed(() => {
     let basePx = 42;
     if (props.context === 'mobile') basePx = 34;
     else if (props.context === 'tablet' || props.context === 'navbar') basePx = 38;
-    else if (props.context === 'login' || props.context === 'register') basePx = 54;
+    else if (props.context === 'login') basePx = 44;
+    else if (props.context === 'register') basePx = 54;
 
     const scaledPx = Math.round((basePx * logoScale.value) / 100);
     const isTopbar = props.context === 'navbar' || props.context === 'mobile' || props.context === 'tablet';
     return {
         height: `${scaledPx}px`,
-        maxHeight: isTopbar ? '44px' : undefined,
-        maxWidth: props.context === 'login' || props.context === 'register' ? '100%' : '180px',
+        maxHeight: isTopbar ? '44px' : (props.context === 'login' ? '52px' : undefined),
+        maxWidth: props.context === 'register' ? '100%' : (props.context === 'login' ? '220px' : '180px'),
         width: 'auto',
     };
 });

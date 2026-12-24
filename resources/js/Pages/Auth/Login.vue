@@ -132,7 +132,8 @@ const handleCheckBill = async () => {
 
 onMounted(() => {
     document.body.classList.add('auth-device-scale');
-    document.body.style.zoom = '100%';
+    document.body.classList.remove('auth-app-scale');
+    document.body.style.removeProperty('zoom');
     if (activeIsolationData.value) {
         showIsolatedModal.value = true;
     } else if (typeof window !== 'undefined') {
@@ -146,7 +147,7 @@ onMounted(() => {
 onUnmounted(() => {
     billRequest?.abort();
     document.body.classList.remove('auth-device-scale');
-    document.body.style.zoom = '80%';
+    document.body.style.removeProperty('zoom');
 });
 </script>
 
@@ -156,7 +157,7 @@ onUnmounted(() => {
     <div class="access-page">
         <div class="ambient" aria-hidden="true"></div>
         <header class="access-header">
-            <AppLogo context="navbar" white />
+            <AppLogo context="login" align="left" white />
             <span class="header-label"><span></span> PORTAL LAYANAN</span>
         </header>
 
@@ -475,6 +476,11 @@ onUnmounted(() => {
     .access-header, .access-footer { padding-left: 36px; padding-right: 36px; }
     .welcome h1 { font-size: 37px; }
     .connection-art { transform: scale(.9); transform-origin: left center; }
+}
+@media (min-width: 851px) and (max-height: 840px) {
+    .access-header { padding-top: 22px; padding-bottom: 10px; }
+    .access-main { padding-top: 20px; padding-bottom: 28px; }
+    .access-footer { padding-top: 14px; padding-bottom: 18px; }
 }
 @media (max-width: 850px) {
     .access-header { padding: 26px 28px; }

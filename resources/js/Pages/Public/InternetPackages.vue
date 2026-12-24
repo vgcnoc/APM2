@@ -12,7 +12,7 @@ const subscribeUrl = (pkg) => `${props.provider.whatsapp}?text=${encodeURICompon
     <Head title="Paket Internet" />
     <div class="catalog">
         <header class="catalog-header">
-            <AppLogo context="navbar" white class="h-12 w-auto max-w-[200px]" />
+            <AppLogo context="login" align="left" white />
             <Link href="/login" class="back-link"><ArrowLeftIcon /> Kembali ke Login</Link>
         </header>
         <main>
