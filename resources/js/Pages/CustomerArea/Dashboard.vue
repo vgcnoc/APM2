@@ -1019,6 +1019,9 @@ const seekTutorial = (seconds) => {
                             <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800">
                                 Pasif +{{ formatRupiah(affiliateSummary.monthly_commission_rate) }}/bln
                             </span>
+                            <span v-if="affiliateSummary.upline_name" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                                Upline: {{ affiliateSummary.upline_name }}
+                            </span>
                         </div>
                         <p class="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed max-w-2xl">
                             Ajak tetangga, keluarga, atau teman berlangganan internet melalui booking akun Anda. Komisi otomatis masuk ke Dompet Affiliate setelah pemasangan aktif &amp; dapat dicairkan ke rekening Anda setiap tanggal <strong>{{ affiliateSummary.payout_day }}</strong>.

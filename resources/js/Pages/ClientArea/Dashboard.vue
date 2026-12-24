@@ -839,7 +839,10 @@
                         <div class="font-mono text-lg font-black tracking-wider text-amber-300 my-1">
                             {{ affiliate_summary.referral_code || '-' }}
                         </div>
-                        <p class="text-[11px] text-slate-400">Gunakan untuk booking &amp; undang mitra</p>
+                        <p class="text-[11px] text-slate-400">
+                            <span v-if="affiliate_summary.upline_name" class="text-sky-300 font-semibold">Upline: {{ affiliate_summary.upline_name }}</span>
+                            <span v-else>Gunakan untuk booking &amp; undang mitra</span>
+                        </p>
                     </div>
                 </div>
 

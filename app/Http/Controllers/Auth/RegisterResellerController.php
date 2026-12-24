@@ -245,6 +245,19 @@ class RegisterResellerController extends Controller
                 $user->voucherProfiles()->sync($inheritedProfileIds);
             }
 
+            if ($parentId) {
+                $masterRes = Reseller::withoutGlobalScopes()->with('customer:id,user_id')->find($parentId);
+                $masterUserId = (int) ($masterRes?->user_id ?: ($masterRes?->customer?->user_id ?: 0));
+                if ($masterUserId > 0) {
+                    \App\Services\AffiliateService::syncResellerAffiliateUpline(
+                        $reseller,
+                        null,
+                        true,
+                        $requireApproval ? 'suspended' : 'active'
+                    );
+                }
+            }
+
             // 5. Catat Audit Log
             try {
                 AuditLog::createLog(

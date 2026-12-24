@@ -201,9 +201,16 @@ class ResellerController extends Controller
 
         unset($validated['notes']);
 
-        DB::transaction(function () use ($reseller, $validated) {
+        $previousMasterUserId = null;
+        if ($reseller->parent_id) {
+            $oldMaster = Reseller::withoutGlobalScopes()->with('customer:id,user_id')->find($reseller->parent_id);
+            $previousMasterUserId = (int) ($oldMaster?->user_id ?: ($oldMaster?->customer?->user_id ?: 0)) ?: null;
+        }
+
+        DB::transaction(function () use ($reseller, $validated, $previousMasterUserId) {
             $lockedReseller = Reseller::where('id', $reseller->id)->lockForUpdate()->firstOrFail();
             $lockedReseller->update($validated);
+            \App\Services\AffiliateService::syncResellerAffiliateUpline($lockedReseller->fresh(), $previousMasterUserId);
         });
 
         return redirect()->back()->with('success', 'Data kemitraan Reseller berhasil diperbarui.');
@@ -223,18 +230,29 @@ class ResellerController extends Controller
             ?: ($reseller->customer?->name ?: ($reseller->user?->name ?: ('Reseller #' . $reseller->id)));
 
         if ($reseller->tier === 'master') {
-            $downlineCount = Reseller::where('parent_id', $reseller->id)->count();
+            $masterUserId = (int) ($reseller->user_id ?: ($reseller->customer?->user_id ?: 0)) ?: null;
+            $downlineResellers = Reseller::where('parent_id', $reseller->id)->get();
+            $downlineCount = $downlineResellers->count();
             // Lepaskan loket binaan agar tidak menunjuk ke sponsor yang bukan Master lagi
             Reseller::where('parent_id', $reseller->id)->update(['parent_id' => null]);
+            foreach ($downlineResellers as $dlRes) {
+                \App\Services\AffiliateService::syncResellerAffiliateUpline($dlRes->fresh(), $masterUserId);
+            }
             $reseller->update(['tier' => 'regular']);
             $extra = $downlineCount > 0 ? " {$downlineCount} loket binaan dilepas menjadi Mandiri (Tanpa Sponsor)." : '';
             return redirect()->back()->with('success', "Status mitra {$displayName} diubah menjadi Reseller Biasa.{$extra}");
         } else {
+            $oldMasterUserId = null;
+            if ($reseller->parent_id) {
+                $oldMaster = Reseller::withoutGlobalScopes()->with('customer:id,user_id')->find($reseller->parent_id);
+                $oldMasterUserId = (int) ($oldMaster?->user_id ?: ($oldMaster?->customer?->user_id ?: 0)) ?: null;
+            }
             $reseller->update([
                 'tier' => 'master',
                 'parent_id' => null,
                 'referral_code' => $reseller->referral_code ?: Reseller::generateReferralCode(),
             ]);
+            \App\Services\AffiliateService::syncResellerAffiliateUpline($reseller->fresh(), $oldMasterUserId);
             return redirect()->back()->with('success', "Mitra {$displayName} berhasil dipromosikan menjadi Master Biller / Distributor! Kode Referral: {$reseller->referral_code}");
         }
     }
@@ -326,6 +344,7 @@ class ResellerController extends Controller
                     if ($customer && !$customer->user_id) {
                         $customer->update(['user_id' => $existingUser->id]);
                     }
+                    \App\Services\AffiliateService::syncResellerAffiliateUpline($reseller->fresh());
                 } else {
                     $user = User::create([
                         'company_id' => (int) ($reseller->company_id ?: ($customer?->company_id ?: (auth()->user()?->company_id ?: 1))),
@@ -344,6 +363,7 @@ class ResellerController extends Controller
                     if ($customer && !$customer->user_id) {
                         $customer->update(['user_id' => $user->id]);
                     }
+                    \App\Services\AffiliateService::syncResellerAffiliateUpline($reseller->fresh());
                 }
             });
 

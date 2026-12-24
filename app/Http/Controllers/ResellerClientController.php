@@ -473,12 +473,18 @@ class ResellerClientController extends Controller
                 ->value('total');
 
             $downlineStats = AffiliateService::getQuickDownlinesSummary($user, $resellerCompanyId);
+            $uplineProfile = $affiliateProfile->upline_id
+                ? \App\Models\AffiliateProfile::with('user:id,name')->where('user_id', $affiliateProfile->upline_id)->first()
+                : null;
+            $uplineUser = $uplineProfile?->user ?: ($affiliateProfile->upline_id ? \App\Models\User::find($affiliateProfile->upline_id, ['id', 'name']) : null);
 
             $affiliateSummary = [
                 'status' => $affiliateProfile->status ?? 'active',
                 'is_profile_active' => ($affiliateProfile->status ?? 'active') === 'active',
                 'referral_code' => $affiliateProfile->referral_code,
                 'register_affiliate_url' => url('/register-affiliate?ref=' . urlencode((string) $affiliateProfile->referral_code)),
+                'upline_name' => $uplineUser?->name,
+                'upline_referral_code' => $uplineProfile?->referral_code,
                 'balance' => (float) $affiliateProfile->balance,
                 'total_earned' => $totalEarnedCommission,
                 'booked_count' => $bookedCustomersCount,
@@ -1649,6 +1655,9 @@ class ResellerClientController extends Controller
             ]);
 
             $newUser->voucherProfiles()->sync($inheritedProfileIds);
+
+            $masterUserId = (int) ($lockedMaster->user_id ?: ($lockedMaster->customer?->user_id ?: 0));
+            AffiliateService::ensureAffiliateProfile($newUser, $masterUserId > 0 ? $masterUserId : null);
 
             if ($initialBalance > 0) {
                 $transferFeeConfig = \App\Support\ResellerDepositPolicy::getMasterTransferFeeConfig($companyId);

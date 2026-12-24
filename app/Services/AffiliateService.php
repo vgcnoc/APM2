@@ -238,8 +238,18 @@ class AffiliateService
 
         $profile = AffiliateProfile::where('user_id', $user->id)->first();
         if ($enabled) {
-            if ($profile && ($profile->status ?? 'active') !== 'active') {
-                $profile->update(['status' => 'active']);
+            $autoUplineId = self::resolveAutoUplineUserId($user);
+            if ($profile) {
+                $updates = [];
+                if (($profile->status ?? 'active') !== 'active') {
+                    $updates['status'] = 'active';
+                }
+                if (!$profile->upline_id && $autoUplineId && !self::wouldCreateUplineCycle($user->id, $autoUplineId)) {
+                    $updates['upline_id'] = $autoUplineId;
+                }
+                if (!empty($updates)) {
+                    $profile->update($updates);
+                }
             }
         } elseif ($profile && ($profile->status ?? 'active') !== 'suspended') {
             $profile->update(['status' => 'suspended']);
@@ -249,6 +259,62 @@ class AffiliateService
             \Illuminate\Support\Facades\Cache::increment('inertia_rbac_ver');
         } catch (\Throwable $e) {
         }
+    }
+
+    /**
+     * Sinkronkan upline affiliate milik Reseller/Biller mengikuti Master Biller sponsornya (parent_id).
+     */
+    public static function syncResellerAffiliateUpline(
+        \App\Models\Reseller $reseller,
+        ?int $previousMasterUserId = null,
+        bool $createIfMissing = false,
+        ?string $defaultStatus = null
+    ): ?AffiliateProfile {
+        $reseller->loadMissing(['user', 'customer.user', 'master.user', 'master.customer']);
+        $user = $reseller->user ?: $reseller->customer?->user;
+        if (!$user) {
+            return null;
+        }
+
+        $newMasterUserId = null;
+        if (!empty($reseller->parent_id)) {
+            $master = $reseller->master ?: \App\Models\Reseller::withoutGlobalScopes()->with(['user', 'customer'])->find($reseller->parent_id);
+            $candidate = (int) ($master?->user_id ?: ($master?->customer?->user_id ?: 0));
+            if ($candidate > 0 && !self::wouldCreateUplineCycle($user->id, $candidate) && User::whereKey($candidate)->exists()) {
+                $newMasterUserId = $candidate;
+            }
+        }
+
+        $profile = AffiliateProfile::where('user_id', $user->id)->first();
+        if (!$profile) {
+            if (!$createIfMissing) {
+                return null;
+            }
+            $profile = self::ensureAffiliateProfile($user, $newMasterUserId);
+            if ($defaultStatus && in_array($defaultStatus, ['active', 'suspended'], true) && $profile->status !== $defaultStatus) {
+                $profile->update(['status' => $defaultStatus]);
+            }
+            return $profile;
+        }
+
+        $updates = [];
+        if ($newMasterUserId) {
+            if (!$profile->upline_id || ($previousMasterUserId && (int) $profile->upline_id === $previousMasterUserId)) {
+                $updates['upline_id'] = $newMasterUserId;
+            }
+        } elseif ($previousMasterUserId && (int) $profile->upline_id === $previousMasterUserId) {
+            $updates['upline_id'] = self::resolveAutoUplineUserId($user);
+        }
+
+        if ($defaultStatus && in_array($defaultStatus, ['active', 'suspended'], true) && $profile->status !== $defaultStatus) {
+            $updates['status'] = $defaultStatus;
+        }
+
+        if (!empty($updates)) {
+            $profile->update($updates);
+        }
+
+        return $profile;
     }
 
     public static function usesAffiliatePortal(Request $request): bool
@@ -347,22 +413,133 @@ class AffiliateService
     }
 
     /**
+     * Cek apakah menetapkan candidateUplineId sebagai upline dari targetUserId akan memicu siklus memutar (cycle).
+     */
+    public static function wouldCreateUplineCycle(int $targetUserId, int $candidateUplineId): bool
+    {
+        if ($targetUserId <= 0 || $candidateUplineId <= 0 || $targetUserId === $candidateUplineId) {
+            return true;
+        }
+
+        $visited = [$targetUserId => true];
+        $currentId = $candidateUplineId;
+        for ($hop = 0; $hop < 15; $hop++) {
+            if (isset($visited[$currentId])) {
+                return true;
+            }
+            $visited[$currentId] = true;
+            $nextId = AffiliateProfile::where('user_id', $currentId)->value('upline_id');
+            if (!$nextId) {
+                return false;
+            }
+            $currentId = (int) $nextId;
+        }
+
+        return true;
+    }
+
+    /**
+     * Resolusi upline otomatis bagi user:
+     * 1) Jika Reseller/Biller berada di bawah Master Biller (resellers.parent_id) -> Master Biller menjadi upline.
+     * 2) Jika Pelanggan aktif di Portal Pelanggan -> Sales/Affiliate perekrut (customers.sales_id / referral_code) menjadi upline.
+     */
+    public static function resolveAutoUplineUserId(User $user): ?int
+    {
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('resellers')) {
+                $resellerQuery = \App\Models\Reseller::withoutGlobalScopes()
+                    ->where('user_id', $user->id);
+
+                if (\Illuminate\Support\Facades\Schema::hasTable('customers')) {
+                    $custIds = Customer::withoutGlobalScopes()->where('user_id', $user->id)->pluck('id');
+                    if ($custIds->isNotEmpty()) {
+                        $resellerQuery->orWhereIn('customer_id', $custIds->all());
+                    }
+                }
+
+                $reseller = $resellerQuery->orderByRaw('CASE WHEN parent_id IS NOT NULL THEN 0 ELSE 1 END, id ASC')->first();
+                if ($reseller && !empty($reseller->parent_id)) {
+                    $master = \App\Models\Reseller::withoutGlobalScopes()
+                        ->with('customer:id,user_id')
+                        ->find($reseller->parent_id);
+                    $masterUserId = (int) ($master?->user_id ?: ($master?->customer?->user_id ?: 0));
+                    if (
+                        $masterUserId > 0
+                        && !self::wouldCreateUplineCycle($user->id, $masterUserId)
+                        && User::whereKey($masterUserId)->exists()
+                    ) {
+                        return $masterUserId;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+
+        if (self::isInternalEmployee($user)) {
+            return null;
+        }
+
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('customers')) {
+                $customerRows = Customer::withoutGlobalScopes()
+                    ->where('user_id', $user->id)
+                    ->whereNotIn(DB::raw("LOWER(TRIM(COALESCE(status, '')))"), ['terminated', 'canceled', 'cancelled'])
+                    ->orderByRaw('CASE WHEN sales_id IS NOT NULL THEN 0 ELSE 1 END, id ASC')
+                    ->get(['id', 'sales_id', 'referral_code']);
+
+                foreach ($customerRows as $cust) {
+                    if (!empty($cust->sales_id)) {
+                        $salesId = (int) $cust->sales_id;
+                        if (
+                            $salesId > 0
+                            && !self::wouldCreateUplineCycle($user->id, $salesId)
+                            && User::whereKey($salesId)->exists()
+                        ) {
+                            return $salesId;
+                        }
+                    }
+
+                    $refCode = strtoupper(trim((string) ($cust->referral_code ?? '')));
+                    if ($refCode !== '') {
+                        $refUserId = (int) AffiliateProfile::whereRaw('UPPER(TRIM(referral_code)) = ?', [$refCode])->value('user_id');
+                        if (
+                            $refUserId > 0
+                            && !self::wouldCreateUplineCycle($user->id, $refUserId)
+                            && User::whereKey($refUserId)->exists()
+                        ) {
+                            return $refUserId;
+                        }
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+
+        return null;
+    }
+
+    /**
      * Buat atau pastikan profil afiliasi untuk seorang user.
      */
     public static function ensureAffiliateProfile(User $user, ?int $uplineId = null, array $bankDetails = []): AffiliateProfile
     {
         $profile = AffiliateProfile::where('user_id', $user->id)->first();
         if ($profile) {
-            if ($uplineId && !$profile->upline_id && $profile->user_id !== $uplineId) {
-                $profile->update(['upline_id' => $uplineId]);
+            if ($uplineId && !$profile->upline_id && !self::wouldCreateUplineCycle($user->id, (int) $uplineId)) {
+                $profile->update(['upline_id' => (int) $uplineId]);
             }
             return $profile;
+        }
+
+        $resolvedUplineId = $uplineId ?: self::resolveAutoUplineUserId($user);
+        if ($resolvedUplineId && self::wouldCreateUplineCycle($user->id, (int) $resolvedUplineId)) {
+            $resolvedUplineId = null;
         }
 
         return AffiliateProfile::create([
             'user_id' => $user->id,
             'referral_code' => self::generateReferralCode($user->name),
-            'upline_id' => ($uplineId && $uplineId !== $user->id) ? $uplineId : null,
+            'upline_id' => $resolvedUplineId ?: null,
             'whatsapp' => $bankDetails['whatsapp'] ?? $user->phone,
             'address' => $bankDetails['address'] ?? null,
             'bank_name' => $bankDetails['bank_name'] ?? null,

@@ -1007,17 +1007,8 @@ class AffiliateManagementController extends Controller
             if (!User::forCurrentCompany()->whereKey($newUplineId)->exists()) {
                 return back()->with('error', 'Upline sponsor harus berada dalam perusahaan yang sama.');
             }
-            if ($newUplineId === $affiliate->user_id) {
-                return back()->with('error', 'Agen tidak dapat menjadi Upline bagi dirinya sendiri.');
-            }
-
-            // Cek apakah calon upline adalah downline dari agen ini (mencegah loop)
-            $isDownline = AffiliateProfile::where('upline_id', $affiliate->user_id)
-                ->where('user_id', $newUplineId)
-                ->exists();
-
-            if ($isDownline) {
-                return back()->with('error', 'Tidak dapat memilih agen yang merupakan downline langsung dari agen ini sebagai upline (akan menyebabkan loop).');
+            if (AffiliateService::wouldCreateUplineCycle((int) $affiliate->user_id, $newUplineId)) {
+                return back()->with('error', 'Tidak dapat memilih agen yang merupakan bagian dari jaringan downline agen ini sebagai upline (akan menyebabkan loop).');
             }
         }
 

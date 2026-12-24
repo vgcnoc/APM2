@@ -591,6 +591,8 @@ class ResellerSettingController extends Controller
                 $reseller->customer->save();
             }
 
+            \App\Services\AffiliateService::syncResellerAffiliateUpline($reseller->fresh(), null, !empty($reseller->parent_id), 'active');
+
             // Catat transaksi saldo jika ada saldo awal
             if ($initialBalance > 0) {
                 ResellerTransaction::create([
