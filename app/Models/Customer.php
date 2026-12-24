@@ -1069,7 +1069,8 @@ class Customer extends Model
             }
 
             // 5. Sinkronisasi RADIUS jika paket atau status layanan berubah
-            if ($customer->wasChanged(['package_id', 'service_status', 'status'])) {
+            if (!(static::$isMigrating && static::$migrationBypassRadius)
+                && $customer->wasChanged(['package_id', 'service_status', 'status'])) {
                 try {
                     if (class_exists(\App\Services\RadiusService::class)) {
                         $radius = app(\App\Services\RadiusService::class);

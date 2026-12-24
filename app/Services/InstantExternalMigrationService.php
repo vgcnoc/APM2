@@ -631,52 +631,54 @@ class InstantExternalMigrationService
         array $options,
         string $auditAction
     ): array {
-        $area = Area::firstOrCreate(['name' => $defaultAreaName], ['company_id' => $companyId]);
-        $rawBillingType = $options['billing_type'] ?? 'prabayar';
-        $billingType = in_array($rawBillingType, ['prabayar', 'pascabayar'], true) ? $rawBillingType : 'prabayar';
-        $rawBillingCycle = $options['billing_cycle'] ?? 'default';
-        $billingCycle = in_array($rawBillingCycle, ['default', 'anniversary', 'calendar'], true) ? $rawBillingCycle : 'default';
-
-        $packageByProfile = [];
-        foreach ($profilesConfig as $prof) {
-            $pName = trim((string) ($prof['name'] ?? ''));
-            if ($pName === '') {
-                continue;
-            }
-            if (!empty($prof['matched_id'])) {
-                $pkg = InternetPackage::find((int) $prof['matched_id']);
-                if ($pkg) {
-                    $packageByProfile[$pName] = $pkg;
-                    continue;
-                }
-            }
-            $pkg = InternetPackage::whereRaw('LOWER(name) = ?', [strtolower($pName)])->first();
-            if (!$pkg) {
-                $rateLimit = trim((string) ($prof['rate_limit'] ?? ''));
-                $pkg = InternetPackage::create([
-                    'company_id' => $companyId,
-                    'name' => $pName,
-                    'speed_mbps' => self::parseSpeedMbps($rateLimit),
-                    'price' => max(0, (int) ($prof['price'] ?? 150000)),
-                    'access_mode' => 'pppoe',
-                    'rate_limit' => $rateLimit ?: null,
-                    'is_active' => true,
-                ]);
-            }
-            $packageByProfile[$pName] = $pkg;
-        }
-
-        $inserted = 0;
-        $updated = 0;
-        $skipped = 0;
-        $syncedCustomers = [];
-
+        $previousMigrationFlags = [Customer::$isMigrating, Customer::$migrationBypassRadius,
+            Customer::$migrationBypassCommission, Customer::$migrationBypassWhatsapp];
         Customer::$isMigrating = true;
         Customer::$migrationBypassRadius = $bypassRadius;
         Customer::$migrationBypassCommission = true;
         Customer::$migrationBypassWhatsapp = true;
 
         try {
+            $area = Area::firstOrCreate(['name' => $defaultAreaName], ['company_id' => $companyId]);
+            $rawBillingType = $options['billing_type'] ?? 'prabayar';
+            $billingType = in_array($rawBillingType, ['prabayar', 'pascabayar'], true) ? $rawBillingType : 'prabayar';
+            $rawBillingCycle = $options['billing_cycle'] ?? 'default';
+            $billingCycle = in_array($rawBillingCycle, ['default', 'anniversary', 'calendar'], true) ? $rawBillingCycle : 'default';
+
+            $packageByProfile = [];
+            foreach ($profilesConfig as $prof) {
+                $pName = trim((string) ($prof['name'] ?? ''));
+                if ($pName === '') {
+                    continue;
+                }
+                if (!empty($prof['matched_id'])) {
+                    $pkg = InternetPackage::find((int) $prof['matched_id']);
+                    if ($pkg) {
+                        $packageByProfile[$pName] = $pkg;
+                        continue;
+                    }
+                }
+                $pkg = InternetPackage::whereRaw('LOWER(name) = ?', [strtolower($pName)])->first();
+                if (!$pkg) {
+                    $rateLimit = trim((string) ($prof['rate_limit'] ?? ''));
+                    $pkg = InternetPackage::create([
+                        'company_id' => $companyId,
+                        'name' => $pName,
+                        'speed_mbps' => self::parseSpeedMbps($rateLimit),
+                        'price' => max(0, (int) ($prof['price'] ?? 150000)),
+                        'access_mode' => 'pppoe',
+                        'rate_limit' => $rateLimit ?: null,
+                        'is_active' => true,
+                    ]);
+                }
+                $packageByProfile[$pName] = $pkg;
+            }
+
+            $inserted = 0;
+            $updated = 0;
+            $skipped = 0;
+            $syncedCustomers = [];
+
             DB::transaction(function () use ($companyId, $area, $billingType, $billingCycle, $rows, $dupMode, $packageByProfile, $defaultAreaName, &$inserted, &$updated, &$skipped, &$syncedCustomers, $auditAction) {
                 foreach ($rows as $row) {
                     $pppoeUser = trim((string) ($row['username'] ?? ''));
@@ -687,7 +689,8 @@ class InstantExternalMigrationService
                     $profileName = trim((string) ($row['profile'] ?? 'default')) ?: 'default';
                     $pkg = $packageByProfile[$profileName] ?? reset($packageByProfile) ?: null;
                     $pppoePass = (string) ($row['password'] ?? '') ?: '123456';
-                    $custStatus = ($row['status'] ?? 'active') === 'isolated' ? 'isolated' : 'active';
+                    // Preview uses "isolated"; customers.status accepts "suspended", not "isolated".
+                    $custStatus = ($row['status'] ?? 'active') === 'isolated' ? 'suspended' : 'active';
                     $custName = trim((string) ($row['name'] ?? '')) ?: $pppoeUser;
                     $custPhone = trim((string) ($row['phone'] ?? '')) ?: ('0800' . substr(preg_replace('/\D/', '', md5($pppoeUser)), 0, 8));
 
@@ -704,7 +707,6 @@ class InstantExternalMigrationService
                             'package_id' => $pkg?->id ?? $customer->package_id,
                             'base_amount' => $pkg ? $pkg->price : $customer->base_amount,
                             'status' => $custStatus,
-                            'connection_disabled' => $custStatus === 'isolated',
                         ]);
                         $incomingPass = (string) ($row['password'] ?? '');
                         $resolvedUpdatePass = ($incomingPass !== '' && !self::isMaskedRouterOsPassword($incomingPass))
@@ -736,7 +738,6 @@ class InstantExternalMigrationService
                         'billing_cycle' => $billingCycle,
                         'activation_date' => now()->toDateString(),
                         'is_audited' => true,
-                        'connection_disabled' => $custStatus === 'isolated',
                         'notes' => !empty($row['comment']) ? ('Migrasi: ' . $row['comment']) : "Hasil {$auditAction}",
                     ]);
 
@@ -764,10 +765,8 @@ class InstantExternalMigrationService
                 );
             });
         } finally {
-            Customer::$isMigrating = false;
-            Customer::$migrationBypassRadius = false;
-            Customer::$migrationBypassCommission = false;
-            Customer::$migrationBypassWhatsapp = false;
+            [Customer::$isMigrating, Customer::$migrationBypassRadius,
+                Customer::$migrationBypassCommission, Customer::$migrationBypassWhatsapp] = $previousMigrationFlags;
         }
 
         if (!$bypassRadius && !empty($syncedCustomers)) {

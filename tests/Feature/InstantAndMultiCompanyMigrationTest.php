@@ -99,7 +99,7 @@ class InstantAndMultiCompanyMigrationTest extends TestCase
             $t->unsignedBigInteger('area_id')->nullable();
             $t->unsignedBigInteger('package_id')->nullable();
             $t->decimal('base_amount', 12, 2)->default(0);
-            $t->string('status')->default('active');
+            $t->enum('status', ['booking', 'survey', 'installing', 'active', 'suspended', 'terminated', 'canceled'])->default('active');
             $t->string('service_status')->default('berbayar');
             $t->string('billing_type')->default('prabayar');
             $t->string('billing_cycle')->default('default');
@@ -391,7 +391,10 @@ class InstantAndMultiCompanyMigrationTest extends TestCase
         $this->assertSame(2, $res['summary']['inserted']);
         $this->assertSame(2, Customer::withoutGlobalScopes()->where('company_id', $this->partner->id)->count());
         $this->assertSame(1, InternetPackage::withoutGlobalScopes()->where('company_id', $this->partner->id)->where('speed_mbps', 10)->count());
-        $this->assertSame('isolated', Customer::withoutGlobalScopes()->whereHas('ont', fn ($q) => $q->where('pppoe_user', 'ani@net'))->value('status'));
+        $disabled = Customer::withoutGlobalScopes()->whereHas('ont', fn ($q) => $q->where('pppoe_user', 'ani@net'))->firstOrFail();
+        $this->assertSame('suspended', $disabled->status);
+        $this->assertFalse($disabled->connection_disabled);
+        $this->assertTrue($disabled->isCurrentlyIsolated());
     }
 
     public function test_freeradius_sql_dump_parse_and_import_to_target_company(): void
@@ -428,7 +431,114 @@ SQL;
         $this->assertSame($this->partner->id, (int) $rinaOnt->company_id);
 
         $tonoCust = Customer::withoutGlobalScopes()->whereHas('ont', fn ($q) => $q->where('pppoe_user', 'tono@fiber'))->first();
-        $this->assertSame('isolated', $tonoCust->status);
+        $this->assertSame('suspended', $tonoCust->status);
+        $this->assertFalse($tonoCust->connection_disabled);
+        $this->assertTrue($tonoCust->isCurrentlyIsolated());
+    }
+
+    public function test_holding_import_preserves_isolation_on_create_skip_and_update_without_radius_or_router_writes(): void
+    {
+        $holdingSuper = User::create([
+            'company_id' => $this->holding->id,
+            'name' => 'Super Holding', 'email' => 'import-holding@example.test',
+            'password' => bcrypt('test-only'), 'role' => 'super admin',
+        ]);
+        Auth::login($holdingSuper);
+        session(['active_company_id' => $this->holding->id]);
+
+        config(['radius.enabled' => true]);
+        $radius = $this->getMockBuilder(RadiusService::class)->onlyMethods(['syncCustomer', 'syncPackage', 'disconnect'])->getMock();
+        $radius->expects($this->never())->method('syncCustomer');
+        $radius->expects($this->never())->method('syncPackage');
+        $radius->expects($this->never())->method('disconnect');
+        $router = $this->createMock(RouterOsApiClient::class);
+        $router->expects($this->never())->method('connect');
+        $router->expects($this->never())->method('command');
+        $this->app->instance(RadiusService::class, $radius);
+        $this->app->instance(RouterOsApiClient::class, $router);
+        $instant = app(InstantExternalMigrationService::class);
+        $profiles = [['name' => 'Isolir', 'rate_limit' => '1k/1k', 'price' => 0]];
+        $row = ['username' => 'test isolated@net', 'password' => ' exact test password ', 'profile' => 'Isolir',
+            'name' => 'Test Isolir', 'phone' => '', 'status' => 'isolated'];
+        $options = ['default_area' => 'Cicantayan', 'bypass_radius' => true];
+
+        $originalFlags = [Customer::$isMigrating, Customer::$migrationBypassRadius,
+            Customer::$migrationBypassCommission, Customer::$migrationBypassWhatsapp];
+        $result = $instant->importMikrotik($this->partner->id, 'pppoe', $profiles, [$row], $options);
+        $this->assertSame(1, $result['summary']['inserted']);
+        $customer = Customer::withoutGlobalScopes()->where('company_id', $this->partner->id)->firstOrFail();
+        $this->assertSame('suspended', $customer->status);
+        // Billing isolation must not become a persistent manual-disable flag.
+        $this->assertFalse($customer->connection_disabled);
+        $this->assertTrue($customer->isCurrentlyIsolated());
+        $ont = Ont::withoutGlobalScopes()->where('customer_id', $customer->id)->firstOrFail();
+        $this->assertSame($this->partner->id, (int) $ont->company_id);
+        $this->assertSame($row['username'], $ont->pppoe_user);
+        $this->assertSame($row['password'], $ont->pppoe_password);
+        $this->assertSame(0, Customer::withoutGlobalScopes()->where('company_id', $this->holding->id)->count());
+
+        $activeRow = array_merge($row, ['status' => 'active']);
+        $skip = $instant->importMikrotik($this->partner->id, 'pppoe', $profiles, [$activeRow], $options);
+        $this->assertSame(1, $skip['summary']['skipped']);
+        $this->assertSame('suspended', $customer->fresh()->status);
+        $this->assertFalse($customer->fresh()->connection_disabled);
+
+        $updateOptions = array_merge($options, ['duplicate_mode' => 'update']);
+        $active = $instant->importMikrotik($this->partner->id, 'pppoe', $profiles, [$activeRow], $updateOptions);
+        $this->assertSame(1, $active['summary']['updated']);
+        $this->assertSame('active', $customer->fresh()->status);
+        $this->assertFalse($customer->fresh()->connection_disabled);
+        $isolated = $instant->importMikrotik($this->partner->id, 'pppoe', $profiles, [$row], $updateOptions);
+        $this->assertSame(1, $isolated['summary']['updated']);
+        $this->assertSame('suspended', $customer->fresh()->status);
+        $this->assertFalse($customer->fresh()->connection_disabled);
+        $this->assertTrue($customer->fresh()->isCurrentlyIsolated());
+        $customer->fresh()->forceFill(['connection_disabled' => true])->saveQuietly();
+        $instant->importMikrotik($this->partner->id, 'pppoe', $profiles, [$activeRow], $updateOptions);
+        $this->assertTrue($customer->fresh()->connection_disabled, 'Import must not clear an existing manual disable.');
+        $this->assertSame(1, Customer::withoutGlobalScopes()->count());
+        $this->assertSame(1, Ont::withoutGlobalScopes()->count());
+        $this->assertSame($this->holding->id, session('active_company_id'));
+        $this->assertFalse(app()->has('forced_company_id'));
+        $this->assertSame($originalFlags, [Customer::$isMigrating, Customer::$migrationBypassRadius,
+            Customer::$migrationBypassCommission, Customer::$migrationBypassWhatsapp]);
+    }
+
+    public function test_import_failure_restores_flags_and_company_context_before_customer_creation(): void
+    {
+        \App\Models\Area::create(['company_id' => $this->holding->id, 'name' => 'Pusat']);
+        Schema::table('areas', fn (Blueprint $t) => $t->unique('name'));
+        $flags = [Customer::$isMigrating, Customer::$migrationBypassRadius,
+            Customer::$migrationBypassCommission, Customer::$migrationBypassWhatsapp];
+        try {
+            app(InstantExternalMigrationService::class)->importMikrotik($this->partner->id, 'pppoe', [], [], ['bypass_radius' => true]);
+            $this->fail('The existing global area uniqueness constraint must still be respected.');
+        } catch (\Illuminate\Database\QueryException $e) {
+            $this->assertStringContainsString('UNIQUE constraint failed', $e->getMessage());
+        }
+        $this->assertSame($flags, [Customer::$isMigrating, Customer::$migrationBypassRadius,
+            Customer::$migrationBypassCommission, Customer::$migrationBypassWhatsapp]);
+        $this->assertFalse(app()->has('forced_company_id'));
+        $this->assertSame(0, Customer::withoutGlobalScopes()->count());
+    }
+
+    public function test_radius_guard_only_skips_callbacks_during_zero_downtime_migration(): void
+    {
+        config(['radius.enabled' => true]);
+        $flags = [Customer::$isMigrating, Customer::$migrationBypassRadius];
+        $radius = app(RadiusService::class);
+        try {
+            Customer::$isMigrating = true;
+            Customer::$migrationBypassRadius = true;
+            $this->assertSame('skipped', $radius->guard(fn () => $this->fail('Must not run during safe import'), 'skipped'));
+            Customer::$migrationBypassRadius = false;
+            $this->assertSame('cutover', $radius->guard(fn () => 'cutover'));
+            Customer::$isMigrating = false;
+            Customer::$migrationBypassRadius = true;
+            $this->assertSame('normal', $radius->guard(fn () => 'normal'));
+        } finally {
+            [Customer::$isMigrating, Customer::$migrationBypassRadius] = $flags;
+        }
     }
 
     public function test_mikrotik_masked_passwords_are_detected_on_scan_and_blocked_on_import(): void

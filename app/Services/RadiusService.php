@@ -43,6 +43,9 @@ class RadiusService
      */
     public function guard(callable $callback, mixed $default = null): mixed
     {
+        if (Customer::$isMigrating && Customer::$migrationBypassRadius) {
+            return $default;
+        }
         if (!$this->enabled()) {
             return $default;
         }
