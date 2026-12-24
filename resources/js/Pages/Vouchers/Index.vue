@@ -19,12 +19,39 @@
                 </Link>
             </div>
         </div>
+        <!-- KANAL PENJUALAN VOUCHER (TERPISAH: KONSINYASI / PAKET RESELLER / DIJUAL KANTOR) -->
+        <div class="mb-5 bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700/70 rounded-2xl p-2 shadow-xs">
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <button
+                    v-for="tab in categoryTabs"
+                    :key="tab.key || 'all'"
+                    type="button"
+                    @click="selectCategory(tab.key)"
+                    :class="categoryFilter === tab.key
+                        ? tab.activeClass
+                        : 'bg-transparent text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 border-transparent'"
+                    class="flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs sm:text-[13px] font-bold transition-all cursor-pointer"
+                >
+                    <span aria-hidden="true">{{ tab.icon }}</span>
+                    <span>{{ tab.label }}</span>
+                    <span
+                        :class="categoryFilter === tab.key
+                            ? 'bg-white/25 text-white'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'"
+                        class="px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums"
+                    >
+                        {{ Number(tab.count || 0).toLocaleString('id-ID') }}
+                    </span>
+                </button>
+            </div>
+        </div>
+
         <!-- EXECUTIVE KPI CARDS -->
         <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4 mb-6">
             <!-- Card 1: Total Voucher -->
             <div 
                 @click="filterByStatus('')" 
-                :class="statusFilter === '' && !search && !resellerFilter && !areaFilter ? 'ring-2 ring-indigo-500/40 border-indigo-500 dark:border-indigo-400 bg-indigo-50/20 dark:bg-indigo-500/10' : 'border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900/90 hover:border-indigo-300 dark:hover:border-indigo-500/50 hover:shadow-md'"
+                :class="statusFilter === '' && !search && !resellerFilter && !areaFilter && !categoryFilter ? 'ring-2 ring-indigo-500/40 border-indigo-500 dark:border-indigo-400 bg-indigo-50/20 dark:bg-indigo-500/10' : 'border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900/90 hover:border-indigo-300 dark:hover:border-indigo-500/50 hover:shadow-md'"
                 class="border rounded-2xl p-4 shadow-xs transition-all duration-200 cursor-pointer relative overflow-hidden group flex flex-col justify-between"
             >
                 <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-400"></div>
@@ -41,7 +68,7 @@
                         {{ Number(stats?.total || 0).toLocaleString('id-ID') }}
                     </div>
                     <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1.5 font-medium">
-                        <span>Semua data voucher</span>
+                        <span>{{ activeCategorySubtitle }}</span>
                     </div>
                 </div>
             </div>
@@ -164,24 +191,49 @@
             </div>
         </div>
 
-        <!-- BANNER RINGKASAN KASBON BELUM LUNAS (KHUSUS ADMIN) -->
+        <!-- BANNER RINGKASAN KASBON BELUM LUNAS (TERPISAH PER KANAL - KHUSUS ADMIN) -->
         <div
             v-if="!isReseller && Number(stats?.kasbon_count || 0) > 0"
-            class="mb-4 px-4 py-3 rounded-2xl border border-rose-200 dark:border-rose-500/35 bg-gradient-to-r from-rose-50 via-amber-50/70 to-white dark:from-rose-950/40 dark:via-amber-950/20 dark:to-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs"
+            class="mb-4 px-4 py-3 rounded-2xl border border-rose-200 dark:border-rose-500/35 bg-gradient-to-r from-rose-50 via-amber-50/70 to-white dark:from-rose-950/40 dark:via-amber-950/20 dark:to-slate-900 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-2xs"
         >
-            <div class="flex items-center gap-3">
+            <div class="flex items-start sm:items-center gap-3">
                 <div class="w-9 h-9 rounded-xl bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 flex items-center justify-center shrink-0 text-base">
                     ⏳
                 </div>
                 <div>
                     <p class="text-xs sm:text-sm font-bold text-rose-900 dark:text-rose-200">
-                        {{ Number(stats?.kasbon_count || 0).toLocaleString('id-ID') }} Voucher Kasbon Belum Lunas
+                        {{ Number(stats?.kasbon_count || 0).toLocaleString('id-ID') }}
+                        {{ categoryFilter === 'reseller'
+                            ? 'Voucher Kasbon Paket Reseller Belum Lunas'
+                            : (categoryFilter === 'office'
+                                ? 'Voucher Kasbon Dijual oleh Kantor Belum Lunas'
+                                : 'Voucher Kasbon Belum Lunas') }}
                         <span class="ml-1.5 inline-flex items-center px-2 py-0.5 rounded-lg bg-rose-600 text-white text-[11px] font-extrabold tabular-nums">
                             Rp {{ Number(stats?.kasbon_nominal || 0).toLocaleString('id-ID') }}
                         </span>
                     </p>
-                    <p class="text-[11px] text-slate-600 dark:text-slate-400">
-                        Klik tombol di kanan untuk memfilter voucher kasbon, lalu lunasi satuan atau centang banyak untuk <b>Lunasi Massal</b>.
+                    <div v-if="categoryFilter === ''" class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                        <button
+                            v-if="Number(stats?.kasbon_reseller_count || 0) > 0"
+                            type="button"
+                            @click="selectCategoryAndStatus('reseller', 'kasbon')"
+                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold transition cursor-pointer tabular-nums"
+                        >
+                            <span>📦 Paket Reseller: {{ Number(stats?.kasbon_reseller_count || 0).toLocaleString('id-ID') }}</span>
+                            <span class="text-indigo-600 font-extrabold">(Rp {{ Number(stats?.kasbon_reseller_nominal || 0).toLocaleString('id-ID') }})</span>
+                        </button>
+                        <button
+                            v-if="Number(stats?.kasbon_office_count || 0) > 0"
+                            type="button"
+                            @click="selectCategoryAndStatus('office', 'kasbon')"
+                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-[11px] font-bold transition cursor-pointer tabular-nums"
+                        >
+                            <span>🏢 Dijual Kantor: {{ Number(stats?.kasbon_office_count || 0).toLocaleString('id-ID') }}</span>
+                            <span class="text-slate-900 font-extrabold">(Rp {{ Number(stats?.kasbon_office_nominal || 0).toLocaleString('id-ID') }})</span>
+                        </button>
+                    </div>
+                    <p class="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+                        Klik tombol filter untuk melihat voucher kasbon sesuai kategori, lalu lunasi satuan atau centang banyak untuk <b>Lunasi Massal</b>.
                     </p>
                 </div>
             </div>
@@ -191,9 +243,42 @@
                 :class="statusFilter === 'kasbon'
                     ? 'bg-slate-800 hover:bg-slate-900 text-white'
                     : 'bg-rose-600 hover:bg-rose-700 text-white'"
-                class="px-3.5 py-2 rounded-xl text-xs font-bold shadow-xs transition-colors shrink-0 cursor-pointer"
+                class="px-3.5 py-2 rounded-xl text-xs font-bold shadow-xs transition-colors shrink-0 cursor-pointer self-start lg:self-auto"
             >
                 {{ statusFilter === 'kasbon' ? '✕ Tampilkan Semua Status' : '🔍 Filter Voucher Kasbon' }}
+            </button>
+        </div>
+
+        <!-- BANNER RINGKASAN KONSINYASI BELUM DISETOR (KHUSUS ADMIN) -->
+        <div
+            v-if="!isReseller && (categoryFilter === '' || categoryFilter === 'consignment') && Number(stats?.consignment_unsettled_count || 0) > 0"
+            class="mb-4 px-4 py-3 rounded-2xl border border-indigo-200 dark:border-indigo-500/35 bg-gradient-to-r from-indigo-50 via-teal-50/60 to-white dark:from-indigo-950/40 dark:via-teal-950/20 dark:to-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs"
+        >
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 flex items-center justify-center shrink-0 text-base">
+                    🤝
+                </div>
+                <div>
+                    <p class="text-xs sm:text-sm font-bold text-indigo-950 dark:text-indigo-200">
+                        {{ Number(stats?.consignment_unsettled_count || 0).toLocaleString('id-ID') }} Voucher Konsinyasi Terpakai Belum Disetor
+                        <span class="ml-1.5 inline-flex items-center px-2 py-0.5 rounded-lg bg-indigo-600 text-white text-[11px] font-extrabold tabular-nums">
+                            Rp {{ Number(stats?.consignment_unsettled_nominal || 0).toLocaleString('id-ID') }}
+                        </span>
+                    </p>
+                    <p class="text-[11px] text-slate-600 dark:text-slate-400">
+                        Voucher titip jual yang sudah laku digunakan pelanggan dan menunggu setoran modal ke ISP.
+                    </p>
+                </div>
+            </div>
+            <button
+                type="button"
+                @click="categoryFilter === 'consignment' && statusFilter === 'consignment_unsettled' ? filterByStatus('consignment_unsettled') : selectCategoryAndStatus('consignment', 'consignment_unsettled')"
+                :class="categoryFilter === 'consignment' && statusFilter === 'consignment_unsettled'
+                    ? 'bg-slate-800 hover:bg-slate-900 text-white'
+                    : 'bg-indigo-600 hover:bg-indigo-700 text-white'"
+                class="px-3.5 py-2 rounded-xl text-xs font-bold shadow-xs transition-colors shrink-0 cursor-pointer self-start sm:self-auto"
+            >
+                {{ categoryFilter === 'consignment' && statusFilter === 'consignment_unsettled' ? '✕ Tampilkan Semua Konsinyasi' : '🔍 Filter Konsinyasi Belum Disetor' }}
             </button>
         </div>
 
@@ -219,18 +304,19 @@
                     <option value="">Semua Status</option>
                     <option value="available">Tersedia</option>
                     <option value="used">Digunakan</option>
-                    <option v-if="!isReseller" value="kasbon">⏳ Kasbon / Belum Lunas</option>
-                    <option v-if="!isReseller" value="consignment">🤝 Konsinyasi / Titip Jual</option>
-                    <option v-if="!isReseller" value="consignment_unsettled">🤝 Konsinyasi Belum Disetor</option>
+                    <option v-if="!isReseller && categoryFilter !== 'consignment'" value="kasbon">⏳ Kasbon / Belum Lunas</option>
+                    <option v-if="!isReseller && (categoryFilter === '' || categoryFilter === 'consignment')" value="consignment">🤝 Semua Konsinyasi</option>
+                    <option v-if="!isReseller && (categoryFilter === '' || categoryFilter === 'consignment')" value="consignment_unsettled">🤝 Konsinyasi Belum Disetor</option>
+                    <option v-if="!isReseller && (categoryFilter === '' || categoryFilter === 'consignment')" value="consignment_settled">✅ Konsinyasi Sudah Disetor</option>
                     <option value="online">🟢 Sesi Online</option>
                     <option value="offline">🔴 Sesi Offline</option>
                     <option value="expired">Expired</option>
                 </select>
 
                 <!-- Reseller Filter -->
-                <select v-if="layoutComponent === AppLayout" v-model="resellerFilter" @change="doFilter" class="bg-white border-gray-300 rounded-xl text-sm shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px]">
+                <select v-if="layoutComponent === AppLayout && categoryFilter !== 'office'" v-model="resellerFilter" @change="doFilter" class="bg-white border-gray-300 rounded-xl text-sm shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px]">
                     <option value="">Semua Pemilik / Reseller</option>
-                    <option value="system">🏢 Kantor / System</option>
+                    <option v-if="categoryFilter === ''" value="system">🏢 Kantor / System</option>
                     <option v-for="res in resellers" :key="res.id" :value="res.id">
                         👤 {{ res.customer?.name || ('Reseller #' + res.id) }}
                     </option>
@@ -246,7 +332,7 @@
 
                 <!-- Reset Button -->
                 <button 
-                    v-if="search || statusFilter || resellerFilter || areaFilter" 
+                    v-if="search || statusFilter || resellerFilter || areaFilter || categoryFilter" 
                     @click="resetFilter" 
                     class="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-2xs"
                     title="Reset Filter"
@@ -423,6 +509,20 @@
                                         <span class="font-bold">{{ voucher.reseller.customer.name }}</span>
                                     </div>
                                     <div class="flex items-center gap-1 flex-wrap">
+                                        <span
+                                            v-if="voucher.payment_method === 'consignment'"
+                                            class="inline-flex items-center gap-1 text-[10px] font-bold text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200"
+                                            title="Kanal: Voucher Konsinyasi / Titip Jual"
+                                        >
+                                            🤝 Konsinyasi
+                                        </span>
+                                        <span
+                                            v-else
+                                            class="inline-flex items-center gap-1 text-[10px] font-bold text-sky-800 bg-sky-50 px-1.5 py-0.5 rounded border border-sky-200"
+                                            title="Kanal: Voucher Paket Reseller"
+                                        >
+                                            📦 Paket Reseller
+                                        </span>
                                         <span v-if="voucher.reseller?.customer?.area_model?.name || voucher.reseller?.customer?.areaModel?.name || voucher.reseller?.customer?.area" class="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
                                             📍 {{ voucher.reseller?.customer?.area_model?.name || voucher.reseller?.customer?.areaModel?.name || voucher.reseller?.customer?.area }}
                                         </span>
@@ -436,10 +536,10 @@
                                             🏦 Transfer
                                         </span>
                                         <span v-else-if="voucher.payment_method === 'consignment' && voucher.consignment_settled_at" class="text-[10px] font-bold text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200" title="Konsinyasi sudah disetor ke ISP">
-                                            ✅ Konsinyasi Disetor
+                                            ✅ Disetor
                                         </span>
-                                        <span v-else-if="voucher.payment_method === 'consignment'" class="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200" title="Titip Jual / Konsinyasi">
-                                            🤝 Konsinyasi
+                                        <span v-else-if="voucher.payment_method === 'consignment'" class="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200" title="Menunggu setor konsinyasi">
+                                            ⏳ Titip Jual
                                         </span>
                                         <span v-else-if="voucher.payment_method === 'balance'" class="text-[10px] font-medium text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200" title="Potong Saldo Reseller">
                                             💳 Saldo Reseller
@@ -447,13 +547,27 @@
                                     </div>
                                 </div>
                                 <div v-else class="flex flex-col items-start gap-1">
-                                    <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-gray-100 text-gray-600 border border-gray-200">
-                                        <svg class="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-gray-100 text-gray-700 border border-gray-200">
+                                        <svg class="w-3.5 h-3.5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
                                         </svg>
-                                        <span>Kantor / System</span>
+                                        <span class="font-semibold">Kantor / System</span>
                                     </div>
                                     <div class="flex items-center gap-1 flex-wrap">
+                                        <span
+                                            v-if="voucher.payment_method === 'consignment'"
+                                            class="inline-flex items-center gap-1 text-[10px] font-bold text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200"
+                                            title="Kanal: Voucher Konsinyasi / Titip Jual"
+                                        >
+                                            🤝 Konsinyasi
+                                        </span>
+                                        <span
+                                            v-else
+                                            class="inline-flex items-center gap-1 text-[10px] font-bold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200"
+                                            title="Kanal: Voucher Dijual oleh Kantor"
+                                        >
+                                            🏢 Dijual Kantor
+                                        </span>
                                         <span v-if="voucher.creator?.name" class="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200" :title="'Digenerate oleh: ' + voucher.creator.name">
                                             ✍️ {{ voucher.creator.name }}
                                         </span>
@@ -1538,10 +1652,63 @@ const calculateExpiration = (firstLoginIso, durationStr) => {
     return date.toLocaleString('id-ID', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 };
 
+const categoryFilter = ref(props.filters?.category || '');
 const search = ref(props.filters?.search || '');
 const statusFilter = ref(props.filters?.status || '');
 const resellerFilter = ref(props.filters?.reseller_id || '');
 const areaFilter = ref(props.filters?.area_id || '');
+
+watch(() => props.filters, (nextFilters) => {
+    categoryFilter.value = nextFilters?.category || '';
+    search.value = nextFilters?.search || '';
+    statusFilter.value = nextFilters?.status || '';
+    resellerFilter.value = nextFilters?.reseller_id || '';
+    areaFilter.value = nextFilters?.area_id || '';
+});
+
+const categoryTabs = computed(() => {
+    const counts = props.stats?.category_counts || {};
+    const tabs = [
+        {
+            key: '',
+            icon: '📋',
+            label: 'Semua Voucher',
+            count: counts.all ?? props.stats?.total ?? 0,
+            activeClass: 'bg-slate-900 dark:bg-indigo-600 text-white border-slate-900 dark:border-indigo-500 shadow-xs',
+        },
+        {
+            key: 'consignment',
+            icon: '🤝',
+            label: 'Konsinyasi',
+            count: counts.consignment ?? 0,
+            activeClass: 'bg-teal-600 text-white border-teal-600 shadow-xs',
+        },
+        {
+            key: 'reseller',
+            icon: '📦',
+            label: 'Voucher Paket Reseller',
+            count: counts.reseller ?? 0,
+            activeClass: 'bg-indigo-600 text-white border-indigo-600 shadow-xs',
+        },
+    ];
+    if (!isReseller.value) {
+        tabs.push({
+            key: 'office',
+            icon: '🏢',
+            label: 'Dijual oleh Kantor',
+            count: counts.office ?? 0,
+            activeClass: 'bg-sky-700 text-white border-sky-700 shadow-xs',
+        });
+    }
+    return tabs;
+});
+
+const activeCategorySubtitle = computed(() => {
+    if (categoryFilter.value === 'consignment') return 'Kanal: Konsinyasi (Titip Jual)';
+    if (categoryFilter.value === 'reseller') return 'Kanal: Voucher Paket Reseller';
+    if (categoryFilter.value === 'office') return 'Kanal: Dijual oleh Kantor';
+    return 'Semua kanal voucher';
+});
 const showModal = ref(false);
 const modalBodyRef = ref(null);
 const activeTab = ref('single');
@@ -1913,11 +2080,40 @@ function getSelectedProfileDuration(profileId) {
 
 const doFilter = () => {
     router.get(route('vouchers.index'), { 
+        category: categoryFilter.value,
         search: search.value, 
         status: statusFilter.value,
         reseller_id: resellerFilter.value,
         area_id: areaFilter.value,
     }, { preserveState: true, replace: true });
+};
+
+const selectCategory = (cat) => {
+    categoryFilter.value = cat;
+    if (cat === 'office') {
+        resellerFilter.value = '';
+    } else if ((cat === 'consignment' || cat === 'reseller') && resellerFilter.value === 'system') {
+        resellerFilter.value = '';
+    }
+
+    if (cat !== '' && cat !== 'consignment' && ['consignment', 'consignment_unsettled', 'consignment_settled'].includes(statusFilter.value)) {
+        statusFilter.value = '';
+    }
+    if (cat === 'consignment' && statusFilter.value === 'kasbon') {
+        statusFilter.value = '';
+    }
+    doFilter();
+};
+
+const selectCategoryAndStatus = (cat, status) => {
+    categoryFilter.value = cat;
+    statusFilter.value = status;
+    if (cat === 'office') {
+        resellerFilter.value = '';
+    } else if ((cat === 'consignment' || cat === 'reseller') && resellerFilter.value === 'system') {
+        resellerFilter.value = '';
+    }
+    doFilter();
 };
 
 const filterByStatus = (status) => {
@@ -1930,6 +2126,7 @@ const filterByStatus = (status) => {
 };
 
 const resetFilter = () => {
+    categoryFilter.value = '';
     search.value = '';
     statusFilter.value = '';
     resellerFilter.value = '';

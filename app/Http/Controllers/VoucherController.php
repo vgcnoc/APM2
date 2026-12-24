@@ -626,8 +626,13 @@ class VoucherController extends Controller
             }
         })();
 
+        $rawCategory = (string) $request->input('category', '');
+        $allowedCategories = $isResellerPortal ? ['consignment', 'reseller'] : ['consignment', 'reseller', 'office'];
+        $category = in_array($rawCategory, $allowedCategories, true) ? $rawCategory : '';
+
         $query = Voucher::with(['profile', 'reseller.customer.areaModel', 'reseller.user', 'customer.areaModel', 'creator:id,name,role']);
         $this->applyPaidVoucherFilter($query);
+        $this->applySaleCategoryFilter($query, $category);
 
         if ($request->filled('profile_id')) {
             $query->where('vouchers.voucher_profile_id', $request->profile_id);
@@ -662,6 +667,9 @@ class VoucherController extends Controller
                           ->orWhereNotNull('vouchers.used_at');
                     })
                     ->whereNull('vouchers.consignment_settled_at');
+            } elseif ($request->status === 'consignment_settled') {
+                $query->where('vouchers.payment_method', 'consignment')
+                    ->whereNotNull('vouchers.consignment_settled_at');
             } else {
                 $query->where('vouchers.status', $request->status);
             }
@@ -683,12 +691,19 @@ class VoucherController extends Controller
             });
         }
 
-        // Filter Pemilik / Reseller
-        if ($request->filled('reseller_id')) {
-            if ($request->reseller_id === 'system') {
+        // Filter Pemilik / Reseller (hindari konflik dengan kategori yang dipilih)
+        $effectiveResellerFilter = $request->input('reseller_id', '');
+        if ($category === 'office') {
+            $effectiveResellerFilter = '';
+        } elseif (in_array($category, ['consignment', 'reseller'], true) && $effectiveResellerFilter === 'system') {
+            $effectiveResellerFilter = '';
+        }
+
+        if ($effectiveResellerFilter !== '') {
+            if ($effectiveResellerFilter === 'system') {
                 $query->whereNull('vouchers.reseller_id');
             } else {
-                $query->where('vouchers.reseller_id', $request->reseller_id);
+                $query->where('vouchers.reseller_id', $effectiveResellerFilter);
             }
         }
 
@@ -752,24 +767,16 @@ class VoucherController extends Controller
             : \App\Models\Area::orderBy('name')->get(['id', 'name']);
 
         // Query Dasar Statistik (sinkron dengan tabel Data Voucher + batasan user / reseller / area yang dipilih)
-        $statsBase = Voucher::query();
-        $this->applyPaidVoucherFilter($statsBase);
-        $this->applyResellerFilter($statsBase);
-
-        if ($request->filled('reseller_id')) {
-            if ($request->reseller_id === 'system') {
-                $statsBase->whereNull('vouchers.reseller_id');
-            } else {
-                $statsBase->where('vouchers.reseller_id', $request->reseller_id);
-            }
-        }
+        $statsBasePreCategory = Voucher::query();
+        $this->applyPaidVoucherFilter($statsBasePreCategory);
+        $this->applyResellerFilter($statsBasePreCategory);
 
         if ($request->filled('area_id')) {
             $areaId = $request->area_id;
             $selectedArea = \App\Models\Area::find($areaId);
             $areaName = $selectedArea ? $selectedArea->name : null;
 
-            $statsBase->where(function ($q) use ($areaId, $areaName) {
+            $statsBasePreCategory->where(function ($q) use ($areaId, $areaName) {
                 $q->whereHas('reseller.customer', function ($sub) use ($areaId, $areaName) {
                     $sub->where('area_id', $areaId);
                     if ($areaName) {
@@ -785,11 +792,81 @@ class VoucherController extends Controller
         }
 
         if ($request->filled('start_date') && $request->filled('end_date')) {
-            $statsBase->whereBetween('vouchers.created_at', [$request->start_date . ' 00:00:00', $request->end_date . ' 23:59:59']);
+            $statsBasePreCategory->whereBetween('vouchers.created_at', [$request->start_date . ' 00:00:00', $request->end_date . ' 23:59:59']);
         } elseif ($request->filled('start_date')) {
-            $statsBase->where('vouchers.created_at', '>=', $request->start_date . ' 00:00:00');
+            $statsBasePreCategory->where('vouchers.created_at', '>=', $request->start_date . ' 00:00:00');
         } elseif ($request->filled('end_date')) {
-            $statsBase->where('vouchers.created_at', '<=', $request->end_date . ' 23:59:59');
+            $statsBasePreCategory->where('vouchers.created_at', '<=', $request->end_date . ' 23:59:59');
+        }
+
+        // Hitung jumlah per kanal penjualan sebelum filter tab kategori diterapkan (sinkron dengan area/tanggal/reseller spesifik)
+        $channelCountBase = clone $statsBasePreCategory;
+        if ($effectiveResellerFilter !== '' && $effectiveResellerFilter !== 'system') {
+            $channelCountBase->where('vouchers.reseller_id', $effectiveResellerFilter);
+        }
+
+        $categoryCounts = [
+            'all' => (clone $channelCountBase)->count(),
+            'consignment' => (clone $channelCountBase)->tap(fn ($q) => $this->applySaleCategoryFilter($q, 'consignment'))->count(),
+            'reseller' => (clone $channelCountBase)->tap(fn ($q) => $this->applySaleCategoryFilter($q, 'reseller'))->count(),
+            'office' => $isResellerPortal ? 0 : (clone $channelCountBase)->tap(fn ($q) => $this->applySaleCategoryFilter($q, 'office'))->count(),
+        ];
+
+        // Rincian Kasbon & Konsinyasi lintas kanal agar selalu terpisah jelas (Paket Reseller vs Dijual Kantor vs Konsinyasi)
+        $kasbonNominalExpr = \Illuminate\Support\Facades\DB::raw(
+            'CASE WHEN vouchers.reseller_id IS NOT NULL THEN ' .
+            'CASE WHEN (COALESCE(NULLIF(vouchers.sell_price, 0), voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) > 0 ' .
+            'THEN (COALESCE(NULLIF(vouchers.sell_price, 0), voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) ELSE 0 END ' .
+            'ELSE COALESCE(NULLIF(vouchers.sell_price, 0), voucher_profiles.price, 0) END'
+        );
+
+        $kasbonChannelBase = (clone $channelCountBase)
+            ->where('vouchers.payment_method', 'kasbon')
+            ->whereNull('vouchers.kasbon_paid_at')
+            ->where('vouchers.is_free', false);
+
+        $kasbonResellerBase = (clone $kasbonChannelBase)->tap(fn ($q) => $this->applySaleCategoryFilter($q, 'reseller'));
+        $kasbonResellerCount = (clone $kasbonResellerBase)->count();
+        $kasbonResellerNominal = (float) (clone $kasbonResellerBase)
+            ->leftJoin('voucher_profiles', 'vouchers.voucher_profile_id', '=', 'voucher_profiles.id')
+            ->sum($kasbonNominalExpr);
+
+        $kasbonOfficeCount = 0;
+        $kasbonOfficeNominal = 0.0;
+        if (!$isResellerPortal) {
+            $kasbonOfficeBase = (clone $kasbonChannelBase)->tap(fn ($q) => $this->applySaleCategoryFilter($q, 'office'));
+            $kasbonOfficeCount = (clone $kasbonOfficeBase)->count();
+            $kasbonOfficeNominal = (float) (clone $kasbonOfficeBase)
+                ->leftJoin('voucher_profiles', 'vouchers.voucher_profile_id', '=', 'voucher_profiles.id')
+                ->sum($kasbonNominalExpr);
+        }
+
+        $consignmentUnsettledBase = (clone $channelCountBase)
+            ->where('vouchers.payment_method', 'consignment')
+            ->where(function ($q) {
+                $q->where('vouchers.status', 'used')
+                  ->orWhereNotNull('vouchers.used_at');
+            })
+            ->whereNull('vouchers.consignment_settled_at')
+            ->where('vouchers.is_free', false);
+        $consignmentUnsettledCount = (clone $consignmentUnsettledBase)->count();
+        $consignmentUnsettledNominal = (float) (clone $consignmentUnsettledBase)
+            ->leftJoin('voucher_profiles', 'vouchers.voucher_profile_id', '=', 'voucher_profiles.id')
+            ->sum(\Illuminate\Support\Facades\DB::raw(
+                'CASE WHEN (COALESCE(NULLIF(vouchers.sell_price, 0), voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) > 0 ' .
+                'THEN (COALESCE(NULLIF(vouchers.sell_price, 0), voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) ELSE 0 END'
+            ));
+
+        // Statistik KPI utama mengikuti kategori + reseller aktif
+        $statsBase = clone $statsBasePreCategory;
+        $this->applySaleCategoryFilter($statsBase, $category);
+
+        if ($effectiveResellerFilter !== '') {
+            if ($effectiveResellerFilter === 'system') {
+                $statsBase->whereNull('vouchers.reseller_id');
+            } else {
+                $statsBase->where('vouchers.reseller_id', $effectiveResellerFilter);
+            }
         }
 
         $totalCount = (clone $statsBase)->count();
@@ -816,7 +893,7 @@ class VoucherController extends Controller
             ->leftJoin('voucher_profiles', 'vouchers.voucher_profile_id', '=', 'voucher_profiles.id')
             ->sum(\Illuminate\Support\Facades\DB::raw('COALESCE(NULLIF(vouchers.sell_price, 0), voucher_profiles.price, 0)'));
 
-        // Statistik Kasbon / Belum Lunas (berbayar)
+        // Statistik Kasbon / Belum Lunas (mengikuti kategori & filter aktif)
         $kasbonBase = (clone $statsBase)
             ->where('vouchers.payment_method', 'kasbon')
             ->whereNull('vouchers.kasbon_paid_at')
@@ -824,12 +901,7 @@ class VoucherController extends Controller
         $kasbonCount = (clone $kasbonBase)->count();
         $kasbonNominal = (float) (clone $kasbonBase)
             ->leftJoin('voucher_profiles', 'vouchers.voucher_profile_id', '=', 'voucher_profiles.id')
-            ->sum(\Illuminate\Support\Facades\DB::raw(
-                'CASE WHEN vouchers.reseller_id IS NOT NULL THEN ' .
-                'CASE WHEN (COALESCE(NULLIF(vouchers.sell_price, 0), voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) > 0 ' .
-                'THEN (COALESCE(NULLIF(vouchers.sell_price, 0), voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) ELSE 0 END ' .
-                'ELSE COALESCE(NULLIF(vouchers.sell_price, 0), voucher_profiles.price, 0) END'
-            ));
+            ->sum($kasbonNominalExpr);
 
         $stats = [
             'total' => $totalCount,
@@ -842,6 +914,13 @@ class VoucherController extends Controller
             'nominal_available' => $totalNominalAvailable,
             'kasbon_count' => $kasbonCount,
             'kasbon_nominal' => $kasbonNominal,
+            'kasbon_reseller_count' => $kasbonResellerCount,
+            'kasbon_reseller_nominal' => $kasbonResellerNominal,
+            'kasbon_office_count' => $kasbonOfficeCount,
+            'kasbon_office_nominal' => $kasbonOfficeNominal,
+            'consignment_unsettled_count' => $consignmentUnsettledCount,
+            'consignment_unsettled_nominal' => $consignmentUnsettledNominal,
+            'category_counts' => $categoryCounts,
         ];
 
         return Inertia::render('Vouchers/Index', [
@@ -853,10 +932,11 @@ class VoucherController extends Controller
             'areas' => $areas,
             'stats' => $stats,
             'filters' => [
+                'category' => $category,
                 'search' => $request->input('search', ''),
                 'profile_id' => $request->input('profile_id', ''),
                 'status' => $request->input('status', ''),
-                'reseller_id' => $request->input('reseller_id', ''),
+                'reseller_id' => $effectiveResellerFilter,
                 'area_id' => $request->input('area_id', ''),
                 'start_date' => $request->input('start_date', ''),
                 'end_date' => $request->input('end_date', ''),
@@ -1711,6 +1791,31 @@ class VoucherController extends Controller
             $query->where('vouchers.reseller_id', $reseller->id);
         } else {
             $query->where('vouchers.id', -1);
+        }
+    }
+
+    /**
+     * Pisahkan kanal voucher menjadi 3 kategori yang saling lepas (mutually exclusive):
+     * - consignment : Konsinyasi / Titip Jual (payment_method = 'consignment')
+     * - reseller    : Voucher Paket Reseller (reseller_id IS NOT NULL dan bukan konsinyasi)
+     * - office      : Voucher Dijual oleh Kantor (reseller_id IS NULL dan bukan konsinyasi)
+     */
+    private function applySaleCategoryFilter($query, ?string $category): void
+    {
+        if ($category === 'consignment') {
+            $query->where('vouchers.payment_method', 'consignment');
+        } elseif ($category === 'reseller') {
+            $query->whereNotNull('vouchers.reseller_id')
+                ->where(function ($q) {
+                    $q->whereNull('vouchers.payment_method')
+                      ->orWhere('vouchers.payment_method', '!=', 'consignment');
+                });
+        } elseif ($category === 'office') {
+            $query->whereNull('vouchers.reseller_id')
+                ->where(function ($q) {
+                    $q->whereNull('vouchers.payment_method')
+                      ->orWhere('vouchers.payment_method', '!=', 'consignment');
+                });
         }
     }
 
