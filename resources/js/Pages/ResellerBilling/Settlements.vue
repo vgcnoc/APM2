@@ -334,6 +334,18 @@
                                     <div class="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-1.5 flex-wrap">
                                         <span>{{ pay.reseller_name || pay.customer?.name || 'Reseller #' + (pay.customer_id || pay.id) }}</span>
                                         <span
+                                            v-if="pay.is_system_voucher_kasbon"
+                                            class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800"
+                                        >
+                                            🏢 Voucher System
+                                        </span>
+                                        <span
+                                            v-if="pay.requires_validation_kasbon"
+                                            class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
+                                        >
+                                            🔒 Wajib Validasi
+                                        </span>
+                                        <span
                                             v-if="pay.settlement_type === 'consignment'"
                                             class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800"
                                         >
@@ -345,6 +357,10 @@
                                         >
                                             💳 Kasbon
                                         </span>
+                                    </div>
+                                    <div v-if="pay.voucher_summary || pay.creator_name" class="text-[11px] flex items-center gap-1.5 flex-wrap mt-0.5">
+                                        <span v-if="pay.voucher_summary" class="font-semibold text-indigo-700 dark:text-indigo-300">{{ pay.voucher_summary }}</span>
+                                        <span v-if="pay.creator_name" class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[10px] font-bold">✍️ {{ pay.creator_name }}</span>
                                     </div>
                                     <div class="text-xs text-gray-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
                                         <span class="text-indigo-600 dark:text-indigo-400 font-mono font-medium">{{ pay.reseller_code || pay.customer?.customer_code || '-' }}</span>

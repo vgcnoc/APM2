@@ -95,6 +95,11 @@ class Invoice extends Model
         return $this->hasMany(Payment::class);
     }
 
+    public function kasbonVouchers(): HasMany
+    {
+        return $this->hasMany(Voucher::class, 'kasbon_invoice_id');
+    }
+
     public function getPeriodLabelAttribute(): string
     {
         $months = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];

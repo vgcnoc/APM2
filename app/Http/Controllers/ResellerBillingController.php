@@ -463,6 +463,12 @@ class ResellerBillingController extends Controller
                 $q->where(function($sq) use ($search) {
                     $sq->where('invoice_number', 'like', "%{$search}%")
                        ->orWhere('notes', 'like', "%{$search}%")
+                       ->orWhereHas('kasbonVouchers', function ($vq) use ($search) {
+                           $vq->where('code', 'like', "%{$search}%")
+                              ->orWhere('username', 'like', "%{$search}%")
+                              ->orWhere('buyer_name', 'like', "%{$search}%")
+                              ->orWhere('buyer_phone', 'like', "%{$search}%");
+                       })
                        ->orWhereHas('customer', function($cq) use ($search) {
                            $cq->where('name', 'like', "%{$search}%")
                               ->orWhere('phone', 'like', "%{$search}%")
@@ -730,6 +736,7 @@ class ResellerBillingController extends Controller
                 'display_name' => $displayName,
                 'display_phone' => $displayPhone,
                 'is_system_voucher_kasbon' => $isSystemVoucherKasbon,
+                'requires_validation_kasbon' => $linkedVouchers->contains(fn ($v) => (bool) ($v->profile?->require_kasbon ?? false)),
                 'voucher_summary' => $voucherSummary,
                 'creator_name' => $creatorName,
                 'due_stage' => $dueStage,
@@ -1302,6 +1309,14 @@ class ResellerBillingController extends Controller
                 return back()->with('error', 'Tagihan kasbon ini sudah berstatus lunas.');
             }
 
+            $requiresValidationKasbon = $lockedInvoice->kasbonVouchers()
+                ->whereHas('profile', fn ($pq) => $pq->where('require_kasbon', true))
+                ->exists();
+            if ($requiresValidationKasbon && $requestedDirect) {
+                DB::rollBack();
+                return back()->with('error', 'Tagihan paket Wajib Kasbon wajib melalui validasi di menu Pelunasan Reseller (tidak boleh bypass langsung di kantor).');
+            }
+
             $verifiedPaid = (float) $lockedInvoice->payments()->where('status', 'verified')->sum('amount');
             $pendingPaid = (float) $lockedInvoice->payments()->where('status', 'pending')->sum('amount');
             $effectiveRemaining = max(0, (float) $lockedInvoice->amount - $verifiedPaid - $pendingPaid);
@@ -1435,6 +1450,7 @@ class ResellerBillingController extends Controller
 
             $lockedInvoice->payments()->delete();
             $lockedInvoice->update(['status' => 'unpaid']);
+            $this->syncLinkedKasbonVouchersOnInvoiceStatus($lockedInvoice, 'unpaid', null);
 
             \App\Models\AuditLog::createLog(
                 'Rollback Pembayaran Kasbon Reseller',
@@ -1600,7 +1616,13 @@ class ResellerBillingController extends Controller
                            });
                     })->orWhereHas('invoice', function ($iq) use ($search) {
                         $iq->where('invoice_number', 'like', "%{$search}%")
-                           ->orWhere('notes', 'like', "%{$search}%");
+                           ->orWhere('notes', 'like', "%{$search}%")
+                           ->orWhereHas('kasbonVouchers', function ($vq) use ($search) {
+                               $vq->where('code', 'like', "%{$search}%")
+                                  ->orWhere('username', 'like', "%{$search}%")
+                                  ->orWhere('buyer_name', 'like', "%{$search}%")
+                                  ->orWhere('buyer_phone', 'like', "%{$search}%");
+                           });
                     })->orWhereHas('collector', function ($colq) use ($search) {
                         $colq->where('name', 'like', "%{$search}%");
                     })->orWhere('notes', 'like', "%{$search}%")
@@ -1620,7 +1642,17 @@ class ResellerBillingController extends Controller
                 $query->whereDate('payment_date', '<=', $request->end_date);
             }
 
-            foreach ($query->latest('id')->get() as $payment) {
+            $kasbonPayments = $query->latest('id')->get();
+            $kasbonInvoiceIds = $kasbonPayments->pluck('invoice_id')->filter()->unique()->values()->all();
+            $settlementVouchersByInvoice = !empty($kasbonInvoiceIds)
+                ? Voucher::withoutGlobalScopes()
+                    ->with(['profile', 'creator:id,name'])
+                    ->whereIn('kasbon_invoice_id', $kasbonInvoiceIds)
+                    ->get(['id', 'kasbon_invoice_id', 'voucher_profile_id', 'created_by', 'code', 'buyer_name', 'buyer_phone'])
+                    ->groupBy('kasbon_invoice_id')
+                : collect();
+
+            foreach ($kasbonPayments as $payment) {
                 if ($payment->invoice) {
                     $verifiedPaid = (float) $payment->invoice->payments->where('status', 'verified')->sum('amount');
                     $pendingPaid = (float) $payment->invoice->payments->where('status', 'pending')->sum('amount');
@@ -1631,23 +1663,48 @@ class ResellerBillingController extends Controller
                     $payment->invoice->setAttribute('effective_remaining', max(0, (float) $payment->invoice->amount - $verifiedPaid - $pendingPaid));
                 }
 
+                $linkedVouchers = $settlementVouchersByInvoice->get($payment->invoice_id, collect());
+                $firstVoucher = $linkedVouchers->first();
+                $isSystemVoucherKasbon = $payment->invoice
+                    && empty($payment->invoice->reseller_id)
+                    && empty($payment->invoice->customer_id);
+                $requiresValidationKasbon = $linkedVouchers->contains(fn ($v) => (bool) ($v->profile?->require_kasbon ?? false));
+
                 $resellerName = $payment->customer?->name
                     ?? $payment->invoice?->customer?->name
                     ?? $payment->customer?->reseller?->user?->name
-                    ?? $payment->invoice?->customer?->reseller?->user?->name;
+                    ?? $payment->invoice?->customer?->reseller?->user?->name
+                    ?? ($isSystemVoucherKasbon
+                        ? ($firstVoucher?->buyer_name ?: ('Voucher System • ' . ($firstVoucher?->profile?->name ?: 'Paket Kasbon')))
+                        : null);
 
                 $resellerPhone = $payment->customer?->phone
                     ?? $payment->invoice?->customer?->phone
                     ?? $payment->customer?->reseller?->user?->phone
-                    ?? $payment->invoice?->customer?->reseller?->user?->phone;
+                    ?? $payment->invoice?->customer?->reseller?->user?->phone
+                    ?? ($isSystemVoucherKasbon ? $firstVoucher?->buyer_phone : null);
 
                 $resellerCode = $payment->customer?->customer_code
                     ?? $payment->invoice?->customer?->customer_code
-                    ?? ('MITRA-' . ($payment->customer_id ?? $payment->id));
+                    ?? ($isSystemVoucherKasbon
+                        ? ($firstVoucher ? ('VCH-' . $firstVoucher->code) : ('SYS-' . $payment->invoice_id))
+                        : ('MITRA-' . ($payment->customer_id ?? $payment->id)));
+
+                $voucherSummary = null;
+                if ($linkedVouchers->isNotEmpty()) {
+                    $profileLabel = $firstVoucher?->profile?->name ?: 'Voucher';
+                    $voucherSummary = $linkedVouchers->count() === 1
+                        ? "Kode: {$firstVoucher->code} • {$profileLabel}"
+                        : "{$linkedVouchers->count()}x {$profileLabel}";
+                }
 
                 $arr = $payment->toArray();
                 $arr['settlement_type'] = 'kasbon';
                 $arr['row_key'] = 'kasbon_' . $payment->id;
+                $arr['is_system_voucher_kasbon'] = $isSystemVoucherKasbon;
+                $arr['requires_validation_kasbon'] = $requiresValidationKasbon;
+                $arr['voucher_summary'] = $voucherSummary;
+                $arr['creator_name'] = $firstVoucher?->creator?->name;
                 $arr['reseller_name'] = $resellerName ?: ('Reseller #' . ($payment->customer_id ?? 'Unknown'));
                 $arr['reseller_phone'] = $resellerPhone ?: '-';
                 $arr['reseller_code'] = $resellerCode;
@@ -1957,8 +2014,10 @@ class ResellerBillingController extends Controller
                 $totalPaid = (float) $invoice->payments()->where('status', 'verified')->sum('amount');
                 if ($totalPaid >= (float) $invoice->amount) {
                     $invoice->update(['status' => 'paid']);
+                    $this->syncLinkedKasbonVouchersOnInvoiceStatus($invoice, 'paid', $lockedPayment->payment_method);
                 } elseif ($totalPaid > 0) {
                     $invoice->update(['status' => 'partial']);
+                    $this->syncLinkedKasbonVouchersOnInvoiceStatus($invoice, 'unpaid', null);
                 } else {
                     $invoice->update(['status' => 'unpaid']);
                     $this->syncLinkedKasbonVouchersOnInvoiceStatus($invoice, 'unpaid', null);
@@ -2020,6 +2079,14 @@ class ResellerBillingController extends Controller
         DB::beginTransaction();
         try {
             $lockedInvoice = Invoice::with('payments')->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            $linkedVoucherCount = $lockedInvoice->kasbonVouchers()->count();
+            if ($linkedVoucherCount > 0) {
+                DB::rollBack();
+                return back()->with(
+                    'error',
+                    "Tagihan kasbon ini masih terhubung dengan {$linkedVoucherCount} voucher aktif di Data Voucher. Hapus voucher terkait dari menu Data Voucher terlebih dahulu jika ingin membatalkan tagihan ini."
+                );
+            }
             $adjustBalance = filter_var($request->input('adjust_balance', false), FILTER_VALIDATE_BOOLEAN);
 
             // 1. Validasi saldo reseller TERLEBIH DAHULU sebelum menghapus pembayaran apa pun

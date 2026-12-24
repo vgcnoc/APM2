@@ -630,7 +630,15 @@ class VoucherController extends Controller
         $allowedCategories = $isResellerPortal ? ['consignment', 'reseller'] : ['consignment', 'reseller', 'office'];
         $category = in_array($rawCategory, $allowedCategories, true) ? $rawCategory : '';
 
-        $query = Voucher::with(['profile', 'reseller.customer.areaModel', 'reseller.user', 'customer.areaModel', 'creator:id,name,role']);
+        $query = Voucher::with([
+            'profile',
+            'reseller.customer.areaModel',
+            'reseller.user',
+            'customer.areaModel',
+            'creator:id,name,role',
+            'kasbonInvoice:id,invoice_number,status,amount',
+            'kasbonInvoice.payments:id,invoice_id,status,amount',
+        ]);
         $this->applyPaidVoucherFilter($query);
         $this->applySaleCategoryFilter($query, $category);
 
@@ -3426,6 +3434,12 @@ class VoucherController extends Controller
             $paymentMode = 'cash';
         }
 
+        // Aturan Khusus Profil Wajib Kasbon (misal 30 DAY): jika perpanjangan System/Kantor & berbayar, wajib lewat Penagihan Kasbon + Validasi
+        $forceSystemKasbon = $isAdminMode && $paymentMode !== 'free' && empty($targetResellerId) && (bool) ($profile->require_kasbon ?? false);
+        if ($forceSystemKasbon) {
+            $paymentMode = 'kasbon';
+        }
+
         $hasCustomPrice = $isAdminMode && array_key_exists('custom_price', $validated) && $validated['custom_price'] !== null && $validated['custom_price'] !== '';
         if ($paymentMode === 'free' || (!$hasCustomPrice && (float) $profile->price <= 0)) {
             $paymentMode = 'free';
@@ -3504,6 +3518,8 @@ class VoucherController extends Controller
                 $buyerName,
                 $buyerPhone,
                 $archiveKey,
+                $user,
+                $forceSystemKasbon,
                 &$newVoucher
             ) {
                 $lockedOld = Voucher::lockForUpdate()->findOrFail($voucher->id);
@@ -3573,6 +3589,7 @@ class VoucherController extends Controller
                     $newPassword,
                     $buyerName,
                     $buyerPhone,
+                    $user,
                     &$newVoucher
                 ) {
                     $newVoucher = Voucher::create([
@@ -3581,6 +3598,7 @@ class VoucherController extends Controller
                         'sell_price' => $sellPrice,
                         'fee_reseller' => $feeReseller,
                         'reseller_id' => $targetResellerId ?: null,
+                        'created_by' => $user?->id,
                         'renewed_from_id' => $lockedOld->id,
                         'customer_id' => $lockedOld->customer_id,
                         'code' => $origCode,
@@ -3599,20 +3617,30 @@ class VoucherController extends Controller
                     ]);
                 });
 
-                // Jika kasbon untuk Reseller, terbitkan Invoice Tagihan Kasbon resmi agar muncul di Penagihan Kasbon & Tagihan Reseller
-                if ($paymentMode === 'kasbon' && $targetReseller && $costToReseller > 0) {
+                // Terbitkan Invoice Tagihan Kasbon resmi agar muncul di Penagihan Kasbon & Validasi Pelunasan (baik Reseller maupun System Wajib Kasbon)
+                $invoiceKasbonAmount = $targetReseller ? $costToReseller : $sellPrice;
+                if ($paymentMode === 'kasbon' && $invoiceKasbonAmount > 0 && ($targetReseller || $forceSystemKasbon)) {
+                    $creatorLabel = $user?->name ? trim((string) $user->name) : null;
+                    $invNotes = $targetReseller
+                        ? "Kasbon Perpanjang Voucher {$origCode} ({$profile->name})" . ($kasbonNotes ? " - {$kasbonNotes}" : '')
+                        : "Kasbon Perpanjang Voucher System {$origCode} ({$profile->name})"
+                            . ($buyerName ? " • Pembeli: {$buyerName}" : '')
+                            . ($buyerPhone ? " ({$buyerPhone})" : '')
+                            . ($creatorLabel ? " • Pembuat: {$creatorLabel}" : '')
+                            . ($kasbonNotes ? " - {$kasbonNotes}" : '');
+
                     $kasbonInvoice = \App\Models\Invoice::create([
-                        'company_id' => $targetReseller->company_id ?: $activeCompanyId,
-                        'customer_id' => $targetReseller->customer_id,
-                        'reseller_id' => $targetReseller->id,
-                        'amount' => $costToReseller,
+                        'company_id' => $targetReseller ? ($targetReseller->company_id ?: $activeCompanyId) : $activeCompanyId,
+                        'customer_id' => $targetReseller ? $targetReseller->customer_id : null,
+                        'reseller_id' => $targetReseller?->id,
+                        'amount' => $invoiceKasbonAmount,
                         'status' => 'unpaid',
                         'issued_date' => $orderDate->toDateString(),
                         'due_date' => $dueDate->toDateString(),
                         'period_month' => (int) $orderDate->format('n'),
                         'period_year' => (int) $orderDate->format('Y'),
                         'is_reseller_balance' => true,
-                        'notes' => "Kasbon Perpanjang Voucher {$origCode} ({$profile->name})" . ($kasbonNotes ? " - {$kasbonNotes}" : ''),
+                        'notes' => $invNotes,
                     ]);
                     Voucher::withoutEvents(function () use ($newVoucher, $kasbonInvoice) {
                         $newVoucher->kasbon_invoice_id = $kasbonInvoice->id;
@@ -3735,7 +3763,14 @@ class VoucherController extends Controller
 
         $methodLabel = $validated['payment_channel'] === 'transfer' ? 'Transfer Bank' : 'Tunai (Cash)';
         $nominalLabel = 'Rp ' . number_format($result['total_nominal'], 0, ',', '.');
-        $skippedInfo = $result['skipped'] > 0 ? " ({$result['skipped']} voucher non-kasbon/sudah lunas dilewati)" : '';
+        $parts = [];
+        if ($result['skipped'] > 0) {
+            $parts[] = "{$result['skipped']} non-kasbon/sudah lunas dilewati";
+        }
+        if ($result['mandatory_skipped'] > 0) {
+            $parts[] = "{$result['mandatory_skipped']} paket Wajib Kasbon harus dilunasi lewat Penagihan Kasbon & Validasi";
+        }
+        $skippedInfo = !empty($parts) ? ' (' . implode(', ', $parts) . ')' : '';
         return redirect()->back()->with(
             'success',
             "{$result['count']} voucher kasbon ({$nominalLabel}) berhasil dilunasi via {$methodLabel}{$skippedInfo}."
@@ -3782,13 +3817,29 @@ class VoucherController extends Controller
                 }
             }
 
-            $unpaidKasbons = $lockedAll->filter(fn (Voucher $v) => $v->payment_method === 'kasbon' && $v->kasbon_paid_at === null)->values();
-            if ($unpaidKasbons->isEmpty()) {
+            $allUnpaidKasbons = $lockedAll->filter(fn (Voucher $v) => $v->payment_method === 'kasbon' && $v->kasbon_paid_at === null)->values();
+            if ($allUnpaidKasbons->isEmpty()) {
                 if ($strictSingle) {
                     $first = $lockedAll->first();
                     throw new \Exception("Voucher {$first->code} sudah lunas atau bukan transaksi kasbon.");
                 }
                 throw new \Exception('Tidak ada voucher kasbon yang belum lunas di antara pilihan Anda.');
+            }
+
+            $mandatoryBillingKasbons = $allUnpaidKasbons
+                ->filter(fn (Voucher $v) => (bool) ($v->profile?->require_kasbon ?? false))
+                ->values();
+            $unpaidKasbons = $allUnpaidKasbons
+                ->reject(fn (Voucher $v) => (bool) ($v->profile?->require_kasbon ?? false))
+                ->values();
+
+            if ($unpaidKasbons->isEmpty()) {
+                $firstMand = $mandatoryBillingKasbons->first();
+                $profileName = $firstMand?->profile?->name ?: 'Wajib Kasbon';
+                throw new \Exception(
+                    "Voucher {$firstMand->code} (paket {$profileName}) bertanda Wajib Kasbon. "
+                    . 'Pelunasan tidak boleh langsung dari Data Voucher — silakan catat pembayaran melalui menu Penagihan Kasbon dan lakukan Validasi di Pelunasan Reseller.'
+                );
             }
 
             $now = now();
@@ -3879,7 +3930,8 @@ class VoucherController extends Controller
 
             return [
                 'count' => $unpaidKasbons->count(),
-                'skipped' => max(0, $lockedAll->count() - $unpaidKasbons->count()),
+                'skipped' => max(0, $lockedAll->count() - $allUnpaidKasbons->count()),
+                'mandatory_skipped' => $mandatoryBillingKasbons->count(),
                 'total_nominal' => $totalNominal,
                 'codes' => $settledCodes,
             ];

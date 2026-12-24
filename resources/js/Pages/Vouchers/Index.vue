@@ -333,6 +333,14 @@
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                     Lunasi Kasbon ({{ selectedKasbonVouchers.length }})
                 </button>
+                <Link
+                    v-if="!isReseller && selectedMandatoryKasbonVouchers.length > 0"
+                    :href="`/reseller-billing?search=${encodeURIComponent(selectedMandatoryKasbonVouchers[0]?.kasbon_invoice?.invoice_number || selectedMandatoryKasbonVouchers[0]?.code || '')}`"
+                    class="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 rounded-xl text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-colors"
+                    title="Paket bertanda Wajib Kasbon wajib ditagih melalui Penagihan Kasbon & divalidasi Finance"
+                >
+                    <span>🔒 Penagihan Kasbon ({{ selectedMandatoryKasbonVouchers.length }} Wajib Validasi)</span>
+                </Link>
                 <button v-if="selectedVouchers.length > 0" @click="printSelected" class="px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-semibold hover:bg-emerald-700 shadow-sm flex items-center gap-2 transition-colors cursor-pointer">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
                     Cetak ({{ selectedVouchers.length }})
@@ -456,6 +464,12 @@
                                     </span>
                                     <span v-if="voucher.payment_method === 'kasbon'" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200" :title="voucher.kasbon_notes || 'Pembayaran Kasbon / Belum Lunas'">
                                         ⏳ Kasbon{{ voucher.kasbon_due_date ? ' • Tempo ' + new Date(voucher.kasbon_due_date).toLocaleDateString('id-ID', { day: '2-digit', month: 'short' }) : '' }}
+                                    </span>
+                                    <span v-if="voucher.payment_method === 'kasbon' && !voucher.kasbon_paid_at && voucher.profile?.require_kasbon && hasPendingKasbonValidation(voucher)" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300" title="Pembayaran sudah diterima penagih & menunggu Validasi Finance di Pelunasan Reseller">
+                                        ⏳ Menunggu Validasi
+                                    </span>
+                                    <span v-else-if="voucher.payment_method === 'kasbon' && !voucher.kasbon_paid_at && voucher.profile?.require_kasbon" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200" title="Pelunasan melalui menu Penagihan Kasbon dan Validasi Pelunasan">
+                                        🧾 Via Penagihan Kasbon
                                     </span>
                                     <span v-else-if="voucher.payment_method === 'cash'" class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200" title="Bayar tunai di kantor / non-saldo">
                                         💵 Tunai/Kantor
@@ -646,19 +660,45 @@
                 </div>
 
                 <div class="py-1 space-y-0.5">
-                    <!-- Lunasi Kasbon (Khusus Admin) -->
-                    <button
-                        v-if="!isReseller && activeDropdownVoucher.payment_method === 'kasbon' && !activeDropdownVoucher.kasbon_paid_at"
-                        type="button"
-                        @click="runDropdownAction((v) => settleKasbon(v))"
-                        class="w-full px-3 py-2 text-left flex items-center justify-between gap-2 text-rose-700 dark:text-rose-300 bg-rose-50/70 dark:bg-rose-950/40 hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950/40 font-bold transition-colors cursor-pointer"
-                    >
-                        <span class="flex items-center gap-2">
-                            <span>✅</span>
-                            <span>Lunasi Kasbon</span>
-                        </span>
-                        <span class="text-[10px] font-extrabold tabular-nums">Rp {{ Number(getVoucherKasbonNominal(activeDropdownVoucher)).toLocaleString('id-ID') }}</span>
-                    </button>
+                    <!-- Lunasi Kasbon (Khusus Admin; Wajib Kasbon diarahkan ke Penagihan Kasbon & Validasi) -->
+                    <template v-if="!isReseller && activeDropdownVoucher.payment_method === 'kasbon' && !activeDropdownVoucher.kasbon_paid_at">
+                        <Link
+                            v-if="activeDropdownVoucher.profile?.require_kasbon && hasPendingKasbonValidation(activeDropdownVoucher)"
+                            :href="`/reseller-settlements?tab=pending&search=${encodeURIComponent(activeDropdownVoucher.kasbon_invoice?.invoice_number || activeDropdownVoucher.code)}`"
+                            @click="closeActionDropdown"
+                            class="w-full px-3 py-2 text-left flex items-center justify-between gap-2 text-amber-800 dark:text-amber-200 bg-amber-50/90 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/50 font-bold transition-colors"
+                        >
+                            <span class="flex items-center gap-1.5">
+                                <span>⏳</span>
+                                <span>Validasi Pelunasan</span>
+                            </span>
+                            <span class="text-[10px] font-extrabold tabular-nums">Rp {{ Number(getVoucherKasbonNominal(activeDropdownVoucher)).toLocaleString('id-ID') }}</span>
+                        </Link>
+                        <Link
+                            v-else-if="activeDropdownVoucher.profile?.require_kasbon"
+                            :href="`/reseller-billing?search=${encodeURIComponent(activeDropdownVoucher.kasbon_invoice?.invoice_number || activeDropdownVoucher.code)}`"
+                            @click="closeActionDropdown"
+                            class="w-full px-3 py-2 text-left flex items-center justify-between gap-2 text-indigo-700 dark:text-indigo-200 bg-indigo-50/80 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 font-bold transition-colors"
+                        >
+                            <span class="flex items-center gap-1.5">
+                                <span>🧾</span>
+                                <span>Via Penagihan Kasbon</span>
+                            </span>
+                            <span class="text-[10px] font-extrabold tabular-nums">Rp {{ Number(getVoucherKasbonNominal(activeDropdownVoucher)).toLocaleString('id-ID') }}</span>
+                        </Link>
+                        <button
+                            v-else
+                            type="button"
+                            @click="runDropdownAction((v) => settleKasbon(v))"
+                            class="w-full px-3 py-2 text-left flex items-center justify-between gap-2 text-rose-700 dark:text-rose-300 bg-rose-50/70 dark:bg-rose-950/40 hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950/40 font-bold transition-colors cursor-pointer"
+                        >
+                            <span class="flex items-center gap-2">
+                                <span>✅</span>
+                                <span>Lunasi Kasbon</span>
+                            </span>
+                            <span class="text-[10px] font-extrabold tabular-nums">Rp {{ Number(getVoucherKasbonNominal(activeDropdownVoucher)).toLocaleString('id-ID') }}</span>
+                        </button>
+                    </template>
 
                     <!-- Perpanjang Masa Aktif -->
                     <button
@@ -1050,7 +1090,7 @@
                                             {{ singleForm.reseller_id
                                                 ? '✓ Saldo reseller tidak dipotong. Invoice Kasbon resmi otomatis diterbitkan & sinkron dengan Penagihan Kasbon.'
                                                 : (isSingleForceKasbon
-                                                    ? '🔒 Paket bertanda Wajib Kasbon: Invoice tagihan otomatis masuk ke menu Penagihan Kasbon & sinkron 2 arah dengan Data Voucher.'
+                                                    ? '🔒 Paket bertanda Wajib Kasbon: Tagihan masuk menu Penagihan Kasbon dan pelunasan wajib melalui Penagihan Kasbon + Validasi (bukan langsung lewat Data Voucher).'
                                                     : '✓ Voucher tetap aktif, tercatat Belum Bayar hingga dilunasi lewat tombol Lunasi di Data Voucher.') }}
                                         </p>
                                     </div>
@@ -1309,7 +1349,7 @@
                                         {{ bulkForm.reseller_id
                                             ? '✓ Saldo reseller tidak dipotong. 1 Invoice Kasbon resmi untuk batch ini otomatis dibuat & sinkron 2 arah dengan Penagihan Kasbon.'
                                             : (isBulkForceKasbon
-                                                ? '🔒 Paket bertanda Wajib Kasbon: 1 Invoice tagihan batch otomatis masuk ke menu Penagihan Kasbon & sinkron 2 arah dengan Data Voucher.'
+                                                ? '🔒 Paket bertanda Wajib Kasbon: 1 Invoice tagihan batch masuk menu Penagihan Kasbon & pelunasan wajib melalui Penagihan Kasbon + Validasi (bukan lewat Data Voucher).'
                                                 : '✓ Semua voucher tetap aktif & bertanda Kasbon. Anda bisa melunasinya satuan atau massal lewat tombol Lunasi Kasbon.') }}
                                     </p>
                                 </div>
@@ -1757,10 +1797,21 @@ const getVoucherKasbonNominal = (voucher) => {
     return voucher?.reseller_id ? Math.max(0, sell - fee) : Math.max(0, sell);
 };
 
+const hasPendingKasbonValidation = (voucher) => {
+    const payments = voucher?.kasbon_invoice?.payments || [];
+    return payments.some(p => p.status === 'pending');
+};
+
 const selectedKasbonVouchers = computed(() => {
     const rows = props.vouchers?.data || [];
     const selectedSet = new Set(selectedVouchers.value);
-    return rows.filter(v => selectedSet.has(v.id) && v.payment_method === 'kasbon' && !v.kasbon_paid_at);
+    return rows.filter(v => selectedSet.has(v.id) && v.payment_method === 'kasbon' && !v.kasbon_paid_at && !v.profile?.require_kasbon);
+});
+
+const selectedMandatoryKasbonVouchers = computed(() => {
+    const rows = props.vouchers?.data || [];
+    const selectedSet = new Set(selectedVouchers.value);
+    return rows.filter(v => selectedSet.has(v.id) && v.payment_method === 'kasbon' && !v.kasbon_paid_at && Boolean(v.profile?.require_kasbon));
 });
 
 const selectedKasbonTotal = computed(() => {

@@ -986,6 +986,13 @@
                                         >
                                             🏢 Voucher System
                                         </span>
+                                        <span
+                                            v-if="inv.requires_validation_kasbon"
+                                            class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800"
+                                            title="Paket Wajib Kasbon: Pelunasan wajib melalui Penagihan Kasbon dan Validasi Pelunasan"
+                                        >
+                                            🔒 Wajib Validasi
+                                        </span>
                                     </div>
                                     <div v-if="inv.voucher_summary || inv.creator_name" class="flex items-center gap-1.5 flex-wrap mt-0.5">
                                         <span v-if="inv.voucher_summary" class="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
@@ -1320,7 +1327,16 @@
                             <textarea v-model="form.notes" rows="2" class="block w-full border-gray-300 dark:border-slate-700 bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-white rounded-xl text-xs p-3"></textarea>
                         </div>
 
-                        <div v-if="permissions?.can_direct_pay" class="flex items-start bg-indigo-50/80 dark:bg-slate-900/60 p-3 rounded-2xl border border-indigo-100 dark:border-slate-700">
+                        <div v-if="selectedInvoice.requires_validation_kasbon" class="bg-amber-50/90 dark:bg-amber-950/40 p-3 rounded-2xl border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200">
+                            <div class="font-extrabold flex items-center gap-1.5">
+                                <span>🔒 Paket Wajib Kasbon (Wajib Validasi Finance)</span>
+                            </div>
+                            <p class="text-[11px] mt-0.5 text-amber-800 dark:text-amber-300">
+                                Penerimaan yang dicatat di sini otomatis masuk antrean <strong>Menunggu Validasi</strong> di menu <strong>Pelunasan Reseller</strong>, lalu voucher otomatis Lunas setelah divalidasi.
+                            </p>
+                        </div>
+
+                        <div v-else-if="permissions?.can_direct_pay" class="flex items-start bg-indigo-50/80 dark:bg-slate-900/60 p-3 rounded-2xl border border-indigo-100 dark:border-slate-700">
                             <div class="flex items-center h-5">
                                 <input id="direct" v-model="form.is_direct_payment" type="checkbox" class="focus:ring-indigo-500 h-4 w-4 text-indigo-600 border-gray-300 rounded cursor-pointer">
                             </div>

@@ -148,6 +148,16 @@ class VoucherDeletionService
             }
         }
 
+        if ((string) $voucher->payment_method === 'kasbon' && $voucher->kasbon_paid_at === null && !empty($voucher->kasbon_invoice_id)) {
+            $hasBillingPayments = \App\Models\Invoice::withoutGlobalScopes()
+                ->whereKey($voucher->kasbon_invoice_id)
+                ->whereHas('payments', fn ($pq) => $pq->whereIn('status', ['pending', 'verified']))
+                ->exists();
+            if ($hasBillingPayments) {
+                return "Voucher kasbon {$voucher->code} sudah memiliki setoran Menunggu Validasi / cicilan di Penagihan Kasbon sehingga tidak dapat dihapus langsung.";
+            }
+        }
+
         if (!$this->isExternalActor($user, $portal)) {
             return null;
         }
@@ -210,8 +220,9 @@ class VoucherDeletionService
         $refundedCount = 0;
         $totalRefunded = 0.0;
         $deletedTargets = [];
+        $affectedUnpaidKasbonInvoiceIds = [];
 
-        DB::transaction(function () use ($vouchers, &$deletedCount, &$refundedCount, &$totalRefunded, &$deletedTargets) {
+        DB::transaction(function () use ($vouchers, &$deletedCount, &$refundedCount, &$totalRefunded, &$deletedTargets, &$affectedUnpaidKasbonInvoiceIds) {
             foreach ($vouchers as $v) {
                 $locked = Voucher::withoutGlobalScopes()
                     ->whereKey($v->getKey())
@@ -220,6 +231,10 @@ class VoucherDeletionService
 
                 if (!$locked) {
                     continue;
+                }
+
+                if ((string) $locked->payment_method === 'kasbon' && $locked->kasbon_paid_at === null && !empty($locked->kasbon_invoice_id)) {
+                    $affectedUnpaidKasbonInvoiceIds[(int) $locked->kasbon_invoice_id] = true;
                 }
 
                 $refundAmount = $this->calculateEligibleBalanceRefund($locked);
@@ -262,6 +277,32 @@ class VoucherDeletionService
                 });
 
                 $deletedCount++;
+            }
+
+            foreach (array_keys($affectedUnpaidKasbonInvoiceIds) as $invId) {
+                $inv = \App\Models\Invoice::withoutGlobalScopes()->lockForUpdate()->find((int) $invId);
+                if (!$inv || $inv->status !== 'unpaid' || $inv->payments()->exists()) {
+                    continue;
+                }
+
+                $remainingVouchers = Voucher::withoutGlobalScopes()
+                    ->with('profile')
+                    ->where('kasbon_invoice_id', $inv->id)
+                    ->where('payment_method', 'kasbon')
+                    ->whereNull('kasbon_paid_at')
+                    ->get();
+
+                if ($remainingVouchers->isEmpty()) {
+                    $inv->delete();
+                } else {
+                    $recomputedAmount = $remainingVouchers->sum(function (Voucher $rv) {
+                        $sell = (float) (($rv->sell_price !== null && (float) $rv->sell_price > 0) ? $rv->sell_price : ($rv->profile?->price ?? 0));
+                        $fee = (float) ($rv->fee_reseller ?? ($rv->profile?->fee_reseller ?? 0));
+                        return $rv->reseller_id ? max(0.0, $sell - $fee) : max(0.0, $sell);
+                    });
+                    $inv->amount = (int) round($recomputedAmount);
+                    $inv->save();
+                }
             }
         });
 

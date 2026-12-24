@@ -97,11 +97,14 @@
                                     v-model="form.payment_mode"
                                     class="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                                 >
-                                    <option value="balance" :disabled="!form.reseller_id">💳 Potong Saldo Reseller</option>
+                                    <option value="balance" :disabled="!form.reseller_id || isForceSystemKasbon">💳 Potong Saldo Reseller</option>
                                     <option value="kasbon">⏳ Kasbon / Belum Bayar (Piutang)</option>
-                                    <option value="cash">💵 Tunai / Cash ke Kantor</option>
+                                    <option value="cash" :disabled="isForceSystemKasbon">💵 Tunai / Cash ke Kantor</option>
                                     <option value="free">🎁 Gratis Kantor (Rp 0)</option>
                                 </select>
+                                <p v-if="isForceSystemKasbon" class="text-[10px] font-bold text-rose-700 dark:text-rose-300 mt-1">
+                                    🔒 Paket bertanda Wajib Kasbon: wajib masuk Penagihan Kasbon &amp; Validasi.
+                                </p>
                             </div>
                         </div>
 
@@ -172,6 +175,9 @@
                             <p class="text-[10.5px] text-rose-800 dark:text-rose-300/90 leading-snug">
                                 <template v-if="form.reseller_id">
                                     💡 Saldo reseller <strong>tidak terpotong</strong> sekarang. Sistem otomatis menerbitkan <strong>Invoice Kasbon</strong> di menu <em>Penagihan Kasbon</em> &amp; <em>Tagihan Reseller</em>.
+                                </template>
+                                <template v-else-if="isForceSystemKasbon">
+                                    🔒 Paket bertanda <strong>Wajib Kasbon</strong>: Invoice tagihan otomatis masuk ke menu <em>Penagihan Kasbon</em> dan pelunasannya wajib melalui <strong>Penagihan Kasbon + Validasi Finance</strong>.
                                 </template>
                                 <template v-else>
                                     💡 Voucher langsung aktif dan ditandai <strong>Belum Lunas (Kasbon)</strong> di daftar voucher beserta tombol <strong>Lunasi</strong> saat pembayaran diterima nanti.
@@ -348,6 +354,16 @@ const onResellerChange = () => {
 const selectedProfile = computed(() => {
     return availableProfiles.value.find(p => String(p.id) === String(form.voucher_profile_id)) || null;
 });
+
+const isForceSystemKasbon = computed(() => {
+    return !props.isResellerPortal && form.payment_mode !== 'free' && !form.reseller_id && Boolean(selectedProfile.value?.require_kasbon);
+});
+
+watch(isForceSystemKasbon, (forced) => {
+    if (forced) {
+        form.payment_mode = 'kasbon';
+    }
+}, { immediate: true });
 
 const hasCustomPrice = computed(() => {
     return !props.isResellerPortal && form.custom_price !== '' && form.custom_price !== null && !isNaN(Number(form.custom_price));

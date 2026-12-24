@@ -665,7 +665,7 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
         $this->assertSame(90000.0, (float) $bulkInv->amount);
         $this->assertSame('unpaid', $bulkInv->status);
 
-        // 3. Paying the single invoice from Penagihan Kasbon (/reseller-billing/{id}/collect) auto-settles voucher with ZERO double-count!
+        // 3. Wajib Kasbon (30 DAYS): direct bypass ditolak; wajib lewat Penagihan Kasbon (pending) lalu Validasi Finance!
         $this->actingAs($admin)
             ->withSession(['active_company_id' => 1])
             ->post("/reseller-billing/{$singleInv->id}/collect", [
@@ -673,7 +673,25 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
                 'payment_method' => 'cash',
                 'payment_date' => now()->toDateString(),
                 'is_direct_payment' => true,
-            ])->assertRedirect();
+            ])->assertRedirect()->assertSessionHas('error');
+
+        $this->actingAs($admin)
+            ->withSession(['active_company_id' => 1])
+            ->post("/reseller-billing/{$singleInv->id}/collect", [
+                'amount' => 30000,
+                'payment_method' => 'cash',
+                'payment_date' => now()->toDateString(),
+                'is_direct_payment' => false,
+            ])->assertRedirect()->assertSessionHas('success');
+
+        $pendingPayment = Payment::withoutGlobalScopes()->where('invoice_id', $singleInv->id)->firstOrFail();
+        $this->assertSame('pending', $pendingPayment->status);
+        $this->assertSame('kasbon', $vSingle->fresh()->payment_method);
+
+        $this->actingAs($admin)
+            ->withSession(['active_company_id' => 1])
+            ->post("/reseller-settlements/{$pendingPayment->id}/approve")
+            ->assertRedirect()->assertSessionHas('success');
 
         $singleInv->refresh();
         $vSingle->refresh();
