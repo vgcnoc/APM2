@@ -667,7 +667,7 @@ class AffiliateService
                 : '';
 
             if ($isEmployee) {
-                // ── KARYAWAN: Masuk ke Insentif Payroll (Status Pending jika belum ada) ──
+                // ── KARYAWAN: Masuk ke Antrian Payroll ('pending') atau Antrian Siap Cair Finance ('ready_to_disburse') ──
                 $alreadyInIncentive = \App\Models\Incentive::where('reference_id', 'booking_cust_' . $customer->id)->exists();
                 if (!$alreadyInIncentive) {
                     $incData = [
@@ -677,7 +677,7 @@ class AffiliateService
                         'description' => "Fee Booking Pelanggan: {$customer->name}{$codeLabel}",
                         'reference_id' => 'booking_cust_' . $customer->id,
                         'incentive_date' => now(),
-                        'status' => 'pending',
+                        'status' => $isImmediateEmployee ? 'ready_to_disburse' : 'pending',
                     ];
                     if (\Illuminate\Support\Facades\Schema::hasColumn('incentives', 'payout_mode')) {
                         $incData['payout_mode'] = $isImmediateEmployee ? 'immediate' : 'payroll';
@@ -693,9 +693,9 @@ class AffiliateService
                     'type' => 'booking',
                     'tier_level' => 0,
                     'amount' => $amount,
-                    'description' => "Fee Booking Pelanggan: {$customer->name}{$codeLabel} " . ($isImmediateEmployee ? '[Cair Selesai Aktivasi]' : '[Masuk Insentif Payroll]'),
-                    'status' => $isImmediateEmployee ? 'approved' : 'payroll',
-                    'paid_at' => $isImmediateEmployee ? now() : null,
+                    'description' => "Fee Booking Pelanggan: {$customer->name}{$codeLabel} " . ($isImmediateEmployee ? '[Siap Cair - Validasi Finance]' : '[Masuk Insentif Payroll]'),
+                    'status' => 'payroll',
+                    'paid_at' => null,
                 ]);
 
                 $affiliate->increment('total_earned', $amount);

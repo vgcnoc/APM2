@@ -88,9 +88,12 @@ class IncentiveDeductionController extends Controller
         }
 
         // 6. Filter Status Pencairan
-        $effectiveStatus = $status ?: (in_array($tab, ['pending', 'disbursed']) ? $tab : '');
+        $effectiveStatus = $status ?: (in_array($tab, ['pending', 'ready_to_disburse', 'disbursed']) ? $tab : '');
         if (!empty($effectiveStatus)) {
-            if ($effectiveStatus === 'pending') {
+            if ($effectiveStatus === 'ready_to_disburse') {
+                $incentivesQuery->where('status', 'ready_to_disburse');
+                $deductionsQuery->whereRaw('1 = 0');
+            } elseif ($effectiveStatus === 'pending') {
                 $incentivesQuery->where('status', 'pending');
                 $deductionsQuery->where(function($q) {
                     $q->where('status', 'pending')->orWhereNull('status');
@@ -191,11 +194,13 @@ class IncentiveDeductionController extends Controller
             $allRecords = $incentives->concat($deductions);
         }
 
-        // Filter tab khusus jika tab auto / manual / pending / disbursed dipilih
+        // Filter tab khusus jika tab auto / manual / ready_to_disburse / pending / disbursed dipilih
         if ($tab === 'auto') {
             $allRecords = $allRecords->where('mode', 'Auto');
         } elseif ($tab === 'manual') {
             $allRecords = $allRecords->where('mode', 'Manual');
+        } elseif ($tab === 'ready_to_disburse') {
+            $allRecords = $allRecords->filter(fn($r) => $r['status'] === 'ready_to_disburse');
         } elseif ($tab === 'pending') {
             $allRecords = $allRecords->filter(fn($r) => $r['status'] === 'pending' || empty($r['status']));
         } elseif ($tab === 'disbursed') {
@@ -221,10 +226,12 @@ class IncentiveDeductionController extends Controller
         $countAuto = $incentives->where('mode', 'Auto')->count() + $deductions->where('mode', 'Auto')->count();
         $countManual = $incentives->where('mode', 'Manual')->count() + $deductions->where('mode', 'Manual')->count();
         
+        $countReadyToDisburse = $incentives->where('status', 'ready_to_disburse')->count();
         $countPending = $incentives->where('status', 'pending')->count() + $deductions->filter(fn($d) => $d['status'] === 'pending' || empty($d['status']))->count();
         $countDisbursed = $incentives->filter(fn($i) => in_array($i['status'], ['disbursed', 'approved', 'paid', 'applied']))->count()
             + $deductions->filter(fn($d) => in_array($d['status'], ['disbursed', 'approved', 'paid', 'applied']))->count();
 
+        $totalReadyToDisburseIncentive = $incentives->where('status', 'ready_to_disburse')->sum('amount');
         $totalPendingIncentive = $incentives->where('status', 'pending')->sum('amount');
         $totalDisbursedIncentive = $incentives->filter(fn($i) => in_array($i['status'], ['disbursed', 'approved', 'paid', 'applied']))->sum('amount');
 
@@ -282,8 +289,10 @@ class IncentiveDeductionController extends Controller
                 'totalDeduction' => $totalDeduction,
                 'countAuto' => $countAuto,
                 'countManual' => $countManual,
+                'totalReadyToDisburseIncentive' => $totalReadyToDisburseIncentive,
                 'totalPendingIncentive' => $totalPendingIncentive,
                 'totalDisbursedIncentive' => $totalDisbursedIncentive,
+                'countReadyToDisburse' => $countReadyToDisburse,
                 'countPending' => $countPending,
                 'countDisbursed' => $countDisbursed,
             ],
@@ -293,6 +302,7 @@ class IncentiveDeductionController extends Controller
                 'potongan' => $countPotongan,
                 'auto' => $countAuto,
                 'manual' => $countManual,
+                'ready_to_disburse' => $countReadyToDisburse,
                 'pending' => $countPending,
                 'disbursed' => $countDisbursed,
             ],
@@ -319,7 +329,9 @@ class IncentiveDeductionController extends Controller
         $deleted = false;
         if (str_starts_with($id, 'inc_')) {
             $realId = str_replace('inc_', '', $id);
-            $deleted = Incentive::where('id', $realId)->where('status', 'pending')->delete();
+            $deleted = Incentive::where('id', $realId)
+                ->whereIn('status', ['pending', 'ready_to_disburse'])
+                ->delete();
             if ($deleted) {
                 \App\Models\TargetMarketLog::where('incentive_id', $realId)->update([
                     'status' => 'approved',
@@ -389,7 +401,9 @@ class IncentiveDeductionController extends Controller
         }
 
         // Cek ketat jika ada data yang sudah dicairkan sebelumnya agar tidak bisa dicairkan ulang
-        $alreadyPaid = Incentive::whereIn('id', $realIds)->where('status', '!=', 'pending')->get();
+        $alreadyPaid = Incentive::whereIn('id', $realIds)
+            ->whereNotIn('status', ['pending', 'ready_to_disburse'])
+            ->get();
         if ($alreadyPaid->isNotEmpty()) {
             if (count($realIds) === 1) {
                 $paidItem = $alreadyPaid->first();
@@ -401,24 +415,21 @@ class IncentiveDeductionController extends Controller
         return DB::transaction(function () use ($realIds, $authUser, $disburseDate) {
             $incentives = Incentive::with('user')
                 ->whereIn('id', $realIds)
-                ->where('status', 'pending')
+                ->whereIn('status', ['pending', 'ready_to_disburse'])
                 ->lockForUpdate()
                 ->get();
 
             if ($incentives->isEmpty()) {
-                return back()->with('error', 'Semua data insentif yang dipilih sudah dicairkan sebelumnya atau tidak berstatus pending.');
+                return back()->with('error', 'Semua data insentif yang dipilih sudah dicairkan sebelumnya atau tidak berstatus belum cair / siap cair.');
             }
 
             $totalDisbursed = 0;
             $count = 0;
             $cairDateStr = \Carbon\Carbon::parse($disburseDate)->format('d/m/Y');
 
-            // Cache kategori pengeluaran per company agar efisien
-            $categoryCache = [];
-
             foreach ($incentives as $inc) {
-                // Perlindungan ganda: jika status bukan pending, skip
-                if ($inc->status !== 'pending') {
+                // Perlindungan ganda: hanya status pending / ready_to_disburse yang bisa dicairkan
+                if (!in_array($inc->status, ['pending', 'ready_to_disburse'], true)) {
                     continue;
                 }
 

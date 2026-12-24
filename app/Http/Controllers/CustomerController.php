@@ -8624,12 +8624,12 @@ class CustomerController extends Controller
 
             $surveyPrefix = 'survey_cust_' . $cid . '_user_';
             $surveyIncs = $incentives->filter(fn ($inc) => str_starts_with((string) $inc->reference_id, $surveyPrefix))->values();
-            $surveyLocked = $surveyIncs->contains(fn ($inc) => $inc->status && $inc->status !== 'pending');
+            $surveyLocked = $surveyIncs->contains(fn ($inc) => !in_array($inc->status, ['pending', 'ready_to_disburse'], true));
             $firstSurvey = $surveyIncs->first();
 
             $installPrefix = 'install_cust_' . $cid . '_user_';
             $installIncs = $incentives->filter(fn ($inc) => str_starts_with((string) $inc->reference_id, $installPrefix))->values();
-            $installLocked = $installIncs->contains(fn ($inc) => $inc->status && $inc->status !== 'pending');
+            $installLocked = $installIncs->contains(fn ($inc) => !in_array($inc->status, ['pending', 'ready_to_disburse'], true));
             $installDistinctAmounts = $installIncs->pluck('amount')->map(fn ($v) => (float) $v)->unique()->values();
             $firstInstall = $installIncs->first();
 
@@ -8649,9 +8649,10 @@ class CustomerController extends Controller
                     'status' => $bookingStatus,
                     'payout_mode' => $bookingInc ? ($bookingInc->payout_mode ?? (!empty($bookingInc->expense_id) ? 'immediate' : 'payroll')) : ($affRec ? 'immediate' : 'payroll'),
                     'disbursed_at' => $bookingInc?->disbursed_at ? \Carbon\Carbon::parse($bookingInc->disbursed_at)->toDateString() : null,
-                    'is_paid_payroll' => $bookingInc ? ($bookingInc->status !== 'pending' && empty($bookingInc->expense_id) && ($bookingInc->payout_mode ?? 'payroll') !== 'immediate') : false,
-                    'is_disbursed_cash' => $bookingInc ? ($bookingInc->status !== 'pending' && (!empty($bookingInc->expense_id) || ($bookingInc->payout_mode ?? 'payroll') === 'immediate')) : false,
-                    'is_locked' => $bookingInc ? ($bookingInc->status !== 'pending') : false,
+                    'is_paid_payroll' => $bookingInc ? ($bookingInc->status === 'paid' && empty($bookingInc->expense_id) && ($bookingInc->payout_mode ?? 'payroll') !== 'immediate') : false,
+                    'is_disbursed_cash' => $bookingInc ? ($bookingInc->status === 'paid' && (!empty($bookingInc->expense_id) || ($bookingInc->payout_mode ?? 'payroll') === 'immediate')) : false,
+                    'is_ready_to_disburse' => $bookingInc ? ($bookingInc->status === 'ready_to_disburse') : false,
+                    'is_locked' => $bookingInc ? (!in_array($bookingInc->status, ['pending', 'ready_to_disburse'], true)) : false,
                 ],
                 'survey' => [
                     'has_record' => $surveyIncs->isNotEmpty(),
@@ -8663,6 +8664,7 @@ class CustomerController extends Controller
                     'disbursed_at' => $firstSurvey?->disbursed_at ? \Carbon\Carbon::parse($firstSurvey->disbursed_at)->toDateString() : null,
                     'is_paid_payroll' => $surveyLocked && $surveyIncs->contains(fn ($inc) => empty($inc->expense_id) && ($inc->payout_mode ?? 'payroll') !== 'immediate'),
                     'is_disbursed_cash' => $surveyLocked && $surveyIncs->contains(fn ($inc) => !empty($inc->expense_id) || ($inc->payout_mode ?? 'payroll') === 'immediate'),
+                    'is_ready_to_disburse' => !$surveyLocked && $surveyIncs->contains(fn ($inc) => $inc->status === 'ready_to_disburse'),
                     'is_locked' => $surveyLocked,
                 ],
                 'pasang' => [
@@ -8675,6 +8677,7 @@ class CustomerController extends Controller
                     'disbursed_at' => $firstInstall?->disbursed_at ? \Carbon\Carbon::parse($firstInstall->disbursed_at)->toDateString() : null,
                     'is_paid_payroll' => $installLocked && $installIncs->contains(fn ($inc) => empty($inc->expense_id) && ($inc->payout_mode ?? 'payroll') !== 'immediate'),
                     'is_disbursed_cash' => $installLocked && $installIncs->contains(fn ($inc) => !empty($inc->expense_id) || ($inc->payout_mode ?? 'payroll') === 'immediate'),
+                    'is_ready_to_disburse' => !$installLocked && $installIncs->contains(fn ($inc) => $inc->status === 'ready_to_disburse'),
                     'is_locked' => $installLocked,
                     'by_user' => $byUser,
                 ],
@@ -8764,25 +8767,20 @@ class CustomerController extends Controller
 
             if ($isEmployee && $canRecordPayrollIncentive) {
                 $existingBookingInc = \App\Models\Incentive::where('reference_id', $bookingRef)->first();
+                $targetBookingStatus = $bookingPayoutMode === 'immediate' ? 'ready_to_disburse' : 'pending';
                 if ($existingBookingInc) {
-                    if ($syncExisting && $existingBookingInc->status === 'pending') {
+                    if ($syncExisting && in_array($existingBookingInc->status, ['pending', 'ready_to_disburse'], true)) {
                         if ($resolvedBookingAmount > 0) {
                             $incUpdate = [
                                 'user_id' => $salesUser->id,
                                 'amount' => $resolvedBookingAmount,
                                 'incentive_date' => $targetIncentiveDate,
+                                'status' => $targetBookingStatus,
                             ];
                             if ($hasIncPayoutModeCol) {
                                 $incUpdate['payout_mode'] = $bookingPayoutMode;
                             }
                             $existingBookingInc->update($incUpdate);
-                            if ($bookingPayoutMode === 'immediate') {
-                                \App\Services\IncentiveDisbursementService::disburseImmediately(
-                                    $existingBookingInc,
-                                    (string) $targetIncentiveDate,
-                                    $actorUserId
-                                );
-                            }
                         } else {
                             $existingBookingInc->delete();
                         }
@@ -8805,19 +8803,12 @@ class CustomerController extends Controller
                             'description' => "Fee Booking Pelanggan: {$customer->name}{$codeLabel}",
                             'reference_id' => $bookingRef,
                             'incentive_date' => $targetIncentiveDate,
-                            'status' => 'pending',
+                            'status' => $targetBookingStatus,
                         ];
                         if ($hasIncPayoutModeCol) {
                             $incData['payout_mode'] = $bookingPayoutMode;
                         }
-                        $createdBookingInc = \App\Models\Incentive::create($incData);
-                        if ($bookingPayoutMode === 'immediate') {
-                            \App\Services\IncentiveDisbursementService::disburseImmediately(
-                                $createdBookingInc,
-                                (string) $targetIncentiveDate,
-                                $actorUserId
-                            );
-                        }
+                        \App\Models\Incentive::create($incData);
                     }
                 }
             }
@@ -8830,7 +8821,7 @@ class CustomerController extends Controller
 
                 if ($existingAffComm && $syncExisting) {
                     $isPayrollOnly = ($existingAffComm->status === 'payroll');
-                    $canMutateAff = !$isPayrollOnly || (\App\Models\Incentive::where('reference_id', $bookingRef)->where('status', '!=', 'pending')->doesntExist());
+                    $canMutateAff = !$isPayrollOnly || (\App\Models\Incentive::where('reference_id', $bookingRef)->whereNotIn('status', ['pending', 'ready_to_disburse'])->doesntExist());
                     if ($canMutateAff) {
                         $profile = \App\Models\AffiliateProfile::where('user_id', $existingAffComm->affiliate_id)->first();
                         $oldAmount = (float) $existingAffComm->amount;
@@ -8843,15 +8834,24 @@ class CustomerController extends Controller
                                 $profile->update($updates);
                             }
                             $existingAffComm->delete();
-                        } elseif (abs($resolvedBookingAmount - $oldAmount) > 0.001) {
-                            $diff = $resolvedBookingAmount - $oldAmount;
-                            $existingAffComm->update(['amount' => $resolvedBookingAmount]);
-                            if ($profile) {
-                                $updates = ['total_earned' => max(0, (float) $profile->total_earned + $diff)];
-                                if (!$isPayrollOnly) {
-                                    $updates['balance'] = max(0, (float) $profile->balance + $diff);
+                        } else {
+                            $commUpdates = [];
+                            if ($isPayrollOnly) {
+                                $commUpdates['description'] = "Fee Booking Pelanggan: {$customer->name}{$codeLabel} " . ($bookingPayoutMode === 'immediate' ? '[Siap Cair - Validasi Finance]' : '[Masuk Insentif Payroll]');
+                            }
+                            if (abs($resolvedBookingAmount - $oldAmount) > 0.001) {
+                                $diff = $resolvedBookingAmount - $oldAmount;
+                                $commUpdates['amount'] = $resolvedBookingAmount;
+                                if ($profile) {
+                                    $updates = ['total_earned' => max(0, (float) $profile->total_earned + $diff)];
+                                    if (!$isPayrollOnly) {
+                                        $updates['balance'] = max(0, (float) $profile->balance + $diff);
+                                    }
+                                    $profile->update($updates);
                                 }
-                                $profile->update($updates);
+                            }
+                            if (!empty($commUpdates)) {
+                                $existingAffComm->update($commUpdates);
                             }
                         }
                     }
@@ -8894,9 +8894,10 @@ class CustomerController extends Controller
 
             if ($syncExisting && $masterFeeSurvey <= 0) {
                 \App\Models\Incentive::where('reference_id', 'like', $surveyPrefix . '%')
-                    ->where('status', 'pending')
+                    ->whereIn('status', ['pending', 'ready_to_disburse'])
                     ->delete();
             } else {
+                $targetSurveyStatus = $surveyPayoutMode === 'immediate' ? 'ready_to_disburse' : 'pending';
                 foreach ($surveyorIds as $srvId) {
                     $surveyorUser = \App\Models\User::find($srvId);
                     if (!$surveyorUser || $masterFeeSurvey <= 0) {
@@ -8906,22 +8907,16 @@ class CustomerController extends Controller
                     $surveyRef = $surveyPrefix . $surveyorUser->id;
                     $existingSurveyInc = \App\Models\Incentive::where('reference_id', $surveyRef)->first();
                     if ($existingSurveyInc) {
-                        if ($syncExisting && $existingSurveyInc->status === 'pending') {
+                        if ($syncExisting && in_array($existingSurveyInc->status, ['pending', 'ready_to_disburse'], true)) {
                             $srvUpdate = [
                                 'amount' => $masterFeeSurvey,
                                 'incentive_date' => $targetIncentiveDate,
+                                'status' => $targetSurveyStatus,
                             ];
                             if ($hasIncPayoutModeCol) {
                                 $srvUpdate['payout_mode'] = $surveyPayoutMode;
                             }
                             $existingSurveyInc->update($srvUpdate);
-                            if ($surveyPayoutMode === 'immediate') {
-                                \App\Services\IncentiveDisbursementService::disburseImmediately(
-                                    $existingSurveyInc,
-                                    (string) $targetIncentiveDate,
-                                    $actorUserId
-                                );
-                            }
                         }
                         continue;
                     }
@@ -8943,25 +8938,18 @@ class CustomerController extends Controller
                             'description' => "Fee Survey Pelanggan: {$customer->name}{$codeLabel}",
                             'reference_id' => $surveyRef,
                             'incentive_date' => $targetIncentiveDate,
-                            'status' => 'pending',
+                            'status' => $targetSurveyStatus,
                         ];
                         if ($hasIncPayoutModeCol) {
                             $srvData['payout_mode'] = $surveyPayoutMode;
                         }
-                        $createdSurveyInc = \App\Models\Incentive::create($srvData);
-                        if ($surveyPayoutMode === 'immediate') {
-                            \App\Services\IncentiveDisbursementService::disburseImmediately(
-                                $createdSurveyInc,
-                                (string) $targetIncentiveDate,
-                                $actorUserId
-                            );
-                        }
+                        \App\Models\Incentive::create($srvData);
                     }
                 }
             }
         } elseif ($syncExisting && $canRecordPayrollIncentive) {
             \App\Models\Incentive::where('reference_id', 'like', $surveyPrefix . '%')
-                ->where('status', 'pending')
+                ->whereIn('status', ['pending', 'ready_to_disburse'])
                 ->delete();
         }
 
@@ -8981,6 +8969,7 @@ class CustomerController extends Controller
 
             $technicianIds = $installSchedules->pluck('technician_id')->unique()->filter()->values();
             $masterFeePasang = \App\Models\MasterFee::getFeeNominal('Fee Pasang', 35000);
+            $targetPasangStatus = $pasangPayoutMode === 'immediate' ? 'ready_to_disburse' : 'pending';
 
             foreach ($technicianIds as $techId) {
                 $techUser = \App\Models\User::find($techId);
@@ -8998,23 +8987,17 @@ class CustomerController extends Controller
                 $existingInstallInc = \App\Models\Incentive::where('reference_id', $installRef)->first();
 
                 if ($existingInstallInc) {
-                    if ($syncExisting && $existingInstallInc->status === 'pending') {
+                    if ($syncExisting && in_array($existingInstallInc->status, ['pending', 'ready_to_disburse'], true)) {
                         if ($feeAmount > 0) {
                             $instUpdate = [
                                 'amount' => $feeAmount,
                                 'incentive_date' => $targetIncentiveDate,
+                                'status' => $targetPasangStatus,
                             ];
                             if ($hasIncPayoutModeCol) {
                                 $instUpdate['payout_mode'] = $pasangPayoutMode;
                             }
                             $existingInstallInc->update($instUpdate);
-                            if ($pasangPayoutMode === 'immediate') {
-                                \App\Services\IncentiveDisbursementService::disburseImmediately(
-                                    $existingInstallInc,
-                                    (string) $targetIncentiveDate,
-                                    $actorUserId
-                                );
-                            }
                         } else {
                             $existingInstallInc->delete();
                         }
@@ -9040,25 +9023,18 @@ class CustomerController extends Controller
                             'description' => "Fee Pasang Pelanggan: {$customer->name}{$codeLabel}",
                             'reference_id' => $installRef,
                             'incentive_date' => $targetIncentiveDate,
-                            'status' => 'pending',
+                            'status' => $targetPasangStatus,
                         ];
                         if ($hasIncPayoutModeCol) {
                             $instData['payout_mode'] = $pasangPayoutMode;
                         }
-                        $createdInstallInc = \App\Models\Incentive::create($instData);
-                        if ($pasangPayoutMode === 'immediate') {
-                            \App\Services\IncentiveDisbursementService::disburseImmediately(
-                                $createdInstallInc,
-                                (string) $targetIncentiveDate,
-                                $actorUserId
-                            );
-                        }
+                        \App\Models\Incentive::create($instData);
                     }
                 }
             }
         } elseif ($syncExisting && $canRecordPayrollIncentive) {
             \App\Models\Incentive::where('reference_id', 'like', $installPrefix . '%')
-                ->where('status', 'pending')
+                ->whereIn('status', ['pending', 'ready_to_disburse'])
                 ->delete();
         }
     }
@@ -9066,11 +9042,15 @@ class CustomerController extends Controller
     private function removePendingBookingFees(Customer $customer, string $bookingRef): void
     {
         $hasLockedPayroll = \Illuminate\Support\Facades\Schema::hasTable('incentives')
-            && \App\Models\Incentive::where('reference_id', $bookingRef)->where('status', '!=', 'pending')->exists();
+            && \App\Models\Incentive::where('reference_id', $bookingRef)
+                ->whereNotIn('status', ['pending', 'ready_to_disburse'])
+                ->exists();
 
         if (!$hasLockedPayroll) {
             if (\Illuminate\Support\Facades\Schema::hasTable('incentives')) {
-                \App\Models\Incentive::where('reference_id', $bookingRef)->where('status', 'pending')->delete();
+                \App\Models\Incentive::where('reference_id', $bookingRef)
+                    ->whereIn('status', ['pending', 'ready_to_disburse'])
+                    ->delete();
             }
 
             if (\Illuminate\Support\Facades\Schema::hasTable('affiliate_commissions')) {

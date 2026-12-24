@@ -11,8 +11,8 @@
                     </h4>
                     <p class="text-[10px] text-emerald-700">
                         {{ preview.booking?.destination === 'wallet'
-                            ? 'Atur nominal & sistem pencairan per pelanggan (Dompet Afiliasi otomatis cair; Insentif Karyawan bisa Cair Selesai Aktif atau Gabung Gaji).'
-                            : 'Atur nominal (Ikuti Master Fee / Custom / Nonaktif) dan sistem pencairan (Cair Ketika Selesai Aktif atau Gabung Gaji).' }}
+                            ? 'Atur nominal & sistem pencairan per pelanggan (Dompet Afiliasi otomatis cair; Insentif Karyawan bisa Siap Cair Finance atau Gabung Gaji).'
+                            : 'Atur nominal (Ikuti Master Fee / Custom / Nonaktif) dan sistem pencairan (Siap Cair Validasi Finance atau Gabung Gaji).' }}
                     </p>
                 </div>
             </div>
@@ -39,7 +39,7 @@
                     @click="setAllPayoutMode('immediate')"
                     class="px-2 py-1 rounded-md text-[10px] font-bold border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 cursor-pointer"
                 >
-                    ⚡ Semua Cair Selesai Aktif
+                    ⚡ Semua Siap Cair (Finance)
                 </button>
                 <button
                     type="button"
@@ -63,8 +63,8 @@
                         <span v-if="preview.bookingLocked" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-bold">
                             {{ lockLabel(customer?.recorded_fees?.booking) }}
                         </span>
-                        <span v-else-if="isEditMode && customer?.recorded_fees?.booking?.has_record" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
-                            Tercatat ({{ customer.recorded_fees.booking.status || 'pending' }})
+                        <span v-else-if="isEditMode && customer?.recorded_fees?.booking?.has_record" class="text-[9px] px-1.5 py-0.5 rounded font-bold" :class="customer.recorded_fees.booking.is_ready_to_disburse ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'">
+                            {{ customer.recorded_fees.booking.is_ready_to_disburse ? 'Siap Cair (Validasi Finance)' : `Tercatat (${customer.recorded_fees.booking.status || 'pending'})` }}
                         </span>
                         <span v-if="masterFeeConfig?.booking?.mode === 'Manual'" class="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
                             Master Fee: Manual
@@ -172,7 +172,7 @@
                                     : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
                             ]"
                         >
-                            ⚡ Cair Selesai Aktif
+                            ⚡ Siap Cair (Finance)
                         </button>
                         <button
                             type="button"
@@ -199,7 +199,7 @@
                         Masuk Dompet Afiliasi (Langsung Cair)
                     </span>
                     <span v-else-if="preview.booking.payoutMode === 'immediate'" class="text-[10px] text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 font-semibold">
-                        ⚡ Cair Selesai Aktif (Buku Kas)
+                        ⚡ Siap Cair (Validasi Finance — Di Luar Gaji)
                     </span>
                     <span v-else class="text-[10px] text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200 font-semibold">
                         💳 Gabung Gaji (Payroll)
@@ -216,8 +216,8 @@
                         <span v-if="preview.surveyLocked" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-bold">
                             {{ lockLabel(customer?.recorded_fees?.survey) }}
                         </span>
-                        <span v-else-if="isEditMode && customer?.recorded_fees?.survey?.has_record" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
-                            Tercatat ({{ customer.recorded_fees.survey.status || 'pending' }})
+                        <span v-else-if="isEditMode && customer?.recorded_fees?.survey?.has_record" class="text-[9px] px-1.5 py-0.5 rounded font-bold" :class="customer.recorded_fees.survey.is_ready_to_disburse ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'">
+                            {{ customer.recorded_fees.survey.is_ready_to_disburse ? 'Siap Cair (Validasi Finance)' : `Tercatat (${customer.recorded_fees.survey.status || 'pending'})` }}
                         </span>
                         <span v-if="masterFeeConfig?.survey?.mode === 'Manual'" class="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
                             Master Fee: Manual
@@ -325,7 +325,7 @@
                                     : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
                             ]"
                         >
-                            ⚡ Cair Selesai Aktif
+                            ⚡ Siap Cair (Finance)
                         </button>
                         <button
                             type="button"
@@ -346,7 +346,7 @@
                     <div v-for="s in preview.surveys" :key="'srv-' + s.id" class="flex items-center justify-between text-[11px] text-slate-600 gap-2">
                         <span>{{ s.name }} <span class="text-[10px] text-slate-400">({{ s.role || 'Surveyor' }})</span></span>
                         <div class="flex items-center gap-2">
-                            <span v-if="preview.surveyPayoutMode === 'immediate'" class="text-[9.5px] text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 font-semibold">⚡ Cair Selesai Aktif</span>
+                            <span v-if="preview.surveyPayoutMode === 'immediate'" class="text-[9.5px] text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 font-semibold">⚡ Siap Cair (Finance)</span>
                             <span v-else class="text-[9.5px] text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200 font-semibold">💳 Gabung Gaji</span>
                             <span class="font-mono text-emerald-700 font-semibold">{{ formatRupiah(s.amount) }}</span>
                         </div>
@@ -363,8 +363,8 @@
                         <span v-if="preview.pasangLocked" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-bold">
                             {{ lockLabel(customer?.recorded_fees?.pasang) }}
                         </span>
-                        <span v-else-if="isEditMode && customer?.recorded_fees?.pasang?.has_record" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
-                            Tercatat ({{ customer.recorded_fees.pasang.status || 'pending' }})
+                        <span v-else-if="isEditMode && customer?.recorded_fees?.pasang?.has_record" class="text-[9px] px-1.5 py-0.5 rounded font-bold" :class="customer.recorded_fees.pasang.is_ready_to_disburse ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'">
+                            {{ customer.recorded_fees.pasang.is_ready_to_disburse ? 'Siap Cair (Validasi Finance)' : `Tercatat (${customer.recorded_fees.pasang.status || 'pending'})` }}
                         </span>
                         <span v-if="masterFeeConfig?.pasang?.mode === 'Manual'" class="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
                             Master Fee: Manual
@@ -472,7 +472,7 @@
                                     : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
                             ]"
                         >
-                            ⚡ Cair Selesai Aktif
+                            ⚡ Siap Cair (Finance)
                         </button>
                         <button
                             type="button"
@@ -493,7 +493,7 @@
                     <div v-for="t in preview.installers" :key="'inst-' + t.id" class="flex items-center justify-between text-[11px] text-slate-600 gap-2">
                         <span>{{ t.name }} <span class="text-[10px] text-slate-400">({{ t.role || 'Teknisi' }})</span></span>
                         <div class="flex items-center gap-2">
-                            <span v-if="preview.pasangPayoutMode === 'immediate'" class="text-[9.5px] text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 font-semibold">⚡ Cair Selesai Aktif</span>
+                            <span v-if="preview.pasangPayoutMode === 'immediate'" class="text-[9.5px] text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 font-semibold">⚡ Siap Cair (Finance)</span>
                             <span v-else class="text-[9.5px] text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200 font-semibold">💳 Gabung Gaji</span>
                             <span class="font-mono text-emerald-700 font-semibold">{{ formatRupiah(t.amount) }}</span>
                         </div>
@@ -503,7 +503,7 @@
         </div>
 
         <p class="text-[10px] text-emerald-800 leading-tight">
-            💡 <em><strong>Gabung Gaji</strong> masuk ke antrian slip gaji bulanan. <strong>Cair Ketika Selesai Aktif</strong> langsung membukukan pengeluaran ke Buku Kas Umum dan menandai insentif cair seketika. Fee yang sudah dibayar/dicairkan terkunci otomatis agar tidak dobel.</em>
+            💡 <em><strong>Gabung Gaji</strong> masuk ke antrian slip gaji bulanan. <strong>Siap Cair (Validasi Finance)</strong> dipisah dari gaji &amp; masuk antrian menu Insentif &amp; Potongan → tab <strong>Siap Cair</strong> agar Buku Kas Global hanya terpotong saat Finance klik <strong>Cairkan</strong>.</em>
         </p>
     </div>
 </template>
@@ -525,7 +525,7 @@ const formatRupiah = (val) => 'Rp ' + Number(val || 0).toLocaleString('id-ID');
 
 const masterPayoutLabel = (feeKey) => {
     const mode = props.masterFeeConfig?.[feeKey]?.payout_mode || 'payroll';
-    return mode === 'immediate' ? 'Cair Aktif' : 'Gabung Gaji';
+    return mode === 'immediate' ? 'Siap Cair' : 'Gabung Gaji';
 };
 
 const lockLabel = (rec) => {

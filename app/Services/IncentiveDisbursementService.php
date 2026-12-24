@@ -39,7 +39,7 @@ class IncentiveDisbursementService
                 ->lockForUpdate()
                 ->first();
 
-            if (!$locked || $locked->status !== 'pending' || !empty($locked->payroll_id)) {
+            if (!$locked || !in_array($locked->status, ['pending', 'ready_to_disburse'], true) || !empty($locked->payroll_id)) {
                 return null;
             }
 
@@ -83,9 +83,6 @@ class IncentiveDisbursementService
                 'disbursed_at' => $targetDate,
                 'reference_id' => $locked->reference_id ?: ('exp_' . $expense->id),
             ];
-            if (Schema::hasColumn('incentives', 'payout_mode')) {
-                $updates['payout_mode'] = 'immediate';
-            }
             if (Schema::hasColumn('incentives', 'expense_id')) {
                 $updates['expense_id'] = $expense->id;
             }
@@ -109,7 +106,11 @@ class IncentiveDisbursementService
                         ->get();
 
                     foreach ($payrollComms as $comm) {
-                        $commDesc = str_replace('[Masuk Insentif Payroll]', '[Cair Selesai Aktivasi]', (string) $comm->description);
+                        $commDesc = str_replace(
+                            ['[Masuk Insentif Payroll]', '[Siap Cair - Validasi Finance]', '[Cair Selesai Aktivasi]'],
+                            '[Sudah Cair ke Kas]',
+                            (string) $comm->description
+                        );
                         $comm->update([
                             'status' => 'approved',
                             'paid_at' => $targetDate,

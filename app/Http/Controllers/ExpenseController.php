@@ -105,19 +105,20 @@ class ExpenseController extends Controller
             ]);
 
             if (\Illuminate\Support\Facades\Schema::hasColumn('incentives', 'expense_id')) {
-                $linked = \App\Models\Incentive::where('expense_id', $expenseId)->get(['id', 'reference_id']);
+                $hasPayoutMode = \Illuminate\Support\Facades\Schema::hasColumn('incentives', 'payout_mode');
+                $selectCols = $hasPayoutMode ? ['id', 'reference_id', 'payout_mode'] : ['id', 'reference_id'];
+                $linked = \App\Models\Incentive::where('expense_id', $expenseId)->get($selectCols);
                 if ($linked->isNotEmpty()) {
-                    $revertUpdates = [
-                        'status' => 'pending',
-                        'disbursed_at' => null,
-                        'expense_id' => null,
-                    ];
-                    if (\Illuminate\Support\Facades\Schema::hasColumn('incentives', 'payout_mode')) {
-                        $revertUpdates['payout_mode'] = 'payroll';
-                    }
-                    \App\Models\Incentive::where('expense_id', $expenseId)->update($revertUpdates);
-
                     foreach ($linked as $inc) {
+                        $targetRevertStatus = ($hasPayoutMode && ($inc->payout_mode ?? 'payroll') === 'immediate')
+                            ? 'ready_to_disburse'
+                            : 'pending';
+                        $inc->update([
+                            'status' => $targetRevertStatus,
+                            'disbursed_at' => null,
+                            'expense_id' => null,
+                        ]);
+
                         $ref = (string) ($inc->reference_id ?? '');
                         if (str_starts_with($ref, 'booking_cust_') && \Illuminate\Support\Facades\Schema::hasTable('affiliate_commissions')) {
                             $custId = (int) str_replace('booking_cust_', '', $ref);

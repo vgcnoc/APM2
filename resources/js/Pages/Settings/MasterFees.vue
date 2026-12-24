@@ -253,7 +253,7 @@
                                         v-if="fee.payout_mode === 'immediate'"
                                         class="px-2.5 py-1 inline-flex text-xs leading-4 font-bold rounded-xl items-center border bg-amber-50 text-amber-800 border-amber-200"
                                     >
-                                        ⚡ Cair Selesai Aktif
+                                        ⚡ Siap Cair (Finance)
                                     </span>
                                     <span
                                         v-else
@@ -461,7 +461,7 @@
                                         class="block w-full text-xs sm:text-sm border-slate-300 rounded-xl shadow-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-medium text-slate-800"
                                     >
                                         <option value="payroll">💳 Gabung Gaji (Masuk Slip Gaji Bulanan)</option>
-                                        <option value="immediate">⚡ Cair Ketika Selesai Aktif (Langsung ke Buku Kas)</option>
+                                        <option value="immediate">⚡ Siap Cair Di Luar Gaji (Validasi Finance ke Buku Kas)</option>
                                     </select>
                                     <p class="mt-1 text-[11px] text-slate-500">Tetap dapat disesuaikan per pelanggan saat proses aktivasi.</p>
                                     <p v-if="form.errors.payout_mode" class="mt-1 text-xs text-rose-600 font-medium">{{ form.errors.payout_mode }}</p>

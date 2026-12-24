@@ -26,8 +26,9 @@
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
                         </div>
                     </div>
-                    <div class="mt-3 pt-2.5 border-t border-gray-50 flex items-center justify-between text-[11px]">
-                        <span class="text-gray-500 font-medium">Belum Cair: <b class="text-amber-600 font-mono">Rp {{ formatCurrency(kpi.totalPendingIncentive || 0) }}</b></span>
+                    <div class="mt-3 pt-2.5 border-t border-gray-50 flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                        <span class="text-gray-500 font-medium">Siap Cair: <b class="text-orange-600 font-mono">Rp {{ formatCurrency(kpi.totalReadyToDisburseIncentive || 0) }}</b></span>
+                        <span class="text-gray-500 font-medium">Gaji: <b class="text-amber-600 font-mono">Rp {{ formatCurrency(kpi.totalPendingIncentive || 0) }}</b></span>
                         <span class="text-gray-500 font-medium">Cair: <b class="text-emerald-700 font-mono">Rp {{ formatCurrency(kpi.totalDisbursedIncentive || 0) }}</b></span>
                     </div>
                 </div>
@@ -230,7 +231,8 @@
                         </label>
                         <select v-model="filter.status" class="block w-full border-gray-200 bg-gray-50/50 rounded-xl shadow-xs focus:ring-indigo-500 focus:border-indigo-500 text-xs font-bold py-2.5 px-3 transition-all">
                             <option value="">Semua Status</option>
-                            <option value="pending">Belum Cair (Pending)</option>
+                            <option value="ready_to_disburse">Siap Cair (Validasi Finance)</option>
+                            <option value="pending">Belum Cair (Gabung Gaji)</option>
                             <option value="disbursed">Sudah Dicairkan</option>
                         </select>
                     </div>
@@ -329,8 +331,12 @@
                         <span>Manual</span>
                         <span class="px-2 py-0.5 rounded-full text-[10px] bg-teal-50 text-teal-700">{{ counts?.manual ?? 0 }}</span>
                     </button>
+                    <button @click="setTab('ready_to_disburse')" :class="[filter.tab === 'ready_to_disburse' ? 'border-orange-600 text-orange-600' : 'border-transparent text-gray-500 hover:text-gray-700', 'py-3 px-3 text-xs sm:text-sm font-bold border-b-2 transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap']">
+                        <span>⚡ Siap Cair (Finance)</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] bg-orange-50 text-orange-700 font-bold border border-orange-200">{{ counts?.ready_to_disburse ?? 0 }}</span>
+                    </button>
                     <button @click="setTab('pending')" :class="[filter.tab === 'pending' ? 'border-amber-600 text-amber-600' : 'border-transparent text-gray-500 hover:text-gray-700', 'py-3 px-3 text-xs sm:text-sm font-bold border-b-2 transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap']">
-                        <span>Belum Cair</span>
+                        <span>Belum Cair (Gaji)</span>
                         <span class="px-2 py-0.5 rounded-full text-[10px] bg-amber-50 text-amber-700 font-bold border border-amber-200">{{ counts?.pending ?? 0 }}</span>
                     </button>
                     <button @click="setTab('disbursed')" :class="[filter.tab === 'disbursed' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-gray-500 hover:text-gray-700', 'py-3 px-3 text-xs sm:text-sm font-bold border-b-2 transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap']">
@@ -405,7 +411,7 @@
                             <tr v-for="record in records.data" :key="record.id" :class="[selectedIds.includes(record.id) ? 'bg-emerald-50/50' : 'hover:bg-gray-50/70', 'transition-colors']">
                                 <td v-if="canDisburse" class="px-4 py-4 text-center whitespace-nowrap">
                                     <input 
-                                        v-if="record.record_type === 'Insentif' && record.status === 'pending'"
+                                        v-if="record.record_type === 'Insentif' && (record.status === 'pending' || record.status === 'ready_to_disburse')"
                                         type="checkbox" 
                                         :value="record.id" 
                                         v-model="selectedIds"
@@ -446,28 +452,32 @@
                                         <span>Cair: {{ formatDate(record.disbursed_at) }}</span>
                                     </div>
                                     <div v-if="record.record_type === 'Insentif'" class="mt-0.5">
-                                        <span v-if="record.payout_mode === 'immediate'" class="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                                            ⚡ Cair Selesai Aktif
+                                        <span v-if="record.status === 'ready_to_disburse'" class="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-orange-50 text-orange-800 border border-orange-300">
+                                            ⚡ Siap Cair (Menunggu Validasi Finance)
+                                        </span>
+                                        <span v-else-if="record.payout_mode === 'immediate'" class="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                            ⚡ Sudah Cair (Validasi Finance)
                                         </span>
                                         <span v-else-if="record.payroll_id" class="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-teal-50 text-teal-800 border border-teal-200">
                                             💳 Slip Gaji
                                         </span>
                                         <span v-else-if="record.status === 'pending'" class="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                                            💳 Menunggu Gaji
+                                            💳 Gabung Gaji (Pending)
                                         </span>
                                     </div>
                                 </td>
                                 <td class="px-5 py-4 whitespace-nowrap text-center text-xs font-medium">
-                                    <div v-if="record.status === 'pending'" class="flex items-center justify-center gap-1.5">
+                                    <div v-if="record.status === 'pending' || record.status === 'ready_to_disburse'" class="flex items-center justify-center gap-1.5">
                                         <button 
                                             v-if="record.record_type === 'Insentif' && canDisburse" 
                                             @click="disburseRecord(record)" 
                                             type="button" 
-                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold rounded-lg text-[11px] shadow-xs transition-all cursor-pointer" 
-                                            title="Cairkan Insentif ke Kas Sekarang"
+                                            :class="record.status === 'ready_to_disburse' ? 'bg-orange-600 hover:bg-orange-700 active:bg-orange-800' : 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800'"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 text-white font-bold rounded-lg text-[11px] shadow-xs transition-all cursor-pointer" 
+                                            :title="record.status === 'ready_to_disburse' ? 'Validasi Finance & Cairkan ke Buku Kas' : 'Cairkan Insentif ke Kas Sekarang'"
                                         >
                                             <svg class="w-3.5 h-3.5 text-amber-300" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clip-rule="evenodd"/></svg>
-                                            <span>Cairkan</span>
+                                            <span>{{ record.status === 'ready_to_disburse' ? 'Validasi & Cairkan' : 'Cairkan' }}</span>
                                         </button>
                                         <button 
                                             v-if="can('payroll_incentives_delete') || can('payroll_manage')" 
@@ -677,7 +687,9 @@ const activeFilterChips = computed(() => {
         chips.push({ key: 'mode', label: `Mode: ${modeLabel}` });
     }
     if (filter.status) {
-        const statusLabel = filter.status === 'pending' ? 'Belum Cair' : 'Sudah Cair';
+        const statusLabel = filter.status === 'ready_to_disburse'
+            ? 'Siap Cair (Validasi Finance)'
+            : (filter.status === 'pending' ? 'Belum Cair (Gaji)' : 'Sudah Cair');
         chips.push({ key: 'status', label: `Status: ${statusLabel}` });
     }
     if (filter.category) {
@@ -699,7 +711,7 @@ const removeChip = (key) => {
     if (key === 'area_id') filter.area_id = '';
     if (key === 'type') { filter.type = ''; if (['insentif', 'potongan'].includes(filter.tab)) filter.tab = 'semua'; }
     if (key === 'mode') { filter.mode = ''; if (['auto', 'manual'].includes(filter.tab)) filter.tab = 'semua'; }
-    if (key === 'status') { filter.status = ''; if (['pending', 'disbursed'].includes(filter.tab)) filter.tab = 'semua'; }
+    if (key === 'status') { filter.status = ''; if (['pending', 'ready_to_disburse', 'disbursed'].includes(filter.tab)) filter.tab = 'semua'; }
     if (key === 'category') filter.category = '';
     if (key === 'dates') {
         filter.start_date = '';
@@ -714,7 +726,7 @@ const showManualModal = ref(false);
 const selectedIds = ref([]);
 
 const pendingIncentivesOnPage = computed(() => {
-    return (props.records?.data || []).filter(r => r.record_type === 'Insentif' && r.status === 'pending');
+    return (props.records?.data || []).filter(r => r.record_type === 'Insentif' && (r.status === 'pending' || r.status === 'ready_to_disburse'));
 });
 
 const isAllSelected = computed(() => {
@@ -858,6 +870,8 @@ const setTab = (tab) => {
         filter.mode = 'auto';
     } else if (tab === 'manual') {
         filter.mode = 'manual';
+    } else if (tab === 'ready_to_disburse') {
+        filter.status = 'ready_to_disburse';
     } else if (tab === 'pending') {
         filter.status = 'pending';
     } else if (tab === 'disbursed') {
@@ -918,7 +932,7 @@ const deleteRecord = (record) => {
 };
 
 const disburseRecord = (record) => {
-    if (record.status !== 'pending') {
+    if (record.status !== 'pending' && record.status !== 'ready_to_disburse') {
         Swal.fire({
             icon: 'warning',
             title: 'Sudah Dicairkan',
