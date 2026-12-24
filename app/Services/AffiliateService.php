@@ -603,7 +603,7 @@ class AffiliateService
      * Khusus karyawan: Masuk ke Insentif Payroll (Status Pending).
      * Mitra Luar: Masuk ke Saldo Dompet Afiliasi (Balance bertambah).
      */
-    public static function recordBookingCommission(Customer $customer): ?AffiliateCommission
+    public static function recordBookingCommission(Customer $customer, ?float $overrideAmount = null): ?AffiliateCommission
     {
         if ((\App\Models\Customer::$isMigrating && \App\Models\Customer::$migrationBypassCommission) || !self::isOperationalFeeEligible($customer)) {
             return null;
@@ -635,17 +635,21 @@ class AffiliateService
             return null;
         }
 
-        $settings = self::getSettings($customer->company_id ?: ($user->company_id ?: null));
-        $amount = (float) $settings['affiliate_commission_booking'];
+        if ($overrideAmount !== null) {
+            $amount = (float) $overrideAmount;
+        } else {
+            $settings = self::getSettings($customer->company_id ?: ($user->company_id ?: null));
+            $amount = (float) $settings['affiliate_commission_booking'];
 
-        // Jika karyawan memiliki custom fee booking di user atau MasterFee
-        if ($isEmployee) {
-            if ($user->booking_fee > 0) {
-                $amount = (float) $user->booking_fee;
-            } else {
-                $masterBooking = \App\Models\MasterFee::getFeeNominal('Fee Booking', 0);
-                if ($masterBooking > 0) {
-                    $amount = (float) $masterBooking;
+            // Jika karyawan memiliki custom fee booking di user atau MasterFee
+            if ($isEmployee) {
+                if ($user->booking_fee > 0) {
+                    $amount = (float) $user->booking_fee;
+                } else {
+                    $masterBooking = \App\Models\MasterFee::getFeeNominal('Fee Booking', 0);
+                    if ($masterBooking > 0) {
+                        $amount = (float) $masterBooking;
+                    }
                 }
             }
         }

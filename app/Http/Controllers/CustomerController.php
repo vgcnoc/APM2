@@ -3135,6 +3135,13 @@ class CustomerController extends Controller
                 'survey' => \App\Models\MasterFee::getFeeNominal('Fee Survey', 15000),
                 'pasang' => \App\Models\MasterFee::getFeeNominal('Fee Pasang', 35000),
             ],
+            'masterFeeConfig' => function () use ($activeCompany) {
+                $config = \App\Models\MasterFee::getActivationFeeConfig($activeCompany?->id);
+                $config['booking']['feature_enabled'] = !$activeCompany || $activeCompany->hasFeature('fee_booking_enabled');
+                $config['survey']['feature_enabled'] = !$activeCompany || $activeCompany->hasFeature('fee_survey_enabled');
+                $config['pasang']['feature_enabled'] = !$activeCompany || $activeCompany->hasFeature('fee_installation_enabled');
+                return $config;
+            },
             'masterFeePasang' => fn () => \App\Models\MasterFee::getFeeNominal('Fee Pasang', 35000),
             'paymentBanks' => fn () => \App\Support\CompanyDomain::companyBrandProfile($activeCompany?->id)['banks'],
             ...$this->buildNetworkSelectionProps($activeCompany),
@@ -6394,6 +6401,12 @@ class CustomerController extends Controller
             'psb_payment_status' => 'nullable|in:paid,unpaid,free',
             'psb_payment_method' => 'nullable|in:cash,transfer',
             'psb_notes' => 'nullable|string',
+            'apply_fee_booking' => 'nullable|boolean',
+            'fee_booking_amount' => 'nullable|numeric|min:0|max:100000000',
+            'apply_fee_survey' => 'nullable|boolean',
+            'fee_survey_amount' => 'nullable|numeric|min:0|max:100000000',
+            'apply_fee_pasang' => 'nullable|boolean',
+            'fee_pasang_amount' => 'nullable|numeric|min:0|max:100000000',
         ]);
 
         if ($isEligibleForActivation) {
@@ -6705,6 +6718,21 @@ class CustomerController extends Controller
                 $feeInstallationEnabled = $canRecordPayrollIncentive && (!$custCompany || $custCompany->hasFeature('fee_installation_enabled'));
                 $targetIncentiveDate = $validated['activation_date'] ?? $customer->activation_date ?? now();
 
+                $applyFeeBooking = $request->has('apply_fee_booking') ? $request->boolean('apply_fee_booking') : true;
+                $overrideFeeBooking = ($request->has('fee_booking_amount') && $validated['fee_booking_amount'] !== null && $validated['fee_booking_amount'] !== '')
+                    ? (float) $validated['fee_booking_amount']
+                    : null;
+
+                $applyFeeSurvey = $request->has('apply_fee_survey') ? $request->boolean('apply_fee_survey') : true;
+                $overrideFeeSurvey = ($request->has('fee_survey_amount') && $validated['fee_survey_amount'] !== null && $validated['fee_survey_amount'] !== '')
+                    ? (float) $validated['fee_survey_amount']
+                    : null;
+
+                $applyFeePasang = $request->has('apply_fee_pasang') ? $request->boolean('apply_fee_pasang') : true;
+                $overrideFeePasang = ($request->has('fee_pasang_amount') && $validated['fee_pasang_amount'] !== null && $validated['fee_pasang_amount'] !== '')
+                    ? (float) $validated['fee_pasang_amount']
+                    : null;
+
                 // Pastikan sales_id tersinkronisasi jika pelanggan membawa kode referral Affiliate
                 if (!$customer->sales_id && !empty($customer->referral_code)) {
                     $refOwnerId = \App\Models\AffiliateProfile::where('referral_code', trim((string) $customer->referral_code))->value('user_id');
@@ -6715,17 +6743,21 @@ class CustomerController extends Controller
                 }
 
                 // 1. Fee Booking (Sales / Referral)
-                if ($feeBookingEnabled && $customer->sales_id) {
+                if ($applyFeeBooking && $feeBookingEnabled && $customer->sales_id) {
                     $salesUser = \App\Models\User::find($customer->sales_id);
                     if ($salesUser) {
                         $isEmployee = \App\Services\AffiliateService::isInternalEmployee($salesUser);
+                        $bookingCommissionOverride = $overrideFeeBooking;
 
                         // Fee booking hanya berlaku untuk booking baru sejak 1 Oktober 2026.
                         if ($canRecordPayrollIncentive && $isOperationalFeeEligible && $isEmployee) {
                             $masterBooking = \App\Models\MasterFee::getFeeNominal('Fee Booking', 35000);
-                            $bookingAmount = ($salesUser->booking_fee && (float)$salesUser->booking_fee > 0)
-                                ? (float) $salesUser->booking_fee
-                                : $masterBooking;
+                            $bookingAmount = $overrideFeeBooking !== null
+                                ? $overrideFeeBooking
+                                : (($salesUser->booking_fee && (float)$salesUser->booking_fee > 0)
+                                    ? (float) $salesUser->booking_fee
+                                    : $masterBooking);
+                            $bookingCommissionOverride = $bookingAmount;
 
                             if ($bookingAmount > 0) {
                                 $bookingRef = 'booking_cust_' . $customer->id;
@@ -6758,7 +6790,7 @@ class CustomerController extends Controller
                         // Catat juga di AffiliateCommission untuk modul afiliasi.
                         if ($isOperationalFeeEligible && !in_array($customer->service_status, ['gratis', 'free_home'])) {
                             try {
-                                \App\Services\AffiliateService::recordBookingCommission($customer);
+                                \App\Services\AffiliateService::recordBookingCommission($customer, $bookingCommissionOverride);
                             } catch (\Throwable $e) {
                                 \Illuminate\Support\Facades\Log::warning('[Affiliate] Activation booking fee error: ' . $e->getMessage());
                             }
@@ -6767,7 +6799,7 @@ class CustomerController extends Controller
                 }
 
                 // 2. Fee Survey (Surveyor / Teknisi Survey)
-                if ($isOperationalFeeEligible && $feeSurveyEnabled) {
+                if ($applyFeeSurvey && $isOperationalFeeEligible && $feeSurveyEnabled) {
                     $surveyorIds = collect();
                     $allSurveys = $customer->surveys()->get();
                     foreach ($allSurveys as $survey) {
@@ -6784,7 +6816,9 @@ class CustomerController extends Controller
                         }
                     }
                     $surveyorIds = $surveyorIds->unique()->filter()->values();
-                    $masterFeeSurvey = \App\Models\MasterFee::getFeeNominal('Fee Survey', 15000);
+                    $masterFeeSurvey = $overrideFeeSurvey !== null
+                        ? $overrideFeeSurvey
+                        : \App\Models\MasterFee::getFeeNominal('Fee Survey', 15000);
 
                     foreach ($surveyorIds as $srvId) {
                         $surveyorUser = \App\Models\User::find($srvId);
@@ -6826,7 +6860,7 @@ class CustomerController extends Controller
                     ->update(['status' => 'done']);
 
                 // 3. Fee Pasang / Instalasi (Setiap Teknisi yang bertugas mendapatkan insentif penuh masing-masing)
-                if ($isOperationalFeeEligible && $feeInstallationEnabled) {
+                if ($applyFeePasang && $isOperationalFeeEligible && $feeInstallationEnabled) {
                     $installSchedules = $customer->technicianSchedules()
                         ->where('type', 'installation')
                         ->whereIn('status', ['scheduled', 'on_the_way', 'working', 'done'])
@@ -6845,10 +6879,12 @@ class CustomerController extends Controller
                         $techUser = \App\Models\User::find($techId);
                         if (!$techUser) continue;
 
-                        // Nominal tarif insentif: custom per teknisi jika ada (> 0), jika tidak gunakan Master Fee Pasang (Rp 35.000)
-                        $feeAmount = ($techUser->installation_fee && (float)$techUser->installation_fee > 0)
-                            ? (float) $techUser->installation_fee
-                            : $masterFeePasang;
+                        // Nominal tarif insentif: override aktivasi -> custom per teknisi (> 0) -> Master Fee Pasang
+                        $feeAmount = $overrideFeePasang !== null
+                            ? $overrideFeePasang
+                            : (($techUser->installation_fee && (float)$techUser->installation_fee > 0)
+                                ? (float) $techUser->installation_fee
+                                : $masterFeePasang);
 
                         if ($feeAmount > 0) {
                             $installRef = 'install_cust_' . $customer->id . '_user_' . $techUser->id;
