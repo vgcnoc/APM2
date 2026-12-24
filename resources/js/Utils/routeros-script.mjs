@@ -133,28 +133,6 @@ function quote(value) {
     return '"' + rosEscape(value) + '"';
 }
 
-// Keep installer commands as quoted data until the whole program compiles.
-// A terminal parse error must not leave subsequent pasted commands executable.
-function compileSnmpInstaller(script) {
-    const fragments = script.replace(/\r\n/g, '\n').split('\n').flatMap(line => {
-        const chars = Array.from(line + '\n');
-        const parts = [];
-        // Bound individual quoted literals, including long scheduler payloads.
-        for (let at = 0; at < chars.length; at += 256) parts.push(quote(chars.slice(at, at + 256).join('')));
-        return parts;
-    });
-    return [
-        '# VIZBILL SNMP INSTALLER - PASTE SELURUH BLOK; JANGAN POTONG ATAU EDIT ISINYA',
-        '# Seluruh source dikompilasi sebelum dijalankan. Kredensial tetap rahasia.',
-        '{',
-        ':local vizbillInstaller [:parse (',
-        ...fragments.map((part, index) => part + (index < fragments.length - 1 ? ' .' : '')),
-        ')];',
-        '$vizbillInstaller;',
-        '}',
-    ].join('\n');
-}
-
 // ONT preparation must also work on an empty NAT table and retain Hotspot rules.
 function addOntNatFirst(menu, settings) {
     const existing = `[${menu} find where dynamic=no]`;
@@ -403,6 +381,7 @@ export function buildSnmpSection({ snmp, osVersion = defaultRouterOsVersion }) {
     const supportedRos6Pattern = '^6[.](4[6-9]|[5-9][0-9]|[1-9][0-9][0-9]+)([.]|[a-z]| |$)';
     const sha256Ros7Pattern = '^7[.](2[5-9]|[3-9][0-9]|[1-9][0-9][0-9]+)([.]|[a-z]| |$)';
     const preflight = [
+        '# VIZBILL SNMP DIRECT BLOCK - PASTE SELURUH SCRIPT',
         '### PREFLIGHT SNMPv3 - SEBELUM PERUBAHAN KONFIGURASI ###',
         ':local vizbillSnmpRos [/system resource get version];',
         ':if (($vizbillSnmpRos ~ "^6[.]") && (!($vizbillSnmpRos ~ ' + quote(supportedRos6Pattern) + '))) do={ :error "Generator SNMP memerlukan ROS 6.46+ atau v7; upgrade atau konfigurasi SNMP manual." };',
@@ -623,7 +602,7 @@ export function buildRouterOsScript({
     L.push('}');
     const script = L.join('\n');
     if (force) return buildForceRouterScript({ script, nas: nasItem, osVersion, snmp });
-    return snmp?.enabled ? compileSnmpInstaller(script) : script;
+    return script;
 }
 
 // Force rebuild reserved integration entries only. Subscriber accounts and
@@ -700,7 +679,7 @@ export function buildForceRouterScript({ script, nas, osVersion, snmp = null }) 
         ':put "VIZBILL Force Script selesai. Periksa status VPN dan RADIUS.";',
         '}',
     ].join('\n');
-    return snmp?.enabled ? compileSnmpInstaller(forceScript) : forceScript;
+    return forceScript;
 }
 
 /**

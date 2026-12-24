@@ -14,36 +14,16 @@ const base = {
     serverIp: '192.0.2.1', vpn: { enabled: true, gateway: '10.9.0.1', endpoints: ['192.0.2.1', '192.0.2.2'] },
 };
 
-// Decode RouterOS quoted literals, not JSON/JavaScript strings. Do not eval installer data.
+// Decode individual RouterOS quoted literals, not JSON/JavaScript strings.
 function unquoteRos(literal) {
     assert.match(literal, /^"(?:[^"\\]|\\.)*"$/);
     return literal.slice(1, -1).replace(/\\([\\"$rn])/g, (_, ch) => ({ r: '\r', n: '\n' }[ch] ?? ch));
 }
 
-function installerSource(script) {
-    const lines = script.split('\n');
-    const start = lines.indexOf(':local vizbillInstaller [:parse (');
-    assert.ok(start >= 0, 'SNMP installer must compile its complete source before execution');
-    const end = lines.indexOf(')];', start);
-    assert.ok(end > start);
-    assert.deepEqual(lines.slice(end + 1), ['$vizbillInstaller;', '}']);
-    const fragments = lines.slice(start + 1, end).map((line, i, parts) => {
-        assert.ok(line.length < 2048, 'Bounded quoted input line');
-        assert.ok(i === parts.length - 1 || line.endsWith(' .'));
-        for (let at = 0; at < line.length; at++) if (line[at] === '$') {
-            let slashes = 0;
-            for (let prev = at - 1; prev >= 0 && line[prev] === '\\'; prev--) slashes++;
-            assert.equal(slashes % 2, 1, 'Payload dollars must remain data, not interpolate in the wrapper');
-        }
-        return unquoteRos(line.replace(/ \.$/, ''));
-    });
-    return fragments.join('').replace(/\r\n/g, '\n').trimEnd();
-}
-
 for (const profile of routerOsProfiles.filter(p => p.value !== 'v6-legacy')) {
     for (const force of [false, true]) {
         test(`SNMP SHA/AES is read-only and guarded before changes: ${profile.value}, force=${force}`, () => {
-            const script = installerSource(buildRouterOsScript({ ...base, snmp, osVersion: profile.value, force }));
+            const script = buildRouterOsScript({ ...base, snmp, osVersion: profile.value, force });
             assert.ok(script.indexOf('SNMP dibatalkan: interface') < script.indexOf('/system identity set'));
             if (force) assert.ok(script.indexOf('SNMP dibatalkan: nama community') < script.indexOf('/system scheduler remove'));
             const commands = buildSnmpSection({ snmp, osVersion: profile.value }).commands;
@@ -64,7 +44,7 @@ for (const profile of routerOsProfiles.filter(p => p.value !== 'v6-legacy')) {
 
 test('SHA256 is emitted only behind a 7.25+ runtime guard, never silently downgraded', () => {
     const section = buildSnmpSection({ snmp: { ...snmp, auth_protocol: 'SHA256' }, osVersion: 'auto' });
-    const script = installerSource(buildRouterOsScript({ ...base, snmp: { ...snmp, auth_protocol: 'SHA256' }, osVersion: 'auto', force: true }));
+    const script = buildRouterOsScript({ ...base, snmp: { ...snmp, auth_protocol: 'SHA256' }, osVersion: 'auto', force: true });
     const pattern = unquoteRos(section.preflight.find(line => line.includes('vizbillSnmpVersion ~')).match(/vizbillSnmpVersion ~ ("(?:[^"\\]|\\.)*")/)[1]);
     for (const version of ['6.49.21', '7.14', '7.20', '7.24.8']) assert.equal(new RegExp(pattern).test(version), false);
     for (const version of ['7.25', '7.25.3', '7.26rc2', '7.30']) assert.equal(new RegExp(pattern).test(version), true);
@@ -90,33 +70,39 @@ test('both SNMP version guards escape dollar anchors in RouterOS strings, includ
     for (const version of ['6.9', '6.44', '6.45.9']) assert.equal(isV6.test(version) && !supportedV6.test(version), true);
 });
 
-test('normal and force installers keep commands as data and preserve local scope until parse succeeds', () => {
+test('actual normal and force output uses a direct outer block, never quoted installer fragments', () => {
     for (const force of [false, true]) {
-        const output = buildRouterOsScript({ ...base, snmp, osVersion: 'v7-modern', force });
-        const source = installerSource(output);
+        const source = buildRouterOsScript({ ...base, snmp, osVersion: 'v7-modern', force });
+        const executableLines = source.split('\n').filter(line => line.trim() && !line.trimStart().startsWith('#'));
+        assert.equal(executableLines[0], '{');
+        assert.equal(executableLines.at(-1), '}');
+        assert.doesNotMatch(source, /vizbillInstaller|^\s*".*(?: \.|;)\s*$/m);
+        assert.doesNotMatch(source, /^\s*"/m, 'Quoted source fragments must never be pasted as commands');
+        assert.match(source, /# VIZBILL SNMP DIRECT BLOCK/);
         assert.match(source, /:local vizbillSnmpV6 false;/);
         assert.ok(source.indexOf(':local vizbillSnmpV6 false;') < source.indexOf(':set vizbillSnmpV6 true'));
+        assert.ok(source.indexOf(':local vizbillSnmpV6 false;') > source.indexOf('\n{\n'));
+        assert.ok(source.indexOf('SNMP dibatalkan: interface') < source.indexOf('/system identity set'));
+        if (force) assert.ok(source.indexOf('SNMP dibatalkan: interface') < source.indexOf('/system scheduler remove'));
         assert.match(source, /:put "VIZBILL: konfigurasi selesai\./);
-        const lastLiteral = output.lastIndexOf('\n)];');
-        const wrapperOnly = output.slice(0, output.indexOf(':local vizbillInstaller')) + output.slice(lastLiteral);
-        assert.doesNotMatch(wrapperOnly, /\/system identity|\/snmp set|\/user add|\/radius remove|\/system scheduler remove/);
-        // An invalid instruction in the payload remains quoted data, never a later top-level command.
-        const corrupted = source.replace(':local vizbillSnmpRos', ':invalid-syntax vizbillSnmpRos');
-        assert.ok(corrupted.indexOf(':invalid-syntax') < corrupted.indexOf('/system identity set'));
-        assert.match(output, /\n\$vizbillInstaller;\n\}$/);
+        assert.match(source, /\\\$\)/, 'Direct output retains escaped regex dollar anchors');
     }
 });
 
-test('installer quoting preserves secrets and isolates long/unicode scheduler data through every layer', () => {
+test('direct output preserves escaped password and unicode data without an extra installer layer', () => {
     const special = ' pass $"\\ ; :error "not executable"; café ';
     const output = buildRouterOsScript({ ...base, snmp: { ...snmp, auth_password: special, priv_password: special },
         routerName: 'CCR café "test"', nasItem: { ...base.nasItem, api_password: special }, osVersion: 'auto' });
-    const source = installerSource(output);
-    const userCommand = source.split('\n').find(line => line.startsWith('/user add '));
+    const userCommand = output.split('\n').find(line => line.startsWith('/user add '));
     const secret = userCommand.match(/password=("(?:[^"\\]|\\.)*")/)[1];
     assert.equal(unquoteRos(secret), special);
-    assert.ok(output.split('\n').every(line => line.length < 2048));
-    assert.ok(source.includes(':local vizbillRosVersion'));
+    const identity = output.split('\n').find(line => line.startsWith('/system identity set '));
+    assert.equal(unquoteRos(identity.match(/name=("(?:[^"\\]|\\.)*")/)[1]), 'CCR café "test"');
+    const communityLine = output.split('\n').find(line => line.includes('/snmp community add'));
+    const communityCommand = unquoteRos(communityLine.match(/\[\[:parse ("(?:[^"\\]|\\.)*")\]\]/)[1]);
+    assert.equal(unquoteRos(communityCommand.match(/authentication-password=("(?:[^"\\]|\\.)*")/)[1]), special);
+    assert.equal(unquoteRos(communityCommand.match(/encryption-password=("(?:[^"\\]|\\.)*")/)[1]), special);
+    assert.ok(output.includes(':local vizbillRosVersion'));
 });
 
 test('API-only, VPN failover-only and disabled SNMP leave SNMP untouched', () => {
@@ -179,7 +165,8 @@ for (const [page, entry, output] of [['Routers', 'buildRouterScript', 'generated
             Swal: { fire: message => assert.fail(message.text) },
         };
         vm.runInNewContext(code, context);
-        assert.match(installerSource(context[output].value), /\/snmp set enabled=yes/);
+        assert.match(context[output].value, /\/snmp set enabled=yes/);
+        assert.doesNotMatch(context[output].value, /vizbillInstaller|^\s*"/m);
         context.scriptSnmpReadyNasId.value = '2';
         vm.runInNewContext(code, context);
         assert.equal(context[output].value, '');
