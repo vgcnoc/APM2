@@ -333,14 +333,13 @@
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                     Lunasi Kasbon ({{ selectedKasbonVouchers.length }})
                 </button>
-                <Link
+                <div
                     v-if="!isReseller && selectedMandatoryKasbonVouchers.length > 0"
-                    :href="`/reseller-billing?search=${encodeURIComponent(selectedMandatoryKasbonVouchers[0]?.kasbon_invoice?.invoice_number || selectedMandatoryKasbonVouchers[0]?.code || '')}`"
-                    class="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 rounded-xl text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-colors"
+                    class="px-3.5 py-2 bg-rose-50 text-rose-800 border border-rose-200 rounded-xl text-xs font-bold shadow-2xs flex items-center gap-1.5 cursor-default select-none"
                     title="Paket bertanda Wajib Kasbon wajib ditagih melalui Penagihan Kasbon & divalidasi Finance"
                 >
-                    <span>🔒 Penagihan Kasbon ({{ selectedMandatoryKasbonVouchers.length }} Wajib Validasi)</span>
-                </Link>
+                    <span>🔒 {{ selectedMandatoryKasbonVouchers.length }} Wajib Penagihan Kasbon & Validasi</span>
+                </div>
                 <button v-if="selectedVouchers.length > 0" @click="printSelected" class="px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-semibold hover:bg-emerald-700 shadow-sm flex items-center gap-2 transition-colors cursor-pointer">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
                     Cetak ({{ selectedVouchers.length }})
@@ -667,32 +666,34 @@
                 </div>
 
                 <div class="py-1 space-y-0.5">
-                    <!-- Lunasi Kasbon (Khusus Admin; Wajib Kasbon diarahkan ke Penagihan Kasbon & Validasi) -->
+                    <!-- Lunasi Kasbon (Khusus Admin; Wajib Kasbon hanya keterangan non-klik karena wajib via Penagihan Kasbon & Validasi Finance) -->
                     <template v-if="!isReseller && activeDropdownVoucher.payment_method === 'kasbon' && !activeDropdownVoucher.kasbon_paid_at">
-                        <Link
+                        <div
                             v-if="activeDropdownVoucher.profile?.require_kasbon && hasPendingKasbonValidation(activeDropdownVoucher)"
-                            :href="`/reseller-settlements?tab=pending&search=${encodeURIComponent(activeDropdownVoucher.kasbon_invoice?.invoice_number || activeDropdownVoucher.code)}`"
-                            @click="closeActionDropdown"
-                            class="w-full px-3 py-2 text-left flex items-center justify-between gap-2 text-amber-800 dark:text-amber-200 bg-amber-50/90 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/50 font-bold transition-colors"
+                            class="w-full px-3 py-2 text-left flex items-center justify-between gap-2 text-amber-800 dark:text-amber-200 bg-amber-50/90 dark:bg-amber-950/50 cursor-default select-none"
                         >
-                            <span class="flex items-center gap-1.5">
-                                <span>⏳</span>
-                                <span>Validasi Pelunasan</span>
-                            </span>
-                            <span class="text-[10px] font-extrabold tabular-nums">Rp {{ Number(getVoucherKasbonNominal(activeDropdownVoucher)).toLocaleString('id-ID') }}</span>
-                        </Link>
-                        <Link
+                            <div class="flex items-start gap-2 min-w-0">
+                                <span class="leading-tight mt-0.5">⏳</span>
+                                <div class="min-w-0">
+                                    <div class="font-bold text-xs leading-snug">Menunggu Validasi Finance</div>
+                                    <div class="text-[10px] font-medium text-amber-700/80 dark:text-amber-300/80 leading-tight">Pelunasan via Pelunasan Reseller</div>
+                                </div>
+                            </div>
+                            <span class="text-[10px] font-extrabold tabular-nums shrink-0">Rp {{ Number(getVoucherKasbonNominal(activeDropdownVoucher)).toLocaleString('id-ID') }}</span>
+                        </div>
+                        <div
                             v-else-if="activeDropdownVoucher.profile?.require_kasbon"
-                            :href="`/reseller-billing?search=${encodeURIComponent(activeDropdownVoucher.kasbon_invoice?.invoice_number || activeDropdownVoucher.code)}`"
-                            @click="closeActionDropdown"
-                            class="w-full px-3 py-2 text-left flex items-center justify-between gap-2 text-indigo-700 dark:text-indigo-200 bg-indigo-50/80 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 font-bold transition-colors"
+                            class="w-full px-3 py-2 text-left flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 bg-slate-50/90 dark:bg-slate-800/60 cursor-default select-none"
                         >
-                            <span class="flex items-center gap-1.5">
-                                <span>🧾</span>
-                                <span>Via Penagihan Kasbon</span>
-                            </span>
-                            <span class="text-[10px] font-extrabold tabular-nums">Rp {{ Number(getVoucherKasbonNominal(activeDropdownVoucher)).toLocaleString('id-ID') }}</span>
-                        </Link>
+                            <div class="flex items-start gap-2 min-w-0">
+                                <span class="leading-tight mt-0.5">🔒</span>
+                                <div class="min-w-0">
+                                    <div class="font-bold text-xs leading-snug">Via Penagihan Kasbon</div>
+                                    <div class="text-[10px] font-medium text-slate-500 dark:text-slate-400 leading-tight">Tidak dilunasi via Data Voucher</div>
+                                </div>
+                            </div>
+                            <span class="text-[10px] font-extrabold tabular-nums shrink-0">Rp {{ Number(getVoucherKasbonNominal(activeDropdownVoucher)).toLocaleString('id-ID') }}</span>
+                        </div>
                         <button
                             v-else
                             type="button"
