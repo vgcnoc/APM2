@@ -992,6 +992,19 @@ Route::middleware(['auth'])->group(function () {
         });
     });
 
+    // ── Bonus Target Market (Modul Fleksibel Mandiri) ───────────
+    Route::middleware(['company_module:target_market', 'permission:menu_target_market|payroll_tab_target|target_market_manage|target_market_program_create|target_market_program_toggle|target_market_program_delete|target_market_recalculate|target_market_sync_payroll'])->group(function () {
+        Route::get('/bonus-target-market', [\App\Http\Controllers\TargetMarketController::class, 'index'])->name('bonus-target-market.index');
+        Route::post('/bonus-target-market/programs', [\App\Http\Controllers\TargetMarketController::class, 'storeProgram'])->name('bonus-target-market.programs.store');
+        Route::post('/bonus-target-market/programs/{program}/update', [\App\Http\Controllers\TargetMarketController::class, 'updateProgram'])->name('bonus-target-market.programs.update');
+        Route::post('/bonus-target-market/programs/{program}/toggle', [\App\Http\Controllers\TargetMarketController::class, 'toggleProgram'])->name('bonus-target-market.programs.toggle');
+        Route::delete('/bonus-target-market/programs/{program}', [\App\Http\Controllers\TargetMarketController::class, 'destroyProgram'])->name('bonus-target-market.programs.destroy');
+        Route::post('/bonus-target-market/programs/{program}/destroy', [\App\Http\Controllers\TargetMarketController::class, 'destroyProgram'])->name('bonus-target-market.programs.destroy.post');
+        Route::post('/bonus-target-market/programs/{program}/delete', [\App\Http\Controllers\TargetMarketController::class, 'destroyProgram'])->name('bonus-target-market.programs.delete.post');
+        Route::post('/bonus-target-market/recalculate', [\App\Http\Controllers\TargetMarketController::class, 'recalculate'])->name('bonus-target-market.recalculate');
+        Route::post('/bonus-target-market/sync-payroll', [\App\Http\Controllers\TargetMarketController::class, 'syncToPayroll'])->name('bonus-target-market.sync-payroll');
+    });
+
     // ── WhatsApp Gateway & Blast Cerdas ───────────────────────
     Route::middleware(['permission:menu_whatsapp_blast'])->prefix('whatsapp-blast')->name('whatsapp-blast.')->group(function () {
         Route::get('/', [\App\Http\Controllers\WhatsAppBlastController::class, 'index'])->name('index');
