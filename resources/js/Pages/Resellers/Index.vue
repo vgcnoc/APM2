@@ -135,6 +135,7 @@ const form = useForm({
     parent_id: '',
     override_fee: '',
     can_sell_vouchers: true,
+    voucher_payment_scheme: 'flexible',
     can_pay_bills: true,
     notes: '',
 });
@@ -148,6 +149,7 @@ const openEditModal = (reseller) => {
     form.parent_id = reseller.parent_id || '';
     form.override_fee = reseller.override_fee !== null ? reseller.override_fee : '';
     form.can_sell_vouchers = reseller.can_sell_vouchers !== null ? Boolean(reseller.can_sell_vouchers) : true;
+    form.voucher_payment_scheme = reseller.voucher_payment_scheme || 'flexible';
     form.can_pay_bills = reseller.can_pay_bills !== null ? Boolean(reseller.can_pay_bills) : true;
     form.notes = '';
     form.clearErrors();
@@ -1130,6 +1132,9 @@ onUnmounted(() => {
                                                 <span class="px-2 py-0.5 rounded-full text-[10px] font-black border shadow-2xs uppercase" :class="getPartnerBadgeClass(reseller)">
                                                     {{ reseller.tier === 'master' ? '👑 ' : '🏪 ' }}{{ getPartnerStatusLabel(reseller) }}
                                                 </span>
+                                                <span v-if="reseller.voucher_payment_scheme === 'consignment'" class="px-2 py-0.5 rounded-full text-[10px] font-black border shadow-2xs bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800">
+                                                    🤝 Wajib Konsinyasi
+                                                </span>
                                             </div>
 
                                             <!-- Nama Konter / Outlet (Tampil di Voucher) -->
@@ -1788,6 +1793,15 @@ onUnmounted(() => {
                                 <div class="flex items-center gap-2">
                                     <input type="checkbox" id="modal_can_sell_vouchers" v-model="form.can_sell_vouchers" class="rounded border-gray-300 text-amber-600 focus:ring-amber-500 w-4 h-4 cursor-pointer" />
                                     <label for="modal_can_sell_vouchers" class="text-xs font-semibold text-gray-700 dark:text-gray-300 cursor-pointer">Boleh Generate & Jual Voucher Hotspot</label>
+                                </div>
+
+                                <div class="bg-slate-50 dark:bg-slate-900/60 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                                    <label for="modal_voucher_payment_scheme" class="block text-[11px] font-bold text-gray-700 dark:text-gray-300 mb-1">Skema Pembayaran Generate Voucher</label>
+                                    <select id="modal_voucher_payment_scheme" v-model="form.voucher_payment_scheme" class="w-full rounded-lg border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-xs font-semibold">
+                                        <option value="flexible">Fleksibel (Bebas pilih Saldo / Tunai / Kasbon / Konsinyasi)</option>
+                                        <option value="consignment">🤝 Wajib Konsinyasi / Titip Jual (Dilarang Kasbon)</option>
+                                    </select>
+                                    <p class="text-[10px] text-gray-500 dark:text-gray-400 mt-1">Jika diset <b>Wajib Konsinyasi</b>, saat cetak voucher untuk mitra ini otomatis masuk Konsinyasi dan tidak bisa dibuat Kasbon.</p>
                                 </div>
 
                                 <div class="flex items-center gap-2">

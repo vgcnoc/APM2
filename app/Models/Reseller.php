@@ -20,6 +20,7 @@ class Reseller extends Model
         'is_active',
         'tier',
         'can_sell_vouchers',
+        'voucher_payment_scheme',
         'can_pay_bills',
         'allowed_voucher_profile_ids',
         'parent_id',
@@ -94,6 +95,11 @@ class Reseller extends Model
             return (bool) $this->can_sell_vouchers;
         }
         return (bool) ((int) Setting::get('reseller_feature_vouchers_enabled', '0'));
+    }
+
+    public function isConsignmentOnly(): bool
+    {
+        return strtolower(trim((string) ($this->voucher_payment_scheme ?? 'flexible'))) === 'consignment';
     }
 
     /**

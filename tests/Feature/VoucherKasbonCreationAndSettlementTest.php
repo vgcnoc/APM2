@@ -145,6 +145,7 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
             $t->boolean('is_active')->default(true);
             $t->string('status')->default('active');
             $t->boolean('can_sell_vouchers')->default(true);
+            $t->string('voucher_payment_scheme', 30)->default('flexible');
             $t->boolean('can_pay_bills')->default(true);
             $t->string('tier')->default('regular');
             $t->timestamps();
@@ -1151,5 +1152,64 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
         $this->assertSame($yesterdayStr, $swappedRes['effective_start_date']);
         $this->assertSame($todayStr, $swappedRes['effective_end_date']);
         $this->assertSame(3, (int) $swappedRes['total_count']);
+    }
+
+    public function test_consignment_only_reseller_blocks_kasbon_and_enforces_consignment(): void
+    {
+        $admin = $this->makeUser(1, 1, 'admin');
+        DB::table('resellers')->where('id', 30)->update(['voucher_payment_scheme' => 'consignment']);
+
+        // 1. Attempting kasbon generation (bulk) for a consignment-only reseller MUST fail cleanly
+        $this->actingAs($admin)
+            ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
+            ->post('/vouchers', [
+                'mode' => 'bulk',
+                'voucher_profile_id' => 10,
+                'amount' => 3,
+                'length' => 6,
+                'type' => 'vc',
+                'cost_type' => 'paid',
+                'reseller_id' => 30,
+                'reseller_payment' => 'kasbon',
+            ])
+            ->assertSessionHasErrors('reseller_payment');
+
+        $this->assertSame(0, Voucher::withoutGlobalScopes()->where('reseller_id', 30)->count());
+        $this->assertSame(0, Invoice::withoutGlobalScopes()->where('reseller_id', 30)->count());
+
+        // 2. Attempting kasbon generation (single) MUST also fail cleanly
+        $this->actingAs($admin)
+            ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
+            ->post('/vouchers', [
+                'mode' => 'single',
+                'voucher_profile_id' => 10,
+                'cost_type' => 'paid',
+                'reseller_id' => 30,
+                'reseller_payment' => 'kasbon',
+            ])
+            ->assertSessionHasErrors('reseller_payment');
+
+        $this->assertSame(0, Voucher::withoutGlobalScopes()->where('reseller_id', 30)->count());
+
+        // 3. Even if balance/stale option is sent, consignment-only enforces `consignment` without touching wallet
+        $this->actingAs($admin)
+            ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
+            ->post('/vouchers', [
+                'mode' => 'bulk',
+                'voucher_profile_id' => 10,
+                'amount' => 3,
+                'length' => 6,
+                'type' => 'vc',
+                'cost_type' => 'paid',
+                'reseller_id' => 30,
+                'reseller_payment' => 'balance',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $created = Voucher::withoutGlobalScopes()->where('reseller_id', 30)->get();
+        $this->assertCount(3, $created);
+        $this->assertTrue($created->every(fn ($v) => $v->payment_method === 'consignment' && $v->kasbon_invoice_id === null));
+        $this->assertSame(50000.0, (float) Reseller::withoutGlobalScopes()->find(30)->balance);
     }
 }

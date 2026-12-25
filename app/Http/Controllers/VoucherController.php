@@ -788,7 +788,7 @@ class VoucherController extends Controller
 
         $resellers = ($isResellerPortal && $user)
             ? collect()
-            : \App\Models\Reseller::with('customer.areaModel')->get();
+            : \App\Models\Reseller::with(['customer.areaModel', 'user:id,name'])->get();
         $areas = ($isResellerPortal && $user)
             ? collect()
             : \App\Models\Area::orderBy('name')->get(['id', 'name']);
@@ -1899,6 +1899,41 @@ class VoucherController extends Controller
         return $voucher->reseller_id !== null ? 'reseller' : 'office';
     }
 
+    /**
+     * Terapkan skema pembayaran reseller per mitra (anti kasbon untuk mitra Wajib Konsinyasi).
+     *
+     * @return array{0: string, 1: ?string} [$resolvedResellerPayment, $errorMessage]
+     */
+    private function resolveEnforcedResellerPayment(
+        ?int $targetResellerId,
+        string $requestedPayment,
+        bool $isFree,
+        bool $isResellerUser,
+        ?Reseller $actorReseller = null
+    ): array {
+        if ($isFree || empty($targetResellerId)) {
+            return [$requestedPayment, null];
+        }
+
+        if ($isResellerUser && $actorReseller) {
+            return [$actorReseller->isConsignmentOnly() ? 'consignment' : 'balance', null];
+        }
+
+        $targetReseller = Reseller::with(['customer:id,name', 'user:id,name'])->find($targetResellerId);
+        if ($targetReseller && $targetReseller->isConsignmentOnly()) {
+            $name = $targetReseller->customer?->name ?? $targetReseller->outlet_name ?? $targetReseller->user?->name ?? ('Reseller #' . $targetReseller->id);
+            if ($requestedPayment === 'kasbon') {
+                return [
+                    'consignment',
+                    "Reseller {$name} menggunakan skema Wajib Konsinyasi (Titip Jual) dan tidak diperbolehkan Kasbon. Silakan pilih Konsinyasi.",
+                ];
+            }
+            return ['consignment', null];
+        }
+
+        return [$requestedPayment, null];
+    }
+
     public function store(Request $request)
     {
         $mode = $request->input('mode', 'bulk');
@@ -2009,10 +2044,10 @@ class VoucherController extends Controller
                 $password = trim($validated['password']);
             }
 
-            // Keamanan: Reseller WAJIB memakai ID reseller miliknya sendiri dan WAJIB potong saldo (cegah IDOR & bypass reseller_payment=cash/kasbon)
+            // Keamanan: Reseller WAJIB memakai ID reseller miliknya sendiri dan WAJIB potong saldo/konsinyasi sesuai skema
             if ($isResellerUser) {
                 $targetResellerId = $lockedActorReseller->id;
-                $resellerPayment = 'balance';
+                $resellerPayment = $lockedActorReseller->isConsignmentOnly() ? 'consignment' : 'balance';
                 $officePayment = 'system';
             } else {
                 $targetResellerId = $validated['reseller_id'] ?? null;
@@ -2022,6 +2057,17 @@ class VoucherController extends Controller
                 $officePayment = in_array($request->input('office_payment'), ['system', 'kasbon'], true)
                     ? $request->input('office_payment')
                     : 'system';
+            }
+
+            [$resellerPayment, $schemeError] = $this->resolveEnforcedResellerPayment(
+                $targetResellerId ? (int) $targetResellerId : null,
+                $resellerPayment,
+                $isFree,
+                $isResellerUser,
+                $lockedActorReseller
+            );
+            if ($schemeError !== null) {
+                return redirect()->back()->withErrors(['reseller_payment' => $schemeError])->withInput();
             }
 
             // Aturan Khusus Profil (misal paket 30 DAYS): jika generate via System/Kantor & berbayar, WAJIB masuk Penagihan Kasbon
@@ -2252,10 +2298,10 @@ class VoucherController extends Controller
             }
         }
 
-        // Keamanan: Reseller WAJIB memakai ID reseller miliknya sendiri dan WAJIB potong saldo (cegah IDOR & bypass reseller_payment=cash/kasbon)
+        // Keamanan: Reseller WAJIB memakai ID reseller miliknya sendiri dan WAJIB potong saldo/konsinyasi sesuai skema
         if ($isResellerUser) {
             $targetResellerId = $lockedActorReseller->id;
-            $resellerPayment = 'balance';
+            $resellerPayment = $lockedActorReseller->isConsignmentOnly() ? 'consignment' : 'balance';
             $officePayment = 'system';
         } else {
             $targetResellerId = $validated['reseller_id'] ?? null;
@@ -2265,6 +2311,17 @@ class VoucherController extends Controller
             $officePayment = in_array($request->input('office_payment'), ['system', 'kasbon'], true)
                 ? $request->input('office_payment')
                 : 'system';
+        }
+
+        [$resellerPayment, $schemeError] = $this->resolveEnforcedResellerPayment(
+            $targetResellerId ? (int) $targetResellerId : null,
+            $resellerPayment,
+            $isFree,
+            $isResellerUser,
+            $lockedActorReseller
+        );
+        if ($schemeError !== null) {
+            return redirect()->back()->withErrors(['reseller_payment' => $schemeError])->withInput();
         }
 
         $reseller = null;

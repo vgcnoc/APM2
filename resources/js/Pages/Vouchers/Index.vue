@@ -1010,7 +1010,7 @@
                                         <select v-model="singleForm.reseller_id" class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl text-xs text-slate-900 dark:text-slate-100 p-2 focus:ring-2 focus:ring-indigo-500">
                                             <option value="">-- System / Kantor (Bukan Reseller) --</option>
                                             <option v-for="reseller in resellers" :key="reseller.id" :value="reseller.id">
-                                                {{ reseller.customer?.name || ('Reseller #' + reseller.id) }} (Saldo: Rp{{ Number(reseller.balance).toLocaleString('id-ID') }})
+                                                {{ reseller.customer?.name || reseller.outlet_name || reseller.user?.name || ('Reseller #' + reseller.id) }}{{ reseller.voucher_payment_scheme === 'consignment' ? ' (🤝 Wajib Konsinyasi)' : '' }} (Saldo: Rp{{ Number(reseller.balance).toLocaleString('id-ID') }})
                                             </option>
                                         </select>
                                         <div v-if="singleForm.errors.reseller_id" class="text-rose-500 text-xs mt-1 font-semibold">{{ singleForm.errors.reseller_id }}</div>
@@ -1018,29 +1018,43 @@
 
                                     <!-- Opsi Pembayaran Reseller jika Berbayar -->
                                     <div v-if="singleForm.reseller_id && singleForm.cost_type === 'paid'" class="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
-                                        <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                                            Metode Pembayaran Reseller:
-                                        </label>
+                                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                                            <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                                                Metode Pembayaran Reseller:
+                                            </label>
+                                            <span v-if="isSingleConsignmentOnly" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-100 text-sky-800 border border-sky-300">
+                                                🔒 Wajib Konsinyasi (Anti Kasbon)
+                                            </span>
+                                        </div>
                                         <div class="grid grid-cols-2 gap-1.5">
                                             <label
-                                                :class="singleForm.reseller_payment === 'balance' ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-1 ring-indigo-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
-                                                class="flex items-center gap-1.5 p-1.5 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
+                                                :class="[
+                                                    isSingleConsignmentOnly ? 'opacity-45 cursor-not-allowed bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700' : 'cursor-pointer',
+                                                    !isSingleConsignmentOnly && singleForm.reseller_payment === 'balance' ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-1 ring-indigo-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                                                ]"
+                                                class="flex items-center gap-1.5 p-1.5 rounded-xl border text-xs shadow-xs transition-all"
                                             >
-                                                <input type="radio" value="balance" v-model="singleForm.reseller_payment" class="text-indigo-600 focus:ring-indigo-500">
+                                                <input type="radio" value="balance" v-model="singleForm.reseller_payment" :disabled="isSingleConsignmentOnly" class="text-indigo-600 focus:ring-indigo-500">
                                                 <span class="font-bold text-slate-900 dark:text-slate-100 text-[11px]">💳 Saldo</span>
                                             </label>
                                             <label
-                                                :class="singleForm.reseller_payment === 'cash' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-1 ring-emerald-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
-                                                class="flex items-center gap-1.5 p-1.5 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
+                                                :class="[
+                                                    isSingleConsignmentOnly ? 'opacity-45 cursor-not-allowed bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700' : 'cursor-pointer',
+                                                    !isSingleConsignmentOnly && singleForm.reseller_payment === 'cash' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-1 ring-emerald-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                                                ]"
+                                                class="flex items-center gap-1.5 p-1.5 rounded-xl border text-xs shadow-xs transition-all"
                                             >
-                                                <input type="radio" value="cash" v-model="singleForm.reseller_payment" class="text-emerald-600 focus:ring-emerald-500">
+                                                <input type="radio" value="cash" v-model="singleForm.reseller_payment" :disabled="isSingleConsignmentOnly" class="text-emerald-600 focus:ring-emerald-500">
                                                 <span class="font-bold text-emerald-700 dark:text-emerald-400 text-[11px]">💵 Tunai</span>
                                             </label>
                                             <label
-                                                :class="singleForm.reseller_payment === 'kasbon' ? 'border-rose-500 bg-rose-50/80 dark:bg-rose-950/40 ring-1 ring-rose-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
-                                                class="flex items-center gap-1.5 p-1.5 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
+                                                :class="[
+                                                    isSingleConsignmentOnly ? 'opacity-45 cursor-not-allowed bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700' : 'cursor-pointer',
+                                                    !isSingleConsignmentOnly && singleForm.reseller_payment === 'kasbon' ? 'border-rose-500 bg-rose-50/80 dark:bg-rose-950/40 ring-1 ring-rose-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                                                ]"
+                                                class="flex items-center gap-1.5 p-1.5 rounded-xl border text-xs shadow-xs transition-all"
                                             >
-                                                <input type="radio" value="kasbon" v-model="singleForm.reseller_payment" class="text-rose-600 focus:ring-rose-500">
+                                                <input type="radio" value="kasbon" v-model="singleForm.reseller_payment" :disabled="isSingleConsignmentOnly" class="text-rose-600 focus:ring-rose-500">
                                                 <span class="font-bold text-rose-700 dark:text-rose-400 text-[11px]">⏳ Kasbon</span>
                                             </label>
                                             <label
@@ -1051,6 +1065,7 @@
                                                 <span class="font-bold text-sky-700 dark:text-sky-400 text-[11px]">🤝 Konsinyasi</span>
                                             </label>
                                         </div>
+                                        <div v-if="singleForm.errors.reseller_payment" class="text-rose-500 text-xs font-semibold">{{ singleForm.errors.reseller_payment }}</div>
                                         <p v-if="singleForm.reseller_payment === 'consignment'" class="text-[10px] text-sky-700 dark:text-sky-300 leading-snug bg-sky-50/80 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 rounded-lg p-2">
                                             ✓ <b>Titip Jual (Konsinyasi):</b> Saldo tidak dipotong &amp; kas Rp 0 saat cetak. Setor ke ISP dicatat lewat tombol <b>Terima Setoran</b> di menu <i>Monitoring Voucher Reseller</i> setelah voucher laku terjual.
                                         </p>
@@ -1264,38 +1279,52 @@
                                     <select v-model="bulkForm.reseller_id" class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-slate-100 p-2 sm:p-2.5">
                                         <option value="">-- System (Tanpa Reseller) --</option>
                                         <option v-for="reseller in resellers" :key="reseller.id" :value="reseller.id">
-                                            {{ reseller.customer?.name || ('Reseller #' + reseller.id) }} (Saldo: Rp{{ Number(reseller.balance).toLocaleString('id-ID') }})
+                                            {{ reseller.customer?.name || reseller.outlet_name || reseller.user?.name || ('Reseller #' + reseller.id) }}{{ reseller.voucher_payment_scheme === 'consignment' ? ' (🤝 Wajib Konsinyasi)' : '' }} (Saldo: Rp{{ Number(reseller.balance).toLocaleString('id-ID') }})
                                         </option>
                                     </select>
                                     <div v-if="bulkForm.errors.reseller_id" class="text-rose-500 text-xs mt-1 font-semibold">{{ bulkForm.errors.reseller_id }}</div>
                                 </div>
 
                                 <div v-if="bulkForm.reseller_id && bulkForm.cost_type === 'paid'" class="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
-                                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300">Metode Pembayaran Reseller:</label>
+                                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300">Metode Pembayaran Reseller:</label>
+                                        <span v-if="isBulkConsignmentOnly" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-100 text-sky-800 border border-sky-300">
+                                            🔒 Wajib Konsinyasi (Anti Kasbon)
+                                        </span>
+                                    </div>
                                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                         <label
-                                            :class="bulkForm.reseller_payment === 'balance' ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-1 ring-indigo-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
-                                            class="flex items-center gap-2 p-2 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
+                                            :class="[
+                                                isBulkConsignmentOnly ? 'opacity-45 cursor-not-allowed bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700' : 'cursor-pointer',
+                                                !isBulkConsignmentOnly && bulkForm.reseller_payment === 'balance' ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-1 ring-indigo-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                                            ]"
+                                            class="flex items-center gap-2 p-2 rounded-xl border text-xs shadow-xs transition-all"
                                         >
-                                            <input type="radio" value="balance" v-model="bulkForm.reseller_payment" class="text-indigo-600 focus:ring-indigo-500">
+                                            <input type="radio" value="balance" v-model="bulkForm.reseller_payment" :disabled="isBulkConsignmentOnly" class="text-indigo-600 focus:ring-indigo-500">
                                             <div>
                                                 <span class="font-bold text-slate-900 dark:text-slate-100">💳 Potong Saldo</span>
                                             </div>
                                         </label>
                                         <label
-                                            :class="bulkForm.reseller_payment === 'cash' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-1 ring-emerald-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
-                                            class="flex items-center gap-2 p-2 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
+                                            :class="[
+                                                isBulkConsignmentOnly ? 'opacity-45 cursor-not-allowed bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700' : 'cursor-pointer',
+                                                !isBulkConsignmentOnly && bulkForm.reseller_payment === 'cash' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-1 ring-emerald-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                                            ]"
+                                            class="flex items-center gap-2 p-2 rounded-xl border text-xs shadow-xs transition-all"
                                         >
-                                            <input type="radio" value="cash" v-model="bulkForm.reseller_payment" class="text-emerald-600 focus:ring-emerald-500">
+                                            <input type="radio" value="cash" v-model="bulkForm.reseller_payment" :disabled="isBulkConsignmentOnly" class="text-emerald-600 focus:ring-emerald-500">
                                             <div>
                                                 <span class="font-bold text-emerald-700 dark:text-emerald-400">💵 Bayar Tunai (Beli Putus)</span>
                                             </div>
                                         </label>
                                         <label
-                                            :class="bulkForm.reseller_payment === 'kasbon' ? 'border-rose-500 bg-rose-50/80 dark:bg-rose-950/40 ring-1 ring-rose-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
-                                            class="flex items-center gap-2 p-2 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
+                                            :class="[
+                                                isBulkConsignmentOnly ? 'opacity-45 cursor-not-allowed bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700' : 'cursor-pointer',
+                                                !isBulkConsignmentOnly && bulkForm.reseller_payment === 'kasbon' ? 'border-rose-500 bg-rose-50/80 dark:bg-rose-950/40 ring-1 ring-rose-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                                            ]"
+                                            class="flex items-center gap-2 p-2 rounded-xl border text-xs shadow-xs transition-all"
                                         >
-                                            <input type="radio" value="kasbon" v-model="bulkForm.reseller_payment" class="text-rose-600 focus:ring-rose-500">
+                                            <input type="radio" value="kasbon" v-model="bulkForm.reseller_payment" :disabled="isBulkConsignmentOnly" class="text-rose-600 focus:ring-rose-500">
                                             <div>
                                                 <span class="font-bold text-rose-700 dark:text-rose-400">⏳ Kasbon / Tempo</span>
                                             </div>
@@ -1310,6 +1339,7 @@
                                             </div>
                                         </label>
                                     </div>
+                                    <div v-if="bulkForm.errors.reseller_payment" class="text-rose-500 text-xs font-semibold">{{ bulkForm.errors.reseller_payment }}</div>
                                     <p v-if="bulkForm.reseller_payment === 'cash'" class="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
                                         ✓ Saldo reseller tidak dipotong &amp; langsung tercatat Tunai di Laporan Keuangan.
                                     </p>
@@ -2015,6 +2045,36 @@ const bulkForm = useForm({
     kasbon_due_date: defaultKasbonDueDate(),
     kasbon_notes: '',
 });
+
+const selectedSingleReseller = computed(() => {
+    if (!singleForm.reseller_id) return null;
+    return (props.resellers || []).find(r => Number(r.id) === Number(singleForm.reseller_id)) || null;
+});
+
+const selectedBulkReseller = computed(() => {
+    if (!bulkForm.reseller_id) return null;
+    return (props.resellers || []).find(r => Number(r.id) === Number(bulkForm.reseller_id)) || null;
+});
+
+const isSingleConsignmentOnly = computed(() => {
+    return !isReseller.value && singleForm.cost_type === 'paid' && selectedSingleReseller.value?.voucher_payment_scheme === 'consignment';
+});
+
+const isBulkConsignmentOnly = computed(() => {
+    return !isReseller.value && bulkForm.cost_type === 'paid' && selectedBulkReseller.value?.voucher_payment_scheme === 'consignment';
+});
+
+watch(isSingleConsignmentOnly, (locked) => {
+    if (locked) {
+        singleForm.reseller_payment = 'consignment';
+    }
+}, { immediate: true });
+
+watch(isBulkConsignmentOnly, (locked) => {
+    if (locked) {
+        bulkForm.reseller_payment = 'consignment';
+    }
+}, { immediate: true });
 
 const isSingleForceKasbon = computed(() => {
     if (isReseller.value || singleForm.cost_type !== 'paid' || singleForm.reseller_id) return false;

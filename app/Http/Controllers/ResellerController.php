@@ -157,6 +157,7 @@ class ResellerController extends Controller
             'parent_id' => 'nullable|exists:resellers,id',
             'override_fee' => 'nullable|numeric|min:0',
             'can_sell_vouchers' => 'nullable|boolean',
+            'voucher_payment_scheme' => 'nullable|in:flexible,consignment',
             'can_pay_bills' => 'nullable|boolean',
             'notes' => 'nullable|string|max:255',
         ]);
