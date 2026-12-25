@@ -119,7 +119,7 @@
                     </div>
                     <div class="mt-1.5 flex items-center justify-between text-[11px] text-gray-500 dark:text-slate-400">
                         <span>Nilai: <strong class="text-gray-700 dark:text-slate-200">Rp {{ formatRupiah(summary.stock_value) }}</strong></span>
-                        <span v-if="summary.qty_expired_unused > 0" class="text-rose-600 font-semibold">Exp: {{ summary.qty_expired_unused }}</span>
+                        <span v-if="summary.qty_expired > 0" class="text-rose-600 font-semibold">Exp: {{ summary.qty_expired }}</span>
                     </div>
                 </div>
             </div>
@@ -461,6 +461,9 @@
                                         <div v-if="row.qty_online > 0" class="text-[10px] font-bold text-emerald-600 mt-0.5">
                                             ● {{ row.qty_online }} Online
                                         </div>
+                                        <div v-if="row.qty_expired > 0" class="text-[10px] font-semibold text-rose-500 mt-0.5">
+                                            ⏱ {{ row.qty_expired }} Expired
+                                        </div>
                                     </td>
 
                                     <!-- Sisa Stok -->
@@ -782,16 +785,27 @@
                                     </td>
                                     <td class="px-3 py-2 text-gray-700 dark:text-slate-300">{{ v.profile_name }}</td>
                                     <td class="px-3 py-2 text-center">
-                                        <span
-                                            class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase"
-                                            :class="(v.is_sold || v.status === 'used' || v.used_at)
-                                                ? 'bg-emerald-100 text-emerald-700'
-                                                : v.status === 'available'
-                                                    ? 'bg-purple-100 text-purple-700'
-                                                    : 'bg-gray-100 text-gray-600'"
-                                        >
-                                            {{ (v.is_sold || v.status === 'used' || v.used_at) ? 'Terjual' : v.status === 'available' ? 'Stok' : 'Expired' }}
-                                        </span>
+                                        <div class="inline-flex flex-wrap items-center justify-center gap-1">
+                                            <template v-if="v.status === 'expired' && (v.is_sold || v.used_at)">
+                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-100 text-emerald-700">
+                                                    Terjual
+                                                </span>
+                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-rose-100 text-rose-700">
+                                                    Expired
+                                                </span>
+                                            </template>
+                                            <span
+                                                v-else
+                                                class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase"
+                                                :class="(v.is_sold || v.status === 'used' || v.used_at)
+                                                    ? 'bg-emerald-100 text-emerald-700'
+                                                    : v.status === 'available'
+                                                        ? 'bg-purple-100 text-purple-700'
+                                                        : 'bg-rose-100 text-rose-700'"
+                                            >
+                                                {{ (v.is_sold || v.status === 'used' || v.used_at) ? 'Terjual' : v.status === 'available' ? 'Stok' : 'Expired' }}
+                                            </span>
+                                        </div>
                                         <div v-if="v.payment_method === 'consignment'" class="mt-0.5">
                                             <span v-if="v.consignment_settled_at" class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-teal-50 text-teal-700 border border-teal-200">
                                                 ✓ Disetor
@@ -808,7 +822,12 @@
                                     <td class="px-3 py-2 text-right font-bold text-gray-900 dark:text-white">Rp {{ formatRupiah(v.sell_price) }}</td>
                                     <td class="px-3 py-2 text-right text-amber-600 font-semibold">Rp {{ formatRupiah(v.fee_reseller) }}</td>
                                     <td class="px-3 py-2 text-[11px] text-gray-500">{{ formatDateTime(v.created_at) }}</td>
-                                    <td class="px-4 py-2 text-[11px] text-gray-500">{{ v.used_at ? formatDateTime(v.used_at) : '-' }}</td>
+                                    <td class="px-4 py-2 text-[11px] text-gray-500">
+                                        <div>{{ v.used_at ? formatDateTime(v.used_at) : '-' }}</div>
+                                        <div v-if="v.expires_at" class="text-[10px]" :class="v.status === 'expired' ? 'text-rose-500 font-semibold' : 'text-gray-400'">
+                                            {{ v.status === 'expired' ? 'Habis:' : 's.d.' }} {{ formatDateTime(v.expires_at) }}
+                                        </div>
+                                    </td>
                                 </tr>
                             </tbody>
                         </table>
@@ -1361,7 +1380,7 @@ const openDetailModal = (row) => {
         all: Number(row.qty_generated || 0),
         sold: Number(row.qty_sold || 0),
         available: Number(row.qty_available || 0),
-        expired: Number(row.qty_expired_unused || 0),
+        expired: Number(row.qty_expired ?? row.qty_expired_unused ?? 0),
     };
     detailModal.vouchers = [];
     detailModal.open = true;
@@ -1569,7 +1588,7 @@ const exportCsv = () => {
         'Sell-Through (%)',
         'Qty Online',
         'Qty Sisa Stok',
-        'Qty Expired Hangus',
+        'Qty Expired',
         'Modal ISP Generate (Rp)',
         'Setor ke ISP / Modal Terjual (Rp)',
         'Omzet Terjual (Rp)',
@@ -1592,7 +1611,7 @@ const exportCsv = () => {
             r.sell_through_rate || 0,
             r.qty_online || 0,
             r.qty_available || 0,
-            r.qty_expired_unused || 0,
+            r.qty_expired ?? r.qty_expired_unused ?? 0,
             Math.round(r.modal_generated || 0),
             Math.round(r.modal_sold || 0),
             Math.round(r.omzet_sold || 0),

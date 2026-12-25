@@ -1104,14 +1104,15 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
             ->assertStatus(404);
         $this->withoutExceptionHandling();
 
-        // Status `all` MUST return accurate status_counts
+        // Status `all` MUST return accurate status_counts and list previously sold vouchers FIRST ahead of newer stock
         $allRes = $this->actingAs($admin)
             ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
             ->getJson('/reseller-voucher-sales/30/detail?period=all&status=all')
             ->assertOk()
             ->json();
 
-        $this->assertSame(['all' => 4, 'sold' => 2, 'available' => 1, 'expired' => 1], $allRes['status_counts']);
+        $this->assertSame(['all' => 4, 'sold' => 2, 'available' => 1, 'expired' => 2], $allRes['status_counts']);
+        $this->assertSame(['DTL-EXPUSED', 'DTL-USED', 'DTL-STOK', 'DTL-EXPUNUSED'], array_column($allRes['vouchers'], 'code'));
 
         // Status `sold` MUST include both `used` and `expired` that have `used_at != null`, sorted newest used_at first
         $soldRes = $this->actingAs($admin)
@@ -1122,14 +1123,15 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
 
         $this->assertSame(['DTL-EXPUSED', 'DTL-USED'], array_column($soldRes['vouchers'], 'code'));
         $this->assertSame(1, (int) $soldRes['vouchers'][0]['is_sold']);
+        $this->assertNotEmpty($soldRes['vouchers'][0]['expires_at']);
 
-        // Status `expired` MUST contain ONLY unused expired vouchers
+        // Status `expired` MUST display ALL vouchers whose active validity has expired (`status = 'expired'`)
         $expRes = $this->actingAs($admin)
             ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
             ->getJson('/reseller-voucher-sales/30/detail?period=all&status=expired')
             ->assertOk()
             ->json();
 
-        $this->assertSame(['DTL-EXPUNUSED'], array_column($expRes['vouchers'], 'code'));
+        $this->assertSame(['DTL-EXPUSED', 'DTL-EXPUNUSED'], array_column($expRes['vouchers'], 'code'));
     }
 }

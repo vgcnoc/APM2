@@ -11,6 +11,7 @@ use App\Models\Role;
 use App\Models\Voucher;
 use App\Models\VoucherProfile;
 use App\Services\ConsignmentSettlementService;
+use App\Services\RadiusService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,6 +30,13 @@ class ResellerVoucherSalesController extends Controller
      */
     public function index(Request $request): Response
     {
+        if (!app()->runningUnitTests()) {
+            try {
+                VoucherController::checkAndExpireVouchers(false);
+            } catch (\Throwable $e) {
+            }
+        }
+
         $period = (string) $request->input('period', 'this_month');
         $dateBasis = in_array($request->input('date_basis'), ['created', 'used'], true)
             ? (string) $request->input('date_basis')
@@ -91,6 +99,7 @@ class ResellerVoucherSalesController extends Controller
                 COUNT(vouchers.id) AS qty_generated,
                 SUM(CASE WHEN vouchers.status = 'used' OR vouchers.used_at IS NOT NULL THEN 1 ELSE 0 END) AS qty_sold,
                 SUM(CASE WHEN vouchers.status = 'available' AND vouchers.used_at IS NULL THEN 1 ELSE 0 END) AS qty_available,
+                SUM(CASE WHEN vouchers.status = 'expired' THEN 1 ELSE 0 END) AS qty_expired,
                 SUM(CASE WHEN vouchers.status = 'expired' AND vouchers.used_at IS NULL THEN 1 ELSE 0 END) AS qty_expired_unused,
                 SUM(COALESCE(vouchers.sell_price, voucher_profiles.price, 0)) AS omzet_generated,
                 SUM(CASE WHEN (COALESCE(vouchers.sell_price, voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) > 0
@@ -214,6 +223,7 @@ class ResellerVoucherSalesController extends Controller
                     'qty_generated' => 0,
                     'qty_sold' => 0,
                     'qty_available' => 0,
+                    'qty_expired' => 0,
                     'qty_expired_unused' => 0,
                     'omzet_generated' => 0.0,
                     'modal_generated' => 0.0,
@@ -234,6 +244,7 @@ class ResellerVoucherSalesController extends Controller
             $qtyGen = (int) $row->qty_generated;
             $qtySold = (int) $row->qty_sold;
             $qtyAvail = (int) $row->qty_available;
+            $qtyExpTotal = (int) ($row->qty_expired ?? 0);
             $qtyExp = (int) $row->qty_expired_unused;
             $omzetGen = (float) $row->omzet_generated;
             $modalGen = (float) $row->modal_generated;
@@ -250,6 +261,7 @@ class ResellerVoucherSalesController extends Controller
             $statsByReseller[$rid]['qty_generated'] += $qtyGen;
             $statsByReseller[$rid]['qty_sold'] += $qtySold;
             $statsByReseller[$rid]['qty_available'] += $qtyAvail;
+            $statsByReseller[$rid]['qty_expired'] += $qtyExpTotal;
             $statsByReseller[$rid]['qty_expired_unused'] += $qtyExp;
             $statsByReseller[$rid]['omzet_generated'] += $omzetGen;
             $statsByReseller[$rid]['modal_generated'] += $modalGen;
@@ -276,6 +288,7 @@ class ResellerVoucherSalesController extends Controller
                 'qty_generated' => $qtyGen,
                 'qty_sold' => $qtySold,
                 'qty_available' => $qtyAvail,
+                'qty_expired' => $qtyExpTotal,
                 'qty_expired_unused' => $qtyExp,
                 'modal_generated' => $modalGen,
                 'omzet_sold' => $omzetSold,
@@ -317,6 +330,7 @@ class ResellerVoucherSalesController extends Controller
                 'qty_generated' => 0,
                 'qty_sold' => 0,
                 'qty_available' => 0,
+                'qty_expired' => 0,
                 'qty_expired_unused' => 0,
                 'omzet_generated' => 0.0,
                 'modal_generated' => 0.0,
@@ -366,6 +380,7 @@ class ResellerVoucherSalesController extends Controller
                 'qty_generated' => $s['qty_generated'],
                 'qty_sold' => $s['qty_sold'],
                 'qty_available' => $s['qty_available'],
+                'qty_expired' => $s['qty_expired'],
                 'qty_expired_unused' => $s['qty_expired_unused'],
                 'qty_online' => (int) ($onlineCountByReseller[$reseller->id] ?? 0),
                 'omzet_generated' => $s['omzet_generated'],
@@ -446,6 +461,7 @@ class ResellerVoucherSalesController extends Controller
         $totalQtySold = (int) $rows->sum('qty_sold');
         $totalQtyAvail = (int) $rows->sum('qty_available');
         $totalQtyOnline = (int) $rows->sum('qty_online');
+        $totalQtyExpTotal = (int) $rows->sum('qty_expired');
         $totalQtyExp = (int) $rows->sum('qty_expired_unused');
 
         $summary = [
@@ -455,6 +471,7 @@ class ResellerVoucherSalesController extends Controller
             'qty_sold' => $totalQtySold,
             'qty_available' => $totalQtyAvail,
             'qty_online' => $totalQtyOnline,
+            'qty_expired' => $totalQtyExpTotal,
             'qty_expired_unused' => $totalQtyExp,
             'modal_generated' => (float) $rows->sum('modal_generated'),
             'omzet_generated' => (float) $rows->sum('omzet_generated'),
@@ -534,6 +551,13 @@ class ResellerVoucherSalesController extends Controller
             abort(403, 'Data reseller ini tidak termasuk dalam perusahaan yang sedang aktif.');
         }
 
+        if (!app()->runningUnitTests()) {
+            try {
+                VoucherController::checkAndExpireVouchers(false);
+            } catch (\Throwable $e) {
+            }
+        }
+
         $period = (string) $request->input('period', 'this_month');
         $dateBasis = in_array($request->input('date_basis'), ['created', 'used'], true)
             ? (string) $request->input('date_basis')
@@ -554,13 +578,16 @@ class ResellerVoucherSalesController extends Controller
             });
         }
 
-        // Hitung jumlah per status agar badge di tab modal detail akurat 100%
+        // Hitung jumlah per status agar badge di tab modal detail akurat 100%:
+        // - Terjual / Terpakai: semua voucher yang pernah laku/dipakai (termasuk yang sekarang sudah expired)
+        // - Stok Tersedia: belum dipakai & belum expired
+        // - Expired: seluruh voucher yang masa aktifnya sudah habis (status = 'expired')
         $countsRow = (clone $baseQuery)
             ->selectRaw("
                 COUNT(vouchers.id) AS total_all,
                 SUM(CASE WHEN vouchers.status = 'used' OR vouchers.used_at IS NOT NULL THEN 1 ELSE 0 END) AS total_sold,
                 SUM(CASE WHEN vouchers.status = 'available' AND vouchers.used_at IS NULL THEN 1 ELSE 0 END) AS total_available,
-                SUM(CASE WHEN vouchers.status = 'expired' AND vouchers.used_at IS NULL THEN 1 ELSE 0 END) AS total_expired
+                SUM(CASE WHEN vouchers.status = 'expired' THEN 1 ELSE 0 END) AS total_expired
             ")
             ->first();
 
@@ -570,16 +597,21 @@ class ResellerVoucherSalesController extends Controller
         } elseif ($statusFilter === 'available') {
             $query->where('vouchers.status', 'available')->whereNull('vouchers.used_at');
         } elseif ($statusFilter === 'expired') {
-            // Hanya expired yang benar-benar hangus tanpa terpakai; yang sudah terpakai tetap masuk Terjual
-            $query->where('vouchers.status', 'expired')->whereNull('vouchers.used_at');
+            $query->where('vouchers.status', 'expired');
         }
 
         if ($statusFilter === 'sold') {
             $query->orderByRaw('CASE WHEN vouchers.used_at IS NULL THEN 1 ELSE 0 END ASC')
                   ->orderByDesc('vouchers.used_at')
                   ->orderByDesc('vouchers.id');
+        } elseif ($statusFilter === 'expired') {
+            $query->orderByRaw('COALESCE(vouchers.used_at, vouchers.created_at) DESC')
+                  ->orderByDesc('vouchers.id');
         } else {
-            $query->orderByDesc('vouchers.id');
+            // Pada tab "Semua", tampilkan voucher yang sudah terjual/terpakai paling atas agar riwayat penjualan sebelumnya langsung terlihat dan tidak tenggelam di bawah stok baru
+            $query->orderByRaw("CASE WHEN vouchers.status = 'used' OR vouchers.used_at IS NOT NULL THEN 0 WHEN vouchers.status = 'available' THEN 1 ELSE 2 END ASC")
+                  ->orderByRaw('COALESCE(vouchers.used_at, vouchers.created_at) DESC')
+                  ->orderByDesc('vouchers.id');
         }
 
         $totalCount = (clone $query)->count();
@@ -608,7 +640,22 @@ class ResellerVoucherSalesController extends Controller
                 DB::raw('CASE WHEN (COALESCE(vouchers.sell_price, voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) > 0 THEN (COALESCE(vouchers.sell_price, voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) ELSE 0 END as modal_price'),
             ])
             ->limit($showingLimit)
-            ->get();
+            ->get()
+            ->map(function ($item) {
+                $expiresAt = null;
+                if (!empty($item->used_at) && !empty($item->profile_duration) && $item->profile_duration !== 'Mengikuti Pelanggan') {
+                    $durationSecs = RadiusService::parseDuration((string) $item->profile_duration);
+                    if ($durationSecs && $durationSecs > 0) {
+                        try {
+                            $expiresAt = Carbon::parse($item->used_at)->addSeconds($durationSecs)->toIso8601String();
+                        } catch (\Throwable $e) {
+                            $expiresAt = null;
+                        }
+                    }
+                }
+                $item->expires_at = $expiresAt;
+                return $item;
+            });
 
         $displayName = $reseller->customer?->name ?? $reseller->outlet_name ?? $reseller->user?->name ?? ('Reseller #' . $reseller->id);
 
