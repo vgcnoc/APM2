@@ -734,18 +734,14 @@
                             </label>
                             <div class="grid grid-cols-3 gap-2">
                                 <label 
-                                    class="flex flex-col items-center justify-center p-3 rounded-2xl border-2 transition text-center"
-                                    :class="[
-                                        form.payment_method === 'kasbon' ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-200 font-black' : 'border-gray-200 dark:border-slate-700 hover:border-gray-300 text-gray-600 dark:text-slate-400',
-                                        selectedReseller && !selectedReseller.has_customer ? 'opacity-40 cursor-not-allowed bg-gray-50 dark:bg-slate-900' : 'cursor-pointer'
-                                    ]"
+                                    class="flex flex-col items-center justify-center p-3 rounded-2xl border-2 cursor-pointer transition text-center"
+                                    :class="form.payment_method === 'kasbon' ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-200 font-black' : 'border-gray-200 dark:border-slate-700 hover:border-gray-300 text-gray-600 dark:text-slate-400'"
                                 >
                                     <input 
                                         type="radio" 
                                         v-model="form.payment_method" 
                                         @change="onPaymentMethodChange"
                                         value="kasbon" 
-                                        :disabled="selectedReseller && !selectedReseller.has_customer" 
                                         class="sr-only" 
                                     />
                                     <span class="text-base mb-1">📝</span>
@@ -787,9 +783,6 @@
                                     </div>
                                 </div>
                             </div>
-                            <p v-else-if="selectedReseller && !selectedReseller.has_customer" class="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 p-2 rounded-xl border border-amber-200/70 dark:border-amber-800 mt-2">
-                                💡 <em>Reseller tipe Mitra User hanya dapat diisi via Transfer atau Tunai (Kasbon khusus akun reseller bertipe pelanggan).</em>
-                            </p>
                         </div>
 
                         <!-- Tanggal Order & Tanggal Jatuh Tempo -->
@@ -1249,10 +1242,7 @@ const setDueDateOffset = (days) => {
 };
 
 const onResellerChange = () => {
-    if (selectedReseller.value && !selectedReseller.value.has_customer && form.payment_method === 'kasbon') {
-        form.payment_method = 'transfer';
-        onPaymentMethodChange();
-    }
+    onPaymentMethodChange();
 };
 
 const openAddModal = (resellerId = null) => {
@@ -1267,11 +1257,6 @@ const openAddModal = (resellerId = null) => {
         form.reseller_id = resellerId;
     } else if (props.resellers.length > 0 && !form.reseller_id) {
         form.reseller_id = props.resellers[0].id;
-    }
-
-    if (selectedReseller.value && !selectedReseller.value.has_customer) {
-        form.payment_method = 'transfer';
-        form.due_date = form.order_date;
     }
 
     showAddModal.value = true;

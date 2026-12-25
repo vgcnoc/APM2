@@ -240,11 +240,6 @@ class ResellerBalanceRequestController extends Controller
                 return back()->withErrors(['amount' => $msg])->with('error', $msg);
             }
 
-            if ($validated['payment_method'] === 'kasbon' && !$customer) {
-                DB::rollBack();
-                return back()->with('error', 'Metode Kasbon hanya tersedia untuk reseller bertipe Pelanggan. Mitra User hanya dapat diisi via Transfer atau Tunai.');
-            }
-
             $tz = config('app.timezone', 'Asia/Jakarta');
             $now = Carbon::now($tz);
             $isKasbon = $validated['payment_method'] === 'kasbon';

@@ -105,6 +105,69 @@ class ResellerBillingController extends Controller
     }
 
     /**
+     * Filter query invoice berdasarkan area pelanggan atau area mitra user mandiri.
+     *
+     * @param  int[]  $areaIds
+     */
+    private function applyInvoiceAreaFilter($query, array $areaIds): void
+    {
+        $query->where(function ($aq) use ($areaIds) {
+            $aq->whereHas('customer', fn ($c) => $c->whereIn('area_id', $areaIds))
+               ->orWhereHas('reseller', function ($rq) use ($areaIds) {
+                   $rq->whereHas('customer', fn ($c) => $c->whereIn('area_id', $areaIds))
+                      ->orWhereHas('user', fn ($u) => $u->whereIn('area_id', $areaIds));
+               });
+        });
+    }
+
+    /**
+     * Filter query payment berdasarkan area pelanggan atau area mitra user dari invoice terkait.
+     *
+     * @param  int[]  $areaIds
+     */
+    private function applyPaymentAreaFilter($query, array $areaIds): void
+    {
+        $query->where(function ($pq) use ($areaIds) {
+            $pq->whereHas('customer', fn ($c) => $c->whereIn('area_id', $areaIds))
+               ->orWhereHas('invoice', fn ($iq) => $this->applyInvoiceAreaFilter($iq, $areaIds));
+        });
+    }
+
+    /**
+     * Filter query invoice berdasarkan keyword pencarian (pelanggan, mitra user, nomor invoice, maupun voucher).
+     */
+    private function applyInvoiceSearchFilter($query, string $search, bool $includeVouchers = true): void
+    {
+        $query->where(function ($sq) use ($search, $includeVouchers) {
+            $sq->where('invoice_number', 'like', "%{$search}%")
+               ->orWhere('notes', 'like', "%{$search}%");
+            if ($includeVouchers) {
+                $sq->orWhereHas('kasbonVouchers', function ($vq) use ($search) {
+                    $vq->where('code', 'like', "%{$search}%")
+                       ->orWhere('username', 'like', "%{$search}%")
+                       ->orWhere('buyer_name', 'like', "%{$search}%")
+                       ->orWhere('buyer_phone', 'like', "%{$search}%");
+                });
+            }
+            $sq->orWhereHas('customer', function ($cq) use ($search) {
+                $cq->where('name', 'like', "%{$search}%")
+                   ->orWhere('phone', 'like', "%{$search}%")
+                   ->orWhere('customer_code', 'like', "%{$search}%")
+                   ->orWhereHas('reseller.user', function ($ruq) use ($search) {
+                       $ruq->where('name', 'like', "%{$search}%")
+                           ->orWhere('phone', 'like', "%{$search}%");
+                   });
+            })->orWhereHas('reseller', function ($rq) use ($search) {
+                $rq->where('outlet_name', 'like', "%{$search}%")
+                   ->orWhereHas('user', function ($uq) use ($search) {
+                       $uq->where('name', 'like', "%{$search}%")
+                          ->orWhere('phone', 'like', "%{$search}%");
+                   });
+            });
+        });
+    }
+
+    /**
      * Kumpulkan daftar Reseller yang memiliki aktivitas transaksi (mutasi saldo, request top-up/kasbon,
      * tagihan kasbon reseller, atau voucher reseller) untuk memudahkan penagihan & cetak lembar penagihan.
      *
@@ -443,39 +506,20 @@ class ResellerBillingController extends Controller
                 });
 
             if (!empty($userAccessibleAreaIds)) {
-                $q->whereHas('customer', fn($c) => $c->whereIn('area_id', $userAccessibleAreaIds));
+                $this->applyInvoiceAreaFilter($q, $userAccessibleAreaIds);
             }
 
             if ($request->filled('area_id')) {
                 $areaId = (int) $request->area_id;
                 if (empty($userAccessibleAreaIds) || in_array($areaId, $userAccessibleAreaIds, true)) {
-                    $q->whereHas('customer', fn($c) => $c->where('area_id', $areaId));
+                    $this->applyInvoiceAreaFilter($q, [$areaId]);
                 } else {
                     $q->whereRaw('1 = 0');
                 }
             }
 
             if ($request->filled('search')) {
-                $search = trim($request->search);
-                $q->where(function($sq) use ($search) {
-                    $sq->where('invoice_number', 'like', "%{$search}%")
-                       ->orWhere('notes', 'like', "%{$search}%")
-                       ->orWhereHas('kasbonVouchers', function ($vq) use ($search) {
-                           $vq->where('code', 'like', "%{$search}%")
-                              ->orWhere('username', 'like', "%{$search}%")
-                              ->orWhere('buyer_name', 'like', "%{$search}%")
-                              ->orWhere('buyer_phone', 'like', "%{$search}%");
-                       })
-                       ->orWhereHas('customer', function($cq) use ($search) {
-                           $cq->where('name', 'like', "%{$search}%")
-                              ->orWhere('phone', 'like', "%{$search}%")
-                              ->orWhere('customer_code', 'like', "%{$search}%")
-                              ->orWhereHas('reseller.user', function($ruq) use ($search) {
-                                  $ruq->where('name', 'like', "%{$search}%")
-                                      ->orWhere('phone', 'like', "%{$search}%");
-                              });
-                       });
-                });
+                $this->applyInvoiceSearchFilter($q, trim((string) $request->search), true);
             }
 
             // Filter Tanggal & Tahap Otomatis Penagihan Kasbon (WIB / Asia/Jakarta)
@@ -615,11 +659,11 @@ class ResellerBillingController extends Controller
             ->whereHas('invoice', fn($q) => $q->where('is_reseller_balance', true));
 
         if (!empty($userAccessibleAreaIds)) {
-            $todayPaymentsQuery->whereHas('customer', fn($c) => $c->whereIn('area_id', $userAccessibleAreaIds));
+            $this->applyPaymentAreaFilter($todayPaymentsQuery, $userAccessibleAreaIds);
         }
 
         if ($request->filled('area_id')) {
-            $todayPaymentsQuery->whereHas('customer', fn($c) => $c->where('area_id', $request->area_id));
+            $this->applyPaymentAreaFilter($todayPaymentsQuery, [(int) $request->area_id]);
         }
 
         $todayVerifiedAmount = (float) (clone $todayPaymentsQuery)->where('status', 'verified')->sum('amount');
@@ -902,7 +946,7 @@ class ResellerBillingController extends Controller
                     ->values();
             }
         } else {
-            $q = Invoice::with(['customer.areaModel', 'customer.reseller.user', 'payments.collector'])
+            $q = Invoice::with(['customer.areaModel', 'customer.reseller.user', 'reseller.user', 'payments.collector'])
                 ->where('is_reseller_balance', true)
                 ->excludeUnpaidResellerGatewayTopUps()
                 ->where(function ($sub) {
@@ -912,27 +956,18 @@ class ResellerBillingController extends Controller
                 });
 
             if (!empty($userAccessibleAreaIds)) {
-                $q->whereHas('customer', fn ($c) => $c->whereIn('area_id', $userAccessibleAreaIds));
+                $this->applyInvoiceAreaFilter($q, $userAccessibleAreaIds);
             }
             if ($request->filled('area_id')) {
                 $areaId = (int) $request->area_id;
                 if (empty($userAccessibleAreaIds) || in_array($areaId, $userAccessibleAreaIds, true)) {
-                    $q->whereHas('customer', fn ($c) => $c->where('area_id', $areaId));
+                    $this->applyInvoiceAreaFilter($q, [$areaId]);
                 } else {
                     $q->whereRaw('1 = 0');
                 }
             }
             if ($request->filled('search')) {
-                $search = trim((string) $request->search);
-                $q->where(function ($sq) use ($search) {
-                    $sq->where('invoice_number', 'like', "%{$search}%")
-                       ->orWhere('notes', 'like', "%{$search}%")
-                       ->orWhereHas('customer', function ($cq) use ($search) {
-                           $cq->where('name', 'like', "%{$search}%")
-                              ->orWhere('phone', 'like', "%{$search}%")
-                              ->orWhere('customer_code', 'like', "%{$search}%");
-                       });
-                });
+                $this->applyInvoiceSearchFilter($q, trim((string) $request->search), false);
             }
             if ($request->filled('invoice_ids')) {
                 $ids = array_values(array_filter(array_map('intval', explode(',', (string) $request->invoice_ids))));
@@ -1541,10 +1576,10 @@ class ResellerBillingController extends Controller
             $q->where('is_reseller_balance', true);
         });
         if (!empty($userAccessibleAreaIds) && !$isGlobalFinance) {
-            $baseQuery->whereHas('customer', fn ($c) => $c->whereIn('area_id', $userAccessibleAreaIds));
+            $this->applyPaymentAreaFilter($baseQuery, $userAccessibleAreaIds);
         }
         if ($request->filled('area_id')) {
-            $baseQuery->whereHas('customer', fn ($c) => $c->where('area_id', $request->area_id));
+            $this->applyPaymentAreaFilter($baseQuery, [(int) $request->area_id]);
         }
 
         // 2. Base Query Konsinyasi (consignment_settlements)
@@ -1626,6 +1661,7 @@ class ResellerBillingController extends Controller
         if ($settlementType !== 'consignment') {
             $query = Payment::with([
                 'invoice.payments',
+                'invoice.reseller.user',
                 'customer.areaModel',
                 'customer.reseller.user',
                 'collector:id,name',
@@ -1635,10 +1671,10 @@ class ResellerBillingController extends Controller
             });
 
             if (!empty($userAccessibleAreaIds) && !$isGlobalFinance) {
-                $query->whereHas('customer', fn ($c) => $c->whereIn('area_id', $userAccessibleAreaIds));
+                $this->applyPaymentAreaFilter($query, $userAccessibleAreaIds);
             }
             if ($request->filled('area_id')) {
-                $query->whereHas('customer', fn ($c) => $c->where('area_id', $request->area_id));
+                $this->applyPaymentAreaFilter($query, [(int) $request->area_id]);
             }
             if ($activeTab === 'verified') {
                 $query->where('status', 'verified');
@@ -1659,6 +1695,13 @@ class ResellerBillingController extends Controller
                     })->orWhereHas('invoice', function ($iq) use ($search) {
                         $iq->where('invoice_number', 'like', "%{$search}%")
                            ->orWhere('notes', 'like', "%{$search}%")
+                           ->orWhereHas('reseller', function ($rq) use ($search) {
+                               $rq->where('outlet_name', 'like', "%{$search}%")
+                                  ->orWhereHas('user', function ($uq) use ($search) {
+                                      $uq->where('name', 'like', "%{$search}%")
+                                         ->orWhere('phone', 'like', "%{$search}%");
+                                  });
+                           })
                            ->orWhereHas('kasbonVouchers', function ($vq) use ($search) {
                                $vq->where('code', 'like', "%{$search}%")
                                   ->orWhere('username', 'like', "%{$search}%")
@@ -1716,6 +1759,8 @@ class ResellerBillingController extends Controller
                     ?? $payment->invoice?->customer?->name
                     ?? $payment->customer?->reseller?->user?->name
                     ?? $payment->invoice?->customer?->reseller?->user?->name
+                    ?? $payment->invoice?->reseller?->outlet_name
+                    ?? $payment->invoice?->reseller?->user?->name
                     ?? ($isSystemVoucherKasbon
                         ? ($firstVoucher?->buyer_name ?: ('Voucher System • ' . ($firstVoucher?->profile?->name ?: 'Paket Kasbon')))
                         : null);
@@ -1724,13 +1769,14 @@ class ResellerBillingController extends Controller
                     ?? $payment->invoice?->customer?->phone
                     ?? $payment->customer?->reseller?->user?->phone
                     ?? $payment->invoice?->customer?->reseller?->user?->phone
+                    ?? $payment->invoice?->reseller?->user?->phone
                     ?? ($isSystemVoucherKasbon ? $firstVoucher?->buyer_phone : null);
 
                 $resellerCode = $payment->customer?->customer_code
                     ?? $payment->invoice?->customer?->customer_code
                     ?? ($isSystemVoucherKasbon
                         ? ($firstVoucher ? ('VCH-' . $firstVoucher->code) : ('SYS-' . $payment->invoice_id))
-                        : ('MITRA-' . ($payment->customer_id ?? $payment->id)));
+                        : ('MITRA-' . ($payment->customer_id ?? $payment->invoice?->reseller_id ?? $payment->id)));
 
                 $voucherSummary = null;
                 if ($linkedVouchers->isNotEmpty()) {
@@ -1747,7 +1793,7 @@ class ResellerBillingController extends Controller
                 $arr['requires_validation_kasbon'] = $requiresValidationKasbon;
                 $arr['voucher_summary'] = $voucherSummary;
                 $arr['creator_name'] = $firstVoucher?->creator?->name;
-                $arr['reseller_name'] = $resellerName ?: ('Reseller #' . ($payment->customer_id ?? 'Unknown'));
+                $arr['reseller_name'] = $resellerName ?: ('Reseller #' . ($payment->customer_id ?? $payment->invoice?->reseller_id ?? 'Unknown'));
                 $arr['reseller_phone'] = $resellerPhone ?: '-';
                 $arr['reseller_code'] = $resellerCode;
                 $arr['verifier_name'] = $payment->verifier?->name
@@ -2133,10 +2179,10 @@ class ResellerBillingController extends Controller
 
             // 1. Validasi saldo reseller TERLEBIH DAHULU sebelum menghapus pembayaran apa pun
             $reseller = null;
-            if ($adjustBalance && $lockedInvoice->customer_id) {
-                $reseller = \App\Models\Reseller::where('customer_id', $lockedInvoice->customer_id)
-                    ->lockForUpdate()
-                    ->first();
+            if ($adjustBalance && ($lockedInvoice->reseller_id || $lockedInvoice->customer_id)) {
+                $reseller = $lockedInvoice->reseller_id
+                    ? \App\Models\Reseller::whereKey($lockedInvoice->reseller_id)->lockForUpdate()->first()
+                    : \App\Models\Reseller::where('customer_id', $lockedInvoice->customer_id)->lockForUpdate()->first();
 
                 if ($reseller && (float) $reseller->balance < (float) $lockedInvoice->amount) {
                     DB::rollBack();
