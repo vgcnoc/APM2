@@ -3097,7 +3097,19 @@ class VoucherController extends Controller
             } catch (\Throwable $e) {}
         }
 
-        Voucher::whereIn('id', $vouchersToDelete->pluck('id'))->delete();
+        $deletedIds = $vouchersToDelete->pluck('id')->all();
+        $deletedCodes = $vouchersToDelete->pluck('code')->filter()->values()->all();
+        Voucher::whereIn('id', $deletedIds)->delete();
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('audit_logs')) {
+            \App\Models\AuditLog::createLog(
+                'Bersihkan Voucher Gratis Expired',
+                \App\Models\Voucher::class,
+                ['count' => count($deletedIds), 'codes_sample' => array_slice($deletedCodes, 0, 20)],
+                'deleted',
+                'Pembersihan ' . count($deletedIds) . ' voucher gratis berstatus expired.'
+            );
+        }
 
         return redirect()->back()->with('success', "{$count} Voucher gratis yang expired berhasil dibersihkan dari sistem.");
     }

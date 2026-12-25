@@ -3571,6 +3571,13 @@ class DashboardController extends Controller
 
         if (is_array($ids) && count($ids) > 0) {
             $query->whereIn('id', $ids);
+        } else {
+            // Lindungi riwayat penjualan & kewajiban reseller: "Hapus Semua Expired" tidak boleh menghapus voucher berbayar milik reseller
+            $query->where(function ($q) {
+                $q->whereNull('reseller_id')
+                  ->orWhere('is_free', true)
+                  ->orWhere('payment_method', 'free');
+            });
         }
 
         $vouchersToDelete = $query->get();

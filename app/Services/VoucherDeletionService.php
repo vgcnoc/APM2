@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AuditLog;
 use App\Models\Radius\RadAcct;
 use App\Models\Reseller;
 use App\Models\ResellerTransaction;
@@ -131,8 +132,8 @@ class VoucherDeletionService
             }
             if (($voucher->status === 'used' || $voucher->used_at !== null)
                 && !empty($voucher->reseller_id)
-                && \Illuminate\Support\Facades\Schema::hasTable('consignment_settlements')
-                && \Illuminate\Support\Facades\Schema::hasColumn('consignment_settlements', 'status')
+                && Schema::hasTable('consignment_settlements')
+                && Schema::hasColumn('consignment_settlements', 'status')
             ) {
                 $hasPending = \App\Models\ConsignmentSettlement::withoutGlobalScopes()
                     ->where('reseller_id', $voucher->reseller_id)
@@ -145,6 +146,9 @@ class VoucherDeletionService
                 if ($hasPending) {
                     return "Voucher konsinyasi {$voucher->code} tidak dapat dihapus karena masih ada setoran konsinyasi berstatus Menunggu Validasi untuk reseller ini.";
                 }
+            }
+            if ($voucher->status === 'used' || $voucher->used_at !== null) {
+                return "Voucher konsinyasi {$voucher->code} sudah terpakai/terjual sehingga memiliki kewajiban setor ke ISP dan tidak dapat dihapus.";
             }
         }
 
@@ -275,6 +279,10 @@ class VoucherDeletionService
                     'id' => $locked->id,
                     'code' => $locked->code,
                     'username' => $locked->username ?: $locked->code,
+                    'reseller_id' => $locked->reseller_id,
+                    'profile_id' => $locked->voucher_profile_id,
+                    'payment_method' => $locked->payment_method,
+                    'status' => $locked->status,
                     'refunded' => $refundAmount,
                 ];
 
@@ -350,6 +358,30 @@ class VoucherDeletionService
                 'refunded_count' => $refundedCount,
                 'total_refunded' => $totalRefunded,
             ]);
+
+            if (Schema::hasTable('audit_logs')) {
+                $codes = array_values(array_filter(array_map(fn ($t) => $t['code'] ?? null, $deletedTargets)));
+                $resellerIds = array_values(array_unique(array_filter(array_map(fn ($t) => $t['reseller_id'] ?? null, $deletedTargets))));
+                $paymentMethods = array_values(array_unique(array_filter(array_map(fn ($t) => $t['payment_method'] ?? null, $deletedTargets))));
+                $statuses = array_values(array_unique(array_filter(array_map(fn ($t) => $t['status'] ?? null, $deletedTargets))));
+
+                AuditLog::createLog(
+                    'Hapus Voucher',
+                    Voucher::class,
+                    [
+                        'deleted_count' => $deletedCount,
+                        'codes_sample' => array_slice($codes, 0, 25),
+                        'reseller_ids' => $resellerIds,
+                        'payment_methods' => $paymentMethods,
+                        'statuses' => $statuses,
+                    ],
+                    'deleted',
+                    ($deletedCount === 1
+                        ? "Hapus voucher {$deletedTargets[0]['code']}"
+                        : "Hapus {$deletedCount} voucher (" . implode(', ', array_slice($codes, 0, 8)) . ($deletedCount > 8 ? ', ...' : '') . ')')
+                    . ($totalRefunded > 0 ? ' | Refund saldo: Rp ' . number_format($totalRefunded, 0, ',', '.') : '')
+                );
+            }
         }
 
         $msg = $deletedCount === 1

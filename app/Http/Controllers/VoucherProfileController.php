@@ -2,10 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\Role;
+use App\Models\Voucher;
 use App\Models\VoucherProfile;
 use App\Services\RadiusService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 
 class VoucherProfileController extends Controller
@@ -271,13 +275,38 @@ class VoucherProfileController extends Controller
             return redirect()->back()->with('error', 'Profil khusus voucher gratis pelanggan tidak dapat dihapus karena digunakan oleh sistem aktivasi pelanggan.');
         }
 
-        if ($voucherProfile->vouchers()->exists()) {
-            return redirect()->back()->with('error', 'Profil Voucher ini tidak dapat dihapus karena masih digunakan oleh ' . $voucherProfile->vouchers()->count() . ' data voucher.');
+        // Cek lintas-perusahaan (withoutGlobalScopes) agar tidak pernah memicu hapus profil yang masih punya data voucher
+        $usedVoucherCount = Voucher::withoutGlobalScopes()
+            ->where('voucher_profile_id', $voucherProfile->id)
+            ->count();
+        if ($usedVoucherCount > 0) {
+            return redirect()->back()->with('error', 'Profil Voucher ini tidak dapat dihapus karena masih digunakan oleh ' . $usedVoucherCount . ' data voucher.');
+        }
+
+        if (Schema::hasTable('hotspot_voucher_orders') && DB::table('hotspot_voucher_orders')->where('voucher_profile_id', $voucherProfile->id)->exists()) {
+            return redirect()->back()->with('error', 'Profil Voucher ini tidak dapat dihapus karena masih memiliki riwayat pesanan voucher hotspot.');
         }
 
         $profileId = $voucherProfile->id;
         $profileName = $voucherProfile->name;
+        $auditSnapshot = [
+            'id' => $profileId,
+            'company_id' => $voucherProfile->company_id,
+            'name' => $profileName,
+            'price' => $voucherProfile->price,
+            'duration' => $voucherProfile->duration,
+        ];
         $voucherProfile->delete();
+
+        if (Schema::hasTable('audit_logs')) {
+            AuditLog::createLog(
+                'Hapus Profil Voucher',
+                VoucherProfile::class,
+                $auditSnapshot,
+                'deleted',
+                "Profil voucher \"{$profileName}\" (#{$profileId}) dihapus."
+            );
+        }
 
         try {
             $radius = app(RadiusService::class);

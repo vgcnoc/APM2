@@ -309,7 +309,25 @@ class Reseller extends Model
 
         // 4. Voucher Milik Reseller
         try {
-            Voucher::where('reseller_id', $this->id)->delete();
+            $vouchersToPurge = Voucher::withoutGlobalScopes()
+            ->where('reseller_id', $this->id)
+            ->get();
+
+        Voucher::withoutGlobalScopes()->where('reseller_id', $this->id)->delete();
+
+        if ($vouchersToPurge->isNotEmpty()) {
+            try {
+                $radius = app(\App\Services\RadiusService::class);
+                foreach ($vouchersToPurge as $purgedVoucher) {
+                    $uname = $purgedVoucher->username ?: $purgedVoucher->code;
+                    if ($uname && !$radius->isProtectedCustomerCredentialForVoucher($purgedVoucher, $uname)) {
+                        $radius->removeUser($uname);
+                    }
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('[Reseller::purgeConnectedData] Cleanup RADIUS gagal: ' . $e->getMessage());
+            }
+        }
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('[Reseller::purgeConnectedData] Error deleting vouchers: ' . $e->getMessage());
         }
