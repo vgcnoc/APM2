@@ -1,97 +1,198 @@
 <template>
     <AppLayout :title="source === 'instalasi' ? 'Detail Instalasi' : 'Detail Pelanggan'" :subtitle="customer.customer_code">
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
 
             <!-- Left Column -->
-            <div class="space-y-6">
+            <div class="space-y-5">
                 <!-- Profile Card -->
-                <div class="glass-card overflow-hidden animate-fade-in-up">
-                    <div class="h-28 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-700 relative">
-                        <div class="absolute -bottom-12 left-1/2 -translate-x-1/2">
-                            <div class="w-24 h-24 rounded-2xl bg-white p-1 shadow-xl shadow-indigo-500/20">
-                                <div class="w-full h-full rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-4xl font-bold text-white shadow-inner">
-                                    {{ customer.name.charAt(0).toUpperCase() }}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="pt-16 pb-6 px-6 flex flex-col items-center text-center">
-                        <h2 class="text-xl font-bold text-gray-900 mb-1">{{ customer.name }}</h2>
-                        <p class="text-xs font-mono text-indigo-600 font-bold bg-indigo-50 px-3 py-1 rounded-full mb-3">{{ customer.customer_code }}</p>
-                        <StatusBadge :status="customer.status" />
+                <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden animate-fade-in-up">
+                    <!-- Refined NOC Header Strip -->
+                    <div class="h-16 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 relative overflow-hidden">
+                        <div class="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(99,102,241,0.32),transparent_60%)]"></div>
+                        <div class="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400"></div>
                     </div>
 
-                    <div class="px-6 pb-6 space-y-4">
-                        <div class="bg-slate-50 p-4 rounded-2xl border border-slate-100 space-y-3">
-                            <div class="flex items-center justify-between text-xs py-0.5">
-                                <span class="text-slate-500 flex items-center gap-1.5 font-medium">
-                                    <span>🌐</span> Wilayah / Area:
+                    <div class="px-5 pb-5 -mt-8 relative z-10 flex flex-col items-center text-center">
+                        <div class="w-16 h-16 rounded-2xl bg-white p-1 shadow-lg ring-1 ring-slate-200/80 mb-3">
+                            <div class="w-full h-full rounded-xl bg-gradient-to-br from-indigo-600 to-slate-900 flex items-center justify-center text-2xl font-black text-white tracking-tight">
+                                {{ customer.name.charAt(0).toUpperCase() }}
+                            </div>
+                        </div>
+
+                        <h2 class="text-lg font-extrabold text-slate-900 tracking-tight leading-snug">{{ customer.name }}</h2>
+
+                        <div class="flex items-center justify-center flex-wrap gap-2 mt-2">
+                            <button
+                                type="button"
+                                @click="copyField('customer_code', customer.customer_code)"
+                                class="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 px-2.5 py-0.5 rounded-full transition-colors cursor-pointer"
+                                title="Klik untuk salin kode pelanggan"
+                            >
+                                <span>{{ customer.customer_code }}</span>
+                                <svg v-if="copiedField === 'customer_code'" class="w-3 h-3 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                <svg v-else class="w-3 h-3 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                            </button>
+                            <StatusBadge :status="customer.status" />
+                        </div>
+                    </div>
+
+                    <div class="px-5 pb-5 space-y-4">
+                        <div class="bg-slate-50/80 px-4 py-3 rounded-xl border border-slate-200/80 divide-y divide-slate-200/70">
+                            <div class="flex items-center justify-between gap-2 py-2 first:pt-0.5">
+                                <span class="text-xs text-slate-500 flex items-center gap-2 font-medium shrink-0">
+                                    <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                    <span>Wilayah / Area</span>
                                 </span>
                                 <div class="flex items-center gap-1.5">
-                                    <span class="font-bold text-indigo-700 bg-indigo-50 border border-indigo-200/80 px-2 py-0.5 rounded-md">
+                                    <span class="text-[11px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200/80 px-2 py-0.5 rounded-md">
                                         {{ customer.areaModel?.name || customer.area || 'Belum Diset' }}
                                     </span>
-                                    <button 
-                                        type="button" 
-                                        @click="openEditBookingModal" 
-                                        class="text-indigo-600 hover:text-indigo-800 p-1 hover:bg-indigo-100/60 rounded transition-colors"
+                                    <button
+                                        type="button"
+                                        @click="openEditBookingModal"
+                                        class="text-slate-500 hover:text-indigo-700 p-1 hover:bg-indigo-50 rounded-md transition-colors cursor-pointer"
                                         title="Ubah Area / Wilayah Pelanggan"
                                     >
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
                                     </button>
                                 </div>
                             </div>
-                            <InfoRow icon="📞" label="Telepon" :value="customer.phone" />
-                            <InfoRow icon="📧" label="Email" :value="customer.email || '-'" />
-                            <InfoRow icon="📍" label="Alamat" :value="customer.address" />
-                            <InfoRow icon="📦" label="Paket" :value="customer.service_status === 'free_home' ? 'Free Home (Voucher Rumahan)' : (customer.is_reseller && !customer.package ? 'Khusus Reseller Voucher (Pasang ONT)' : (customer.package?.name || 'Belum pilih'))" />
-                            <InfoRow icon="💳" label="Layanan" :value="customer.service_status === 'free_home' ? 'Free Home (Rp 0)' : (customer.service_status === 'gratis' ? 'Gratis (Rp 0)' : 'Berbayar')" />
-                            <div class="pt-3 mt-3 border-t border-slate-200 space-y-3">
-                                <InfoRow icon="📅" label="Registrasi" :value="formatDate(customer.registration_date)" />
-                                <InfoRow icon="✅" label="Aktivasi" :value="formatDate(customer.activation_date) || '-'" />
+
+                            <div class="flex items-center justify-between gap-2 py-2">
+                                <span class="text-xs text-slate-500 flex items-center gap-2 font-medium shrink-0">
+                                    <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
+                                    <span>Telepon</span>
+                                </span>
+                                <div class="flex items-center gap-1.5 min-w-0">
+                                    <span class="text-xs font-mono font-semibold text-slate-800 truncate">{{ customer.phone || '-' }}</span>
+                                    <button
+                                        v-if="customer.phone"
+                                        type="button"
+                                        @click="copyField('phone', customer.phone)"
+                                        class="text-slate-400 hover:text-indigo-600 p-0.5 rounded transition-colors cursor-pointer shrink-0"
+                                        title="Salin nomor telepon"
+                                    >
+                                        <svg v-if="copiedField === 'phone'" class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                        <svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center justify-between gap-2 py-2">
+                                <span class="text-xs text-slate-500 flex items-center gap-2 font-medium shrink-0">
+                                    <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                                    <span>Email</span>
+                                </span>
+                                <div class="flex items-center gap-1.5 min-w-0">
+                                    <span class="text-xs font-medium text-slate-800 truncate">{{ customer.email || '-' }}</span>
+                                    <button
+                                        v-if="customer.email"
+                                        type="button"
+                                        @click="copyField('email', customer.email)"
+                                        class="text-slate-400 hover:text-indigo-600 p-0.5 rounded transition-colors cursor-pointer shrink-0"
+                                        title="Salin email"
+                                    >
+                                        <svg v-if="copiedField === 'email'" class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                        <svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="flex items-start justify-between gap-3 py-2">
+                                <span class="text-xs text-slate-500 flex items-center gap-2 font-medium shrink-0 pt-0.5">
+                                    <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                    <span>Alamat</span>
+                                </span>
+                                <span class="text-xs text-slate-700 text-right leading-relaxed break-words max-w-[220px]">
+                                    {{ customer.address || '-' }}
+                                </span>
+                            </div>
+
+                            <div class="flex items-center justify-between gap-2 py-2">
+                                <span class="text-xs text-slate-500 flex items-center gap-2 font-medium shrink-0">
+                                    <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                                    <span>Paket</span>
+                                </span>
+                                <span class="text-xs font-bold text-slate-900 text-right truncate max-w-[210px]" :title="customer.package?.name || ''">
+                                    {{ customer.service_status === 'free_home' ? 'Free Home (Voucher Rumahan)' : (customer.is_reseller && !customer.package ? 'Khusus Reseller Voucher (Pasang ONT)' : (customer.package?.name || 'Belum pilih')) }}
+                                </span>
+                            </div>
+
+                            <div class="flex items-center justify-between gap-2 py-2">
+                                <span class="text-xs text-slate-500 flex items-center gap-2 font-medium shrink-0">
+                                    <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+                                    <span>Layanan</span>
+                                </span>
+                                <span
+                                    class="text-[11px] font-bold px-2 py-0.5 rounded-md border"
+                                    :class="customer.service_status === 'free_home' ? 'bg-amber-50 text-amber-800 border-amber-200' : (customer.service_status === 'gratis' ? 'bg-purple-50 text-purple-800 border-purple-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200')"
+                                >
+                                    {{ customer.service_status === 'free_home' ? 'Free Home (Rp 0)' : (customer.service_status === 'gratis' ? 'Gratis (Rp 0)' : 'Berbayar') }}
+                                </span>
+                            </div>
+
+                            <div class="flex items-center justify-between gap-2 py-2">
+                                <span class="text-xs text-slate-500 flex items-center gap-2 font-medium shrink-0">
+                                    <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                    <span>Registrasi</span>
+                                </span>
+                                <span class="text-xs font-medium text-slate-700 tabular-nums">{{ formatDate(customer.registration_date) }}</span>
+                            </div>
+
+                            <div class="flex items-center justify-between gap-2 py-2 last:pb-0.5">
+                                <span class="text-xs text-slate-500 flex items-center gap-2 font-medium shrink-0">
+                                    <svg class="w-3.5 h-3.5 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                    <span>Aktivasi</span>
+                                </span>
+                                <span class="text-xs font-semibold text-slate-800 tabular-nums">{{ formatDate(customer.activation_date) || '-' }}</span>
                             </div>
                         </div>
 
                         <!-- Quick Action: Kirim Link Portal Client Area, WiFi, Hotspot & Layanan via WA -->
-                        <div class="pt-1">
+                        <div>
                             <button
                                 type="button"
                                 @click="openCustomerWaModal()"
-                                class="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
+                                class="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm hover:shadow transition-all flex items-center justify-center gap-2 cursor-pointer"
                             >
                                 <svg class="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5.016L2 22l5.156-1.359c1.469.797 3.125 1.219 4.875 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.109c-.25.703-1.438 1.344-1.984 1.422-.5.078-1.156.109-1.859-.109-.438-.141-1-.328-1.719-.641-3.031-1.313-5.016-4.375-5.172-4.578-.156-.203-1.234-1.641-1.234-3.125 0-1.484.781-2.219 1.063-2.516.281-.297.609-.375.813-.375.203 0 .406.016.578.016.188 0 .438-.078.688.516.25.609.859 2.094.938 2.25.078.156.125.344.031.547-.094.203-.156.344-.313.516-.156.172-.313.391-.453.516-.156.141-.313.297-.141.594.172.297.781 1.281 1.672 2.078 1.156 1.031 2.125 1.344 2.422 1.5.297.156.469.125.641-.078.172-.203.75-.875.953-1.172.203-.297.406-.25.672-.156.266.094 1.703.813 2 .953.297.141.5.219.578.344.078.125.078.734-.172 1.438z"/></svg>
-                                <span>Kirim Portal & Info Layanan via WA</span>
+                                <span>Kirim Portal &amp; Info Layanan via WA</span>
                             </button>
                         </div>
 
-                        <div v-if="canEditProfile" class="flex flex-col gap-2 pt-1">
-                            <Link :href="`/customers/${customer.id}/edit`" class="btn-primary w-full justify-center py-2.5 text-sm shadow-md hover:shadow-lg transition-all">
-                                Edit Profil
+                        <div v-if="canEditProfile" class="flex flex-col gap-2">
+                            <Link :href="`/customers/${customer.id}/edit`" class="w-full py-2.5 px-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center justify-center gap-2">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                                <span>Edit Profil Pelanggan</span>
                             </Link>
 
                             <!-- Quick Action: Lapor Gangguan PGS & PGK -->
                             <div v-if="hasShowModule('tickets')" class="grid grid-cols-2 gap-2">
-                                <Link :href="`/pgs?create=1&customer_id=${customer.id}`" class="py-2 px-3 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-2xs">
-                                    <span>🛠️</span> Lapor PGS
+                                <Link :href="`/pgs?create=1&customer_id=${customer.id}`" class="py-2 px-3 bg-blue-50/80 hover:bg-blue-100/80 text-blue-700 border border-blue-200/80 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                    <span>Lapor PGS</span>
                                 </Link>
-                                <Link :href="`/pgk?create=1&customer_id=${customer.id}`" class="py-2 px-3 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-2xs">
-                                    <span>⚡</span> Tiket PGK
+                                <Link :href="`/pgk?create=1&customer_id=${customer.id}`" class="py-2 px-3 bg-sky-50/80 hover:bg-sky-100/80 text-sky-700 border border-sky-200/80 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                                    <span>Tiket PGK</span>
                                 </Link>
                             </div>
 
-                            <button v-if="!customer.user_id" @click="openAccountModal" class="btn-primary w-full justify-center py-2.5 text-sm shadow-md hover:shadow-lg transition-all bg-indigo-600 hover:bg-indigo-700 text-white">
-                                + Buat Akun Client Area
+                            <button v-if="!customer.user_id" @click="openAccountModal" class="w-full py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                                <span>Buat Akun Client Area</span>
                             </button>
                             <div v-else class="flex flex-col gap-2">
-                                <div class="text-center py-2 px-3 bg-green-50 text-green-700 border border-green-200 rounded-lg text-xs font-bold flex flex-col items-center justify-center gap-1">
-                                    <div class="flex items-center gap-2">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                                        Memiliki Akun Login
+                                <div class="py-2.5 px-3 bg-emerald-50/80 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold flex flex-col items-center justify-center gap-0.5 text-center">
+                                    <div class="flex items-center gap-1.5 font-bold">
+                                        <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                        <span>Akun Client Area Aktif</span>
                                     </div>
-                                    <span class="text-[10px] font-normal text-green-600 block mt-1 break-all" v-if="customer.user">Email Login: {{ customer.user.email }}</span>
+                                    <span class="text-[11px] font-mono text-emerald-700 break-all" v-if="customer.user">{{ customer.user.email }}</span>
                                 </div>
-                                <button @click="openResetPasswordModal()" class="text-xs w-full py-2 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 font-semibold shadow-sm transition-all">
-                                    🔑 Ubah Password Akun
+                                <button @click="openResetPasswordModal()" class="text-xs w-full py-2 px-3 bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 font-semibold shadow-2xs transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+                                    <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+                                    <span>Ubah Password Akun</span>
                                 </button>
                             </div>
 
@@ -113,64 +214,79 @@
                 </div>
 
             <!-- Network Path -->
-            <div v-if="customer.ont" class="glass-card overflow-hidden mt-6 animate-fade-in-up border border-indigo-100">
-                <div class="bg-gradient-to-r from-indigo-50 to-blue-50/30 p-5 border-b border-indigo-100 flex items-center justify-between">
-                    <h3 class="text-sm font-bold text-indigo-900 flex items-center gap-2 uppercase tracking-wider">
-                        <span class="bg-indigo-100 text-indigo-600 p-1.5 rounded-lg shadow-sm">🔗</span> Network Path
+            <div v-if="customer.ont" class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden animate-fade-in-up">
+                <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+                    <h3 class="text-xs font-bold flex items-center gap-2 uppercase tracking-wider">
+                        <span class="w-6 h-6 rounded-lg bg-indigo-500/20 text-indigo-300 flex items-center justify-center">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+                        </span>
+                        <span>Network Path</span>
                     </h3>
-                    <Link :href="`/network-topology?area_id=${customer.area_id}`" class="text-[10px] font-bold text-indigo-700 bg-white border border-indigo-200 hover:border-indigo-400 hover:text-indigo-900 px-3 py-1.5 rounded-lg shadow-sm transition-all">
-                        LIHAT MAP
+                    <Link :href="`/network-topology?area_id=${customer.area_id}`" class="text-[10px] font-bold text-slate-200 hover:text-white bg-white/10 hover:bg-white/20 border border-white/15 px-2.5 py-1 rounded-lg transition-all uppercase tracking-wider">
+                        Lihat Map
                     </Link>
                 </div>
-                <div class="p-6 bg-slate-50/50">
-                    <div class="flex flex-col gap-3 relative ml-2">
-                        <div class="absolute left-[7px] top-4 bottom-4 w-[2px] bg-gradient-to-b from-slate-200 via-indigo-200 to-blue-300 rounded-full"></div>
+                <div class="p-4 bg-slate-50/60">
+                    <div class="flex flex-col gap-2.5 relative ml-2">
+                        <div class="absolute left-[7px] top-4 bottom-4 w-[2px] bg-gradient-to-b from-slate-300 via-indigo-300 to-blue-400 rounded-full"></div>
                         
-                        <div class="flex items-center gap-4 relative z-10 group">
-                            <div class="w-4 h-4 rounded-full border-[3px] border-white shadow-md flex items-center justify-center bg-slate-400 group-hover:scale-125 transition-transform"></div>
-                            <div class="flex flex-col bg-white px-3 py-2 rounded-xl border border-slate-200 shadow-sm w-full group-hover:border-slate-300 transition-colors">
+                        <div class="flex items-center gap-3.5 relative z-10 group">
+                            <div class="w-4 h-4 rounded-full border-[3px] border-white shadow-sm flex items-center justify-center bg-slate-400 group-hover:scale-110 transition-transform"></div>
+                            <div class="flex flex-col bg-white px-3 py-2 rounded-xl border border-slate-200/90 shadow-2xs w-full">
                                 <span class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">SERVER / AREA</span>
-                                <span class="text-xs font-bold text-slate-700">{{ customer.area || 'Unknown Area' }}</span>
+                                <span class="text-xs font-bold text-slate-800">{{ customer.area || customer.areaModel?.name || 'Unknown Area' }}</span>
                             </div>
                         </div>
                         
-                        <div v-if="customer.ont?.odp?.odc?.olt" class="flex items-center gap-4 relative z-10 group">
-                            <div class="w-4 h-4 rounded-full border-[3px] border-white shadow-md flex items-center justify-center bg-indigo-500 group-hover:scale-125 transition-transform"></div>
-                            <div class="flex flex-col bg-white px-3 py-2 rounded-xl border border-indigo-100 shadow-sm w-full group-hover:border-indigo-300 transition-colors">
-                                <span class="text-[9px] font-bold text-indigo-400 uppercase tracking-widest">OLT</span>
-                                <span class="text-xs font-bold text-indigo-900">{{ customer.ont?.odp.odc.olt.name }}</span>
+                        <div v-if="customer.ont?.odp?.odc?.olt" class="flex items-center gap-3.5 relative z-10 group">
+                            <div class="w-4 h-4 rounded-full border-[3px] border-white shadow-sm flex items-center justify-center bg-indigo-500 group-hover:scale-110 transition-transform"></div>
+                            <div class="flex flex-col bg-white px-3 py-2 rounded-xl border border-indigo-200/70 shadow-2xs w-full">
+                                <span class="text-[9px] font-bold text-indigo-500 uppercase tracking-widest">OLT</span>
+                                <span class="text-xs font-bold text-slate-900">{{ customer.ont?.odp.odc.olt.name }}</span>
                             </div>
                         </div>
                         
-                        <div v-if="customer.ont?.odp?.odc?.pon" class="flex items-center gap-4 relative z-10 group">
-                            <div class="w-4 h-4 rounded-full border-[3px] border-white shadow-md flex items-center justify-center bg-purple-500 group-hover:scale-125 transition-transform"></div>
-                            <div class="flex flex-col bg-white px-3 py-2 rounded-xl border border-purple-100 shadow-sm w-full group-hover:border-purple-300 transition-colors">
-                                <span class="text-[9px] font-bold text-purple-400 uppercase tracking-widest">PON PORT {{ customer.ont?.odp.odc.pon.port_number }}</span>
-                                <span class="text-xs font-bold text-purple-900">{{ customer.ont?.odp.odc.pon.name || `PON ${customer.ont?.odp.odc.pon.port_number}` }}</span>
+                        <div v-if="customer.ont?.odp?.odc?.pon" class="flex items-center gap-3.5 relative z-10 group">
+                            <div class="w-4 h-4 rounded-full border-[3px] border-white shadow-sm flex items-center justify-center bg-purple-500 group-hover:scale-110 transition-transform"></div>
+                            <div class="flex flex-col bg-white px-3 py-2 rounded-xl border border-purple-200/70 shadow-2xs w-full">
+                                <span class="text-[9px] font-bold text-purple-500 uppercase tracking-widest">PON PORT {{ customer.ont?.odp.odc.pon.port_number }}</span>
+                                <span class="text-xs font-bold text-slate-900">{{ customer.ont?.odp.odc.pon.name || `PON ${customer.ont?.odp.odc.pon.port_number}` }}</span>
                             </div>
                         </div>
                         
-                        <div v-if="customer.ont?.odp?.odc" class="flex items-center gap-4 relative z-10 group">
-                            <div class="w-4 h-4 rounded-full border-[3px] border-white shadow-md flex items-center justify-center bg-orange-500 group-hover:scale-125 transition-transform"></div>
-                            <div class="flex flex-col bg-white px-3 py-2 rounded-xl border border-orange-100 shadow-sm w-full group-hover:border-orange-300 transition-colors">
-                                <span class="text-[9px] font-bold text-orange-400 uppercase tracking-widest">ODC</span>
-                                <span class="text-xs font-bold text-orange-900">{{ customer.ont?.odp.odc.name }}</span>
+                        <div v-if="customer.ont?.odp?.odc" class="flex items-center gap-3.5 relative z-10 group">
+                            <div class="w-4 h-4 rounded-full border-[3px] border-white shadow-sm flex items-center justify-center bg-amber-500 group-hover:scale-110 transition-transform"></div>
+                            <div class="flex flex-col bg-white px-3 py-2 rounded-xl border border-amber-200/70 shadow-2xs w-full">
+                                <span class="text-[9px] font-bold text-amber-600 uppercase tracking-widest">ODC</span>
+                                <span class="text-xs font-bold text-slate-900">{{ customer.ont?.odp.odc.name }}</span>
                             </div>
                         </div>
                         
-                        <div v-if="customer.ont?.odp" class="flex items-center gap-4 relative z-10 group">
-                            <div class="w-4 h-4 rounded-full border-[3px] border-white shadow-md flex items-center justify-center bg-sky-500 group-hover:scale-125 transition-transform"></div>
-                            <div class="flex flex-col bg-white px-3 py-2 rounded-xl border border-sky-100 shadow-sm w-full group-hover:border-sky-300 transition-colors">
-                                <span class="text-[9px] font-bold text-sky-400 uppercase tracking-widest">ODP</span>
-                                <span class="text-xs font-bold text-sky-900">{{ customer.ont?.odp.name }}</span>
+                        <div v-if="customer.ont?.odp" class="flex items-center gap-3.5 relative z-10 group">
+                            <div class="w-4 h-4 rounded-full border-[3px] border-white shadow-sm flex items-center justify-center bg-sky-500 group-hover:scale-110 transition-transform"></div>
+                            <div class="flex flex-col bg-white px-3 py-2 rounded-xl border border-sky-200/70 shadow-2xs w-full">
+                                <span class="text-[9px] font-bold text-sky-600 uppercase tracking-widest">ODP</span>
+                                <span class="text-xs font-bold text-slate-900">{{ customer.ont?.odp.name }}</span>
                             </div>
                         </div>
                         
-                        <div class="flex items-center gap-4 relative z-10 group">
-                            <div class="w-5 h-5 rounded-full border-[3px] border-white shadow-md flex items-center justify-center bg-blue-500 -ml-0.5 group-hover:scale-110 transition-transform"></div>
-                            <div class="flex flex-col bg-blue-50 px-3 py-2 rounded-xl border border-blue-200 shadow-sm w-full group-hover:border-blue-400 transition-colors">
-                                <span class="text-[9px] font-bold text-blue-500 uppercase tracking-widest">PORT ONT</span>
-                                <span class="text-xs font-bold text-blue-900">Port {{ customer.ont?.port_number }} ({{ customer.ont?.serial_number }})</span>
+                        <div class="flex items-center gap-3.5 relative z-10 group">
+                            <div class="w-4 h-4 rounded-full border-[3px] border-white shadow-sm flex items-center justify-center bg-emerald-500 group-hover:scale-110 transition-transform"></div>
+                            <div class="flex items-center justify-between gap-2 bg-slate-900 text-white px-3 py-2 rounded-xl shadow-sm w-full">
+                                <div class="min-w-0">
+                                    <span class="text-[9px] font-bold text-emerald-400 uppercase tracking-widest block">PORT ONT</span>
+                                    <span class="text-xs font-mono font-bold truncate block">Port {{ customer.ont?.port_number }} &middot; {{ customer.ont?.serial_number || '-' }}</span>
+                                </div>
+                                <button
+                                    v-if="customer.ont?.serial_number"
+                                    type="button"
+                                    @click="copyField('ont_sn', customer.ont.serial_number)"
+                                    class="text-slate-400 hover:text-white p-1 rounded transition-colors shrink-0 cursor-pointer"
+                                    title="Salin Serial Number ONT"
+                                >
+                                    <svg v-if="copiedField === 'ont_sn'" class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    <svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -181,23 +297,51 @@
             </div>
 
         <!-- Right Column -->
-            <div class="lg:col-span-2 space-y-6">
+            <div class="lg:col-span-2 space-y-5">
                 <!-- Tabs Navigation -->
-                <div v-if="source !== 'instalasi' && !isLaporanPasang" class="flex flex-wrap gap-1 bg-white p-1 rounded-xl shadow-sm border border-gray-100">
-                    <button @click="activeTab = 'booking'" :class="activeTab === 'booking' ? 'bg-blue-50 text-blue-600 shadow-sm ring-1 ring-blue-100' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'" class="flex-1 py-2 px-3 text-xs sm:text-sm font-bold rounded-lg transition-all flex items-center justify-center gap-2">
-                        📋 Booking & Survey
+                <div v-if="source !== 'instalasi' && !isLaporanPasang" class="grid grid-cols-1 sm:grid-cols-3 gap-1.5 bg-white p-1.5 rounded-2xl shadow-sm border border-slate-200/90">
+                    <button
+                        type="button"
+                        @click="activeTab = 'booking'"
+                        :class="activeTab === 'booking' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
+                        class="py-2.5 px-3.5 text-xs sm:text-[13px] font-bold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                        <span :class="activeTab === 'booking' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'" class="w-5 h-5 rounded-md text-[10px] font-extrabold inline-flex items-center justify-center">1</span>
+                        <span>Booking &amp; Survey</span>
                     </button>
-                    <button v-if="customer.status !== 'booking' && customer.status !== 'survey'" @click="activeTab = 'installation'" :class="activeTab === 'installation' ? 'bg-emerald-50 text-emerald-600 shadow-sm ring-1 ring-emerald-100' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'" class="flex-1 py-2 px-3 text-xs sm:text-sm font-bold rounded-lg transition-all flex items-center justify-center gap-2">
-                        🚀 Instalasi
+                    <button
+                        v-if="customer.status !== 'booking' && customer.status !== 'survey'"
+                        type="button"
+                        @click="activeTab = 'installation'"
+                        :class="activeTab === 'installation' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
+                        class="py-2.5 px-3.5 text-xs sm:text-[13px] font-bold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                        <span :class="activeTab === 'installation' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'" class="w-5 h-5 rounded-md text-[10px] font-extrabold inline-flex items-center justify-center">2</span>
+                        <span>Instalasi</span>
                     </button>
-                    <button v-if="isAudit || ['active', 'suspended', 'stop_sementara', 'stop_permanen', 'terminated'].includes(customer.status)" @click="activeTab = 'audit'" :class="activeTab === 'audit' ? 'bg-purple-50 text-purple-600 shadow-sm ring-1 ring-purple-100' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'" class="flex-1 py-2 px-3 text-xs sm:text-sm font-bold rounded-lg transition-all flex items-center justify-center gap-2">
-                        ✅ {{ (customer.is_audited || customer.status !== 'installing') && source !== 'instalasi' ? 'Aktivasi Layanan' : 'Audit Instalasi' }}
+                    <button
+                        v-if="isAudit || ['active', 'suspended', 'stop_sementara', 'stop_permanen', 'terminated'].includes(customer.status)"
+                        type="button"
+                        @click="activeTab = 'audit'"
+                        :class="activeTab === 'audit' ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-500/20' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
+                        class="py-2.5 px-3.5 text-xs sm:text-[13px] font-bold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                        <svg class="w-4 h-4 shrink-0" :class="activeTab === 'audit' ? 'text-emerald-300' : 'text-emerald-600'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <span>{{ (customer.is_audited || customer.status !== 'installing') && source !== 'instalasi' ? 'Aktivasi Layanan' : 'Audit Instalasi' }}</span>
                     </button>
                 </div>
                 
                 <!-- Survey & Booking Info Section -->
-                <div v-show="source !== 'instalasi' && activeTab === 'booking'" class="glass-card p-6 animate-fade-in-up">
-                    <h3 class="text-lg font-semibold text-gray-900 mb-4">📋 Data Booking & Survey</h3>
+                <div v-show="source !== 'instalasi' && activeTab === 'booking'" class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 animate-fade-in-up">
+                    <div class="flex items-center gap-2.5 pb-4 mb-5 border-b border-slate-100">
+                        <span class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                        </span>
+                        <div>
+                            <h3 class="text-base font-bold text-slate-900">Data Booking &amp; Survey</h3>
+                            <p class="text-[11px] text-slate-500">Informasi pendaftaran awal, penjadwalan teknisi &amp; hasil kelayakan survey</p>
+                        </div>
+                    </div>
                     
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                         <!-- 1. INFO LOKASI BOOKING -->
@@ -287,7 +431,7 @@
                             <div class="flex gap-4 overflow-x-auto pb-2">
                                 <div v-for="(photo, idx) in customer.surveys[0].photos" :key="idx" class="shrink-0 group relative">
                                     <img :src="`/storage/${photo.path}`" class="h-32 w-32 object-cover rounded-lg border border-gray-200 cursor-pointer hover:border-blue-500 transition-colors" @click="openImage(`/storage/${photo.path}`, photo.label)" />
-                                    <div class="absolute bottom-0 left-0 right-0 bg-black/60 p-1 rounded-b-lg text-[10px] text-center text-gray-900 truncate pointer-events-none">
+                                    <div class="absolute bottom-0 left-0 right-0 bg-black/70 p-1 rounded-b-lg text-[10px] text-center text-white font-medium truncate pointer-events-none">
                                         {{ photo.label }}
                                     </div>
                                 </div>
@@ -297,28 +441,35 @@
                 </div>
 
                 <!-- Konfigurasi Layanan & ONT Section -->
-                <div v-show="activeTab === 'audit' && (['active', 'suspended', 'stop_sementara', 'stop_permanen', 'terminated'].includes(customer.status) || isAudit) && source !== 'instalasi'" class="glass-card p-6 mt-6 animate-fade-in-up border border-indigo-100 shadow-md">
-                    <div class="flex items-center justify-between mb-6">
-                        <h3 class="text-lg font-bold text-gray-900 flex items-center gap-2">
-                            <span class="bg-indigo-100 text-indigo-600 p-2 rounded-lg">⚙️</span>
-                            Konfigurasi Layanan & ONT
-                        </h3>
-                        <div class="flex items-center gap-2">
+                <!-- Konfigurasi Layanan & ONT Section -->
+                <div v-show="activeTab === 'audit' && (['active', 'suspended', 'stop_sementara', 'stop_permanen', 'terminated'].includes(customer.status) || isAudit) && source !== 'instalasi'" class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden animate-fade-in-up">
+                    <!-- Header -->
+                    <div class="px-6 py-4 bg-slate-50/80 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <span class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-xs shrink-0">
+                                <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                            </span>
+                            <div>
+                                <h3 class="text-base font-extrabold text-slate-900 tracking-tight">Konfigurasi Layanan &amp; ONT</h3>
+                                <p class="text-[11px] text-slate-500">Ringkasan paket aktif, billing &amp; kredensial perangkat pelanggan</p>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
                             <!-- Pelunasan PSB jika belum lunas -->
                             <button 
                                 v-if="customer.psb_payment_status === 'unpaid'" 
                                 type="button" 
                                 @click="openConfirmPsbModal" 
-                                class="text-xs font-bold px-3 py-2 rounded-lg transition-all bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 shadow-sm flex items-center gap-1.5 cursor-pointer"
+                                class="text-xs font-bold px-3 py-1.5 rounded-xl transition-all bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 shadow-2xs flex items-center gap-1.5 cursor-pointer"
                                 title="Konfirmasi Pelunasan Biaya Pasang Baru (PSB)"
                             >
-                                <svg class="w-4 h-4 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                <svg class="w-3.5 h-3.5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
                                 <span>Pelunasan PSB</span>
                             </button>
                             <button
                                 type="button"
                                 @click="openCustomerWaModal()"
-                                class="text-xs font-bold px-3.5 py-2 rounded-lg transition-all bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center gap-1.5 cursor-pointer"
+                                class="text-xs font-bold px-3 py-1.5 rounded-xl transition-all bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs flex items-center gap-1.5 cursor-pointer"
                                 title="Kirim Link Portal Client Area, WiFi, Hotspot Gratis & info lainnya via WhatsApp"
                             >
                                 <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5.016L2 22l5.156-1.359c1.469.797 3.125 1.219 4.875 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.109c-.25.703-1.438 1.344-1.984 1.422-.5.078-1.156.109-1.859-.109-.438-.141-1-.328-1.719-.641-3.031-1.313-5.016-4.375-5.172-4.578-.156-.203-1.234-1.641-1.234-3.125 0-1.484.781-2.219 1.063-2.516.281-.297.609-.375.813-.375.203 0 .406.016.578.016.188 0 .438-.078.688.516.25.609.859 2.094.938 2.25.078.156.125.344.031.547-.094.203-.156.344-.313.516-.156.172-.313.391-.453.516-.156.141-.313.297-.141.594.172.297.781 1.281 1.672 2.078 1.156 1.031 2.125 1.344 2.422 1.5.297.156.469.125.641-.078.172-.203.75-.875.953-1.172.203-.297.406-.25.672-.156.266.094 1.703.813 2 .953.297.141.5.219.578.344.078.125.078.734-.172 1.438z"/></svg>
@@ -327,156 +478,273 @@
                             <a 
                                 :href="`/customers/${customer.id}/print-psb`" 
                                 target="_blank"
-                                class="text-xs font-bold px-3.5 py-2 rounded-lg transition-all bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 shadow-sm flex items-center gap-1.5 cursor-pointer"
+                                class="text-xs font-bold px-3 py-1.5 rounded-xl transition-all bg-white text-slate-700 hover:bg-slate-100 border border-slate-200 shadow-2xs flex items-center gap-1.5 cursor-pointer"
                                 title="Cetak / Buka Invoice Pasang Baru (PSB)"
                             >
-                                <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                                <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                                 <span>Invoice PSB</span>
                             </a>
-                            <button type="button" @click="openEditActivationModal" class="text-xs font-bold px-4 py-2 rounded-lg transition-all bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 shadow-sm flex items-center gap-2">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-                                Edit Aktivasi & Layanan
+                            <button type="button" @click="openEditActivationModal" class="text-xs font-bold px-3.5 py-1.5 rounded-xl transition-all bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs flex items-center gap-1.5 cursor-pointer">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                                <span>Edit Aktivasi &amp; Layanan</span>
                             </button>
                         </div>
                     </div>
 
-                    <!-- Ringkasan Status Layanan & Tagihan -->
-                    <div class="grid grid-cols-1 sm:grid-cols-5 gap-4 p-4 mb-5 bg-white rounded-xl border border-indigo-100 shadow-sm">
-                        <div>
-                            <span class="text-[10px] text-gray-500 uppercase font-bold block mb-1">Tanggal Aktivasi</span>
-                            <span class="text-sm font-bold text-gray-900">{{ formatDate(customer.activation_date) }}</span>
-                        </div>
-                        <div>
-                            <span class="text-[10px] text-gray-500 uppercase font-bold block mb-1">Status Layanan</span>
-                            <span class="text-xs font-bold px-2.5 py-1 rounded-full inline-block" :class="customer.service_status === 'free_home' ? 'bg-amber-100 text-amber-800' : (customer.service_status === 'gratis' ? 'bg-purple-100 text-purple-800' : 'bg-emerald-100 text-emerald-800')">
-                                {{ customer.service_status === 'free_home' ? 'Free Home (Rp 0)' : (customer.service_status === 'gratis' ? 'Gratis (Rp 0)' : 'Berbayar') }}
-                            </span>
-                        </div>
-                        <div>
-                            <span class="text-[10px] text-gray-500 uppercase font-bold block mb-1">Jenis Tagihan</span>
-                            <span class="text-sm font-bold text-indigo-700">{{ customer.billing_type === 'pascabayar' ? 'Pasca Bayar' : 'Prabayar' }}</span>
-                        </div>
-                        <div>
-                            <span class="text-[10px] text-gray-500 uppercase font-bold block mb-1">Paket Internet</span>
-                            <span class="text-sm font-bold text-gray-900">{{ customer.service_status === 'free_home' ? 'Free Home (Voucher Rumahan)' : (customer.is_reseller && !customer.package ? 'Khusus Reseller Voucher (Pasang ONT)' : (customer.package?.name || '-')) }}</span>
-                        </div>
-                        <div>
-                            <span class="text-[10px] text-gray-500 uppercase font-bold block mb-1">Biaya Pasang (PSB)</span>
-                            <span class="text-xs font-bold px-2 py-0.5 rounded-full inline-block"
-                                :class="customer.psb_payment_status === 'unpaid' ? 'bg-rose-100 text-rose-800 border border-rose-200' : (customer.psb_payment_status === 'free' || !customer.installation_fee ? 'bg-slate-100 text-slate-700 border border-slate-200' : 'bg-emerald-100 text-emerald-800 border border-emerald-200')">
-                                {{ customer.psb_payment_status === 'unpaid' ? 'Rp ' + Number(customer.installation_fee || 0).toLocaleString('id-ID') + ' (Belum Lunas)' : (customer.psb_payment_status === 'free' || !customer.installation_fee ? 'Bebas Biaya' : 'Rp ' + Number(customer.installation_fee || 0).toLocaleString('id-ID') + ' (Lunas)') }}
-                            </span>
-                        </div>
-                    </div>
-
-                    <div class="bg-gray-50 p-5 rounded-xl border border-gray-200">
-                        <!-- Kredensial WiFi Pelanggan (SSID & Sandi HP / Perangkat) -->
-                        <div class="mb-5 p-4 rounded-xl bg-emerald-50/70 border border-emerald-200">
-                            <div class="flex items-center justify-between mb-2.5">
-                                <span class="text-xs font-bold text-emerald-950 uppercase tracking-wider flex items-center gap-1.5">
-                                    <span>📶</span> WiFi Pelanggan (SSID & Sandi HP / Perangkat)
+                    <div class="p-6 space-y-5">
+                        <!-- Ringkasan Status Layanan & Tagihan -->
+                        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                            <div class="bg-slate-50/80 border border-slate-200/80 rounded-xl px-3.5 py-3">
+                                <span class="text-[10px] text-slate-400 uppercase font-bold tracking-wider block mb-1">Tanggal Aktivasi</span>
+                                <span class="text-xs font-bold text-slate-900 tabular-nums">{{ formatDate(customer.activation_date) }}</span>
+                            </div>
+                            <div class="bg-slate-50/80 border border-slate-200/80 rounded-xl px-3.5 py-3">
+                                <span class="text-[10px] text-slate-400 uppercase font-bold tracking-wider block mb-1">Status Layanan</span>
+                                <span class="text-[11px] font-bold px-2 py-0.5 rounded-md inline-block border" :class="customer.service_status === 'free_home' ? 'bg-amber-50 text-amber-800 border-amber-200' : (customer.service_status === 'gratis' ? 'bg-purple-50 text-purple-800 border-purple-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200')">
+                                    {{ customer.service_status === 'free_home' ? 'Free Home (Rp 0)' : (customer.service_status === 'gratis' ? 'Gratis (Rp 0)' : 'Berbayar') }}
                                 </span>
-                                <span class="text-[10px] text-emerald-700 font-semibold px-2 py-0.5 bg-emerald-100/70 rounded-full">Koneksi WiFi Lokal</span>
                             </div>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div>
-                                    <label class="block text-[11px] font-semibold text-emerald-900 mb-1">Nama WiFi (SSID)</label>
-                                    <input :value="customer.ont?.wifi_ssid || customer.wifi_ssid || '-'" type="text" class="w-full border rounded-lg px-3 py-2 bg-white border-emerald-200 text-gray-800 font-bold text-sm" readonly />
-                                </div>
-                                <div>
-                                    <label class="block text-[11px] font-semibold text-emerald-900 mb-1">Password / Sandi WiFi</label>
-                                    <input :value="customer.ont?.wifi_password || customer.wifi_password || '-'" type="text" class="w-full border rounded-lg px-3 py-2 bg-white border-emerald-200 text-gray-800 font-mono font-bold text-sm" readonly />
-                                </div>
+                            <div class="bg-slate-50/80 border border-slate-200/80 rounded-xl px-3.5 py-3">
+                                <span class="text-[10px] text-slate-400 uppercase font-bold tracking-wider block mb-1">Jenis Tagihan</span>
+                                <span class="text-xs font-bold text-indigo-700">{{ customer.billing_type === 'pascabayar' ? 'Pasca Bayar' : 'Prabayar' }}</span>
                             </div>
-                        </div>
-
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-5">
-                            <div>
-                                <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">
-                                    {{ (customer.ont?.access_mode === 'HOTSPOT/MEMBER' || customer.ont?.access_mode === 'HOTSPOT' || customer.ont?.access_mode === 'MEMBER') ? 'Member / Hotspot Username' : 'Akun Dial-up PPPoE ONT (WAN)' }}
-                                </label>
-                                <input :value="customer.ont?.pppoe_user || customer.ont?.hotspot_user || customer.pppoe_username || '-'" type="text" class="w-full border rounded-lg px-4 py-2.5 bg-gray-100 border-gray-200 text-gray-700 font-medium" readonly />
+                            <div class="bg-slate-50/80 border border-slate-200/80 rounded-xl px-3.5 py-3">
+                                <span class="text-[10px] text-slate-400 uppercase font-bold tracking-wider block mb-1">Paket Internet</span>
+                                <span class="text-xs font-bold text-slate-900 leading-snug block">{{ customer.service_status === 'free_home' ? 'Free Home (Voucher Rumahan)' : (customer.is_reseller && !customer.package ? 'Khusus Reseller Voucher (Pasang ONT)' : (customer.package?.name || '-')) }}</span>
                             </div>
-                            <div>
-                                <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">
-                                    {{ (customer.ont?.access_mode === 'HOTSPOT/MEMBER' || customer.ont?.access_mode === 'HOTSPOT' || customer.ont?.access_mode === 'MEMBER') ? 'Member / Hotspot Password' : 'PPPoE / Member Password' }}
-                                </label>
-                                <input :value="customer.ont?.pppoe_password || customer.ont?.hotspot_password || customer.pppoe_password || '-'" type="text" class="w-full border rounded-lg px-4 py-2.5 bg-gray-100 border-gray-200 text-gray-700 font-medium" readonly />
-                            </div>
-                        </div>
-
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-5">
-                            <div>
-                                <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Mode Akses</label>
-                                <input :value="customer.ont?.access_mode || 'PPPOE'" type="text" class="w-full border rounded-lg px-4 py-2.5 bg-gray-100 border-gray-200 text-gray-700 font-medium" readonly />
-                            </div>
-                            
-                            <div>
-                                <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">VLAN Mode & ID</label>
-                                <input :value="(customer.ont?.vlan_mode || customer.ont?.vlan_id || customer.ont?.hotspot_vlan_id) ? `${customer.ont?.vlan_mode ? customer.ont.vlan_mode + ' ' : ''}${ (customer.ont?.vlan_id || customer.ont?.hotspot_vlan_id) ? '(ID: ' + (customer.ont?.vlan_id || customer.ont?.hotspot_vlan_id) + ')' : '' }`.trim() : '-'" type="text" class="w-full border rounded-lg px-4 py-2.5 bg-gray-100 border-gray-200 text-gray-700 font-medium" readonly />
-                            </div>
-                        </div>
-                        
-                        <div class="pt-4 border-t border-gray-200 grid grid-cols-1 md:grid-cols-3 gap-5">
-                            <div>
-                                <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">IP Login ONT</label>
-                                <input :value="customer.ont?.ip_login || '192.168.1.1'" type="text" class="w-full border rounded-lg px-4 py-2 bg-gray-100 border-gray-200 text-gray-700 text-sm" readonly />
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">User ONT</label>
-                                <input :value="customer.ont?.login_user || 'admin'" type="text" class="w-full border rounded-lg px-4 py-2 bg-gray-100 border-gray-200 text-gray-700 text-sm" readonly />
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Pass ONT</label>
-                                <input :value="customer.ont?.login_password || 'admin'" type="text" class="w-full border rounded-lg px-4 py-2 bg-gray-100 border-gray-200 text-gray-700 text-sm" readonly />
-                            </div>
-                        </div>
-
-                        <div v-if="customer.ont?.free_hotspot" class="mt-5 p-4 bg-amber-50 rounded-xl border border-amber-200">
-                            <div class="flex items-center justify-between gap-2 flex-wrap mb-4">
-                                <span class="text-sm font-bold text-amber-900 uppercase tracking-wider flex items-center gap-2">
-                                    <span class="bg-amber-200 p-1 rounded-md text-amber-700">🎁</span>
-                                    Gratis 1 User Hotspot Aktif
+                            <div class="bg-slate-50/80 border border-slate-200/80 rounded-xl px-3.5 py-3 col-span-2 sm:col-span-1">
+                                <span class="text-[10px] text-slate-400 uppercase font-bold tracking-wider block mb-1">Biaya Pasang (PSB)</span>
+                                <span class="text-[11px] font-bold px-2 py-0.5 rounded-md inline-block border tabular-nums"
+                                    :class="customer.psb_payment_status === 'unpaid' ? 'bg-rose-50 text-rose-700 border-rose-200' : (customer.psb_payment_status === 'free' || !customer.installation_fee ? 'bg-slate-100 text-slate-700 border-slate-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200')">
+                                    {{ customer.psb_payment_status === 'unpaid' ? 'Rp ' + Number(customer.installation_fee || 0).toLocaleString('id-ID') + ' (Belum Lunas)' : (customer.psb_payment_status === 'free' || !customer.installation_fee ? 'Bebas Biaya' : 'Rp ' + Number(customer.installation_fee || 0).toLocaleString('id-ID') + ' (Lunas)') }}
                                 </span>
-                                <a
-                                    v-if="customer.ont?.hotspot_user"
-                                    :href="`/vouchers/print?customer_ids=${customer.id}`"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors"
-                                    title="Cetak kartu Username & Password Hotspot agar pelanggan tidak lupa"
-                                >
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-                                    <span>Print Kartu Hotspot</span>
-                                </a>
                             </div>
-                            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
-                                <div>
-                                    <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Username Hotspot</label>
-                                    <input :value="customer.ont?.hotspot_user || '-'" type="text" class="w-full border rounded-lg px-4 py-2 bg-amber-100/50 border-amber-200 text-amber-900 text-sm font-medium" readonly />
+                        </div>
+
+                        <!-- WiFi Pelanggan (SSID & Sandi) -->
+                        <div class="rounded-2xl border border-emerald-200/90 bg-gradient-to-br from-emerald-50/60 via-white to-teal-50/40 p-4">
+                            <div class="flex items-center justify-between gap-2 mb-3">
+                                <span class="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                                    <span class="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/></svg>
+                                    </span>
+                                    <span>WiFi Pelanggan (SSID &amp; Sandi)</span>
+                                </span>
+                                <span class="text-[10px] text-emerald-800 font-bold px-2.5 py-0.5 bg-emerald-100/80 border border-emerald-200 rounded-full">Koneksi WiFi Lokal</span>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div class="bg-white border border-slate-200/90 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Nama WiFi (SSID)</span>
+                                        <span class="text-sm font-bold text-slate-900 truncate block">{{ customer.ont?.wifi_ssid || customer.wifi_ssid || '-' }}</span>
+                                    </div>
+                                    <button
+                                        v-if="customer.ont?.wifi_ssid || customer.wifi_ssid"
+                                        type="button"
+                                        @click="copyField('wifi_ssid', customer.ont?.wifi_ssid || customer.wifi_ssid)"
+                                        class="text-slate-400 hover:text-indigo-600 p-1.5 hover:bg-slate-100 rounded-lg transition-colors shrink-0 cursor-pointer"
+                                        title="Salin SSID WiFi"
+                                    >
+                                        <svg v-if="copiedField === 'wifi_ssid'" class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                        <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                    </button>
                                 </div>
-                                <div>
-                                    <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Password Hotspot</label>
-                                    <input :value="customer.ont?.hotspot_password || '-'" type="text" class="w-full border rounded-lg px-4 py-2 bg-amber-100/50 border-amber-200 text-amber-900 text-sm font-medium" readonly />
+                                <div class="bg-white border border-slate-200/90 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Password / Sandi WiFi</span>
+                                        <span class="text-sm font-mono font-bold text-slate-900 truncate block">
+                                            {{ (customer.ont?.wifi_password || customer.wifi_password) ? (showSecrets.wifi ? (customer.ont?.wifi_password || customer.wifi_password) : '••••••••') : '-' }}
+                                        </span>
+                                    </div>
+                                    <div v-if="customer.ont?.wifi_password || customer.wifi_password" class="flex items-center gap-1 shrink-0">
+                                        <button type="button" @click="showSecrets.wifi = !showSecrets.wifi" class="text-slate-400 hover:text-slate-700 p-1.5 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer" :title="showSecrets.wifi ? 'Sembunyikan Sandi' : 'Lihat Sandi'">
+                                            <svg v-if="showSecrets.wifi" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>
+                                            <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                        </button>
+                                        <button type="button" @click="copyField('wifi_pass', customer.ont?.wifi_password || customer.wifi_password)" class="text-slate-400 hover:text-indigo-600 p-1.5 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer" title="Salin Sandi WiFi">
+                                            <svg v-if="copiedField === 'wifi_pass'" class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                            <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                        </button>
+                                    </div>
                                 </div>
-                                <div>
-                                    <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">VLAN ID</label>
-                                    <input :value="customer.ont?.hotspot_vlan_id || '-'" type="text" class="w-full border rounded-lg px-4 py-2 bg-amber-100/50 border-amber-200 text-amber-900 text-sm font-medium" readonly />
+                            </div>
+                        </div>
+
+                        <!-- Kredensial Akses Jaringan (WAN / PPPoE / Hotspot) -->
+                        <div class="bg-slate-50/70 rounded-2xl border border-slate-200/80 p-4 space-y-4">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div class="bg-white rounded-xl border border-slate-200/90 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <span class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                                            {{ (customer.ont?.access_mode === 'HOTSPOT/MEMBER' || customer.ont?.access_mode === 'HOTSPOT' || customer.ont?.access_mode === 'MEMBER') ? 'Member / Hotspot Username' : 'Akun Dial-up PPPoE ONT (WAN)' }}
+                                        </span>
+                                        <span class="text-sm font-mono font-bold text-slate-900 truncate block">
+                                            {{ customer.ont?.pppoe_user || customer.ont?.hotspot_user || customer.pppoe_username || '-' }}
+                                        </span>
+                                    </div>
+                                    <button
+                                        v-if="customer.ont?.pppoe_user || customer.ont?.hotspot_user || customer.pppoe_username"
+                                        type="button"
+                                        @click="copyField('pppoe_user', customer.ont?.pppoe_user || customer.ont?.hotspot_user || customer.pppoe_username)"
+                                        class="text-slate-400 hover:text-indigo-600 p-1.5 hover:bg-slate-100 rounded-lg transition-colors shrink-0 cursor-pointer"
+                                        title="Salin Username"
+                                    >
+                                        <svg v-if="copiedField === 'pppoe_user'" class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                        <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                    </button>
+                                </div>
+
+                                <div class="bg-white rounded-xl border border-slate-200/90 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <span class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                                            {{ (customer.ont?.access_mode === 'HOTSPOT/MEMBER' || customer.ont?.access_mode === 'HOTSPOT' || customer.ont?.access_mode === 'MEMBER') ? 'Member / Hotspot Password' : 'PPPoE / Member Password' }}
+                                        </span>
+                                        <span class="text-sm font-mono font-bold text-slate-900 truncate block">
+                                            {{ (customer.ont?.pppoe_password || customer.ont?.hotspot_password || customer.pppoe_password) ? (showSecrets.pppoe ? (customer.ont?.pppoe_password || customer.ont?.hotspot_password || customer.pppoe_password) : '••••••••') : '-' }}
+                                        </span>
+                                    </div>
+                                    <div v-if="customer.ont?.pppoe_password || customer.ont?.hotspot_password || customer.pppoe_password" class="flex items-center gap-1 shrink-0">
+                                        <button type="button" @click="showSecrets.pppoe = !showSecrets.pppoe" class="text-slate-400 hover:text-slate-700 p-1.5 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer" :title="showSecrets.pppoe ? 'Sembunyikan Password' : 'Lihat Password'">
+                                            <svg v-if="showSecrets.pppoe" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>
+                                            <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                        </button>
+                                        <button type="button" @click="copyField('pppoe_pass', customer.ont?.pppoe_password || customer.ont?.hotspot_password || customer.pppoe_password)" class="text-slate-400 hover:text-indigo-600 p-1.5 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer" title="Salin Password">
+                                            <svg v-if="copiedField === 'pppoe_pass'" class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                            <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div class="bg-white rounded-xl border border-slate-200/90 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Mode Akses</span>
+                                    <span class="text-xs font-mono font-bold text-indigo-700 bg-indigo-50 border border-indigo-200/80 px-2.5 py-0.5 rounded-md">
+                                        {{ customer.ont?.access_mode || 'PPPOE' }}
+                                    </span>
+                                </div>
+                                <div class="bg-white rounded-xl border border-slate-200/90 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">VLAN Mode &amp; ID</span>
+                                    <span class="text-xs font-semibold text-slate-800 font-mono">
+                                        {{ (customer.ont?.vlan_mode || customer.ont?.vlan_id || customer.ont?.hotspot_vlan_id) ? `${customer.ont?.vlan_mode ? customer.ont.vlan_mode + ' ' : ''}${ (customer.ont?.vlan_id || customer.ont?.hotspot_vlan_id) ? '(ID: ' + (customer.ont?.vlan_id || customer.ont?.hotspot_vlan_id) + ')' : '' }`.trim() : '-' }}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="pt-3 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div class="bg-white rounded-xl border border-slate-200/90 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <span class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">IP Login ONT</span>
+                                        <a :href="formatOntUrl(customer.ont?.ip_login || '192.168.1.1')" target="_blank" rel="noopener noreferrer" class="text-xs font-mono font-bold text-indigo-600 hover:text-indigo-800 hover:underline truncate block">
+                                            {{ customer.ont?.ip_login || '192.168.1.1' }}
+                                        </a>
+                                    </div>
+                                    <button type="button" @click="copyField('ont_ip', customer.ont?.ip_login || '192.168.1.1')" class="text-slate-400 hover:text-indigo-600 p-1 hover:bg-slate-100 rounded-md transition-colors shrink-0 cursor-pointer" title="Salin IP ONT">
+                                        <svg v-if="copiedField === 'ont_ip'" class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                        <svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                    </button>
+                                </div>
+                                <div class="bg-white rounded-xl border border-slate-200/90 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <span class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">User ONT</span>
+                                        <span class="text-xs font-mono font-bold text-slate-800 truncate block">{{ customer.ont?.login_user || 'admin' }}</span>
+                                    </div>
+                                    <button type="button" @click="copyField('ont_user', customer.ont?.login_user || 'admin')" class="text-slate-400 hover:text-indigo-600 p-1 hover:bg-slate-100 rounded-md transition-colors shrink-0 cursor-pointer" title="Salin User ONT">
+                                        <svg v-if="copiedField === 'ont_user'" class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                        <svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                    </button>
+                                </div>
+                                <div class="bg-white rounded-xl border border-slate-200/90 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <span class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pass ONT</span>
+                                        <span class="text-xs font-mono font-bold text-slate-800 truncate block">{{ showSecrets.ont ? (customer.ont?.login_password || 'admin') : '••••••••' }}</span>
+                                    </div>
+                                    <div class="flex items-center gap-0.5 shrink-0">
+                                        <button type="button" @click="showSecrets.ont = !showSecrets.ont" class="text-slate-400 hover:text-slate-700 p-1 hover:bg-slate-100 rounded-md transition-colors cursor-pointer" :title="showSecrets.ont ? 'Sembunyikan' : 'Lihat'">
+                                            <svg v-if="showSecrets.ont" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>
+                                            <svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                        </button>
+                                        <button type="button" @click="copyField('ont_pass', customer.ont?.login_password || 'admin')" class="text-slate-400 hover:text-indigo-600 p-1 hover:bg-slate-100 rounded-md transition-colors cursor-pointer" title="Salin Pass ONT">
+                                            <svg v-if="copiedField === 'ont_pass'" class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                            <svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div v-if="customer.ont?.free_hotspot" class="p-4 bg-amber-50/70 rounded-xl border border-amber-200/90">
+                                <div class="flex items-center justify-between gap-2 flex-wrap mb-3">
+                                    <span class="text-xs font-bold text-amber-950 uppercase tracking-wider flex items-center gap-2">
+                                        <span class="w-6 h-6 rounded-lg bg-amber-100 text-amber-700 border border-amber-200 flex items-center justify-center">
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z"/></svg>
+                                        </span>
+                                        <span>Gratis 1 User Hotspot Aktif</span>
+                                    </span>
+                                    <a
+                                        v-if="customer.ont?.hotspot_user"
+                                        :href="`/vouchers/print?customer_ids=${customer.id}`"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition-colors"
+                                        title="Cetak kartu Username & Password Hotspot agar pelanggan tidak lupa"
+                                    >
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                                        <span>Print Kartu Hotspot</span>
+                                    </a>
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                    <div class="bg-white rounded-xl border border-amber-200/80 px-3 py-2 flex items-center justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <span class="block text-[10px] font-bold text-amber-800/70 uppercase tracking-wider">Username Hotspot</span>
+                                            <span class="text-xs font-mono font-bold text-slate-900 truncate block">{{ customer.ont?.hotspot_user || '-' }}</span>
+                                        </div>
+                                        <button v-if="customer.ont?.hotspot_user" type="button" @click="copyField('hs_user', customer.ont.hotspot_user)" class="text-slate-400 hover:text-amber-700 p-1 rounded cursor-pointer shrink-0" title="Salin Username Hotspot">
+                                            <svg v-if="copiedField === 'hs_user'" class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                            <svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                        </button>
+                                    </div>
+                                    <div class="bg-white rounded-xl border border-amber-200/80 px-3 py-2 flex items-center justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <span class="block text-[10px] font-bold text-amber-800/70 uppercase tracking-wider">Password Hotspot</span>
+                                            <span class="text-xs font-mono font-bold text-slate-900 truncate block">{{ customer.ont?.hotspot_password ? (showSecrets.hotspot ? customer.ont.hotspot_password : '••••••••') : '-' }}</span>
+                                        </div>
+                                        <div v-if="customer.ont?.hotspot_password" class="flex items-center gap-0.5 shrink-0">
+                                            <button type="button" @click="showSecrets.hotspot = !showSecrets.hotspot" class="text-slate-400 hover:text-slate-700 p-1 rounded cursor-pointer">
+                                                <svg v-if="showSecrets.hotspot" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>
+                                                <svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                            </button>
+                                            <button type="button" @click="copyField('hs_pass', customer.ont.hotspot_password)" class="text-slate-400 hover:text-amber-700 p-1 rounded cursor-pointer" title="Salin Password Hotspot">
+                                                <svg v-if="copiedField === 'hs_pass'" class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                                <svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="bg-white rounded-xl border border-amber-200/80 px-3 py-2">
+                                        <span class="block text-[10px] font-bold text-amber-800/70 uppercase tracking-wider">VLAN ID</span>
+                                        <span class="text-xs font-mono font-bold text-slate-900">{{ customer.ont?.hotspot_vlan_id || '-' }}</span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
                 
-                <div v-show="(!isEditingInstallation && !isLaporanPasang) && (source === 'instalasi' || activeTab === 'installation' || (activeTab === 'audit' && (isAudit || (customer.status !== 'booking' && customer.status !== 'survey'))))" class="glass-card p-6 mt-6 animate-fade-in-up border-2 border-amber-500/20">
-                    <div v-if="source !== 'instalasi'" class="flex items-center justify-between mb-4">
-                        <h3 class="text-lg font-bold text-gray-900 flex items-center gap-2">
-                            <span class="bg-amber-100 text-amber-600 p-2 rounded-lg">🚀</span>
-                            {{ activeTab === 'audit' ? 'Data Instalasi & ONT' : 'Hasil Laporan Instalasi & ONT' }}
-                        </h3>
-                        <button type="button" @click="openEditInstallationReportModal" class="btn-primary text-xs px-3 py-1.5 shadow-sm bg-blue-100 text-blue-700 border-none hover:bg-blue-200 flex items-center gap-1.5">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-                            Edit Laporan Instalasi & ONT
+                <div v-show="(!isEditingInstallation && !isLaporanPasang) && (source === 'instalasi' || activeTab === 'installation' || (activeTab === 'audit' && (isAudit || (customer.status !== 'booking' && customer.status !== 'survey'))))" class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 animate-fade-in-up">
+                    <div v-if="source !== 'instalasi'" class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
+                        <div class="flex items-center gap-3">
+                            <span class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 border border-amber-200/80 flex items-center justify-center shrink-0">
+                                <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/></svg>
+                            </span>
+                            <div>
+                                <h3 class="text-base font-extrabold text-slate-900">
+                                    {{ activeTab === 'audit' ? 'Data Instalasi & ONT' : 'Hasil Laporan Instalasi & ONT' }}
+                                </h3>
+                                <p class="text-[11px] text-slate-500">Penugasan teknisi, material terpasang, redaman optik &amp; dokumentasi</p>
+                            </div>
+                        </div>
+                        <button type="button" @click="openEditInstallationReportModal" class="text-xs font-bold px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 transition-colors flex items-center gap-1.5 cursor-pointer">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                            <span>Edit Laporan Instalasi &amp; ONT</span>
                         </button>
                     </div>
                         
@@ -3994,7 +4262,7 @@
         </div>
 </template>
 <script setup>
-import { ref, h, computed, watch, onMounted } from 'vue';
+import { ref, reactive, h, computed, watch, onMounted } from 'vue';
 import { Link, useForm, router, usePage } from '@inertiajs/vue3';
 import { buildCompanyPortalUrl } from '@/Utils/companyPortalUrl';
 import axios from 'axios';
@@ -4870,11 +5138,54 @@ function editInstallation() {
     }
 }
 
+const copiedField = ref('');
+let copyResetTimer = null;
+const showSecrets = reactive({
+    wifi: true,
+    pppoe: true,
+    ont: true,
+    hotspot: true,
+});
+
+function formatOntUrl(ip) {
+    const clean = String(ip || '192.168.1.1').trim();
+    if (!clean) return 'http://192.168.1.1';
+    if (/^https?:\/\//i.test(clean)) return clean;
+    return `http://${clean}`;
+}
+
+async function copyField(key, value) {
+    const text = String(value ?? '').trim();
+    if (!text || text === '-') return;
+    try {
+        if (navigator?.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+        } else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+        }
+        copiedField.value = key;
+        if (copyResetTimer) clearTimeout(copyResetTimer);
+        copyResetTimer = setTimeout(() => {
+            if (copiedField.value === key) copiedField.value = '';
+        }, 1600);
+    } catch (e) {
+        // Ignore clipboard errors gracefully
+    }
+}
+
 // Functional component for InfoRow so it works without template compiler
 const InfoRow = (props, context) => {
-    return h('div', { class: 'flex items-start justify-between gap-2' }, [
-        h('span', { class: 'text-xs text-gray-500 shrink-0' }, (props.icon ? props.icon + ' ' : '') + props.label),
-        h('span', { class: ['text-sm text-right', props.mono ? 'font-mono text-cyan-400' : 'text-gray-600'] }, context.slots.default ? context.slots.default() : props.value)
+    return h('div', { class: 'flex items-start justify-between gap-3 py-1' }, [
+        h('span', { class: 'text-xs font-medium text-slate-500 shrink-0 leading-relaxed' }, (props.icon ? props.icon + ' ' : '') + props.label),
+        h('span', { class: ['text-xs sm:text-[13px] font-medium text-right leading-relaxed break-words min-w-0', props.mono ? 'font-mono text-indigo-700' : 'text-slate-800'] }, context.slots.default ? context.slots.default() : props.value)
     ]);
 };
 InfoRow.props = ['icon', 'label', 'value', 'mono'];
