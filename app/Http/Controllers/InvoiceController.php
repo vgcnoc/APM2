@@ -86,8 +86,9 @@ class InvoiceController extends Controller
 
     public function index(Request $request): Response
     {
-        $today = now()->startOfDay();
-        $cycleEnd = $request->filled('end_date') ? \Carbon\Carbon::parse($request->end_date)->endOfDay() : now()->endOfMonth();
+        $billingTz = config('billing.timezone', 'Asia/Jakarta');
+        $today = now($billingTz)->startOfDay();
+        $cycleEnd = $request->filled('end_date') ? \Carbon\Carbon::parse($request->end_date, $billingTz)->endOfDay() : now($billingTz)->endOfMonth();
 
         // Sinkronisasi otomatis status invoice (dibatasi maks 1x per 5 menit agar GET /invoices tidak write-lock setiap buka/cari)
         if (\Illuminate\Support\Facades\Cache::add('invoices:auto_sync_paid_lock', 1, 300)) {
@@ -286,6 +287,7 @@ class InvoiceController extends Controller
 
         $periodActiveBaseQuery = clone $activeBaseQuery;
         \App\Support\InvoiceListingPeriod::apply($periodActiveBaseQuery, $listingPeriod);
+        \App\Support\InvoiceProrataFilter::exclude($periodActiveBaseQuery);
 
         $hasExplicitDateRange = $request->filled('start_date') || $request->filled('end_date');
 
@@ -347,7 +349,7 @@ class InvoiceController extends Controller
             ->where('status', 'verified')
             ->sum('amount');
 
-        // Jatuh tempo untuk periode yang dipilih
+        // Jatuh tempo untuk periode yang dipilih (mengecualikan prorata agar konsisten dengan Daftar Tagihan)
         $overdueActiveQuery = clone $activeBaseQuery;
         if ($isCurrentPeriod) {
             \App\Support\UnpaidArrearsFilter::applyCurrentDue($overdueActiveQuery, now());
@@ -357,10 +359,7 @@ class InvoiceController extends Controller
                 ->whereDoesntHave('payments', fn ($p) => $p->where('status', 'verified')->where('amount', '>', 0));
             $this->applyOverdueCondition($overdueActiveQuery, $today);
         }
-        $overduePartialIdsSubquery = (clone $overdueActiveQuery)->where('status', 'partial')->select('id');
-        $overduePartialPaidSum = (float) \App\Models\Payment::whereIn('invoice_id', $overduePartialIdsSubquery)
-            ->where('status', 'verified')
-            ->sum('amount');
+        \App\Support\InvoiceProrataFilter::exclude($overdueActiveQuery);
         
         $listingCountQuery = clone $activeBaseQuery;
         \App\Support\InvoiceListingPeriod::apply($listingCountQuery, $listingPeriod);
@@ -374,6 +373,12 @@ class InvoiceController extends Controller
             $arrearsQuery->whereIn('status', ['unpaid', 'partial', 'overdue']);
         }
         \App\Support\InvoiceProrataFilter::exclude($arrearsQuery);
+        $arrearsPartialIdsSubquery = (clone $arrearsQuery)->where('status', 'partial')->select('id');
+        $arrearsPartialPaidSum = (float) \App\Models\Payment::whereIn('invoice_id', $arrearsPartialIdsSubquery)
+            ->where('status', 'verified')
+            ->sum('amount');
+        $totalArrearsAmount = (float) (clone $arrearsQuery)->whereIn('status', ['unpaid', 'overdue'])->sum('amount')
+            + max(0, (float) (clone $arrearsQuery)->where('status', 'partial')->sum('amount') - $arrearsPartialPaidSum);
 
         $periodPaidQuery = (clone $baseQuery)->where('status', 'paid');
         \App\Support\InvoiceListingPeriod::apply($periodPaidQuery, $listingPeriod);
@@ -383,7 +388,7 @@ class InvoiceController extends Controller
         $stats = [
             'semua' => $listingCountQuery->count(),
             'belum_lunas' => $arrearsQuery->count(),
-            'jatuh_tempo' => (clone $overdueActiveQuery)->whereIn('status', ['unpaid', 'partial', 'overdue'])->count(),
+            'jatuh_tempo' => (clone $overdueActiveQuery)->count(),
             'piutang' => (clone $periodActiveBaseQuery)->where('status', 'partial')->count(),
             'lunas' => $periodPaidQuery->count(),
             'prorata' => (clone $prorataBaseQuery)->count(),
@@ -400,10 +405,10 @@ class InvoiceController extends Controller
             // Amounts for cards (100% sinkron dengan Periode Tagihan & filter aktif)
             'total_unpaid_amount' => (float) (clone $periodActiveBaseQuery)->whereIn('status', ['unpaid', 'overdue'])->sum('amount')
                 + $periodPartialRemaining,
+            'total_arrears_amount' => $totalArrearsAmount,
             'total_paid_amount' => $totalPaidAmount,
             'total_piutang_amount' => $periodPartialRemaining,
-            'total_jatuh_tempo_amount' => (float) (clone $overdueActiveQuery)->whereIn('status', ['unpaid', 'overdue'])->sum('amount')
-                + max(0, (float) (clone $overdueActiveQuery)->where('status', 'partial')->sum('amount') - $overduePartialPaidSum),
+            'total_jatuh_tempo_amount' => (float) (clone $overdueActiveQuery)->sum('amount'),
             'total_stop_permanen_amount' => (clone $baseQuery)->whereHas('customer', fn($q) => $q->whereIn('status', \App\Models\Customer::TERMINATED_STATUSES)->orWhere('service_status', 'berhenti')->orWhereHas('cbpRequests', fn($cq) => $cq->whereIn('status', \App\Models\Customer::OPEN_CBP_STATUSES)))->whereIn('status', ['unpaid', 'partial', 'overdue'])->sum('amount'),
         ];
 
@@ -415,6 +420,7 @@ class InvoiceController extends Controller
 
         if (!$canViewSummary) {
             $stats['total_unpaid_amount'] = 0;
+            $stats['total_arrears_amount'] = 0;
             $stats['total_paid_amount'] = 0;
             $stats['total_piutang_amount'] = 0;
             $stats['total_jatuh_tempo_amount'] = 0;
@@ -1695,8 +1701,9 @@ class InvoiceController extends Controller
 
     public function export(Request $request): \Symfony\Component\HttpFoundation\StreamedResponse
     {
-        $today = now()->startOfDay();
-        $cycleEnd = $request->filled('end_date') ? \Carbon\Carbon::parse($request->end_date)->endOfDay() : now()->endOfMonth();
+        $billingTz = config('billing.timezone', 'Asia/Jakarta');
+        $today = now($billingTz)->startOfDay();
+        $cycleEnd = $request->filled('end_date') ? \Carbon\Carbon::parse($request->end_date, $billingTz)->endOfDay() : now($billingTz)->endOfMonth();
         $query = Invoice::with(['customer.areaModel', 'customer.package', 'payments.collector'])
             ->where('is_reseller_balance', false)
             ->where('invoice_number', 'not like', 'INV-MIG-%')
@@ -1841,8 +1848,9 @@ class InvoiceController extends Controller
 
     public function printList(Request $request)
     {
-        $today = now()->startOfDay();
-        $cycleEnd = $request->filled('end_date') ? \Carbon\Carbon::parse($request->end_date)->endOfDay() : now()->endOfMonth();
+        $billingTz = config('billing.timezone', 'Asia/Jakarta');
+        $today = now($billingTz)->startOfDay();
+        $cycleEnd = $request->filled('end_date') ? \Carbon\Carbon::parse($request->end_date, $billingTz)->endOfDay() : now($billingTz)->endOfMonth();
         $query = Invoice::with(['customer.areaModel', 'customer.package', 'payments.collector'])
             ->where('is_reseller_balance', false)
             ->where('invoice_number', 'not like', 'INV-MIG-%')
@@ -1966,9 +1974,11 @@ class InvoiceController extends Controller
                         ->whereDoesntHave('payments', fn ($p) => $p->where('status', 'verified')->where('amount', '>', 0));
                     $this->applyOverdueCondition($targetQuery, $today);
                 }
+                \App\Support\InvoiceProrataFilter::exclude($targetQuery);
                 $targetQuery->whereHas('customer', fn($q) => $q->excludeTerminatedAndPencabutan());
             } elseif ($tab === 'piutang') {
                 \App\Support\InvoiceListingPeriod::apply($targetQuery, $effectivePeriod);
+                \App\Support\InvoiceProrataFilter::exclude($targetQuery);
                 $targetQuery->where('status', 'partial')
                     ->whereHas('customer', fn($q) => $q->excludeTerminatedAndPencabutan());
             } elseif ($tab === 'lunas') {
@@ -1999,14 +2009,19 @@ class InvoiceController extends Controller
      */
     private function applyOverdueCondition($targetQuery, $today): void
     {
-        $now = now();
-        $targetQuery->where(function($q) use ($now, $today) {
-            $q->where(function($sub) use ($now) {
+        $dbNow = now()->copy()->setTimezone(config('app.timezone', 'UTC'));
+        $billingToday = $today instanceof \Carbon\CarbonInterface
+            ? $today->copy()->setTimezone(config('billing.timezone', 'Asia/Jakarta'))->toDateString()
+            : now(config('billing.timezone', 'Asia/Jakarta'))->toDateString();
+
+        $targetQuery->where(function($q) use ($dbNow, $billingToday) {
+            $q->where(function($sub) use ($dbNow) {
                 $sub->whereNotNull('isolation_at')
-                    ->where('isolation_at', '<=', $now);
-            })->orWhere(function($sub) use ($today) {
+                    ->where('isolation_at', '<=', $dbNow);
+            })->orWhere(function($sub) use ($billingToday) {
                 $sub->whereNull('isolation_at')
-                    ->where('due_date', '<', $today);
+                    ->whereNotNull('due_date')
+                    ->whereDate('due_date', '<', $billingToday);
             });
         });
     }

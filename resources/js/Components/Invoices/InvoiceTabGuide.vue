@@ -429,52 +429,52 @@ const tabDefinitions = computed(() => [
     {
         key: 'belum_lunas',
         label: 'Belum Lunas (Menunggak)',
-        subtitle: 'Invoice pelanggan aktif yang sama sekali belum dibayar (0% terbayar)',
+        subtitle: 'Tunggakan periode bulan sebelumnya yang belum lunas & tanpa janji bayar aktif',
         badgeBg: 'bg-rose-100',
         textColor: 'text-rose-700',
         bgLight: 'bg-rose-50/70',
         borderClass: 'border-rose-200',
         iconSvg: `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`,
-        summary: 'Daftar invoice menunggak murni yang belum ada setoran pembayaran sama sekali.',
-        networkBrief: 'Layanan internet masih aktif selama belum melewati tanggal isolir.',
-        goal: 'Fokus penagihan bagi pelanggan yang belum membayar di awal bulan sebelum batas akhir isolir tiba.',
-        systemCriteria: 'status IN ("unpaid", "overdue") AND customer.status = "active" AND issued_date <= cycleEnd.',
-        networkStatus: 'Masih Aktif (Sebelum Jatuh Tempo)',
-        networkDotClass: 'bg-amber-500',
-        networkDescription: 'Jika tanggal hari ini belum melewati batas auto-isolir, internet pelanggan tetap berjalan normal. Begitu lewat tanggal isolir, sistem akan otomatis mengalihkan akun ke profil terisolir.',
+        summary: 'Daftar tunggakan lintas bulan sebelumnya (sebelum periode berjalan), termasuk janji bayar yang sudah lewat tenggat.',
+        networkBrief: 'Pelanggan menunggak dari bulan lalu umumnya sudah dalam status terisolir.',
+        goal: 'Memisahkan tunggakan bulan-bulan sebelumnya agar tidak tercampur dengan tagihan jatuh tempo bulan berjalan.',
+        systemCriteria: 'period < bulan berjalan AND status IN ("unpaid", "partial", "overdue") AND (promise_date IS NULL OR promise_date < TODAY()) AND non-prorata.',
+        networkStatus: 'Tunggakan Bulan Lalu (Menunggak)',
+        networkDotClass: 'bg-rose-500',
+        networkDescription: 'Menampilkan seluruh invoice periode sebelumnya yang masih menunggak (termasuk yang janji bayarnya sudah kadaluarsa). Jika janji bayar masih aktif >= hari ini, otomatis difokuskan ke tab Janji Bayar.',
         actions: [
             'Klik tombol "Bayar" untuk input pelunasan kasir atau transfer bank.',
-            'Kirim pesan WhatsApp Reminder Tagihan berkala kepada pelanggan.',
-            'Input "Janji Bayar" jika pelanggan meminta dispensasi tenggat waktu.'
+            'Kirim pesan WhatsApp Reminder Tunggakan kepada pelanggan.',
+            'Input "Janji Bayar" jika pelanggan meminta perpanjangan tenggat waktu.'
         ],
-        calculationNote: 'Total nominal invoice unpaid & overdue.',
-        liveAmountText: `${formatCurrency(props.stats?.total_unpaid_amount)}`,
-        amountLabel: `Total: ${formatCurrency(props.stats?.total_unpaid_amount)}`
+        calculationNote: 'Total sisa tunggakan periode bulan sebelumnya (dikurangi cicilan verified bila ada).',
+        liveAmountText: `${formatCurrency(props.stats?.total_arrears_amount ?? props.stats?.total_unpaid_amount)}`,
+        amountLabel: `Tunggakan: ${formatCurrency(props.stats?.total_arrears_amount ?? props.stats?.total_unpaid_amount)}`
     },
     {
         key: 'jatuh_tempo',
         label: 'Tagihan Jatuh Tempo',
-        subtitle: 'Tagihan kritis yang telah melewati batas due date atau tanggal auto-isolir',
+        subtitle: 'Tagihan bulan berjalan yang telah melewati batas tanggal/jam isolir & belum terbayar',
         badgeBg: 'bg-red-100',
         textColor: 'text-red-700',
         bgLight: 'bg-red-50/70',
         borderClass: 'border-red-200',
         iconSvg: `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`,
-        summary: 'Invoice kritis siap isolir (melewati due date atau jadwal isolir otomatis).',
-        networkBrief: 'Menjadi sasaran eksekusi cron auto-isolir RADIUS/MikroTik jika tidak ada Janji Bayar.',
-        goal: 'Daftar prioritas darurat bagi tim penagihan untuk mencegah lonjakan piutang tak tertagih dan acuan isolir massal.',
-        systemCriteria: 'status IN ("unpaid", "overdue", "partial") AND (isolation_at <= NOW() OR due_date < TODAY()).',
-        networkStatus: 'Kritis / Siap Diisolir Otomatis',
+        summary: 'Invoice periode bulan berjalan yang sudah melewati batas isolir/jatuh tempo dan belum ada pembayaran verified.',
+        networkBrief: 'Menjadi sasaran eksekusi cron auto-isolir RADIUS/MikroTik jika tidak memiliki Janji Bayar aktif.',
+        goal: 'Daftar prioritas penagihan bulan berjalan bagi pelanggan yang sudah melewati tanggal/jam jatuh tempo.',
+        systemCriteria: 'period = bulan berjalan AND status IN ("unpaid", "overdue") AND (isolation_at <= NOW() OR due_date < TODAY()) AND non-prorata AND belum ada payment verified.',
+        networkStatus: 'Lewat Jatuh Tempo (Bulan Berjalan)',
         networkDotClass: 'bg-red-600',
-        networkDescription: 'Koneksi internet pelanggan di tab ini akan diputus/dialihkan oleh cron isolir berkala ke IP Pool Isolir dengan kecepatan dibatasi atau halaman web peringatan.',
+        networkDescription: 'Koneksi internet pelanggan tanpa Janji Bayar aktif di tab ini otomatis dialihkan oleh cron isolir ke profil terisolir hingga tagihan dilunasi.',
         actions: [
             'Prioritas penagihan langsung (telepon CS atau blast WA Peringatan Terakhir).',
-            'Eksekusi Isolir Manual bagi pelanggan membandel.',
-            'Pemberian dispensasi komitmen bayar melalui tombol Janji Bayar.'
+            'Eksekusi Isolir Manual bagi pelanggan yang belum terisolir.',
+            'Cek kolom Janji Bayar atau klik Janji Bayar bila ada komitmen bayar resmi.'
         ],
-        calculationNote: 'Nominal sisa tagihan unpaid + sisa piutang partial yang sudah jatuh tempo.',
+        calculationNote: 'Total nominal tagihan periode berjalan yang sudah jatuh tempo & belum ada pembayaran verified.',
         liveAmountText: `${formatCurrency(props.stats?.total_jatuh_tempo_amount)}`,
-        amountLabel: `Kritis: ${formatCurrency(props.stats?.total_jatuh_tempo_amount)}`
+        amountLabel: `Jatuh Tempo: ${formatCurrency(props.stats?.total_jatuh_tempo_amount)}`
     },
     {
         key: 'piutang',
@@ -715,21 +715,21 @@ const matrixRows = [
         mainAction: 'Monitoring komprehensif, cetak daftar, export Excel'
     },
     {
-        tab: 'Belum Lunas',
+        tab: 'Belum Lunas (Menunggak)',
         dotClass: 'bg-rose-500',
-        invoiceStatus: 'unpaid, overdue (0% bayar)',
-        customerStatus: 'Aktif',
-        customerBadgeClass: 'bg-emerald-100 text-emerald-700',
-        networkImpact: 'Normal (Jika belum lewat batas isolir)',
-        mainAction: 'Kirim WA Reminder, input bayar kasir/transfer'
+        invoiceStatus: 'unpaid, partial, overdue (periode < bulan ini, tanpa janji aktif)',
+        customerStatus: 'Menunggak / Terisolir',
+        customerBadgeClass: 'bg-rose-100 text-rose-700',
+        networkImpact: 'Terisolir (kecuali janji bayar aktif)',
+        mainAction: 'Tagih tunggakan bulan lalu, cek janji bayar kadaluarsa'
     },
     {
         tab: 'Jatuh Tempo',
         dotClass: 'bg-red-600',
-        invoiceStatus: 'unpaid, overdue, partial (Lewat due date)',
-        customerStatus: 'Aktif (Kritis)',
+        invoiceStatus: 'unpaid, overdue (periode bulan ini, lewat isolation_at / due_date)',
+        customerStatus: 'Lewat Tempo',
         customerBadgeClass: 'bg-red-100 text-red-700',
-        networkImpact: 'Target Cron Auto-Isolir RADIUS',
+        networkImpact: 'Target Cron Auto-Isolir RADIUS (kecuali Janji Bayar aktif)',
         mainAction: 'Penagihan darurat, isolir manual, atau Janji Bayar'
     },
     {

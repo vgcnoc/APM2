@@ -406,12 +406,18 @@ class CustomerBillingController extends Controller
                 if ($request->filled('end_date')) {
                     $q->whereDate('due_date', '<=', $request->end_date);
                 }
-                $q->where('status', 'unpaid')
-                  ->where('due_date', '<', Carbon::today())
-                  ->where(function($sq) {
+                $billingTz = config('billing.timezone', 'Asia/Jakarta');
+                $billingTodayStr = Carbon::today($billingTz)->toDateString();
+                $dbNow = now()->copy()->setTimezone(config('app.timezone', 'UTC'));
+                $q->whereIn('status', ['unpaid', 'overdue'])
+                  ->where(function ($dueQ) use ($dbNow, $billingTodayStr) {
+                      $dueQ->where(fn ($sub) => $sub->whereNotNull('isolation_at')->where('isolation_at', '<=', $dbNow))
+                           ->orWhere(fn ($sub) => $sub->whereNull('isolation_at')->whereDate('due_date', '<', $billingTodayStr));
+                  })
+                  ->where(function($sq) use ($billingTodayStr) {
                       // Janji bayar aktif mendatang difokuskan ke tab Janji Bayar agar tidak duplikasi
                       $sq->whereNull('promise_date')
-                         ->orWhereDate('promise_date', '<', Carbon::today());
+                         ->orWhereDate('promise_date', '<', $billingTodayStr);
                   });
             } elseif ($tabType === 'partial') {
                 if ($request->filled('start_date')) {
@@ -436,7 +442,7 @@ class CustomerBillingController extends Controller
                 if ($request->filled('end_date')) {
                     $q->whereDate('due_date', '<=', $request->end_date);
                 }
-                $q->whereIn('status', ['unpaid', 'partial']);
+                $q->whereIn('status', ['unpaid', 'partial', 'overdue']);
             }
 
             return $q;
@@ -1395,7 +1401,7 @@ class CustomerBillingController extends Controller
                 if ($request->filled('end_date')) {
                     $q->whereDate('due_date', '<=', $request->end_date);
                 }
-                $q->whereIn('status', ['unpaid', 'partial']);
+                $q->whereIn('status', ['unpaid', 'partial', 'overdue']);
             }
 
             return $q;
