@@ -710,24 +710,43 @@
                         </button>
                     </div>
 
-                    <div class="px-5 py-2.5 bg-gray-50 dark:bg-slate-800/60 border-b border-gray-100 dark:border-slate-800 flex flex-wrap items-center gap-1.5">
-                        <button
-                            v-for="st in [
-                                { key: 'all', label: 'Semua' },
-                                { key: 'sold', label: 'Terjual / Terpakai' },
-                                { key: 'available', label: 'Stok Tersedia' },
-                                { key: 'expired', label: 'Expired' },
-                            ]"
-                            :key="st.key"
-                            type="button"
-                            @click="changeDetailStatus(st.key)"
-                            class="px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer"
-                            :class="detailModal.status === st.key
-                                ? 'bg-indigo-600 text-white'
-                                : 'bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-300 border border-gray-200 dark:border-slate-700'"
-                        >
-                            {{ st.label }}
-                        </button>
+                    <div class="px-5 py-2.5 bg-gray-50 dark:bg-slate-800/60 border-b border-gray-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button
+                                v-for="st in [
+                                    { key: 'all', label: 'Semua' },
+                                    { key: 'sold', label: 'Terjual / Terpakai' },
+                                    { key: 'available', label: 'Stok Tersedia' },
+                                    { key: 'expired', label: 'Expired' },
+                                ]"
+                                :key="st.key"
+                                type="button"
+                                @click="changeDetailStatus(st.key)"
+                                class="px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5"
+                                :class="detailModal.status === st.key
+                                    ? 'bg-indigo-600 text-white'
+                                    : 'bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-300 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700'"
+                            >
+                                <span>{{ st.label }}</span>
+                                <span
+                                    class="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold tabular-nums"
+                                    :class="detailModal.status === st.key
+                                        ? 'bg-white/20 text-white'
+                                        : 'bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-300'"
+                                >
+                                    {{ detailModal.statusCounts?.[st.key] ?? 0 }}
+                                </span>
+                            </button>
+                        </div>
+                        <div class="w-full sm:w-56">
+                            <input
+                                v-model="detailModal.search"
+                                @input="onDetailSearchInput"
+                                type="text"
+                                placeholder="Cari kode / profil / pembeli..."
+                                class="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-800 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                            />
+                        </div>
                     </div>
 
                     <div class="flex-1 overflow-y-auto overflow-x-auto">
@@ -755,22 +774,30 @@
                                     <td colspan="8" class="px-4 py-10 text-center text-gray-400">Tidak ada voucher pada status ini.</td>
                                 </tr>
                                 <tr v-for="v in paginatedDetailVouchers" :key="v.id" class="hover:bg-gray-50/70 dark:hover:bg-slate-800/40">
-                                    <td class="px-4 py-2 font-mono font-bold text-gray-900 dark:text-white">{{ v.code || v.username }}</td>
+                                    <td class="px-4 py-2 font-mono font-bold text-gray-900 dark:text-white">
+                                        <div>{{ v.code || v.username }}</div>
+                                        <div v-if="v.buyer_name" class="font-sans text-[10px] font-medium text-gray-500 dark:text-slate-400">
+                                            Pembeli: {{ v.buyer_name }}
+                                        </div>
+                                    </td>
                                     <td class="px-3 py-2 text-gray-700 dark:text-slate-300">{{ v.profile_name }}</td>
                                     <td class="px-3 py-2 text-center">
                                         <span
                                             class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase"
-                                            :class="v.status === 'used'
+                                            :class="(v.is_sold || v.status === 'used' || v.used_at)
                                                 ? 'bg-emerald-100 text-emerald-700'
                                                 : v.status === 'available'
                                                     ? 'bg-purple-100 text-purple-700'
                                                     : 'bg-gray-100 text-gray-600'"
                                         >
-                                            {{ v.status === 'used' ? 'Terjual' : v.status === 'available' ? 'Stok' : 'Expired' }}
+                                            {{ (v.is_sold || v.status === 'used' || v.used_at) ? 'Terjual' : v.status === 'available' ? 'Stok' : 'Expired' }}
                                         </span>
                                         <div v-if="v.payment_method === 'consignment'" class="mt-0.5">
                                             <span v-if="v.consignment_settled_at" class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-teal-50 text-teal-700 border border-teal-200">
                                                 ✓ Disetor
+                                            </span>
+                                            <span v-else-if="Number(v.consignment_paid_amount || 0) > 0" class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
+                                                💳 Dicicil Rp {{ formatRupiah(v.consignment_paid_amount) }}
                                             </span>
                                             <span v-else class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
                                                 🤝 Konsinyasi
@@ -1273,10 +1300,12 @@ const detailModal = reactive({
     resellerId: null,
     resellerName: '',
     status: 'all',
+    search: '',
     page: 1,
     perPage: 15,
     totalCount: 0,
-    showingLimit: 150,
+    showingLimit: 500,
+    statusCounts: { all: 0, sold: 0, available: 0, expired: 0 },
     vouchers: [],
 });
 
@@ -1285,6 +1314,15 @@ const paginatedDetailVouchers = computed(() => {
     const start = (detailModal.page - 1) * detailModal.perPage;
     return (detailModal.vouchers || []).slice(start, start + detailModal.perPage);
 });
+
+let detailSearchTimer = null;
+const onDetailSearchInput = () => {
+    clearTimeout(detailSearchTimer);
+    detailSearchTimer = setTimeout(() => {
+        detailModal.page = 1;
+        fetchDetailVouchers();
+    }, 300);
+};
 
 const fetchDetailVouchers = async () => {
     if (!detailModal.resellerId) return;
@@ -1299,10 +1337,12 @@ const fetchDetailVouchers = async () => {
                 end_date: form.end_date || undefined,
                 profile_id: form.profile_id || undefined,
                 status: detailModal.status,
+                search: detailModal.search || undefined,
             },
         });
         detailModal.totalCount = res.data.total_count || 0;
-        detailModal.showingLimit = res.data.showing_limit || 150;
+        detailModal.showingLimit = res.data.showing_limit || 500;
+        detailModal.statusCounts = res.data.status_counts || { all: 0, sold: 0, available: 0, expired: 0 };
         detailModal.vouchers = res.data.vouchers || [];
     } catch (e) {
         detailModal.error = 'Gagal memuat detail voucher reseller.';
@@ -1315,7 +1355,14 @@ const openDetailModal = (row) => {
     detailModal.resellerId = row.id;
     detailModal.resellerName = row.name;
     detailModal.status = 'all';
+    detailModal.search = '';
     detailModal.page = 1;
+    detailModal.statusCounts = {
+        all: Number(row.qty_generated || 0),
+        sold: Number(row.qty_sold || 0),
+        available: Number(row.qty_available || 0),
+        expired: Number(row.qty_expired_unused || 0),
+    };
     detailModal.vouchers = [];
     detailModal.open = true;
     fetchDetailVouchers();

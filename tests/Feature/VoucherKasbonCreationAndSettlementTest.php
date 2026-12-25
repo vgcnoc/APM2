@@ -43,6 +43,14 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
             $t->timestamps();
         });
 
+        Schema::create('company_settings', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('key');
+            $t->text('value')->nullable();
+            $t->timestamps();
+        });
+
         Schema::create('roles', function (Blueprint $t) {
             $t->id();
             $t->string('name');
@@ -1054,5 +1062,74 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
                 ->where('stats.consignment.total', 2500)
                 ->has('consignmentResellers', 1)
             );
+    }
+
+    public function test_voucher_sales_detail_endpoint_separates_sold_stock_expired_and_enforces_company_isolation(): void
+    {
+        $admin = $this->makeUser(1, 1, 'admin');
+        $otherCompanyAdmin = $this->makeUser(3, 2, 'admin');
+
+        Voucher::insert([
+            [
+                'company_id' => 1, 'reseller_id' => 30, 'voucher_profile_id' => 10,
+                'code' => 'DTL-USED', 'username' => 'DTL-USED', 'status' => 'used',
+                'sell_price' => 5000, 'fee_reseller' => 1000, 'payment_method' => 'consignment',
+                'is_free' => false, 'used_at' => now()->subHours(2), 'created_at' => now()->subDay(), 'updated_at' => now(),
+            ],
+            [
+                'company_id' => 1, 'reseller_id' => 30, 'voucher_profile_id' => 10,
+                'code' => 'DTL-EXPUSED', 'username' => 'DTL-EXPUSED', 'status' => 'expired',
+                'sell_price' => 5000, 'fee_reseller' => 1000, 'payment_method' => 'balance',
+                'is_free' => false, 'used_at' => now()->subHour(), 'created_at' => now()->subDay(), 'updated_at' => now(),
+            ],
+            [
+                'company_id' => 1, 'reseller_id' => 30, 'voucher_profile_id' => 10,
+                'code' => 'DTL-STOK', 'username' => 'DTL-STOK', 'status' => 'available',
+                'sell_price' => 5000, 'fee_reseller' => 1000, 'payment_method' => 'consignment',
+                'is_free' => false, 'used_at' => null, 'created_at' => now(), 'updated_at' => now(),
+            ],
+            [
+                'company_id' => 1, 'reseller_id' => 30, 'voucher_profile_id' => 10,
+                'code' => 'DTL-EXPUNUSED', 'username' => 'DTL-EXPUNUSED', 'status' => 'expired',
+                'sell_price' => 5000, 'fee_reseller' => 1000, 'payment_method' => 'balance',
+                'is_free' => false, 'used_at' => null, 'created_at' => now()->subDays(2), 'updated_at' => now(),
+            ],
+        ]);
+
+        // Cross-company admin MUST be blocked (404 via BelongsToCompany route binding / 403 via guard)
+        $this->withExceptionHandling();
+        $this->actingAs($otherCompanyAdmin)
+            ->withSession(['login_portal' => 'admin', 'active_company_id' => 2])
+            ->getJson('/reseller-voucher-sales/30/detail?period=all')
+            ->assertStatus(404);
+        $this->withoutExceptionHandling();
+
+        // Status `all` MUST return accurate status_counts
+        $allRes = $this->actingAs($admin)
+            ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
+            ->getJson('/reseller-voucher-sales/30/detail?period=all&status=all')
+            ->assertOk()
+            ->json();
+
+        $this->assertSame(['all' => 4, 'sold' => 2, 'available' => 1, 'expired' => 1], $allRes['status_counts']);
+
+        // Status `sold` MUST include both `used` and `expired` that have `used_at != null`, sorted newest used_at first
+        $soldRes = $this->actingAs($admin)
+            ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
+            ->getJson('/reseller-voucher-sales/30/detail?period=all&status=sold')
+            ->assertOk()
+            ->json();
+
+        $this->assertSame(['DTL-EXPUSED', 'DTL-USED'], array_column($soldRes['vouchers'], 'code'));
+        $this->assertSame(1, (int) $soldRes['vouchers'][0]['is_sold']);
+
+        // Status `expired` MUST contain ONLY unused expired vouchers
+        $expRes = $this->actingAs($admin)
+            ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
+            ->getJson('/reseller-voucher-sales/30/detail?period=all&status=expired')
+            ->assertOk()
+            ->json();
+
+        $this->assertSame(['DTL-EXPUNUSED'], array_column($expRes['vouchers'], 'code'));
     }
 }

@@ -527,6 +527,13 @@ class ResellerVoucherSalesController extends Controller
      */
     public function detail(Request $request, Reseller $reseller): JsonResponse
     {
+        $activeCompanyId = Role::resolveActiveCompanyId();
+        $reseller->load(['customer:id,company_id,name,customer_code,phone', 'user:id,company_id,name,phone']);
+        $resellerCompanyId = (int) ($reseller->company_id ?: ($reseller->customer?->company_id ?: ($reseller->user?->company_id ?: 1)));
+        if ($resellerCompanyId !== $activeCompanyId) {
+            abort(403, 'Data reseller ini tidak termasuk dalam perusahaan yang sedang aktif.');
+        }
+
         $period = (string) $request->input('period', 'this_month');
         $dateBasis = in_array($request->input('date_basis'), ['created', 'used'], true)
             ? (string) $request->input('date_basis')
@@ -534,18 +541,49 @@ class ResellerVoucherSalesController extends Controller
         [$startDate, $endDate] = $this->resolveDateRange($request, $period);
         $profileId = $request->filled('profile_id') ? (int) $request->input('profile_id') : null;
         $statusFilter = (string) $request->input('status', 'all');
+        $search = trim((string) $request->input('search', ''));
 
-        $query = $this->buildPaidResellerVoucherQuery([$reseller->id], $startDate, $endDate, $dateBasis, $profileId);
+        $baseQuery = $this->buildPaidResellerVoucherQuery([$reseller->id], $startDate, $endDate, $dateBasis, $profileId);
 
+        if ($search !== '') {
+            $baseQuery->where(function ($sq) use ($search) {
+                $sq->where('vouchers.code', 'like', "%{$search}%")
+                   ->orWhere('vouchers.username', 'like', "%{$search}%")
+                   ->orWhere('vouchers.buyer_name', 'like', "%{$search}%")
+                   ->orWhere('voucher_profiles.name', 'like', "%{$search}%");
+            });
+        }
+
+        // Hitung jumlah per status agar badge di tab modal detail akurat 100%
+        $countsRow = (clone $baseQuery)
+            ->selectRaw("
+                COUNT(vouchers.id) AS total_all,
+                SUM(CASE WHEN vouchers.status = 'used' OR vouchers.used_at IS NOT NULL THEN 1 ELSE 0 END) AS total_sold,
+                SUM(CASE WHEN vouchers.status = 'available' AND vouchers.used_at IS NULL THEN 1 ELSE 0 END) AS total_available,
+                SUM(CASE WHEN vouchers.status = 'expired' AND vouchers.used_at IS NULL THEN 1 ELSE 0 END) AS total_expired
+            ")
+            ->first();
+
+        $query = clone $baseQuery;
         if ($statusFilter === 'sold') {
             $query->where(fn ($q) => $q->where('vouchers.status', 'used')->orWhereNotNull('vouchers.used_at'));
         } elseif ($statusFilter === 'available') {
             $query->where('vouchers.status', 'available')->whereNull('vouchers.used_at');
         } elseif ($statusFilter === 'expired') {
-            $query->where('vouchers.status', 'expired');
+            // Hanya expired yang benar-benar hangus tanpa terpakai; yang sudah terpakai tetap masuk Terjual
+            $query->where('vouchers.status', 'expired')->whereNull('vouchers.used_at');
+        }
+
+        if ($statusFilter === 'sold') {
+            $query->orderByRaw('CASE WHEN vouchers.used_at IS NULL THEN 1 ELSE 0 END ASC')
+                  ->orderByDesc('vouchers.used_at')
+                  ->orderByDesc('vouchers.id');
+        } else {
+            $query->orderByDesc('vouchers.id');
         }
 
         $totalCount = (clone $query)->count();
+        $showingLimit = 500;
         $items = $query
             ->select([
                 'vouchers.id',
@@ -553,23 +591,25 @@ class ResellerVoucherSalesController extends Controller
                 'vouchers.username',
                 'vouchers.status',
                 'vouchers.payment_method',
+                'vouchers.consignment_paid_amount',
                 'vouchers.consignment_settled_at',
                 'vouchers.consignment_settlement_channel',
                 'vouchers.consignment_settlement_notes',
+                'vouchers.kasbon_paid_at',
                 'vouchers.buyer_name',
+                'vouchers.buyer_phone',
                 'vouchers.created_at',
                 'vouchers.used_at',
                 'voucher_profiles.name as profile_name',
                 'voucher_profiles.duration as profile_duration',
+                DB::raw("CASE WHEN vouchers.status = 'used' OR vouchers.used_at IS NOT NULL THEN 1 ELSE 0 END as is_sold"),
                 DB::raw('COALESCE(vouchers.sell_price, voucher_profiles.price, 0) as sell_price'),
                 DB::raw('COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0) as fee_reseller'),
                 DB::raw('CASE WHEN (COALESCE(vouchers.sell_price, voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) > 0 THEN (COALESCE(vouchers.sell_price, voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) ELSE 0 END as modal_price'),
             ])
-            ->orderByDesc('vouchers.id')
-            ->limit(150)
+            ->limit($showingLimit)
             ->get();
 
-        $reseller->load(['customer:id,name,customer_code,phone', 'user:id,name,phone']);
         $displayName = $reseller->customer?->name ?? $reseller->outlet_name ?? $reseller->user?->name ?? ('Reseller #' . $reseller->id);
 
         return response()->json([
@@ -580,7 +620,13 @@ class ResellerVoucherSalesController extends Controller
                 'balance' => (float) $reseller->balance,
             ],
             'total_count' => $totalCount,
-            'showing_limit' => 150,
+            'showing_limit' => $showingLimit,
+            'status_counts' => [
+                'all' => (int) ($countsRow->total_all ?? 0),
+                'sold' => (int) ($countsRow->total_sold ?? 0),
+                'available' => (int) ($countsRow->total_available ?? 0),
+                'expired' => (int) ($countsRow->total_expired ?? 0),
+            ],
             'vouchers' => $items,
         ]);
     }
