@@ -498,12 +498,12 @@
                                 <div v-if="voucher.profile?.duration" class="text-xs text-gray-500 font-medium">{{ voucher.profile.duration }}</div>
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                <div v-if="voucher.reseller?.customer?.name" class="flex flex-col items-start gap-1">
+                                <div v-if="voucher.reseller?.customer?.name || voucher.reseller?.outlet_name || voucher.reseller?.user?.name" class="flex flex-col items-start gap-1">
                                     <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 shadow-2xs">
                                         <svg class="w-3.5 h-3.5 text-indigo-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
                                         </svg>
-                                        <span class="font-bold">{{ voucher.reseller.customer.name }}</span>
+                                        <span class="font-bold">{{ voucher.reseller?.customer?.name || voucher.reseller?.outlet_name || voucher.reseller?.user?.name }}</span>
                                     </div>
                                     <div class="flex items-center gap-1 flex-wrap">
                                         <span
@@ -520,8 +520,8 @@
                                         >
                                             📦 Dijual Reseller
                                         </span>
-                                        <span v-if="voucher.reseller?.customer?.area_model?.name || voucher.reseller?.customer?.areaModel?.name || voucher.reseller?.customer?.area" class="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                                            📍 {{ voucher.reseller?.customer?.area_model?.name || voucher.reseller?.customer?.areaModel?.name || voucher.reseller?.customer?.area }}
+                                        <span v-if="voucher.reseller?.customer?.area_model?.name || voucher.reseller?.customer?.areaModel?.name || voucher.reseller?.customer?.area || voucher.reseller?.user?.area?.name" class="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                                            📍 {{ voucher.reseller?.customer?.area_model?.name || voucher.reseller?.customer?.areaModel?.name || voucher.reseller?.customer?.area || voucher.reseller?.user?.area?.name }}
                                         </span>
                                         <span v-if="voucher.payment_method === 'kasbon'" class="text-[10px] font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200" title="Kasbon / Belum Lunas">
                                             ⏳ Kasbon
@@ -540,6 +540,12 @@
                                         </span>
                                         <span v-else-if="voucher.payment_method === 'balance'" class="text-[10px] font-medium text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200" title="Potong Saldo Reseller">
                                             💳 Saldo Reseller
+                                        </span>
+                                        <span v-if="voucher.creator?.name" class="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200" :title="'Dicetak / Digenerate oleh: ' + voucher.creator.name">
+                                            ✍️ {{ voucher.creator.name }}
+                                        </span>
+                                        <span v-else class="inline-flex items-center gap-1 text-[10px] font-medium text-slate-400 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200" title="Voucher dibuat sebelum pencatatan akun pembuat aktif">
+                                            ✍️ Data lama
                                         </span>
                                     </div>
                                 </div>
@@ -606,9 +612,9 @@
                                         Offline
                                     </span>
                                     <span
-                                        v-if="!voucher.reseller_id && voucher.payment_method !== 'consignment' && voucher.created_at"
+                                        v-if="voucher.created_at"
                                         class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 tabular-nums"
-                                        title="Tanggal &amp; Jam Cetak / Generate Voucher Kantor"
+                                        title="Tanggal &amp; Jam Cetak / Generate Voucher"
                                     >
                                         🕒 Cetak: {{ formatPrintedAt(voucher.created_at) }}
                                     </span>

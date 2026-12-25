@@ -91,6 +91,9 @@ class VoucherController extends Controller
                   ->orWhereHas('reseller.customer', function($sub) use ($search) {
                       $sub->where('name', 'like', "%{$search}%");
                   })
+                  ->orWhereHas('reseller.user', function($sub) use ($search) {
+                      $sub->where('name', 'like', "%{$search}%");
+                  })
                   ->orWhereHas('creator', function($sub) use ($search) {
                       $sub->where('name', 'like', "%{$search}%");
                   });
@@ -673,6 +676,9 @@ class VoucherController extends Controller
                   ->orWhereHas('reseller.customer', function($sub) use ($search) {
                       $sub->where('name', 'like', "%{$search}%");
                   })
+                  ->orWhereHas('reseller.user', function($sub) use ($search) {
+                      $sub->where('name', 'like', "%{$search}%");
+                  })
                   ->orWhereHas('creator', function($sub) use ($search) {
                       $sub->where('name', 'like', "%{$search}%");
                   });
@@ -750,7 +756,7 @@ class VoucherController extends Controller
         $query = Voucher::with([
             'profile',
             'reseller.customer.areaModel',
-            'reseller.user',
+            'reseller.user.area:id,name',
             'customer.areaModel',
             'creator:id,name,role',
             'kasbonInvoice:id,invoice_number,status,amount',
@@ -1288,7 +1294,7 @@ class VoucherController extends Controller
                 'sale_category' => $saleCategory,
                 'payment_method' => $v->payment_method,
                 'reseller_phone' => $resInfo['phone'],
-                'creator_name' => $v->reseller_id ? null : $v->creator?->name,
+                'creator_name' => $v->creator?->name,
                 'area' => $resInfo['area'],
                 'ip_address' => $s->framedipaddress ?? '-',
                 'mac_address' => $s->callingstationid ?? '-',
@@ -1439,7 +1445,7 @@ class VoucherController extends Controller
                 'sale_category' => $saleCategory,
                 'payment_method' => $v->payment_method,
                 'reseller_phone' => $resInfo['phone'],
-                'creator_name' => $v->reseller_id ? null : $v->creator?->name,
+                'creator_name' => $v->creator?->name,
                 'area' => $resInfo['area'],
                 'ip_address' => $lastSession?->framedipaddress ?? '-',
                 'mac_address' => $lastSession?->callingstationid ?? '-',
@@ -1589,7 +1595,7 @@ class VoucherController extends Controller
                 'reseller_type' => $resInfo['type'],
                 'sale_category' => $this->getSaleCategory($v),
                 'reseller_phone' => $resInfo['phone'],
-                'creator_name' => $v->reseller_id ? null : $v->creator?->name,
+                'creator_name' => $v->creator?->name,
                 'area' => $resInfo['area'],
                 'area_id' => $v->reseller?->customer?->area_id ?? $v->customer?->area_id,
                 'is_free' => (bool) $v->is_free,
@@ -1605,6 +1611,7 @@ class VoucherController extends Controller
                 'first_login' => $firstLogin ? \Carbon\Carbon::parse($firstLogin)->toIso8601String() : null,
                 'expired_at' => $expiredAt ? \Carbon\Carbon::parse($expiredAt)->toIso8601String() : null,
                 'used_at' => $v->used_at ? $v->used_at->toIso8601String() : null,
+                'created_at' => $v->created_at ? $v->created_at->toIso8601String() : null,
                 'total_time' => $totalTime,
                 'download' => $download,
                 'upload' => $upload,
