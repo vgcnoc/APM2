@@ -600,22 +600,9 @@ class ResellerVoucherSalesController extends Controller
             $query->where('vouchers.status', 'expired');
         }
 
-        if ($statusFilter === 'sold') {
-            $query->orderByRaw('CASE WHEN vouchers.used_at IS NULL THEN 1 ELSE 0 END ASC')
-                  ->orderByDesc('vouchers.used_at')
-                  ->orderByDesc('vouchers.id');
-        } elseif ($statusFilter === 'expired') {
-            $query->orderByRaw('COALESCE(vouchers.used_at, vouchers.created_at) DESC')
-                  ->orderByDesc('vouchers.id');
-        } else {
-            // Pada tab "Semua", tampilkan voucher yang sudah terjual/terpakai paling atas agar riwayat penjualan sebelumnya langsung terlihat dan tidak tenggelam di bawah stok baru
-            $query->orderByRaw("CASE WHEN vouchers.status = 'used' OR vouchers.used_at IS NOT NULL THEN 0 WHEN vouchers.status = 'available' THEN 1 ELSE 2 END ASC")
-                  ->orderByRaw('COALESCE(vouchers.used_at, vouchers.created_at) DESC')
-                  ->orderByDesc('vouchers.id');
-        }
-
         $totalCount = (clone $query)->count();
         $finRow = (clone $query)
+            ->reorder()
             ->selectRaw("
                 SUM(CASE WHEN (COALESCE(vouchers.sell_price, voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) > 0
                     THEN (COALESCE(vouchers.sell_price, voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) ELSE 0 END) AS modal_total,
@@ -629,6 +616,20 @@ class ResellerVoucherSalesController extends Controller
                     THEN COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0) ELSE 0 END) AS sold_profit_total
             ")
             ->first();
+
+        if ($statusFilter === 'sold') {
+            $query->orderByRaw('CASE WHEN vouchers.used_at IS NULL THEN 1 ELSE 0 END ASC')
+                  ->orderByDesc('vouchers.used_at')
+                  ->orderByDesc('vouchers.id');
+        } elseif ($statusFilter === 'expired') {
+            $query->orderByRaw('COALESCE(vouchers.used_at, vouchers.created_at) DESC')
+                  ->orderByDesc('vouchers.id');
+        } else {
+            // Pada tab "Semua", tampilkan voucher yang sudah terjual/terpakai paling atas agar riwayat penjualan sebelumnya langsung terlihat dan tidak tenggelam di bawah stok baru
+            $query->orderByRaw("CASE WHEN vouchers.status = 'used' OR vouchers.used_at IS NOT NULL THEN 0 WHEN vouchers.status = 'available' THEN 1 ELSE 2 END ASC")
+                  ->orderByRaw('COALESCE(vouchers.used_at, vouchers.created_at) DESC')
+                  ->orderByDesc('vouchers.id');
+        }
 
         $requestedLimit = (int) $request->input('limit', 500);
         $showingLimit = max(50, min(5000, $requestedLimit));
