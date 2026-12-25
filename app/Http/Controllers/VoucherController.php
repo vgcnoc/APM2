@@ -15,6 +15,8 @@ use Illuminate\Support\Str;
 
 class VoucherController extends Controller
 {
+    public const MAX_FILTERED_PRINT = 5000;
+
     public function free(Request $request)
     {
         $user = auth()->user();
@@ -588,57 +590,35 @@ class VoucherController extends Controller
             });
     }
 
-    public function index(Request $request)
+    /** Read-only session names shared by the list and filtered print; never expire or kick users here. */
+    private function onlineVoucherUsernames(): array
     {
-        $user = auth()->user();
-        $isAdminLike = $user && ($user->isAdmin() || in_array(strtolower($user->role ?? ''), ['admin', 'super admin', 'superadmin', 'demo']));
-        $isResellerPortal = $this->isResellerPortalActor($user, $isAdminLike);
-
-        if ($resp = $this->authorizeVoucherAccess($user, $isResellerPortal, $isAdminLike)) {
-            return $resp;
-        }
-
-        // Jalankan pengecekan voucher expired terlebih dahulu (dithrottle 45s pada GET)
-        self::checkAndExpireVouchers(false);
-
-        // Online Usernames dari RADIUS (normalisasi lowercase + trim + tanpa @realm)
-        $onlineUsernames = (function() {
-            try {
-                $raw = \App\Models\Radius\RadAcct::online()->pluck('username')->toArray();
-                $norm = [];
-                foreach ($raw as $u) {
-                    $clean = trim((string) $u);
-                    if ($clean === '') {
-                        continue;
-                    }
-                    $norm[] = $clean;
-                    $norm[] = strtolower($clean);
-                    $atPos = strpos($clean, '@');
-                    if ($atPos !== false && $atPos > 0) {
-                        $base = substr($clean, 0, $atPos);
-                        $norm[] = $base;
-                        $norm[] = strtolower($base);
-                    }
+        try {
+            $raw = \App\Models\Radius\RadAcct::online()->pluck('username')->toArray();
+            $norm = [];
+            foreach ($raw as $u) {
+                $clean = trim((string) $u);
+                if ($clean === '') {
+                    continue;
                 }
-                return array_values(array_unique($norm));
-            } catch (\Exception $e) {
-                return [];
+                $norm[] = $clean;
+                $norm[] = strtolower($clean);
+                $atPos = strpos($clean, '@');
+                if ($atPos !== false && $atPos > 0) {
+                    $base = substr($clean, 0, $atPos);
+                    $norm[] = $base;
+                    $norm[] = strtolower($base);
+                }
             }
-        })();
+            return array_values(array_unique($norm));
+        } catch (\Exception $e) {
+            return [];
+        }
+    }
 
-        $rawCategory = (string) $request->input('category', '');
-        $allowedCategories = $isResellerPortal ? ['consignment', 'reseller'] : ['consignment', 'reseller', 'office'];
-        $category = in_array($rawCategory, $allowedCategories, true) ? $rawCategory : '';
-
-        $query = Voucher::with([
-            'profile',
-            'reseller.customer.areaModel',
-            'reseller.user',
-            'customer.areaModel',
-            'creator:id,name,role',
-            'kasbonInvoice:id,invoice_number,status,amount',
-            'kasbonInvoice.payments:id,invoice_id,status,amount',
-        ]);
+    /** Keep bulk printing identical to the applied list filters, without pagination. */
+    private function applyPaidListFilters($query, Request $request, string $category, array $onlineUsernames)
+    {
         $this->applyPaidVoucherFilter($query);
         $this->applySaleCategoryFilter($query, $category);
 
@@ -744,6 +724,39 @@ class VoucherController extends Controller
         } elseif ($request->filled('end_date')) {
             $query->where('vouchers.created_at', '<=', $request->end_date . ' 23:59:59');
         }
+
+        return $effectiveResellerFilter;
+    }
+
+    public function index(Request $request)
+    {
+        $user = auth()->user();
+        $isAdminLike = $user && ($user->isAdmin() || in_array(strtolower($user->role ?? ''), ['admin', 'super admin', 'superadmin', 'demo']));
+        $isResellerPortal = $this->isResellerPortalActor($user, $isAdminLike);
+
+        if ($resp = $this->authorizeVoucherAccess($user, $isResellerPortal, $isAdminLike)) {
+            return $resp;
+        }
+
+        // Jalankan pengecekan voucher expired terlebih dahulu (dithrottle 45s pada GET)
+        self::checkAndExpireVouchers(false);
+
+        $onlineUsernames = $this->onlineVoucherUsernames();
+
+        $rawCategory = (string) $request->input('category', '');
+        $allowedCategories = $isResellerPortal ? ['consignment', 'reseller'] : ['consignment', 'reseller', 'office'];
+        $category = in_array($rawCategory, $allowedCategories, true) ? $rawCategory : '';
+
+        $query = Voucher::with([
+            'profile',
+            'reseller.customer.areaModel',
+            'reseller.user',
+            'customer.areaModel',
+            'creator:id,name,role',
+            'kasbonInvoice:id,invoice_number,status,amount',
+            'kasbonInvoice.payments:id,invoice_id,status,amount',
+        ]);
+        $effectiveResellerFilter = $this->applyPaidListFilters($query, $request, $category, $onlineUsernames);
 
         $this->applyResellerFilter($query);
 
@@ -936,6 +949,7 @@ class VoucherController extends Controller
 
         return Inertia::render('Vouchers/Index', [
             'vouchers' => $vouchers,
+            'filteredPrintLimit' => self::MAX_FILTERED_PRINT,
             'profiles' => $profiles,
             'resellers' => $resellers,
             'currentReseller' => $currentReseller,
@@ -2751,6 +2765,22 @@ class VoucherController extends Controller
 
     public function print(Request $request)
     {
+        $filteredPrint = $request->input('scope') === 'filtered';
+        if ($filteredPrint) {
+            $request->validate([
+                'ids' => 'prohibited',
+                'customer_ids' => 'prohibited',
+                'category' => 'nullable|in:consignment,reseller,office',
+                'search' => 'nullable|string|max:255',
+                'profile_id' => 'nullable|integer|min:1',
+                'status' => 'nullable|in:available,used,expired,online,offline,kasbon,consignment,consignment_unsettled,consignment_settled',
+                'reseller_id' => ['nullable', 'regex:/^(system|[1-9][0-9]*)$/D'],
+                'area_id' => 'nullable|integer|min:1',
+                'start_date' => 'nullable|date_format:Y-m-d',
+                'end_date' => 'nullable|date_format:Y-m-d',
+            ]);
+        }
+
         $rawCustomerIds = $request->input('customer_ids');
         if (is_string($rawCustomerIds)) {
             $customerIds = array_values(array_filter(array_map('intval', explode(',', $rawCustomerIds))));
@@ -2822,12 +2852,23 @@ class VoucherController extends Controller
             }
 
             $query = Voucher::with(['profile', 'reseller.customer', 'reseller.user', 'customer']);
-            if (!empty($ids)) {
+            if ($filteredPrint) {
+                $rawCategory = (string) $request->input('category', '');
+                $allowedCategories = $printResellerPortal ? ['consignment', 'reseller'] : ['consignment', 'reseller', 'office'];
+                $category = in_array($rawCategory, $allowedCategories, true) ? $rawCategory : '';
+                $online = in_array($request->input('status'), ['online', 'offline'], true)
+                    ? $this->onlineVoucherUsernames() : [];
+                $this->applyPaidListFilters($query, $request, $category, $online);
+                // Fail explicitly instead of exhausting memory or silently printing a subset.
+                $query->limit(self::MAX_FILTERED_PRINT + 1);
+            } elseif (!empty($ids)) {
                 $query->whereIn('vouchers.id', $ids);
             }
 
             $this->applyResellerFilter($query);
             $vouchers = $query->latest('vouchers.id')->get();
+            abort_if($filteredPrint && $vouchers->count() > self::MAX_FILTERED_PRINT, 422,
+                'Maksimal '.self::MAX_FILTERED_PRINT.' voucher per proses cetak. Persempit filter paket, tanggal, atau reseller.');
             foreach ($vouchers as $v) {
                 if ($v->customer) {
                     $v->display_customer_label = trim($v->customer->name . ($v->customer->customer_code ? " ({$v->customer->customer_code})" : ''));
