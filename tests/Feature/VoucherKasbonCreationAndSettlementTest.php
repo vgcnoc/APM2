@@ -1133,5 +1133,23 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
             ->json();
 
         $this->assertSame(['DTL-EXPUSED', 'DTL-EXPUNUSED'], array_column($expRes['vouchers'], 'code'));
+
+        // `financial_summary` MUST compute totals across active filter, and inverted custom dates MUST auto-swap
+        $this->assertSame(4, (int) $allRes['financial_summary']['qty']);
+        $this->assertSame(16000.0, (float) $allRes['financial_summary']['modal_total']);
+        $this->assertSame(20000.0, (float) $allRes['financial_summary']['sell_total']);
+        $this->assertSame(4000.0, (float) $allRes['financial_summary']['profit_total']);
+
+        $todayStr = now()->toDateString();
+        $yesterdayStr = now()->subDay()->toDateString();
+        $swappedRes = $this->actingAs($admin)
+            ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
+            ->getJson("/reseller-voucher-sales/30/detail?period=custom&start_date={$todayStr}&end_date={$yesterdayStr}")
+            ->assertOk()
+            ->json();
+
+        $this->assertSame($yesterdayStr, $swappedRes['effective_start_date']);
+        $this->assertSame($todayStr, $swappedRes['effective_end_date']);
+        $this->assertSame(3, (int) $swappedRes['total_count']);
     }
 }

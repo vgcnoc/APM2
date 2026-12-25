@@ -545,7 +545,7 @@ class ResellerVoucherSalesController extends Controller
     public function detail(Request $request, Reseller $reseller): JsonResponse
     {
         $activeCompanyId = Role::resolveActiveCompanyId();
-        $reseller->load(['customer:id,company_id,name,customer_code,phone', 'user:id,company_id,name,phone']);
+        $reseller->load(['customer:id,company_id,area_id,name,customer_code,phone', 'customer.areaModel:id,name', 'user:id,company_id,area_id,name,phone', 'user.area:id,name']);
         $resellerCompanyId = (int) ($reseller->company_id ?: ($reseller->customer?->company_id ?: ($reseller->user?->company_id ?: 1)));
         if ($resellerCompanyId !== $activeCompanyId) {
             abort(403, 'Data reseller ini tidak termasuk dalam perusahaan yang sedang aktif.');
@@ -615,8 +615,25 @@ class ResellerVoucherSalesController extends Controller
         }
 
         $totalCount = (clone $query)->count();
-        $showingLimit = 500;
+        $finRow = (clone $query)
+            ->selectRaw("
+                SUM(CASE WHEN (COALESCE(vouchers.sell_price, voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) > 0
+                    THEN (COALESCE(vouchers.sell_price, voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) ELSE 0 END) AS modal_total,
+                SUM(COALESCE(vouchers.sell_price, voucher_profiles.price, 0)) AS sell_total,
+                SUM(COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) AS profit_total,
+                SUM(CASE WHEN (vouchers.status = 'used' OR vouchers.used_at IS NOT NULL) AND (COALESCE(vouchers.sell_price, voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) > 0
+                    THEN (COALESCE(vouchers.sell_price, voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) ELSE 0 END) AS sold_modal_total,
+                SUM(CASE WHEN vouchers.status = 'used' OR vouchers.used_at IS NOT NULL
+                    THEN COALESCE(vouchers.sell_price, voucher_profiles.price, 0) ELSE 0 END) AS sold_sell_total,
+                SUM(CASE WHEN vouchers.status = 'used' OR vouchers.used_at IS NOT NULL
+                    THEN COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0) ELSE 0 END) AS sold_profit_total
+            ")
+            ->first();
+
+        $requestedLimit = (int) $request->input('limit', 500);
+        $showingLimit = max(50, min(5000, $requestedLimit));
         $items = $query
+            ->leftJoin('users as voucher_creators', 'vouchers.created_by', '=', 'voucher_creators.id')
             ->select([
                 'vouchers.id',
                 'vouchers.code',
@@ -632,6 +649,7 @@ class ResellerVoucherSalesController extends Controller
                 'vouchers.buyer_phone',
                 'vouchers.created_at',
                 'vouchers.used_at',
+                'voucher_creators.name as creator_name',
                 'voucher_profiles.name as profile_name',
                 'voucher_profiles.duration as profile_duration',
                 DB::raw("CASE WHEN vouchers.status = 'used' OR vouchers.used_at IS NOT NULL THEN 1 ELSE 0 END as is_sold"),
@@ -658,14 +676,19 @@ class ResellerVoucherSalesController extends Controller
             });
 
         $displayName = $reseller->customer?->name ?? $reseller->outlet_name ?? $reseller->user?->name ?? ('Reseller #' . $reseller->id);
+        $areaName = $reseller->customer?->areaModel?->name ?? $reseller->user?->area?->name ?? '-';
 
         return response()->json([
             'reseller' => [
                 'id' => $reseller->id,
                 'name' => $displayName,
                 'outlet_name' => $reseller->outlet_name ?: $displayName,
+                'area_name' => $areaName,
                 'balance' => (float) $reseller->balance,
             ],
+            'effective_start_date' => $startDate,
+            'effective_end_date' => $endDate,
+            'date_basis' => $dateBasis,
             'total_count' => $totalCount,
             'showing_limit' => $showingLimit,
             'status_counts' => [
@@ -673,6 +696,15 @@ class ResellerVoucherSalesController extends Controller
                 'sold' => (int) ($countsRow->total_sold ?? 0),
                 'available' => (int) ($countsRow->total_available ?? 0),
                 'expired' => (int) ($countsRow->total_expired ?? 0),
+            ],
+            'financial_summary' => [
+                'qty' => (int) $totalCount,
+                'modal_total' => (float) ($finRow->modal_total ?? 0),
+                'sell_total' => (float) ($finRow->sell_total ?? 0),
+                'profit_total' => (float) ($finRow->profit_total ?? 0),
+                'sold_modal_total' => (float) ($finRow->sold_modal_total ?? 0),
+                'sold_sell_total' => (float) ($finRow->sold_sell_total ?? 0),
+                'sold_profit_total' => (float) ($finRow->sold_profit_total ?? 0),
             ],
             'vouchers' => $items,
         ]);
@@ -777,10 +809,12 @@ class ResellerVoucherSalesController extends Controller
     private function resolveDateRange(Request $request, string $period): array
     {
         if ($request->filled('start_date') || $request->filled('end_date')) {
-            return [
-                $request->filled('start_date') ? (string) $request->input('start_date') : null,
-                $request->filled('end_date') ? (string) $request->input('end_date') : null,
-            ];
+            $start = $request->filled('start_date') ? (string) $request->input('start_date') : null;
+            $end = $request->filled('end_date') ? (string) $request->input('end_date') : null;
+            if ($start && $end && $start > $end) {
+                [$start, $end] = [$end, $start];
+            }
+            return [$start, $end];
         }
 
         $today = Carbon::now('Asia/Jakarta');

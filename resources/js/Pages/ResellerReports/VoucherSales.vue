@@ -35,7 +35,7 @@
             </div>
         </template>
 
-        <div class="space-y-5">
+        <div class="space-y-5" :class="{ 'print:hidden': isPrintingDetail }">
             <!-- Header Khusus Cetak -->
             <div class="hidden print:block border-b-2 border-gray-800 pb-3 mb-4">
                 <div class="flex items-start justify-between">
@@ -690,123 +690,384 @@
             </div>
         </div>
 
+        <!-- Lembar Cetak Khusus Detail Voucher Reseller (Tampil hanya saat tombol Print di Modal diklik) -->
+        <div v-if="isPrintingDetail" class="hidden print:block bg-white text-slate-900 p-2">
+            <div class="border-b-2 border-slate-800 pb-3 mb-4 flex items-start justify-between gap-4">
+                <div>
+                    <div class="text-[10px] font-bold uppercase tracking-widest text-indigo-700">Monitoring Penjualan Voucher Reseller</div>
+                    <h1 class="text-lg font-black uppercase text-slate-900 mt-0.5">
+                        Detail Voucher — {{ detailModal.resellerName }}
+                    </h1>
+                    <p class="text-[11px] text-slate-600 mt-1">
+                        Area: <strong>{{ detailModal.resellerArea || '-' }}</strong>
+                        &bull; Periode: <strong>{{ detailPeriodLabel }}</strong>
+                        &bull; Basis: <strong>{{ detailModal.dateBasis === 'used' ? 'Tgl Terpakai' : 'Tgl Generate' }}</strong>
+                        &bull; Filter Status: <strong>{{ detailStatusLabel }}</strong>
+                        <span v-if="detailModal.search"> &bull; Cari: "<strong>{{ detailModal.search }}</strong>"</span>
+                    </p>
+                </div>
+                <div class="text-right text-[10px] text-slate-600 shrink-0">
+                    <div>Dicetak: <strong>{{ printedAt }}</strong></div>
+                    <div>Jumlah Data: <strong>{{ formatNumber(detailModal.vouchers.length) }}</strong><span v-if="detailModal.totalCount > detailModal.vouchers.length"> / {{ formatNumber(detailModal.totalCount) }}</span> voucher</div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-4 gap-2 mb-3 text-[11px]">
+                <div class="border border-slate-300 rounded-lg px-3 py-2 bg-slate-50">
+                    <div class="text-[9px] font-bold uppercase text-slate-500">Ringkasan Unit</div>
+                    <div class="font-black text-slate-900 tabular-nums mt-0.5">{{ formatNumber(detailModal.statusCounts.all) }} Voucher</div>
+                    <div class="text-[9px] text-slate-600">Terjual: {{ detailModal.statusCounts.sold }} &bull; Stok: {{ detailModal.statusCounts.available }} &bull; Exp: {{ detailModal.statusCounts.expired }}</div>
+                </div>
+                <div class="border border-slate-300 rounded-lg px-3 py-2 bg-slate-50">
+                    <div class="text-[9px] font-bold uppercase text-slate-500">Total Modal ISP (Filter)</div>
+                    <div class="font-black text-blue-800 tabular-nums mt-0.5">Rp {{ formatRupiah(detailModal.financialSummary.modal_total) }}</div>
+                    <div class="text-[9px] text-slate-600">Terjual (Setor): Rp {{ formatRupiah(detailModal.financialSummary.sold_modal_total) }}</div>
+                </div>
+                <div class="border border-slate-300 rounded-lg px-3 py-2 bg-slate-50">
+                    <div class="text-[9px] font-bold uppercase text-slate-500">Total Harga Jual</div>
+                    <div class="font-black text-emerald-800 tabular-nums mt-0.5">Rp {{ formatRupiah(detailModal.financialSummary.sell_total) }}</div>
+                    <div class="text-[9px] text-slate-600">Omzet Terjual: Rp {{ formatRupiah(detailModal.financialSummary.sold_sell_total) }}</div>
+                </div>
+                <div class="border border-slate-300 rounded-lg px-3 py-2 bg-slate-50">
+                    <div class="text-[9px] font-bold uppercase text-slate-500">Total Laba Reseller</div>
+                    <div class="font-black text-amber-700 tabular-nums mt-0.5">Rp {{ formatRupiah(detailModal.financialSummary.profit_total) }}</div>
+                    <div class="text-[9px] text-slate-600">Laba Terjual: Rp {{ formatRupiah(detailModal.financialSummary.sold_profit_total) }}</div>
+                </div>
+            </div>
+
+            <table class="w-full border-collapse text-[10px]">
+                <thead>
+                    <tr class="bg-slate-100 border-y border-slate-400 text-slate-700 uppercase">
+                        <th class="py-1.5 px-2 text-center w-8">No</th>
+                        <th class="py-1.5 px-2 text-left">Kode / User</th>
+                        <th class="py-1.5 px-2 text-left">Profil</th>
+                        <th class="py-1.5 px-2 text-center">Status</th>
+                        <th class="py-1.5 px-2 text-right whitespace-nowrap">Modal ISP</th>
+                        <th class="py-1.5 px-2 text-right whitespace-nowrap">Harga Jual</th>
+                        <th class="py-1.5 px-2 text-right whitespace-nowrap">Laba</th>
+                        <th class="py-1.5 px-2 text-left whitespace-nowrap">Tgl Generate</th>
+                        <th class="py-1.5 px-2 text-left whitespace-nowrap">Tgl Terpakai</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 tabular-nums">
+                    <tr v-for="(v, idx) in detailModal.vouchers" :key="'p-' + v.id">
+                        <td class="py-1.5 px-2 text-center text-slate-500">{{ idx + 1 }}</td>
+                        <td class="py-1.5 px-2 font-mono font-bold text-slate-900 whitespace-nowrap">
+                            {{ v.code || v.username }}
+                            <div v-if="v.buyer_name" class="font-sans text-[9px] font-normal text-slate-600">{{ v.buyer_name }}</div>
+                        </td>
+                        <td class="py-1.5 px-2 text-slate-800">{{ v.profile_name }} ({{ v.profile_duration || '-' }})</td>
+                        <td class="py-1.5 px-2 text-center whitespace-nowrap">
+                            <span class="font-bold">
+                                {{ (v.status === 'expired' && (v.is_sold || v.used_at)) ? 'TERJUAL / EXPIRED' : (v.is_sold || v.status === 'used' || v.used_at) ? 'TERJUAL' : v.status === 'available' ? 'STOK' : 'EXPIRED' }}
+                            </span>
+                            <span v-if="v.payment_method === 'consignment'" class="text-[9px] text-slate-600">
+                                ({{ v.consignment_settled_at ? 'Disetor' : Number(v.consignment_paid_amount || 0) > 0 ? 'Dicicil' : 'Konsinyasi' }})
+                            </span>
+                        </td>
+                        <td class="py-1.5 px-2 text-right whitespace-nowrap">Rp {{ formatRupiah(v.modal_price) }}</td>
+                        <td class="py-1.5 px-2 text-right font-semibold whitespace-nowrap">Rp {{ formatRupiah(v.sell_price) }}</td>
+                        <td class="py-1.5 px-2 text-right whitespace-nowrap">Rp {{ formatRupiah(v.fee_reseller) }}</td>
+                        <td class="py-1.5 px-2 whitespace-nowrap">{{ formatDateTimeCompact(v.created_at) }}</td>
+                        <td class="py-1.5 px-2 whitespace-nowrap">
+                            {{ v.used_at ? formatDateTimeCompact(v.used_at) : '-' }}
+                            <span v-if="v.expires_at" class="text-[9px] text-slate-500">({{ v.status === 'expired' ? 'Habis' : 's/d' }} {{ formatDateTimeCompact(v.expires_at) }})</span>
+                        </td>
+                    </tr>
+                </tbody>
+                <tfoot>
+                    <tr class="bg-slate-100 border-t-2 border-slate-500 font-black tabular-nums">
+                        <td colspan="4" class="py-2 px-2 text-left uppercase">Total ({{ formatNumber(detailModal.vouchers.length) }} Voucher)</td>
+                        <td class="py-2 px-2 text-right whitespace-nowrap">Rp {{ formatRupiah(detailDisplayedTotals.modal) }}</td>
+                        <td class="py-2 px-2 text-right whitespace-nowrap">Rp {{ formatRupiah(detailDisplayedTotals.sell) }}</td>
+                        <td class="py-2 px-2 text-right whitespace-nowrap">Rp {{ formatRupiah(detailDisplayedTotals.profit) }}</td>
+                        <td colspan="2" class="py-2 px-2"></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+
         <!-- Modal Drill-Down Daftar Voucher Reseller -->
         <Teleport to="body">
-            <div v-if="detailModal.open" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs print:hidden" @click.self="closeDetailModal">
-                <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden">
-                    <div class="px-5 py-4 border-b border-gray-100 dark:border-slate-800 flex items-center justify-between gap-3">
-                        <div>
-                            <h3 class="text-base font-black text-gray-900 dark:text-white">
-                                Detail Voucher — {{ detailModal.resellerName }}
-                            </h3>
-                            <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
-                                Periode {{ periodLabel }} &bull; Total {{ detailModal.totalCount }} voucher
-                                <span v-if="detailModal.totalCount > detailModal.showingLimit">(menampilkan {{ detailModal.showingLimit }} terbaru)</span>
-                            </p>
+            <div v-if="detailModal.open" class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/65 backdrop-blur-xs print:hidden" @click.self="closeDetailModal">
+                <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden">
+                    <!-- Header Modal -->
+                    <div class="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 bg-gradient-to-r from-slate-50 via-indigo-50/40 to-white dark:from-slate-900 dark:via-indigo-950/30 dark:to-slate-900 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-sm font-black shadow-xs shrink-0">
+                                {{ (detailModal.resellerName || 'R').slice(0, 2).toUpperCase() }}
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <h3 class="text-base font-black text-slate-900 dark:text-white truncate">
+                                        Detail Voucher — {{ detailModal.resellerName }}
+                                    </h3>
+                                    <span v-if="detailModal.resellerArea && detailModal.resellerArea !== '-'" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                                        📍 {{ detailModal.resellerArea }}
+                                    </span>
+                                </div>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
+                                    <span>Periode <strong>{{ detailPeriodLabel }}</strong></span>
+                                    <span>&bull;</span>
+                                    <span class="font-semibold text-indigo-700 dark:text-indigo-300">{{ detailModal.dateBasis === 'used' ? 'Tgl Terpakai' : 'Tgl Generate' }}</span>
+                                    <span>&bull;</span>
+                                    <span>Total <strong>{{ formatNumber(detailModal.totalCount) }}</strong> voucher</span>
+                                    <span v-if="detailModal.totalCount > detailModal.showingLimit" class="text-amber-600 font-semibold">(menampilkan {{ detailModal.showingLimit }} terbaru)</span>
+                                </p>
+                            </div>
                         </div>
-                        <button
-                            type="button"
-                            @click="closeDetailModal"
-                            class="p-2 rounded-xl text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800 hover:text-gray-700 cursor-pointer"
-                        >
-                            ✕
-                        </button>
-                    </div>
 
-                    <div class="px-5 py-2.5 bg-gray-50 dark:bg-slate-800/60 border-b border-gray-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex flex-wrap items-center gap-1.5">
+                        <div class="flex items-center gap-2">
                             <button
-                                v-for="st in [
-                                    { key: 'all', label: 'Semua' },
-                                    { key: 'sold', label: 'Terjual / Terpakai' },
-                                    { key: 'available', label: 'Stok Tersedia' },
-                                    { key: 'expired', label: 'Expired' },
-                                ]"
-                                :key="st.key"
                                 type="button"
-                                @click="changeDetailStatus(st.key)"
-                                class="px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5"
-                                :class="detailModal.status === st.key
-                                    ? 'bg-indigo-600 text-white'
-                                    : 'bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-300 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700'"
+                                @click="printDetailVouchers"
+                                :disabled="detailModal.loading || detailModal.printing || detailModal.vouchers.length === 0"
+                                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-900 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white shadow-xs transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                                title="Cetak semua voucher sesuai filter aktif"
                             >
-                                <span>{{ st.label }}</span>
-                                <span
-                                    class="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold tabular-nums"
-                                    :class="detailModal.status === st.key
-                                        ? 'bg-white/20 text-white'
-                                        : 'bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-300'"
-                                >
-                                    {{ detailModal.statusCounts?.[st.key] ?? 0 }}
-                                </span>
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+                                </svg>
+                                <span>{{ detailModal.printing ? 'Menyiapkan...' : 'Print' }}</span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="closeDetailModal"
+                                class="p-2 rounded-xl text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 transition cursor-pointer"
+                                title="Tutup"
+                            >
+                                ✕
                             </button>
                         </div>
-                        <div class="w-full sm:w-56">
-                            <input
-                                v-model="detailModal.search"
-                                @input="onDetailSearchInput"
-                                type="text"
-                                placeholder="Cari kode / profil / pembeli..."
-                                class="w-full px-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-800 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                            />
+                    </div>
+
+                    <!-- Filter Status, Search & Filter Tanggal -->
+                    <div class="px-5 py-3 bg-slate-50/90 dark:bg-slate-800/60 border-b border-slate-200/70 dark:border-slate-800 space-y-2.5 shrink-0">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <button
+                                    v-for="st in [
+                                        { key: 'all', label: 'Semua' },
+                                        { key: 'sold', label: 'Terjual / Terpakai' },
+                                        { key: 'available', label: 'Stok Tersedia' },
+                                        { key: 'expired', label: 'Expired' },
+                                    ]"
+                                    :key="st.key"
+                                    type="button"
+                                    @click="changeDetailStatus(st.key)"
+                                    class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5"
+                                    :class="detailModal.status === st.key
+                                        ? 'bg-indigo-600 text-white shadow-xs'
+                                        : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'"
+                                >
+                                    <span>{{ st.label }}</span>
+                                    <span
+                                        class="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold tabular-nums"
+                                        :class="detailModal.status === st.key
+                                            ? 'bg-white/20 text-white'
+                                            : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300'"
+                                    >
+                                        {{ detailModal.statusCounts?.[st.key] ?? 0 }}
+                                    </span>
+                                </button>
+                            </div>
+                            <div class="relative w-full sm:w-64">
+                                <input
+                                    v-model="detailModal.search"
+                                    @input="onDetailSearchInput"
+                                    type="text"
+                                    placeholder="Cari kode / profil / pembeli..."
+                                    class="w-full pl-3 pr-7 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                                />
+                                <button
+                                    v-if="detailModal.search"
+                                    type="button"
+                                    @click="detailModal.search = ''; detailModal.page = 1; fetchDetailVouchers()"
+                                    class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold cursor-pointer"
+                                    title="Hapus pencarian"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Filter Tanggal di dalam Modal -->
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-700/70">
+                            <div class="flex flex-wrap items-center gap-1">
+                                <button
+                                    v-for="preset in periodPresets"
+                                    :key="'dt-' + preset.key"
+                                    type="button"
+                                    @click="selectDetailPreset(preset.key)"
+                                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer"
+                                    :class="detailModal.period === preset.key && !detailModal.customDateActive
+                                        ? 'bg-slate-800 text-white dark:bg-indigo-500'
+                                        : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'"
+                                >
+                                    {{ preset.label }}
+                                </button>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <div class="inline-flex items-center gap-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-1">
+                                    <span class="text-[10px] font-bold uppercase text-slate-400">Dari</span>
+                                    <input
+                                        v-model="detailModal.startDate"
+                                        @change="onDetailDateInputChange"
+                                        type="date"
+                                        class="border-0 p-0 bg-transparent text-[11px] font-semibold text-slate-800 dark:text-slate-100 focus:ring-0"
+                                    />
+                                </div>
+                                <span class="text-xs text-slate-400 font-bold">&ndash;</span>
+                                <div class="inline-flex items-center gap-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-1">
+                                    <span class="text-[10px] font-bold uppercase text-slate-400">Sampai</span>
+                                    <input
+                                        v-model="detailModal.endDate"
+                                        @change="onDetailDateInputChange"
+                                        type="date"
+                                        class="border-0 p-0 bg-transparent text-[11px] font-semibold text-slate-800 dark:text-slate-100 focus:ring-0"
+                                    />
+                                </div>
+                                <div class="inline-flex items-center bg-slate-200/70 dark:bg-slate-800 p-0.5 rounded-lg">
+                                    <button
+                                        type="button"
+                                        @click="setDetailDateBasis('created')"
+                                        class="px-2 py-1 rounded-md text-[10px] font-bold transition cursor-pointer"
+                                        :class="detailModal.dateBasis === 'created'
+                                            ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-2xs'
+                                            : 'text-slate-500 dark:text-slate-400'"
+                                    >
+                                        Tgl Generate
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="setDetailDateBasis('used')"
+                                        class="px-2 py-1 rounded-md text-[10px] font-bold transition cursor-pointer"
+                                        :class="detailModal.dateBasis === 'used'
+                                            ? 'bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-2xs'
+                                            : 'text-slate-500 dark:text-slate-400'"
+                                    >
+                                        Tgl Terpakai
+                                    </button>
+                                </div>
+                                <button
+                                    type="button"
+                                    @click="resetDetailFilters"
+                                    title="Reset filter modal ke default halaman"
+                                    class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 text-[11px] font-bold transition cursor-pointer"
+                                >
+                                    ↺ Reset
+                                </button>
+                            </div>
                         </div>
                     </div>
 
+                    <!-- Mini Ringkasan Keuangan Modal -->
+                    <div class="px-5 py-2.5 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 grid grid-cols-2 lg:grid-cols-4 gap-2 shrink-0">
+                        <div class="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 px-3 py-1.5">
+                            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Filter Aktif</div>
+                            <div class="text-xs font-black text-slate-900 dark:text-white tabular-nums mt-0.5">
+                                {{ formatNumber(detailModal.totalCount) }} Voucher
+                                <span class="text-[10px] font-semibold text-slate-500 ml-1">({{ detailStatusLabel }})</span>
+                            </div>
+                        </div>
+                        <div class="rounded-xl border border-blue-100 dark:border-blue-900/40 bg-blue-50/50 dark:bg-blue-950/20 px-3 py-1.5">
+                            <div class="text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">Modal ISP (Daftar Ini)</div>
+                            <div class="text-xs font-black text-blue-800 dark:text-blue-300 tabular-nums mt-0.5">
+                                Rp {{ formatRupiah(detailModal.financialSummary.modal_total) }}
+                                <span class="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 ml-1">&bull; Setor: Rp {{ formatRupiah(detailModal.financialSummary.sold_modal_total) }}</span>
+                            </div>
+                        </div>
+                        <div class="rounded-xl border border-emerald-100 dark:border-emerald-900/40 bg-emerald-50/50 dark:bg-emerald-950/20 px-3 py-1.5">
+                            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Harga Jual / Omzet</div>
+                            <div class="text-xs font-black text-emerald-800 dark:text-emerald-300 tabular-nums mt-0.5">
+                                Rp {{ formatRupiah(detailModal.financialSummary.sell_total) }}
+                                <span class="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 ml-1">&bull; Terjual: Rp {{ formatRupiah(detailModal.financialSummary.sold_sell_total) }}</span>
+                            </div>
+                        </div>
+                        <div class="rounded-xl border border-amber-100 dark:border-amber-900/40 bg-amber-50/50 dark:bg-amber-950/20 px-3 py-1.5">
+                            <div class="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Laba Reseller</div>
+                            <div class="text-xs font-black text-amber-700 dark:text-amber-300 tabular-nums mt-0.5">
+                                Rp {{ formatRupiah(detailModal.financialSummary.profit_total) }}
+                                <span class="text-[10px] font-semibold text-amber-600 dark:text-amber-400 ml-1">&bull; Terjual: Rp {{ formatRupiah(detailModal.financialSummary.sold_profit_total) }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tabel Elegan Modal -->
                     <div class="flex-1 overflow-y-auto overflow-x-auto">
-                        <div v-if="detailModal.loading" class="py-12 text-center text-xs text-gray-500">
+                        <div v-if="detailModal.loading" class="py-14 text-center text-xs font-semibold text-slate-500">
                             Memuat daftar voucher...
                         </div>
-                        <div v-else-if="detailModal.error" class="py-12 text-center text-xs text-rose-600 font-semibold">
+                        <div v-else-if="detailModal.error" class="py-14 text-center text-xs text-rose-600 font-semibold">
                             {{ detailModal.error }}
                         </div>
-                        <table v-else class="min-w-full divide-y divide-gray-100 dark:divide-slate-800 text-xs">
-                            <thead class="bg-gray-50 dark:bg-slate-800 text-[10px] uppercase text-gray-500 sticky top-0">
+                        <table v-else class="min-w-full divide-y divide-slate-200/80 dark:divide-slate-800 text-xs">
+                            <thead class="bg-slate-100/95 dark:bg-slate-800/95 backdrop-blur-xs text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700">
                                 <tr>
-                                    <th class="px-4 py-2.5 text-left">Kode / User</th>
-                                    <th class="px-3 py-2.5 text-left">Profil</th>
-                                    <th class="px-3 py-2.5 text-center">Status</th>
-                                    <th class="px-3 py-2.5 text-right">Modal ISP</th>
-                                    <th class="px-3 py-2.5 text-right">Harga Jual</th>
-                                    <th class="px-3 py-2.5 text-right">Laba</th>
-                                    <th class="px-3 py-2.5 text-left">Tgl Generate</th>
-                                    <th class="px-4 py-2.5 text-left">Tgl Terpakai</th>
+                                    <th class="pl-5 pr-2 py-3 text-center whitespace-nowrap w-10">No</th>
+                                    <th class="px-3 py-3 text-left whitespace-nowrap">Kode / User</th>
+                                    <th class="px-3 py-3 text-left whitespace-nowrap">Profil Paket</th>
+                                    <th class="px-3 py-3 text-center whitespace-nowrap">Status</th>
+                                    <th class="px-3 py-3 text-right whitespace-nowrap">Modal ISP</th>
+                                    <th class="px-3 py-3 text-right whitespace-nowrap">Harga Jual</th>
+                                    <th class="px-3 py-3 text-right whitespace-nowrap">Laba</th>
+                                    <th class="px-3 py-3 text-left whitespace-nowrap">Tgl Generate</th>
+                                    <th class="pl-3 pr-5 py-3 text-left whitespace-nowrap">Tgl Terpakai</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-gray-100 dark:divide-slate-800 tabular-nums">
+                            <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80 tabular-nums bg-white dark:bg-slate-900">
                                 <tr v-if="detailModal.vouchers.length === 0">
-                                    <td colspan="8" class="px-4 py-10 text-center text-gray-400">Tidak ada voucher pada status ini.</td>
+                                    <td colspan="9" class="px-5 py-12 text-center text-slate-400 font-medium">
+                                        Tidak ada voucher pada status dan rentang tanggal ini.
+                                    </td>
                                 </tr>
-                                <tr v-for="v in paginatedDetailVouchers" :key="v.id" class="hover:bg-gray-50/70 dark:hover:bg-slate-800/40">
-                                    <td class="px-4 py-2 font-mono font-bold text-gray-900 dark:text-white">
-                                        <div>{{ v.code || v.username }}</div>
-                                        <div v-if="v.buyer_name" class="font-sans text-[10px] font-medium text-gray-500 dark:text-slate-400">
-                                            Pembeli: {{ v.buyer_name }}
+                                <tr
+                                    v-for="(v, idx) in paginatedDetailVouchers"
+                                    :key="v.id"
+                                    class="transition-colors hover:bg-indigo-50/40 dark:hover:bg-slate-800/50 odd:bg-white even:bg-slate-50/40 dark:odd:bg-slate-900 dark:even:bg-slate-800/20"
+                                >
+                                    <td class="pl-5 pr-2 py-2.5 text-center text-[11px] font-semibold text-slate-400 whitespace-nowrap">
+                                        {{ ((detailModal.page - 1) * (detailModal.perPage || 15)) + idx + 1 }}
+                                    </td>
+                                    <td class="px-3 py-2.5 whitespace-nowrap">
+                                        <div class="font-mono font-black text-slate-900 dark:text-white tracking-wide">{{ v.code || v.username }}</div>
+                                        <div v-if="v.buyer_name" class="text-[10px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+                                            👤 {{ v.buyer_name }}
+                                        </div>
+                                        <div v-if="v.creator_name" class="text-[10px] text-indigo-600/80 dark:text-indigo-400 mt-0.5">
+                                            ✍️ {{ v.creator_name }}
                                         </div>
                                     </td>
-                                    <td class="px-3 py-2 text-gray-700 dark:text-slate-300">{{ v.profile_name }}</td>
-                                    <td class="px-3 py-2 text-center">
-                                        <div class="inline-flex flex-wrap items-center justify-center gap-1">
+                                    <td class="px-3 py-2.5">
+                                        <div class="font-bold text-slate-800 dark:text-slate-200 leading-snug">{{ v.profile_name }}</div>
+                                        <span v-if="v.profile_duration" class="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                                            ⏱ {{ v.profile_duration }}
+                                        </span>
+                                    </td>
+                                    <td class="px-3 py-2.5 text-center whitespace-nowrap">
+                                        <div class="inline-flex items-center justify-center gap-1">
                                             <template v-if="v.status === 'expired' && (v.is_sold || v.used_at)">
-                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-100 text-emerald-700">
+                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-emerald-100 text-emerald-800 border border-emerald-200/80">
                                                     Terjual
                                                 </span>
-                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-rose-100 text-rose-700">
+                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-rose-100 text-rose-700 border border-rose-200/80">
                                                     Expired
                                                 </span>
                                             </template>
                                             <span
                                                 v-else
-                                                class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase"
+                                                class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase border"
                                                 :class="(v.is_sold || v.status === 'used' || v.used_at)
-                                                    ? 'bg-emerald-100 text-emerald-700'
+                                                    ? 'bg-emerald-100 text-emerald-800 border-emerald-200/80'
                                                     : v.status === 'available'
-                                                        ? 'bg-purple-100 text-purple-700'
-                                                        : 'bg-rose-100 text-rose-700'"
+                                                        ? 'bg-purple-100 text-purple-800 border-purple-200/80'
+                                                        : 'bg-rose-100 text-rose-700 border-rose-200/80'"
                                             >
                                                 {{ (v.is_sold || v.status === 'used' || v.used_at) ? 'Terjual' : v.status === 'available' ? 'Stok' : 'Expired' }}
                                             </span>
                                         </div>
-                                        <div v-if="v.payment_method === 'consignment'" class="mt-0.5">
+                                        <div v-if="v.payment_method === 'consignment'" class="mt-1">
                                             <span v-if="v.consignment_settled_at" class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-teal-50 text-teal-700 border border-teal-200">
                                                 ✓ Disetor
                                             </span>
@@ -818,36 +1079,79 @@
                                             </span>
                                         </div>
                                     </td>
-                                    <td class="px-3 py-2 text-right text-blue-700 dark:text-blue-400">Rp {{ formatRupiah(v.modal_price) }}</td>
-                                    <td class="px-3 py-2 text-right font-bold text-gray-900 dark:text-white">Rp {{ formatRupiah(v.sell_price) }}</td>
-                                    <td class="px-3 py-2 text-right text-amber-600 font-semibold">Rp {{ formatRupiah(v.fee_reseller) }}</td>
-                                    <td class="px-3 py-2 text-[11px] text-gray-500">{{ formatDateTime(v.created_at) }}</td>
-                                    <td class="px-4 py-2 text-[11px] text-gray-500">
-                                        <div>{{ v.used_at ? formatDateTime(v.used_at) : '-' }}</div>
-                                        <div v-if="v.expires_at" class="text-[10px]" :class="v.status === 'expired' ? 'text-rose-500 font-semibold' : 'text-gray-400'">
-                                            {{ v.status === 'expired' ? 'Habis:' : 's.d.' }} {{ formatDateTime(v.expires_at) }}
-                                        </div>
+                                    <td class="px-3 py-2.5 text-right whitespace-nowrap font-semibold text-blue-700 dark:text-blue-400">
+                                        Rp {{ formatRupiah(v.modal_price) }}
+                                    </td>
+                                    <td class="px-3 py-2.5 text-right whitespace-nowrap font-extrabold text-slate-900 dark:text-white">
+                                        Rp {{ formatRupiah(v.sell_price) }}
+                                    </td>
+                                    <td class="px-3 py-2.5 text-right whitespace-nowrap font-bold text-amber-600 dark:text-amber-400">
+                                        Rp {{ formatRupiah(v.fee_reseller) }}
+                                    </td>
+                                    <td class="px-3 py-2.5 whitespace-nowrap">
+                                        <div class="text-[11px] font-semibold text-slate-700 dark:text-slate-300">{{ formatDateOnly(v.created_at) }}</div>
+                                        <div class="text-[10px] text-slate-400">{{ formatTimeOnly(v.created_at) }} WIB</div>
+                                    </td>
+                                    <td class="pl-3 pr-5 py-2.5 whitespace-nowrap">
+                                        <template v-if="v.used_at">
+                                            <div class="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
+                                                {{ formatDateOnly(v.used_at) }} <span class="text-slate-400 font-normal">&bull; {{ formatTimeOnly(v.used_at) }}</span>
+                                            </div>
+                                            <div v-if="v.expires_at" class="text-[10px]" :class="v.status === 'expired' ? 'text-rose-600 font-bold' : 'text-slate-400'">
+                                                {{ v.status === 'expired' ? 'Habis:' : 's.d.' }} {{ formatDateTimeCompact(v.expires_at) }}
+                                            </div>
+                                        </template>
+                                        <span v-else class="text-[11px] text-slate-400">-</span>
                                     </td>
                                 </tr>
                             </tbody>
+                            <tfoot v-if="detailModal.vouchers.length > 0" class="bg-slate-100/90 dark:bg-slate-800/90 border-t-2 border-slate-200 dark:border-slate-700 font-black tabular-nums sticky bottom-0">
+                                <tr>
+                                    <td colspan="4" class="pl-5 pr-3 py-2.5 text-left text-[11px] uppercase text-slate-700 dark:text-slate-200">
+                                        Total {{ formatNumber(detailModal.totalCount) }} Voucher (Filter Aktif)
+                                    </td>
+                                    <td class="px-3 py-2.5 text-right whitespace-nowrap text-blue-700 dark:text-blue-400">
+                                        Rp {{ formatRupiah(detailModal.financialSummary.modal_total) }}
+                                    </td>
+                                    <td class="px-3 py-2.5 text-right whitespace-nowrap text-slate-900 dark:text-white">
+                                        Rp {{ formatRupiah(detailModal.financialSummary.sell_total) }}
+                                    </td>
+                                    <td class="px-3 py-2.5 text-right whitespace-nowrap text-amber-600 dark:text-amber-400">
+                                        Rp {{ formatRupiah(detailModal.financialSummary.profit_total) }}
+                                    </td>
+                                    <td colspan="2" class="pr-5"></td>
+                                </tr>
+                            </tfoot>
                         </table>
                     </div>
 
                     <!-- Paginasi Modal Detail Voucher -->
                     <div
-                        v-if="!detailModal.loading && detailTotalPages > 1"
-                        class="px-5 py-3 border-t border-gray-100 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/60 flex items-center justify-between gap-2 text-xs"
+                        v-if="!detailModal.loading"
+                        class="px-5 py-3 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0"
                     >
-                        <span class="text-gray-500 dark:text-slate-400">
-                            Hal. <strong class="text-gray-800 dark:text-slate-200">{{ detailModal.page }}</strong> / {{ detailTotalPages }}
-                            ({{ detailModal.vouchers.length }} voucher dimuat)
-                        </span>
-                        <div class="flex items-center gap-1.5">
+                        <div class="flex items-center gap-3">
+                            <span class="text-slate-500 dark:text-slate-400">
+                                Hal. <strong class="text-slate-800 dark:text-slate-200">{{ detailModal.page }}</strong> / {{ detailTotalPages }}
+                                ({{ formatNumber(detailModal.vouchers.length) }} voucher dimuat)
+                            </span>
+                            <select
+                                v-model.number="detailModal.perPage"
+                                @change="detailModal.page = 1"
+                                class="rounded-lg border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-[11px] font-bold py-1 pl-2 pr-6"
+                            >
+                                <option :value="15">15 / hal</option>
+                                <option :value="30">30 / hal</option>
+                                <option :value="50">50 / hal</option>
+                                <option :value="0">Semua</option>
+                            </select>
+                        </div>
+                        <div v-if="detailTotalPages > 1" class="flex items-center gap-1.5">
                             <button
                                 type="button"
                                 :disabled="detailModal.page <= 1"
                                 @click="detailModal.page--"
-                                class="px-2.5 py-1 rounded-lg font-bold border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer"
+                                class="px-3 py-1.5 rounded-lg font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer hover:bg-slate-100"
                             >
                                 &larr; Prev
                             </button>
@@ -855,7 +1159,7 @@
                                 type="button"
                                 :disabled="detailModal.page >= detailTotalPages"
                                 @click="detailModal.page++"
-                                class="px-2.5 py-1 rounded-lg font-bold border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer"
+                                class="px-3 py-1.5 rounded-lg font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer hover:bg-slate-100"
                             >
                                 Next &rarr;
                             </button>
@@ -1312,26 +1616,77 @@ const toggleExpand = (id) => {
 };
 
 // Drill-Down Modal
+const isPrintingDetail = ref(false);
 const detailModal = reactive({
     open: false,
     loading: false,
+    printing: false,
     error: '',
     resellerId: null,
     resellerName: '',
+    resellerArea: '-',
     status: 'all',
     search: '',
+    period: 'this_month',
+    dateBasis: 'created',
+    startDate: '',
+    endDate: '',
+    customDateActive: false,
     page: 1,
     perPage: 15,
     totalCount: 0,
     showingLimit: 500,
     statusCounts: { all: 0, sold: 0, available: 0, expired: 0 },
+    financialSummary: {
+        qty: 0,
+        modal_total: 0,
+        sell_total: 0,
+        profit_total: 0,
+        sold_modal_total: 0,
+        sold_sell_total: 0,
+        sold_profit_total: 0,
+    },
     vouchers: [],
 });
 
-const detailTotalPages = computed(() => Math.max(1, Math.ceil((detailModal.vouchers || []).length / detailModal.perPage)));
+const detailPeriodLabel = computed(() => {
+    if (detailModal.startDate && detailModal.endDate) {
+        return `${detailModal.startDate} s.d. ${detailModal.endDate}`;
+    }
+    if (detailModal.startDate) return `Mulai ${detailModal.startDate}`;
+    if (detailModal.endDate) return `Sampai ${detailModal.endDate}`;
+    return detailModal.period === 'all' ? 'Semua Waktu' : periodLabel.value;
+});
+
+const detailStatusLabel = computed(() => ({
+    all: 'Semua',
+    sold: 'Terjual / Terpakai',
+    available: 'Stok Tersedia',
+    expired: 'Expired',
+}[detailModal.status] || 'Semua'));
+
+const detailDisplayedTotals = computed(() => {
+    let modal = 0;
+    let sell = 0;
+    let profit = 0;
+    for (const v of (detailModal.vouchers || [])) {
+        modal += Number(v.modal_price || 0);
+        sell += Number(v.sell_price || 0);
+        profit += Number(v.fee_reseller || 0);
+    }
+    return { modal, sell, profit };
+});
+
+const detailTotalPages = computed(() => {
+    const total = (detailModal.vouchers || []).length;
+    if (!detailModal.perPage || detailModal.perPage <= 0) return 1;
+    return Math.max(1, Math.ceil(total / detailModal.perPage));
+});
 const paginatedDetailVouchers = computed(() => {
+    const list = detailModal.vouchers || [];
+    if (!detailModal.perPage || detailModal.perPage <= 0) return list;
     const start = (detailModal.page - 1) * detailModal.perPage;
-    return (detailModal.vouchers || []).slice(start, start + detailModal.perPage);
+    return list.slice(start, start + detailModal.perPage);
 });
 
 let detailSearchTimer = null;
@@ -1343,25 +1698,40 @@ const onDetailSearchInput = () => {
     }, 300);
 };
 
-const fetchDetailVouchers = async () => {
+const fetchDetailVouchers = async (limitOverride = 500) => {
     if (!detailModal.resellerId) return;
     detailModal.loading = true;
     detailModal.error = '';
     try {
         const res = await axios.get(`/reseller-voucher-sales/${detailModal.resellerId}/detail`, {
             params: {
-                period: form.period,
-                date_basis: form.date_basis,
-                start_date: form.start_date || undefined,
-                end_date: form.end_date || undefined,
+                period: detailModal.period,
+                date_basis: detailModal.dateBasis,
+                start_date: (detailModal.customDateActive || detailModal.startDate) ? (detailModal.startDate || undefined) : undefined,
+                end_date: (detailModal.customDateActive || detailModal.endDate) ? (detailModal.endDate || undefined) : undefined,
                 profile_id: form.profile_id || undefined,
                 status: detailModal.status,
                 search: detailModal.search || undefined,
+                limit: limitOverride,
             },
         });
         detailModal.totalCount = res.data.total_count || 0;
-        detailModal.showingLimit = res.data.showing_limit || 500;
+        detailModal.showingLimit = res.data.showing_limit || limitOverride;
         detailModal.statusCounts = res.data.status_counts || { all: 0, sold: 0, available: 0, expired: 0 };
+        detailModal.financialSummary = res.data.financial_summary || {
+            qty: 0,
+            modal_total: 0,
+            sell_total: 0,
+            profit_total: 0,
+            sold_modal_total: 0,
+            sold_sell_total: 0,
+            sold_profit_total: 0,
+        };
+        if (res.data.reseller?.area_name) {
+            detailModal.resellerArea = res.data.reseller.area_name;
+        }
+        detailModal.startDate = res.data.effective_start_date || '';
+        detailModal.endDate = res.data.effective_end_date || '';
         detailModal.vouchers = res.data.vouchers || [];
     } catch (e) {
         detailModal.error = 'Gagal memuat detail voucher reseller.';
@@ -1373,8 +1743,14 @@ const fetchDetailVouchers = async () => {
 const openDetailModal = (row) => {
     detailModal.resellerId = row.id;
     detailModal.resellerName = row.name;
+    detailModal.resellerArea = row.area_name || '-';
     detailModal.status = 'all';
     detailModal.search = '';
+    detailModal.period = form.period || 'this_month';
+    detailModal.dateBasis = form.date_basis || 'created';
+    detailModal.startDate = form.start_date || '';
+    detailModal.endDate = form.end_date || '';
+    detailModal.customDateActive = customDateActive.value || !!(form.start_date || form.end_date);
     detailModal.page = 1;
     detailModal.statusCounts = {
         all: Number(row.qty_generated || 0),
@@ -1382,9 +1758,82 @@ const openDetailModal = (row) => {
         available: Number(row.qty_available || 0),
         expired: Number(row.qty_expired ?? row.qty_expired_unused ?? 0),
     };
+    detailModal.financialSummary = {
+        qty: Number(row.qty_generated || 0),
+        modal_total: Number(row.modal_generated || 0),
+        sell_total: Number(row.omzet_generated || 0),
+        profit_total: Number(row.profit_sold || 0),
+        sold_modal_total: Number(row.modal_sold || 0),
+        sold_sell_total: Number(row.omzet_sold || 0),
+        sold_profit_total: Number(row.profit_sold || 0),
+    };
     detailModal.vouchers = [];
     detailModal.open = true;
     fetchDetailVouchers();
+};
+
+const selectDetailPreset = (presetKey) => {
+    detailModal.period = presetKey;
+    detailModal.startDate = '';
+    detailModal.endDate = '';
+    detailModal.customDateActive = false;
+    detailModal.page = 1;
+    fetchDetailVouchers();
+};
+
+const onDetailDateInputChange = () => {
+    if (!detailModal.startDate && !detailModal.endDate) {
+        detailModal.customDateActive = false;
+        detailModal.period = 'all';
+        detailModal.page = 1;
+        fetchDetailVouchers();
+        return;
+    }
+    if (detailModal.startDate && detailModal.endDate && detailModal.startDate > detailModal.endDate) {
+        const tmp = detailModal.startDate;
+        detailModal.startDate = detailModal.endDate;
+        detailModal.endDate = tmp;
+    }
+    detailModal.customDateActive = true;
+    detailModal.period = 'custom';
+    detailModal.page = 1;
+    fetchDetailVouchers();
+};
+
+const setDetailDateBasis = (basis) => {
+    detailModal.dateBasis = basis;
+    detailModal.page = 1;
+    fetchDetailVouchers();
+};
+
+const resetDetailFilters = () => {
+    detailModal.status = 'all';
+    detailModal.search = '';
+    detailModal.period = form.period || 'this_month';
+    detailModal.dateBasis = form.date_basis || 'created';
+    detailModal.startDate = form.start_date || '';
+    detailModal.endDate = form.end_date || '';
+    detailModal.customDateActive = !!(form.start_date || form.end_date);
+    detailModal.page = 1;
+    fetchDetailVouchers();
+};
+
+const printDetailVouchers = async () => {
+    if (!detailModal.resellerId || detailModal.printing) return;
+    detailModal.printing = true;
+    try {
+        if (detailModal.totalCount > detailModal.vouchers.length && detailModal.vouchers.length < 5000) {
+            await fetchDetailVouchers(5000);
+        }
+        isPrintingDetail.value = true;
+        await nextTick();
+        window.print();
+    } finally {
+        detailModal.printing = false;
+        setTimeout(() => {
+            isPrintingDetail.value = false;
+        }, 400);
+    }
 };
 
 const changeDetailStatus = (st) => {
@@ -1563,6 +2012,27 @@ const formatDateTime = (val) => {
     const d = new Date(String(val).replace(' ', 'T'));
     if (isNaN(d.getTime())) return val;
     return d.toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
+
+const formatDateOnly = (val) => {
+    if (!val) return '-';
+    const d = new Date(String(val).replace(' ', 'T'));
+    if (isNaN(d.getTime())) return val;
+    return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+const formatTimeOnly = (val) => {
+    if (!val) return '-';
+    const d = new Date(String(val).replace(' ', 'T'));
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+};
+
+const formatDateTimeCompact = (val) => {
+    if (!val) return '-';
+    const d = new Date(String(val).replace(' ', 'T'));
+    if (isNaN(d.getTime())) return val;
+    return d.toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
 
 const printReport = async () => {
