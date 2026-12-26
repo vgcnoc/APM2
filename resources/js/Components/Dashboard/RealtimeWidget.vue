@@ -280,7 +280,15 @@
                                 {{ activeModal === 'unpaid' ? 'Pelanggan Unpaid (Belum Bayar)' : (activeModal === 'expired' ? 'Voucher Hotspot Expired' : 'Pelanggan Status Isolir') }}
                             </h4>
                             <p class="text-xs text-slate-500">
-                                {{ activeModal === 'unpaid' ? `Total ${formatNumber(currentStats.unpaid_count)} invoice belum bayar` : (activeModal === 'expired' ? `Total ${formatNumber(currentStats.expired_voucher_count)} voucher kedaluwarsa` : `Total ${formatNumber(currentStats.isolir_count)} pelanggan tercatat`) }}
+                                <template v-if="activeModal === 'unpaid'">
+                                    Total {{ formatNumber(currentStats.unpaid_count) }} invoice belum bayar
+                                </template>
+                                <template v-else-if="activeModal === 'expired'">
+                                    Total {{ formatNumber(expiredTotalCount) }} kedaluwarsa · {{ formatNumber(expiredDeletableCount) }} Kantor/Gratis siap hapus · {{ formatNumber(expiredProtectedCount) }} Arsip Reseller
+                                </template>
+                                <template v-else>
+                                    Total {{ formatNumber(currentStats.isolir_count) }} pelanggan tercatat
+                                </template>
                             </p>
                         </div>
                     </div>
@@ -330,17 +338,24 @@
                                 </button>
                             </div>
                             <button
-                                v-if="(currentStats.expired_vouchers?.length || 0) > 0"
+                                v-if="expiredDeletableCount > 0"
                                 @click="deleteAllExpiredVouchers"
                                 :disabled="isBulkDeleting"
                                 type="button"
                                 class="px-3 py-2 bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 text-white rounded-xl text-xs font-black transition flex items-center gap-1.5 shadow-sm shadow-rose-500/20 active:scale-95 disabled:opacity-50 shrink-0"
-                                title="Hapus semua voucher expired dari database & VizBillRadius"
+                                title="Hapus voucher expired Kantor & Gratis dari database & VizBillRadius (Arsip penjualan reseller tetap dilindungi)"
                             >
                                 <svg v-if="isBulkDeleting" class="w-3.5 h-3.5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
                                 <span v-else>🗑️</span>
-                                <span>Hapus Semua</span>
+                                <span>Hapus ({{ formatNumber(expiredDeletableCount) }})</span>
                             </button>
+                        </div>
+
+                        <div
+                            v-if="expiredTotalCount > 0 && expiredDeletableCount === 0"
+                            class="mb-3 px-3 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-700/40 text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed"
+                        >
+                            <strong>Info Perlindungan Reseller:</strong> Seluruh {{ formatNumber(expiredTotalCount) }} voucher expired saat ini merupakan arsip penjualan reseller (Saldo/Tunai/Konsinyasi), sehingga tidak ikut dibersihkan oleh <em>Hapus Semua</em> agar riwayat omzet &amp; setoran konsinyasi reseller tetap akurat.
                         </div>
 
                         <!-- Daftar Voucher Expired -->
@@ -360,6 +375,9 @@
                                     <span v-else class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-400 border border-blue-200/60 font-mono">
                                         {{ item.price_formatted }}
                                     </span>
+                                    <span v-if="item.payment_label" class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700">
+                                        {{ item.payment_label }}
+                                    </span>
                                     <span class="text-[10px] text-slate-500 font-semibold truncate">
                                         {{ item.profile_name }}
                                     </span>
@@ -371,7 +389,15 @@
                                 </div>
                             </div>
 
+                            <span
+                                v-if="item.is_deletable === false"
+                                :title="item.protection_reason || 'Voucher dilindungi dari penghapusan'"
+                                class="px-2.5 py-1.5 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-700/40 rounded-xl text-[10px] font-bold shrink-0 cursor-help"
+                            >
+                                🔒 Dilindungi
+                            </span>
                             <button
+                                v-else
                                 @click="deleteSingleExpiredVoucher(item)"
                                 :disabled="deletingId === item.id"
                                 type="button"
@@ -464,6 +490,8 @@ const props = defineProps({
             online_billing: 0,
             pending_count: 0,
             expired_voucher_count: 0,
+            expired_deletable_count: 0,
+            expired_protected_count: 0,
             expired_vouchers: [],
             unpaid_count: 0,
             isolir_count: 0,
@@ -493,6 +521,20 @@ const expiredSearch = ref('');
 const deletingId = ref(null);
 const isBulkDeleting = ref(false);
 let pollTimer = null;
+
+const expiredTotalCount = computed(() => Number(currentStats.value.expired_voucher_count) || 0);
+const expiredDeletableCount = computed(() => {
+    if (currentStats.value.expired_deletable_count !== undefined && currentStats.value.expired_deletable_count !== null) {
+        return Number(currentStats.value.expired_deletable_count) || 0;
+    }
+    return (currentStats.value.expired_vouchers || []).filter((v) => v.is_bulk_purgable !== false).length;
+});
+const expiredProtectedCount = computed(() => {
+    if (currentStats.value.expired_protected_count !== undefined && currentStats.value.expired_protected_count !== null) {
+        return Number(currentStats.value.expired_protected_count) || 0;
+    }
+    return Math.max(0, expiredTotalCount.value - expiredDeletableCount.value);
+});
 
 const filteredExpiredVouchers = computed(() => {
     let list = currentStats.value.expired_vouchers || [];
@@ -628,12 +670,20 @@ const deleteSingleExpiredVoucher = async (item) => {
     try {
         const res = await axios.post(`/dashboard/vouchers/${item.id}/delete`);
         if (res.data?.success) {
-            // Hapus dari list lokal langsung
+            // Hapus dari list lokal langsung dan sinkronkan sisa counter dari server
             if (currentStats.value.expired_vouchers) {
                 currentStats.value.expired_vouchers = currentStats.value.expired_vouchers.filter((v) => v.id !== item.id);
             }
-            if (currentStats.value.expired_voucher_count > 0) {
+            if (res.data.remaining_expired_count !== undefined) {
+                currentStats.value.expired_voucher_count = Number(res.data.remaining_expired_count) || 0;
+            } else if (currentStats.value.expired_voucher_count > 0) {
                 currentStats.value.expired_voucher_count--;
+            }
+            if (res.data.remaining_deletable_count !== undefined) {
+                currentStats.value.expired_deletable_count = Number(res.data.remaining_deletable_count) || 0;
+            }
+            if (res.data.remaining_protected_count !== undefined) {
+                currentStats.value.expired_protected_count = Number(res.data.remaining_protected_count) || 0;
             }
             Swal.fire({
                 title: 'Berhasil!',
@@ -642,6 +692,11 @@ const deleteSingleExpiredVoucher = async (item) => {
                 timer: 1500,
                 showConfirmButton: false,
             });
+            if (props.autoPoll) {
+                refreshData();
+            } else {
+                emit('refresh');
+            }
         }
     } catch (e) {
         console.error('Delete error:', e);
@@ -656,15 +711,25 @@ const deleteSingleExpiredVoucher = async (item) => {
 };
 
 const deleteAllExpiredVouchers = async () => {
-    const count = currentStats.value.expired_voucher_count || currentStats.value.expired_vouchers?.length || 0;
+    const count = expiredDeletableCount.value;
+    if (count <= 0) {
+        await Swal.fire({
+            title: 'Tidak Ada Voucher Kantor/Gratis',
+            text: expiredProtectedCount.value > 0
+                ? `${formatNumber(expiredProtectedCount.value)} voucher expired lainnya merupakan arsip penjualan reseller yang dilindungi.`
+                : 'Tidak ada voucher expired yang dapat dihapus massal.',
+            icon: 'info',
+        });
+        return;
+    }
     const result = await Swal.fire({
-        title: `Hapus SEMUA (${count}) Voucher Expired?`,
-        text: 'Seluruh voucher yang telah habis masa aktifnya akan dibersihkan permanen dari database & VizBillRadius.',
+        title: `Hapus ${formatNumber(count)} Voucher Expired Kantor/Gratis?`,
+        text: 'Voucher expired kantor & gratis akan dibersihkan permanen dari database & VizBillRadius. Arsip penjualan reseller tetap dilindungi.',
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#e11d48',
         cancelButtonColor: '#64748b',
-        confirmButtonText: `Ya, Hapus Semua (${count})!`,
+        confirmButtonText: `Ya, Hapus (${formatNumber(count)})!`,
         cancelButtonText: 'Batal',
     });
 
@@ -674,15 +739,31 @@ const deleteAllExpiredVouchers = async () => {
     try {
         const res = await axios.post('/dashboard/vouchers/delete-expired');
         if (res.data?.success) {
-            currentStats.value.expired_vouchers = [];
-            currentStats.value.expired_voucher_count = 0;
+            const deletedCount = Number(res.data.deleted_count || 0);
+            if (res.data.remaining_expired_count !== undefined) {
+                currentStats.value.expired_voucher_count = Number(res.data.remaining_expired_count) || 0;
+            }
+            if (res.data.remaining_deletable_count !== undefined) {
+                currentStats.value.expired_deletable_count = Number(res.data.remaining_deletable_count) || 0;
+            }
+            if (res.data.remaining_protected_count !== undefined) {
+                currentStats.value.expired_protected_count = Number(res.data.remaining_protected_count) || 0;
+            }
+            if (deletedCount > 0 && currentStats.value.expired_vouchers) {
+                currentStats.value.expired_vouchers = currentStats.value.expired_vouchers.filter((v) => !v.is_bulk_purgable);
+            }
             Swal.fire({
-                title: 'Dibersihkan!',
-                text: res.data.message || 'Semua voucher expired berhasil dihapus.',
-                icon: 'success',
-                timer: 2000,
-                showConfirmButton: false,
+                title: deletedCount > 0 ? 'Dibersihkan!' : 'Info',
+                text: res.data.message || 'Voucher expired kantor/gratis berhasil dibersihkan.',
+                icon: deletedCount > 0 ? 'success' : 'info',
+                timer: deletedCount > 0 ? 2000 : undefined,
+                showConfirmButton: deletedCount === 0,
             });
+            if (props.autoPoll) {
+                refreshData();
+            } else {
+                emit('refresh');
+            }
         }
     } catch (e) {
         console.error('Bulk delete error:', e);

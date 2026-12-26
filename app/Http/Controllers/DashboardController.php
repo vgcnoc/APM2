@@ -1454,7 +1454,7 @@ class DashboardController extends Controller
             'online_voucher', 'online_billing', 'online_pppoe', 'offline_pppoe', 'isolir_pppoe',
             'online_hotspot_member', 'offline_hotspot_member', 'isolir_hotspot_member',
             'offline_voucher', 'available_voucher',
-            'pending_count', 'expired_voucher_count',
+            'pending_count', 'expired_voucher_count', 'expired_deletable_count', 'expired_protected_count',
             'expired_vouchers', 'unpaid_count', 'isolir_count', 'unpaid_customers', 'isolir_customers',
         ]));
     }
@@ -2697,6 +2697,8 @@ class DashboardController extends Controller
             $voucherBreakdown = [];
             $recentVouchers = [];
             $expiredVoucherCount = 0;
+            $expiredDeletableCount = 0;
+            $expiredProtectedCount = 0;
             $expiredVouchersList = [];
 
             try {
@@ -2718,13 +2720,25 @@ class DashboardController extends Controller
                           ->orWhere('vouchers.is_renewal_archive', false);
                     };
 
-                    $voucherCounts = Voucher::whereIn('status', ['available', 'expired'])
+                    $bulkExpiredEligibleScope = static function ($q) {
+                        $q->whereNull('vouchers.reseller_id')
+                          ->orWhere('vouchers.is_free', true)
+                          ->orWhere('vouchers.payment_method', 'free');
+                    };
+
+                    $expiredCountsRow = Voucher::where('status', 'expired')
                         ->where($notRenewalArchive)
-                        ->selectRaw('status, COUNT(*) as cnt')
-                        ->groupBy('status')
-                        ->pluck('cnt', 'status');
-                    $voucherAvailableCount = (int) ($voucherCounts['available'] ?? 0);
-                    $expiredVoucherCount = (int) ($voucherCounts['expired'] ?? 0);
+                        ->selectRaw("COUNT(*) as total_expired, COALESCE(SUM(CASE WHEN (vouchers.reseller_id IS NULL OR vouchers.is_free = 1 OR vouchers.payment_method = 'free') THEN 1 ELSE 0 END), 0) as deletable_expired")
+                        ->first();
+                    $voucherAvailableCount = (int) Voucher::where('status', 'available')
+                        ->where($notRenewalArchive)
+                        ->count();
+                    $expiredVoucherCount = (int) ($expiredCountsRow->total_expired ?? 0);
+                    $expiredDeletableCount = (int) ($expiredCountsRow->deletable_expired ?? 0);
+                    $expiredProtectedCount = max(0, $expiredVoucherCount - $expiredDeletableCount);
+
+                    $deletionService = app(\App\Services\VoucherDeletionService::class);
+                    $expiredPortal = (string) session('login_portal', '');
 
                     $expiredVouchersList = Voucher::with([
                             'profile:id,name,duration,price',
@@ -2735,25 +2749,54 @@ class DashboardController extends Controller
                         ])
                         ->where('status', 'expired')
                         ->where($notRenewalArchive)
+                        ->orderByRaw("CASE WHEN (vouchers.reseller_id IS NULL OR vouchers.is_free = 1 OR vouchers.payment_method = 'free') THEN 0 ELSE 1 END ASC")
                         ->orderByDesc('updated_at')
                         ->limit(50)
-                        ->get(['id', 'code', 'username', 'voucher_profile_id', 'reseller_id', 'customer_id', 'is_free', 'sell_price', 'used_at', 'updated_at'])
-                        ->map(function ($v) use ($resolveVoucherReseller) {
+                        ->get([
+                            'id', 'company_id', 'code', 'username', 'voucher_profile_id', 'reseller_id',
+                            'customer_id', 'is_free', 'payment_method', 'sell_price',
+                            'consignment_settled_at', 'consignment_paid_amount',
+                            'kasbon_paid_at', 'kasbon_invoice_id',
+                            'status', 'used_at', 'updated_at',
+                        ])
+                        ->map(function ($v) use ($resolveVoucherReseller, $deletionService, $user, $expiredPortal) {
                             $effPrice = ($v->is_free ?? false) ? 0 : (float) ($v->sell_price > 0 ? $v->sell_price : ($v->profile?->price ?? 0));
+                            $isBulkPurgable = ($v->reseller_id === null)
+                                || (bool) ($v->is_free ?? false)
+                                || ((string) ($v->payment_method ?? '') === 'free');
+                            $lockReason = $deletionService->validateDeletable($v, $user, $expiredPortal);
+                            $pm = (string) ($v->payment_method ?? ($v->reseller_id ? 'balance' : 'system'));
+                            $pmLabel = match ($pm) {
+                                'consignment' => 'Konsinyasi',
+                                'kasbon' => 'Kasbon',
+                                'balance' => 'Saldo Reseller',
+                                'cash' => 'Tunai Reseller',
+                                'free' => 'Gratis',
+                                default => $v->reseller_id ? strtoupper($pm) : 'Kantor / System',
+                            };
+                            $protectionReason = $lockReason
+                                ?: (!$isBulkPurgable ? 'Arsip penjualan reseller (dilindungi saat Hapus Semua Expired)' : null);
+
                             return [
-                                'id'              => $v->id,
-                                'code'            => $v->code,
-                                'username'        => $v->username ?: $v->code,
-                                'profile_name'    => $v->profile?->name ?? 'Hotspot Reguler',
-                                'duration'        => $v->profile?->duration ?? '-',
-                                'price'           => $effPrice,
-                                'price_formatted' => 'Rp ' . number_format($effPrice, 0, ',', '.'),
-                                'reseller_name'   => $resolveVoucherReseller($v->reseller),
-                                'area_name'       => $v->customer?->areaModel?->name ?? 'Hotspot Area',
-                                'is_free'         => (bool) ($v->is_free ?? false),
-                                'used_at'         => $v->used_at ? Carbon::parse($v->used_at)->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') . ' WIB' : '-',
-                                'expired_at'      => Carbon::parse($v->updated_at)->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i:s') . ' WIB',
-                                'time_ago'        => Carbon::parse($v->updated_at)->diffForHumans(),
+                                'id'                => $v->id,
+                                'code'              => $v->code,
+                                'username'          => $v->username ?: $v->code,
+                                'profile_name'      => $v->profile?->name ?? 'Hotspot Reguler',
+                                'duration'          => $v->profile?->duration ?? '-',
+                                'price'             => $effPrice,
+                                'price_formatted'   => 'Rp ' . number_format($effPrice, 0, ',', '.'),
+                                'reseller_id'       => $v->reseller_id,
+                                'reseller_name'     => $resolveVoucherReseller($v->reseller),
+                                'area_name'         => $v->customer?->areaModel?->name ?? 'Hotspot Area',
+                                'is_free'           => (bool) ($v->is_free ?? false),
+                                'payment_method'    => $pm,
+                                'payment_label'     => $pmLabel,
+                                'is_deletable'      => $lockReason === null,
+                                'is_bulk_purgable'  => $isBulkPurgable && ($lockReason === null),
+                                'protection_reason' => $protectionReason,
+                                'used_at'           => $v->used_at ? Carbon::parse($v->used_at)->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') . ' WIB' : '-',
+                                'expired_at'        => Carbon::parse($v->updated_at)->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i:s') . ' WIB',
+                                'time_ago'          => Carbon::parse($v->updated_at)->diffForHumans(),
                             ];
                         })->values()->all();
 
@@ -3390,9 +3433,11 @@ class DashboardController extends Controller
                     'total'       => $hotspotTotal,
                     'uptime_rate' => $hotspotUptimeRate,
                 ],
-                'pending_count'         => $pendingCount,
-                'expired_voucher_count' => $expiredVoucherCount,
-                'expired_vouchers'      => $expiredVouchersList,
+                'pending_count'           => $pendingCount,
+                'expired_voucher_count'   => $expiredVoucherCount,
+                'expired_deletable_count' => $expiredDeletableCount,
+                'expired_protected_count' => $expiredProtectedCount,
+                'expired_vouchers'        => $expiredVouchersList,
                 'unpaid_count'          => $unpaidCount,
                 'isolir_count'          => $isolirCount,
                 'unpaid_customers'      => $unpaidCustomers,
@@ -3524,9 +3569,11 @@ class DashboardController extends Controller
             'online_hotspot_member' => $hotspotMemberMeta['online'],
             'offline_hotspot_member'=> $hotspotMemberMeta['down'],
             'isolir_hotspot_member' => $hotspotMemberMeta['isolir'],
-            'pending_count'         => $base['pending_count'],
-            'expired_voucher_count' => $base['expired_voucher_count'],
-            'expired_vouchers'      => $base['expired_vouchers'],
+            'pending_count'           => $base['pending_count'],
+            'expired_voucher_count'   => $base['expired_voucher_count'],
+            'expired_deletable_count' => $base['expired_deletable_count'] ?? 0,
+            'expired_protected_count' => $base['expired_protected_count'] ?? 0,
+            'expired_vouchers'        => $base['expired_vouchers'],
             'unpaid_count'          => $base['unpaid_count'],
             'isolir_count'          => $base['isolir_count'],
             'unpaid_customers'      => $base['unpaid_customers'],
@@ -3564,10 +3611,33 @@ class DashboardController extends Controller
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
         }
 
-        $ids = $request->input('ids'); // array ID voucher yang dipilih, atau kosong/null untuk hapus SEMUA expired
+        $portal = (string) session('login_portal', '');
+        $ids = $request->input('ids'); // array ID voucher yang dipilih, atau kosong/null untuk hapus SEMUA expired kantor/gratis
         $query = app(\App\Services\VoucherDeletionAccess::class)
-            ->scope(Voucher::query(), $user, (string) session('login_portal', ''))
+            ->scope(Voucher::query(), $user, $portal)
             ->where('status', 'expired');
+
+        $hasRenewalArchiveCol = \Illuminate\Support\Facades\Schema::hasColumn('vouchers', 'is_renewal_archive');
+        $computeRemainingSummary = static function () use ($hasRenewalArchiveCol): array {
+            $baseQ = Voucher::query()->where('status', 'expired');
+            if ($hasRenewalArchiveCol) {
+                $baseQ->where(function ($q) {
+                    $q->whereNull('vouchers.is_renewal_archive')
+                      ->orWhere('vouchers.is_renewal_archive', false);
+                });
+            }
+            $row = $baseQ
+                ->selectRaw("COUNT(*) as total_expired, COALESCE(SUM(CASE WHEN (vouchers.reseller_id IS NULL OR vouchers.is_free = 1 OR vouchers.payment_method = 'free') THEN 1 ELSE 0 END), 0) as deletable_expired")
+                ->first();
+            $total = (int) ($row->total_expired ?? 0);
+            $deletable = (int) ($row->deletable_expired ?? 0);
+
+            return [
+                'remaining_expired_count'   => $total,
+                'remaining_deletable_count' => $deletable,
+                'remaining_protected_count' => max(0, $total - $deletable),
+            ];
+        };
 
         if (is_array($ids) && count($ids) > 0) {
             $query->whereIn('id', $ids);
@@ -3584,15 +3654,20 @@ class DashboardController extends Controller
         $count = $vouchersToDelete->count();
 
         if ($count === 0) {
-            return response()->json([
+            $summary = $computeRemainingSummary();
+            $msg = $summary['remaining_protected_count'] > 0 && (!is_array($ids) || count($ids) === 0)
+                ? "Tidak ada voucher kantor/gratis untuk dihapus. {$summary['remaining_protected_count']} voucher expired lainnya adalah arsip penjualan reseller yang dilindungi."
+                : 'Tidak ada voucher expired yang ditemukan untuk dihapus.';
+
+            return response()->json(array_merge([
                 'success' => true,
                 'deleted_count' => 0,
-                'message' => 'Tidak ada voucher expired yang ditemukan untuk dihapus.',
-            ]);
+                'message' => $msg,
+            ], $summary));
         }
 
         $result = app(\App\Services\VoucherDeletionService::class)
-            ->deleteVouchers($vouchersToDelete, $user, (string) session('login_portal', ''));
+            ->deleteVouchers($vouchersToDelete, $user, $portal);
 
         if (!$result['success']) {
             return response()->json([
@@ -3601,14 +3676,20 @@ class DashboardController extends Controller
             ], 422);
         }
 
-        // Invalidate cache realtime per-company tanpa menghapus history trafik / cache tenant lain
-        $this->invalidateCompanyRealtimeCache($this->resolveActiveCompanyCacheKey($user));
+        // Invalidate cache realtime per-company dan cache holding 'all' agar angka expired langsung sinkron
+        $activeKey = $this->resolveActiveCompanyCacheKey($user);
+        $this->invalidateCompanyRealtimeCache($activeKey);
+        if ($activeKey !== 'all') {
+            $this->invalidateCompanyRealtimeCache('all');
+        }
 
-        return response()->json([
+        $summary = $computeRemainingSummary();
+
+        return response()->json(array_merge([
             'success' => true,
             'deleted_count' => $result['deleted_count'],
             'message' => $result['message'],
-        ]);
+        ], $summary));
     }
 
     /**
@@ -3642,11 +3723,33 @@ class DashboardController extends Controller
             ], 422);
         }
 
-        // Invalidate cache realtime per-company tanpa menghapus history trafik / cache tenant lain
-        $this->invalidateCompanyRealtimeCache($this->resolveActiveCompanyCacheKey($user));
+        // Invalidate cache realtime per-company dan cache holding 'all'
+        $activeKey = $this->resolveActiveCompanyCacheKey($user);
+        $this->invalidateCompanyRealtimeCache($activeKey);
+        if ($activeKey !== 'all') {
+            $this->invalidateCompanyRealtimeCache('all');
+        }
+
+        $hasRenewalArchiveCol = \Illuminate\Support\Facades\Schema::hasColumn('vouchers', 'is_renewal_archive');
+        $baseQ = Voucher::query()->where('status', 'expired');
+        if ($hasRenewalArchiveCol) {
+            $baseQ->where(function ($q) {
+                $q->whereNull('vouchers.is_renewal_archive')
+                  ->orWhere('vouchers.is_renewal_archive', false);
+            });
+        }
+        $row = $baseQ
+            ->selectRaw("COUNT(*) as total_expired, COALESCE(SUM(CASE WHEN (vouchers.reseller_id IS NULL OR vouchers.is_free = 1 OR vouchers.payment_method = 'free') THEN 1 ELSE 0 END), 0) as deletable_expired")
+            ->first();
+        $remainingExpired = (int) ($row->total_expired ?? 0);
+        $remainingDeletable = (int) ($row->deletable_expired ?? 0);
 
         return response()->json([
             'success' => true,
+            'deleted_count' => $result['deleted_count'],
+            'remaining_expired_count' => $remainingExpired,
+            'remaining_deletable_count' => $remainingDeletable,
+            'remaining_protected_count' => max(0, $remainingExpired - $remainingDeletable),
             'message' => $result['message'],
         ]);
     }

@@ -374,10 +374,104 @@ class VoucherDataSafetyAndAuditTest extends TestCase
             ->postJson('/dashboard/vouchers/delete-expired', [])
             ->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('deleted_count', 1);
+            ->assertJsonPath('deleted_count', 1)
+            ->assertJsonPath('remaining_expired_count', 1)
+            ->assertJsonPath('remaining_deletable_count', 0)
+            ->assertJsonPath('remaining_protected_count', 1);
 
         $this->assertDatabaseMissing('vouchers', ['id' => $officeExpired->id]);
         $this->assertDatabaseHas('vouchers', ['id' => $resellerExpired->id]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'Hapus Voucher']);
+    }
+
+    public function test_bulk_delete_many_expired_vouchers_writes_large_audit_log_and_handles_zero_deletable_reseller_only(): void
+    {
+        $migration = require database_path('migrations/2026_12_26_173000_expand_audit_logs_status_columns_to_longtext.php');
+        $migration->up();
+
+        $profile = VoucherProfile::create([
+            'company_id' => 1,
+            'name' => '3 JAM',
+            'price' => 2000,
+            'fee_reseller' => 500,
+            'duration' => '3h',
+        ]);
+        $reseller = Reseller::create([
+            'company_id' => 1,
+            'balance' => 0,
+            'is_active' => true,
+        ]);
+
+        for ($i = 1; $i <= 35; $i++) {
+            Voucher::create([
+                'company_id' => 1,
+                'voucher_profile_id' => $profile->id,
+                'reseller_id' => null,
+                'sell_price' => 2000,
+                'code' => sprintf('BULK-OFF-%03d', $i),
+                'username' => sprintf('BULK-OFF-%03d', $i),
+                'status' => 'expired',
+                'payment_method' => 'system',
+            ]);
+        }
+
+        $resellerBalanceExp = Voucher::create([
+            'company_id' => 1,
+            'voucher_profile_id' => $profile->id,
+            'reseller_id' => $reseller->id,
+            'sell_price' => 2000,
+            'fee_reseller' => 500,
+            'code' => 'RSL-BAL-EXP',
+            'username' => 'RSL-BAL-EXP',
+            'status' => 'expired',
+            'payment_method' => 'balance',
+            'used_at' => now()->subDay(),
+        ]);
+
+        $resellerConsignmentExp = Voucher::create([
+            'company_id' => 1,
+            'voucher_profile_id' => $profile->id,
+            'reseller_id' => $reseller->id,
+            'sell_price' => 2000,
+            'fee_reseller' => 500,
+            'code' => 'RSL-KNS-EXP',
+            'username' => 'RSL-KNS-EXP',
+            'status' => 'expired',
+            'payment_method' => 'consignment',
+            'used_at' => now()->subDay(),
+        ]);
+
+        $mw = [CheckPermission::class, EnsureCompanyModule::class, PermissionMiddleware::class, \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class];
+
+        // 1. Hapus 35 voucher sekaligus (>255 byte status_before JSON) harus sukses penuh + audit log tersimpan
+        $this->actingAs($this->admin)
+            ->withoutMiddleware($mw)
+            ->postJson('/dashboard/vouchers/delete-expired', [])
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('deleted_count', 35)
+            ->assertJsonPath('remaining_expired_count', 2)
+            ->assertJsonPath('remaining_deletable_count', 0)
+            ->assertJsonPath('remaining_protected_count', 2);
+
+        $latestLog = AuditLog::latest('id')->first();
+        $this->assertNotNull($latestLog);
+        $this->assertGreaterThan(255, strlen((string) $latestLog->status_before));
+        $decoded = json_decode((string) $latestLog->status_before, true);
+        $this->assertSame(35, $decoded['deleted_count'] ?? null);
+
+        // 2. Saat tersisa hanya voucher reseller dilindungi, delete-expired harus mengembalikan sisa akurat (bukan 0 palsu)
+        $this->actingAs($this->admin)
+            ->withoutMiddleware($mw)
+            ->postJson('/dashboard/vouchers/delete-expired', [])
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('deleted_count', 0)
+            ->assertJsonPath('remaining_expired_count', 2)
+            ->assertJsonPath('remaining_deletable_count', 0)
+            ->assertJsonPath('remaining_protected_count', 2);
+
+        $this->assertDatabaseHas('vouchers', ['id' => $resellerBalanceExp->id]);
+        $this->assertDatabaseHas('vouchers', ['id' => $resellerConsignmentExp->id]);
     }
 }
