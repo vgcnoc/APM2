@@ -2257,7 +2257,7 @@ class DashboardController extends Controller
         $base = app(\App\Services\RouterProbeCache::class)->rememberStaleWhileRevalidate(
             $baseCacheKey,
             $ttlBase,
-            function () use ($areaId, $nasId, $period, $canViewAllAreas, $userAccessibleAreaIds, $forceRefresh, $companyKey, $maxFreshSeconds) {
+            function () use ($user, $areaId, $nasId, $period, $canViewAllAreas, $userAccessibleAreaIds, $forceRefresh, $companyKey, $maxFreshSeconds) {
             Carbon::setLocale('id');
 
             $isSpecificNasFilter = is_numeric($nasId);
