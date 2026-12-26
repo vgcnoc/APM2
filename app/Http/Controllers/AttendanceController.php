@@ -1290,7 +1290,7 @@ class AttendanceController extends Controller
                 $schedStatus = 'leave';
             }
 
-            WorkSchedule::updateOrCreate(
+            $ws = WorkSchedule::updateOrCreate(
                 [
                     'employee_id' => $request->employee_id,
                     'date'        => $date,
@@ -1301,6 +1301,7 @@ class AttendanceController extends Controller
                     'notes'    => $notes,
                 ]
             );
+            AttendanceCalculatorService::syncExistingAttendanceWithSchedule((int) $request->employee_id, $date, $ws);
 
             return back()->with('success', "Jadwal berhasil diubah menjadi Libur/Izin: {$notes}");
         }
@@ -1308,7 +1309,7 @@ class AttendanceController extends Controller
         $shift = Shift::findOrFail($shiftId);
         $notes = $request->notes ?: ("Shift " . $shift->name);
 
-        WorkSchedule::updateOrCreate(
+        $ws = WorkSchedule::updateOrCreate(
             [
                 'employee_id' => $request->employee_id,
                 'date'        => $date,
@@ -1319,6 +1320,7 @@ class AttendanceController extends Controller
                 'notes'    => $notes,
             ]
         );
+        AttendanceCalculatorService::syncExistingAttendanceWithSchedule((int) $request->employee_id, $date, $ws);
 
         return back()->with('success', "Shift {$shift->name} ({$shift->formatted_time}) berhasil diterapkan untuk hari ini.");
     }

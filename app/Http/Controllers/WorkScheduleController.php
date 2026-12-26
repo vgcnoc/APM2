@@ -392,7 +392,7 @@ class WorkScheduleController extends Controller
                     $status = 'work';
                 }
 
-                WorkSchedule::updateOrCreate(
+                $ws = WorkSchedule::updateOrCreate(
                     [
                         'employee_id' => $employeeId,
                         'date' => $date,
@@ -403,6 +403,7 @@ class WorkScheduleController extends Controller
                         'notes' => $change['notes'] ?? null,
                     ]
                 );
+                \App\Services\AttendanceCalculatorService::syncExistingAttendanceWithSchedule($employeeId, $date, $ws);
             }
         });
 

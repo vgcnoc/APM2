@@ -178,6 +178,96 @@ class AttendanceCalculatorService
     }
 
     /**
+     * Sinkronkan catatan Attendance yang sudah ada apabila Jadwal Kerja / Shift pada tanggal tersebut diubah.
+     * Mencegah bug shift lama (misal terlambat palsu atau auto-closed prematur) saat admin/HRD memperbarui shift karyawan.
+     */
+    public static function syncExistingAttendanceWithSchedule(int $employeeId, string $date, ?WorkSchedule $schedule): ?Attendance
+    {
+        $cleanDate = substr($date, 0, 10);
+        $attendance = Attendance::withoutGlobalScopes()
+            ->where('employee_id', $employeeId)
+            ->whereDate('date', $cleanDate)
+            ->first();
+
+        if (!$attendance) {
+            return null;
+        }
+
+        if (!$schedule || $schedule->status !== 'work' || empty($schedule->shift_id)) {
+            if ($schedule && $schedule->status === 'off' && $attendance->clock_in && $attendance->attendance_type === 'wfo') {
+                $attendance->work_schedule_id = $schedule->id;
+                $attendance->attendance_type = 'lembur';
+                $attendance->status = 'present';
+                $attendance->late_minutes = 0;
+                $attendance->save();
+
+                Deduction::where('status', 'pending')
+                    ->where('reference_id', "ATT_LATE_{$employeeId}_{$cleanDate}")
+                    ->delete();
+            }
+
+            return $attendance;
+        }
+
+        $newShift = Shift::withoutGlobalScopes()->find($schedule->shift_id);
+        if (!$newShift) {
+            return $attendance;
+        }
+
+        $attendance->work_schedule_id = $schedule->id;
+        $attendance->shift_id = $newShift->id;
+        $attendance->setRelation('shift', $newShift);
+
+        $notesLower = strtolower((string) ($attendance->notes ?? ''));
+        $isDispensated = $attendance->status === 'present' && (
+            str_contains($notesLower, 'dispensasi') ||
+            str_contains($notesLower, 'kompensasi') ||
+            str_contains($notesLower, 'disesuaikan') ||
+            str_contains($notesLower, 'tepat waktu')
+        );
+
+        if (!empty($attendance->clock_in) && !in_array($attendance->attendance_type, ['dinas_luar', 'lembur'], true) && !$isDispensated) {
+            $tz = 'Asia/Jakarta';
+            $shiftWindow = self::resolveShiftWindow($cleanDate, $newShift, $tz);
+            $clockInTime = self::resolveClockInDateTime($attendance, $newShift, $tz);
+
+            if ($shiftWindow && $clockInTime) {
+                $shiftStartTime = $shiftWindow['start'];
+                $toleranceMinutes = (int) ($newShift->tolerance_minutes ?? Setting::forActiveCompany('attendance_late_tolerance', 15));
+                $lateThreshold = $shiftStartTime->copy()->addMinutes($toleranceMinutes);
+
+                if ($clockInTime->greaterThan($lateThreshold)) {
+                    $attendance->status = 'late';
+                    $attendance->late_minutes = (int) round($shiftStartTime->diffInMinutes($clockInTime));
+                } else {
+                    $attendance->status = 'present';
+                    $attendance->late_minutes = 0;
+                    Deduction::where('status', 'pending')
+                        ->where('reference_id', "ATT_LATE_{$employeeId}_{$cleanDate}")
+                        ->delete();
+                }
+            }
+        }
+
+        // Jika catatan auto-closed berasal dari batas checkout shift lama padahal batas shift baru masih terbuka, bersihkan
+        if (empty($attendance->clock_out) && str_contains(strtolower((string) ($attendance->notes ?? '')), 'auto-closed')) {
+            $newDeadline = self::resolveCheckoutDeadline($attendance, null, null, 'Asia/Jakarta');
+            if (Carbon::now('Asia/Jakarta')->lessThanOrEqualTo($newDeadline)) {
+                $cleanedNote = preg_replace('/\s*\|?\s*Auto-Closed oleh Sistem \([^)]*\)/i', '', (string) $attendance->notes);
+                $attendance->notes = trim($cleanedNote) !== '' ? trim($cleanedNote) : null;
+
+                Deduction::where('status', 'pending')
+                    ->where('reference_id', "ATT_NO_OUT_{$employeeId}_{$cleanDate}")
+                    ->delete();
+            }
+        }
+
+        $attendance->save();
+
+        return $attendance;
+    }
+
+    /**
      * Dapatkan detail periode rentang tanggal kustom (start_date s/d end_date) untuk laporan absensi.
      */
     public static function getCustomPeriodDetails(Carbon $startDate, Carbon $endDate): array
