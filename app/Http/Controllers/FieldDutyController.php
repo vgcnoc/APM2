@@ -9,6 +9,8 @@ use App\Models\Incentive;
 use App\Models\Payroll;
 use App\Models\Setting;
 use App\Models\Shift;
+use App\Models\SpecialAttendance;
+use App\Models\SpecialTeamMember;
 use App\Models\User;
 use App\Models\WorkSchedule;
 use App\Services\AttendanceCalculatorService;
@@ -245,36 +247,54 @@ class FieldDutyController extends Controller
             && Setting::get('duty_replace_regular_in', '1') === '1';
 
         if ($shouldReplaceIn) {
-            $schedule = WorkSchedule::where('employee_id', $fieldDuty->employee_id)
-                ->where('date', $dateStr)
-                ->first();
-            $shiftId = $schedule?->shift_id ?: ($fieldDuty->employee?->shift_id);
+            $specialAtt = $this->resolveTargetSpecialAttendanceForDuty((int) $fieldDuty->employee_id, $dateStr);
+            if ($specialAtt !== null) {
+                if (empty($specialAtt->clock_in)) {
+                    $specialAtt->company_id = $specialAtt->company_id ?: ($fieldDuty->company_id ?: 1);
+                    $specialAtt->clock_in = $currentTime;
+                    $specialAtt->photo_in = $photoPath;
+                    $specialAtt->lat_in = $request->latitude;
+                    $specialAtt->lng_in = $request->longitude;
+                    $specialAtt->location_in = $fieldDuty->destination_location;
+                    $specialAtt->status = 'present';
+                    $specialAtt->late_minutes = 0;
+                    $specialAtt->notes = "Absen Masuk otomatis via Tugas Luar: {$fieldDuty->destination_location} ({$fieldDuty->purpose})";
+                    $specialAtt->save();
 
-            $regularAtt = Attendance::firstOrNew([
-                'employee_id' => $fieldDuty->employee_id,
-                'date' => $dateStr,
-            ]);
-
-            // Jika belum ada clock in reguler, ganti dengan tugas luar
-            if (empty($regularAtt->clock_in)) {
-                $regularAtt->clock_in = $currentTime;
-                $regularAtt->photo_in = $photoPath;
-                $regularAtt->lat_in = $request->latitude;
-                $regularAtt->lng_in = $request->longitude;
-                $regularAtt->status = 'present'; // Langsung Tepat Waktu (Dispensasi Tugas Luar)
-                $regularAtt->late_minutes = 0;
-                $regularAtt->attendance_type = 'dinas_luar';
-                $regularAtt->duty_location = $fieldDuty->destination_location;
-                if ($schedule && empty($regularAtt->work_schedule_id)) {
-                    $regularAtt->work_schedule_id = $schedule->id;
+                    $fieldDuty->update(['is_regular_attendance_synced' => true]);
                 }
-                if ($shiftId && empty($regularAtt->shift_id)) {
-                    $regularAtt->shift_id = $shiftId;
-                }
-                $regularAtt->notes = "Absen Masuk otomatis via Tugas Luar: {$fieldDuty->destination_location} ({$fieldDuty->purpose})";
-                $regularAtt->save();
+            } else {
+                $schedule = WorkSchedule::where('employee_id', $fieldDuty->employee_id)
+                    ->where('date', $dateStr)
+                    ->first();
+                $shiftId = $schedule?->shift_id ?: ($fieldDuty->employee?->shift_id);
 
-                $fieldDuty->update(['is_regular_attendance_synced' => true]);
+                $regularAtt = Attendance::firstOrNew([
+                    'employee_id' => $fieldDuty->employee_id,
+                    'date' => $dateStr,
+                ]);
+
+                // Jika belum ada clock in reguler, ganti dengan tugas luar
+                if (empty($regularAtt->clock_in)) {
+                    $regularAtt->clock_in = $currentTime;
+                    $regularAtt->photo_in = $photoPath;
+                    $regularAtt->lat_in = $request->latitude;
+                    $regularAtt->lng_in = $request->longitude;
+                    $regularAtt->status = 'present'; // Langsung Tepat Waktu (Dispensasi Tugas Luar)
+                    $regularAtt->late_minutes = 0;
+                    $regularAtt->attendance_type = 'dinas_luar';
+                    $regularAtt->duty_location = $fieldDuty->destination_location;
+                    if ($schedule && empty($regularAtt->work_schedule_id)) {
+                        $regularAtt->work_schedule_id = $schedule->id;
+                    }
+                    if ($shiftId && empty($regularAtt->shift_id)) {
+                        $regularAtt->shift_id = $shiftId;
+                    }
+                    $regularAtt->notes = "Absen Masuk otomatis via Tugas Luar: {$fieldDuty->destination_location} ({$fieldDuty->purpose})";
+                    $regularAtt->save();
+
+                    $fieldDuty->update(['is_regular_attendance_synced' => true]);
+                }
             }
         }
 
@@ -338,41 +358,75 @@ class FieldDutyController extends Controller
             && Setting::get('duty_replace_regular_out', '1') === '1';
 
         if ($shouldReplaceOut) {
-            $schedule = WorkSchedule::where('employee_id', $fieldDuty->employee_id)
-                ->where('date', $dateStr)
-                ->first();
-            $shiftId = $schedule?->shift_id ?: ($fieldDuty->employee?->shift_id);
+            $specialAtt = $this->resolveTargetSpecialAttendanceForDuty((int) $fieldDuty->employee_id, $dateStr);
+            if ($specialAtt !== null) {
+                $specialAtt->company_id = $specialAtt->company_id ?: ($fieldDuty->company_id ?: 1);
+                $specialAtt->clock_out = $currentTime;
+                $specialAtt->photo_out = $photoPath;
+                $specialAtt->lat_out = $request->latitude;
+                $specialAtt->lng_out = $request->longitude;
+                $specialAtt->location_out = $fieldDuty->destination_location;
+                if ($fieldDuty->attendance_mode === 'replace_both' && empty($specialAtt->clock_in) && !empty($fieldDuty->check_in_time)) {
+                    $specialAtt->clock_in = $fieldDuty->check_in_time;
+                    $specialAtt->photo_in = $fieldDuty->check_in_photo;
+                    $specialAtt->status = 'present';
+                    $specialAtt->late_minutes = 0;
+                }
+                $specialAtt->notes = $specialAtt->notes
+                    ? ($specialAtt->notes . " | Absen Pulang otomatis via Tugas Luar: {$fieldDuty->destination_location}")
+                    : "Absen Pulang otomatis via Tugas Luar: {$fieldDuty->destination_location}";
+                $specialAtt->save();
 
-            $regularAtt = Attendance::firstOrNew([
-                'employee_id' => $fieldDuty->employee_id,
-                'date' => $dateStr,
-            ]);
+                \App\Models\Deduction::where('status', 'pending')
+                    ->where('reference_id', "SPECIAL_DED_NO_OUT_{$specialAtt->special_team_id}_{$specialAtt->employee_id}_{$dateStr}")
+                    ->delete();
 
-            $regularAtt->clock_out = $currentTime;
-            $regularAtt->photo_out = $photoPath;
-            $regularAtt->lat_out = $request->latitude;
-            $regularAtt->lng_out = $request->longitude;
-            $regularAtt->attendance_type = 'dinas_luar';
-            $regularAtt->duty_location = $fieldDuty->destination_location;
-            if ($schedule && empty($regularAtt->work_schedule_id)) {
-                $regularAtt->work_schedule_id = $schedule->id;
-            }
-            if ($shiftId && empty($regularAtt->shift_id)) {
-                $regularAtt->shift_id = $shiftId;
-            }
-            // replace_out hanya mengganti absen pulang, TIDAK menimpa/mengisi clock_in reguler
-            if ($fieldDuty->attendance_mode === 'replace_both' && empty($regularAtt->clock_in) && !empty($fieldDuty->check_in_time)) {
-                $regularAtt->clock_in = $fieldDuty->check_in_time;
-                $regularAtt->photo_in = $fieldDuty->check_in_photo;
-                $regularAtt->status = 'present';
-                $regularAtt->late_minutes = 0;
-            }
-            $regularAtt->notes = $regularAtt->notes 
-                ? ($regularAtt->notes . " | Absen Pulang otomatis via Tugas Luar: {$fieldDuty->destination_location}") 
-                : "Absen Pulang otomatis via Tugas Luar: {$fieldDuty->destination_location}";
-            $regularAtt->save();
+                $fieldDuty->update(['is_regular_attendance_synced' => true]);
+            } else {
+                $schedule = WorkSchedule::where('employee_id', $fieldDuty->employee_id)
+                    ->where('date', $dateStr)
+                    ->first();
+                $shiftId = $schedule?->shift_id ?: ($fieldDuty->employee?->shift_id);
 
-            $fieldDuty->update(['is_regular_attendance_synced' => true]);
+                $regularAtt = Attendance::firstOrNew([
+                    'employee_id' => $fieldDuty->employee_id,
+                    'date' => $dateStr,
+                ]);
+
+                $hadExistingWfoIn = !empty($regularAtt->clock_in) && $regularAtt->attendance_type === 'wfo';
+
+                $regularAtt->clock_out = $currentTime;
+                $regularAtt->photo_out = $photoPath;
+                $regularAtt->lat_out = $request->latitude;
+                $regularAtt->lng_out = $request->longitude;
+                if ($fieldDuty->attendance_mode !== 'replace_out' || !$hadExistingWfoIn) {
+                    $regularAtt->attendance_type = 'dinas_luar';
+                }
+                $regularAtt->duty_location = $fieldDuty->destination_location;
+                if ($schedule && empty($regularAtt->work_schedule_id)) {
+                    $regularAtt->work_schedule_id = $schedule->id;
+                }
+                if ($shiftId && empty($regularAtt->shift_id)) {
+                    $regularAtt->shift_id = $shiftId;
+                }
+                // replace_out hanya mengganti absen pulang, TIDAK menimpa/mengisi clock_in reguler
+                if ($fieldDuty->attendance_mode === 'replace_both' && empty($regularAtt->clock_in) && !empty($fieldDuty->check_in_time)) {
+                    $regularAtt->clock_in = $fieldDuty->check_in_time;
+                    $regularAtt->photo_in = $fieldDuty->check_in_photo;
+                    $regularAtt->status = 'present';
+                    $regularAtt->late_minutes = 0;
+                }
+                $regularAtt->notes = $regularAtt->notes
+                    ? ($regularAtt->notes . " | Absen Pulang otomatis via Tugas Luar: {$fieldDuty->destination_location}")
+                    : "Absen Pulang otomatis via Tugas Luar: {$fieldDuty->destination_location}";
+                $regularAtt->save();
+
+                \App\Models\Deduction::where('status', 'pending')
+                    ->where('reference_id', "ATT_NO_OUT_{$fieldDuty->employee_id}_{$dateStr}")
+                    ->delete();
+
+                $fieldDuty->update(['is_regular_attendance_synced' => true]);
+            }
         }
 
         // SINKRONISASI UANG TUGAS KE PAYROLL JIKA AKTIF (Anti-dobel, wajib approval, & lindungi payroll yang sudah paid)
@@ -573,6 +627,33 @@ class FieldDutyController extends Controller
         fclose($handle);
 
         return back()->with('success', "Berhasil mengimpor {$imported} data penugasan luar.");
+    }
+
+    /**
+     * Resolusi target SpecialAttendance apabila karyawan tercatat di Absen Tim Khusus pada tanggal tugas luar.
+     */
+    private function resolveTargetSpecialAttendanceForDuty(int $employeeId, string $dateStr): ?SpecialAttendance
+    {
+        $existingSpecial = SpecialAttendance::where('employee_id', $employeeId)
+            ->whereDate('date', $dateStr)
+            ->first();
+        if ($existingSpecial) {
+            return $existingSpecial;
+        }
+
+        $activeMember = SpecialTeamMember::where('employee_id', $employeeId)
+            ->whereHas('team', fn ($q) => $q->where('is_active', true))
+            ->first();
+
+        if ($activeMember) {
+            return SpecialAttendance::firstOrNew([
+                'special_team_id' => $activeMember->special_team_id,
+                'employee_id' => $employeeId,
+                'date' => $dateStr,
+            ]);
+        }
+
+        return null;
     }
 
     /**

@@ -669,7 +669,7 @@ class DashboardController extends Controller
             ? $this->getAttendanceDashboardData($empFilter ? (int) $empFilter : null)
             : ['employee' => null, 'today' => null];
         $worstAttendanceData = $showDashAttendance
-            ? \Illuminate\Support\Facades\Cache::remember($worstCacheKey, 180, fn () => $this->getWorstAttendanceData($selectedAreaId, $worstMonth))
+            ? \Illuminate\Support\Facades\Cache::remember($worstCacheKey, 30, fn () => $this->getWorstAttendanceData($selectedAreaId, $worstMonth))
             : ['summary' => [], 'worst_employees' => []];
 
         return Inertia::render('Dashboard', [
@@ -721,7 +721,7 @@ class DashboardController extends Controller
             ? $this->getAttendanceDashboardData($empFilter ? (int) $empFilter : null)
             : ['employee' => null, 'today' => null];
         $worstAttendanceData = ($hasAttendanceMod && $hasDashAttendanceFeat)
-            ? \Illuminate\Support\Facades\Cache::remember("dash_worst_v1_c{$companyId}_aall_m{$worstMonth}", 180, fn () => $this->getWorstAttendanceData('all', $worstMonth))
+            ? \Illuminate\Support\Facades\Cache::remember("dash_worst_v1_c{$companyId}_aall_m{$worstMonth}", 30, fn () => $this->getWorstAttendanceData('all', $worstMonth))
             : ['summary' => [], 'worst_employees' => []];
 
         // ── Statistik Tugas ─────────────────────────────────
