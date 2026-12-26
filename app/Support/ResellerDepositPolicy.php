@@ -810,7 +810,14 @@ class ResellerDepositPolicy
                 'icon' => 'wallet',
                 'title' => 'Minimal Modal Awal',
                 'value' => $types[self::TYPE_MASTER_BILLER]['min_deposit_formatted'],
-                'desc' => 'Isi saldo selanjutnya min. ' . $types[self::TYPE_MASTER_BILLER]['repeat_min_deposit_formatted'] . '. Saldo utuh 100% menjadi modal distribusi jaringan.',
+                'desc' => 'Setoran awal aktivasi Master Biller; saldo masuk utuh 100% menjadi modal distribusi jaringan.',
+            ],
+            [
+                'key' => 'repeat_deposit',
+                'icon' => 'refresh',
+                'title' => 'Isi Saldo Selanjutnya',
+                'value' => 'Min. ' . $types[self::TYPE_MASTER_BILLER]['repeat_min_deposit_formatted'],
+                'desc' => 'Top-up ke-2 dan seterusnya lebih ringan otomatis setelah isi saldo awal terpenuhi.',
             ],
             [
                 'key' => 'transfer_fee',
@@ -827,6 +834,13 @@ class ResellerDepositPolicy
                 'title' => 'Royalti Pasif Downline',
                 'value' => $overrideFormatted,
                 'desc' => 'Masuk otomatis ke dompet setiap kali loket binaan melunasi tagihan internet.',
+            ],
+            [
+                'key' => 'instant_downline',
+                'icon' => 'user-plus',
+                'title' => 'Rekrut Mitra Instan',
+                'value' => 'Aktif Tanpa Approval',
+                'desc' => 'Daftarkan Reseller/Biller binaan langsung aktif + otomatis warisi paket voucher & kode referral Master.',
             ],
             [
                 'key' => 'biller_fee',
@@ -848,6 +862,13 @@ class ResellerDepositPolicy
                 'title' => 'Bonus Affiliate Booking',
                 'value' => $affSummaryValue,
                 'desc' => $affSummaryDesc,
+            ],
+            [
+                'key' => 'official_kit',
+                'icon' => 'badge',
+                'title' => 'Kit Resmi & Promo Konter',
+                'value' => 'ID Card + Surat QR + HD',
+                'desc' => 'Kartu ID Mitra Resmi, Surat Penunjukan ber-QR anti-pemalsuan, & Generator Banner Promosi produk.',
             ],
         ];
 
@@ -975,8 +996,10 @@ class ResellerDepositPolicy
                 'label' => $types[self::TYPE_MASTER_BILLER]['label'],
                 'min_deposit' => $types[self::TYPE_MASTER_BILLER]['min_deposit'],
                 'min_deposit_formatted' => $types[self::TYPE_MASTER_BILLER]['min_deposit_formatted'],
+                'repeat_min_deposit' => $types[self::TYPE_MASTER_BILLER]['repeat_min_deposit'],
+                'repeat_min_deposit_formatted' => $types[self::TYPE_MASTER_BILLER]['repeat_min_deposit_formatted'],
                 'accent' => 'amber',
-                'tagline' => 'Level distributor tertinggi dengan bonus isi saldo P2P & royalti pasif dari seluruh jaringan binaan.',
+                'tagline' => 'Level distributor tertinggi: isi saldo lanjutan lebih ringan, bonus P2P, royalti pasif jaringan, rekrut mitra instan, & kit resmi QR.',
                 'highlights' => $masterHighlights,
             ],
         ];

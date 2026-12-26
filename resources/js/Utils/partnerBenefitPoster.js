@@ -232,6 +232,7 @@ export function downloadSingleTierPoster({
     if (referralCode) subParts.push(`Kode Referral: ${referralCode}`);
     if (contactWa) subParts.push(`WhatsApp: ${contactWa}`);
     if (tier.min_deposit_formatted) subParts.push(`Modal Awal: ${tier.min_deposit_formatted}`);
+    if (tier.repeat_min_deposit_formatted) subParts.push(`Selanjutnya: ${tier.repeat_min_deposit_formatted}`);
     const subLineStr = subParts.join('  •  ');
 
     mCtx.font = `800 23px ${FONT_SANS}`;
@@ -455,7 +456,7 @@ export function downloadAllTiersPoster({
         mCtx.font = `500 14.5px ${FONT_SANS}`;
         const tagLines = wrapTextFull(mCtx, tier.tagline || '', cardInnerW);
 
-        const listItems = (tier.highlights || []).filter((h) => h.key !== 'min_deposit');
+        const listItems = (tier.highlights || []).filter((h) => h.key !== 'min_deposit' && h.key !== 'repeat_deposit');
         const measuredItems = listItems.map((item) => {
             mCtx.font = `800 13px ${FONT_SANS}`;
             const tLines = wrapTextFull(mCtx, String(item.title || '').toUpperCase(), itemTextW);
@@ -478,6 +479,7 @@ export function downloadAllTiersPoster({
             return { item, tLines, vLines, dLines, h: ih };
         });
 
+        const heroPillH = tier.repeat_min_deposit_formatted ? 84 : 66;
         const headerPartH =
             26 + // top pad to badge
             28 + // badge
@@ -486,7 +488,7 @@ export function downloadAllTiersPoster({
             8 +
             tagLines.length * 19 +
             16 +
-            66 + // min deposit hero pill
+            heroPillH + // min deposit hero pill
             18; // gap before items
 
         const itemsPartH =
@@ -607,7 +609,8 @@ export function downloadAllTiersPoster({
         cy += tagLines.length * 19 + 16;
 
         // Hero Min Deposit Pill
-        drawRoundedRect(ctx, x + 20, cy, cardInnerW, 64, 14);
+        const heroPillH = tier.repeat_min_deposit_formatted ? 84 : 64;
+        drawRoundedRect(ctx, x + 20, cy, cardInnerW, heroPillH, 14);
         ctx.fillStyle = pal.softBg;
         ctx.fill();
         ctx.strokeStyle = pal.border;
@@ -620,7 +623,12 @@ export function downloadAllTiersPoster({
         ctx.font = `900 25px ${FONT_MONO}`;
         ctx.fillStyle = '#ffffff';
         ctx.fillText(tier.min_deposit_formatted || '-', x + 34, cy + 52);
-        cy += 80;
+        if (tier.repeat_min_deposit_formatted) {
+            ctx.font = `700 13.5px ${FONT_SANS}`;
+            ctx.fillStyle = '#fde68a';
+            ctx.fillText(`Selanjutnya min. ${tier.repeat_min_deposit_formatted}`, x + 34, cy + 73);
+        }
+        cy += heroPillH + 16;
 
         // Draw ALL Benefit Item Cards (zero truncation)
         measuredItems.forEach(({ tLines, vLines, dLines, h }) => {

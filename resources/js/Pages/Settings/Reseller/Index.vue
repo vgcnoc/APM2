@@ -914,9 +914,12 @@
                                         <div class="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200/80 flex flex-col justify-between gap-1.5">
                                             <div>
                                                 <div class="font-black text-amber-900 truncate">{{ settingsForm.partner_label_master_biller || 'Master Biller' }}</div>
-                                                <div class="font-mono text-amber-700 font-bold">Min. Rp {{ formatRupiah(settingsForm.biller_min_deposit) }}</div>
+                                                <div class="font-mono text-amber-700 font-bold">
+                                                    Awal Rp {{ formatRupiah(settingsForm.biller_min_deposit) }}
+                                                    <span class="text-[10px] font-semibold text-amber-900/80">· Lanjutan Rp {{ formatRupiah(settingsForm.master_biller_repeat_min_deposit) }}</span>
+                                                </div>
                                                 <div class="text-[10px] text-slate-500 mt-0.5">
-                                                    {{ settingsForm.master_transfer_fee_enabled ? (settingsForm.master_transfer_fee_mode === 'fixed' ? ('Fee P2P +Rp ' + formatRupiah(settingsForm.master_transfer_fee_fixed)) : ('Fee P2P +' + settingsForm.master_transfer_fee_percent + '%')) : 'P2P Instan' }} • Royalti + Loket + Voucher + Affiliate
+                                                    {{ settingsForm.master_transfer_fee_enabled ? (settingsForm.master_transfer_fee_mode === 'fixed' ? ('Fee P2P +Rp ' + formatRupiah(settingsForm.master_transfer_fee_fixed)) : ('Fee P2P +' + settingsForm.master_transfer_fee_percent + '%')) : 'P2P Instan' }} • Royalti • Rekrut Instan • Kit QR
                                                 </div>
                                             </div>
                                             <button type="button" @click="handleDownloadSingleAdminPoster('master_biller')" class="self-start text-[10px] font-extrabold text-amber-800 hover:text-amber-950 hover:underline cursor-pointer">⬇️ Unduh PNG</button>
@@ -2982,6 +2985,9 @@ const buildLiveAdminPosterTiers = () => {
         master_biller: `Rp ${formatRupiah(settingsForm.biller_min_deposit)}`,
     };
 
+    const masterRepeatFmt = `Rp ${formatRupiah(settingsForm.master_biller_repeat_min_deposit)}`;
+    const overrideFormatted = `+Rp ${formatRupiah(settingsForm.master_reseller_override_fee)} / tagihan`;
+
     const baseTiers = props.benefitBanner?.tiers || [];
     if (baseTiers.length > 0) {
         return baseTiers.map((t) => {
@@ -2990,6 +2996,12 @@ const buildLiveAdminPosterTiers = () => {
             const updatedHighlights = (t.highlights || []).map((h) => {
                 if (h.key === 'min_deposit') {
                     return { ...h, value: newMin };
+                }
+                if (h.key === 'repeat_deposit') {
+                    return { ...h, value: `Min. ${masterRepeatFmt}` };
+                }
+                if (h.key === 'override_royalty') {
+                    return { ...h, value: overrideFormatted };
                 }
                 if (h.key === 'biller_fee') {
                     return { ...h, value: billerFeeText, desc: billerFeeDesc };
@@ -3003,6 +3015,7 @@ const buildLiveAdminPosterTiers = () => {
                 ...t,
                 label: newLabel,
                 min_deposit_formatted: newMin,
+                ...(t.type === 'master_biller' ? { repeat_min_deposit_formatted: masterRepeatFmt } : {}),
                 highlights: updatedHighlights,
             };
         });

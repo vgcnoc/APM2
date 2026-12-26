@@ -427,6 +427,16 @@ class MasterBillerInitialAndRepeatDepositTest extends TestCase
             'status' => 'approved',
         ]);
         $this->assertSame(500000, ResellerDepositPolicy::getEffectiveTopUpMin($this->masterBiller));
+
+        $bannerCfg = ResellerDepositPolicy::getBenefitBannerConfig($this->masterBiller);
+        $masterTier = collect($bannerCfg['tiers'] ?? [])->firstWhere('type', ResellerDepositPolicy::TYPE_MASTER_BILLER);
+        $this->assertNotNull($masterTier);
+        $this->assertSame('Rp 500.000', $masterTier['repeat_min_deposit_formatted'] ?? null);
+        $keys = array_column($masterTier['highlights'] ?? [], 'key');
+        $this->assertContains('repeat_deposit', $keys);
+        $this->assertContains('instant_downline', $keys);
+        $this->assertContains('official_kit', $keys);
+        $this->assertCount(9, $keys);
     }
 
     public function test_store_user_and_approve_reject_master_biller_initial_balance_below_minimum_and_small_tx_does_not_bypass(): void

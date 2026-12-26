@@ -502,6 +502,9 @@
                                 <div class="text-[11px] font-bold font-mono mt-0.5 text-slate-600 dark:text-slate-300">
                                     Min. {{ tier.min_deposit_formatted }}
                                 </div>
+                                <div v-if="tier.repeat_min_deposit_formatted" class="text-[10px] font-semibold font-mono text-purple-700 dark:text-purple-300 mt-0.5">
+                                    Lanjutan: {{ tier.repeat_min_deposit_formatted }}
+                                </div>
                             </button>
                         </div>
 
@@ -522,6 +525,9 @@
                                         </span>
                                         <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" :class="benefitCardIconClass">
                                             <svg v-if="item.icon === 'wallet'" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+                                            <svg v-else-if="item.icon === 'refresh'" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                                            <svg v-else-if="item.icon === 'user-plus'" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                                            <svg v-else-if="item.icon === 'badge'" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
                                             <svg v-else-if="item.icon === 'ticket'" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z"/></svg>
                                             <svg v-else-if="item.icon === 'cash'" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                             <svg v-else-if="item.icon === 'gift'" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"/></svg>
@@ -3779,7 +3785,7 @@
                                                 Anda Berada di Jenjang Puncak — {{ currentBenefitTier?.label || partnerDisplayLabel }}
                                             </h3>
                                             <p class="text-xs text-slate-300 leading-relaxed">
-                                                Nikmati keuntungan maksimal: Fee Bonus Isi Saldo P2P, Royalti Pasif Downline, Fee Loket Tagihan, Margin Voucher, dan Bonus Affiliate.
+                                                Nikmati seluruh fasilitas puncak: Isi Saldo Lanjutan Lebih Ringan, Bonus Isi Saldo P2P, Royalti Pasif Downline, Rekrut Mitra Instan, Kit Resmi QR, Fee Loket, Margin Voucher, &amp; Bonus Affiliate.
                                             </p>
                                         </div>
                                         <div class="flex flex-wrap items-center gap-2 shrink-0">
