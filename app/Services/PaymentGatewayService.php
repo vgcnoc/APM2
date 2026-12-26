@@ -1400,6 +1400,9 @@ class PaymentGatewayService
             }
 
             DB::commit();
+            if ($lockedInvoice->is_reseller_balance) {
+                \App\Support\ResellerDepositPolicy::invalidateInertiaResellerMetaCache();
+            }
             Log::info("[PaymentGateway] Settle Invoice Success: {$lockedInvoice->invoice_number} ({$refId}) Amount: {$amount}");
             return true;
         } catch (\Throwable $e) {

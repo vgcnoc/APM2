@@ -687,7 +687,7 @@
                             <!-- Peringatan Penolakan Nominal di Bawah Minimal -->
                             <div v-if="isAdminAmountBelowMin" class="mt-2 p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-[11px] text-rose-800 dark:text-rose-200 flex items-center justify-between gap-2">
                                 <span>
-                                    <strong class="font-black">Nominal Ditolak:</strong> Minimal untuk {{ selectedReseller?.partner_label || 'mitra ini' }} adalah <strong class="font-mono">Rp {{ formatRupiah(selectedResellerMinDeposit) }}</strong>.
+                                    <strong class="font-black">Nominal Ditolak:</strong> Minimal {{ selectedResellerMasterStageLabel }} untuk {{ selectedReseller?.partner_label || 'mitra ini' }} adalah <strong class="font-mono">Rp {{ formatRupiah(selectedResellerMinDeposit) }}</strong>.
                                 </span>
                                 <button
                                     type="button"
@@ -699,10 +699,19 @@
                             </div>
                             
                             <!-- Quick Chips Presets -->
-                            <div v-if="selectedReseller" class="flex items-center justify-between text-[11px] mt-1.5 px-1">
+                            <div v-if="selectedReseller" class="flex flex-wrap items-center justify-between gap-1 text-[11px] mt-1.5 px-1">
                                 <span class="text-gray-500 dark:text-slate-400">
-                                    Ketentuan Min. {{ selectedReseller.partner_label || (selectedReseller.is_master ? 'Master Biller' : 'Reseller Voucher') }}:
+                                    Ketentuan Min. {{ selectedResellerMasterStageLabel }} {{ selectedReseller.partner_label || (selectedReseller.is_master ? 'Master Biller' : 'Reseller Voucher') }}:
                                     <strong class="font-mono text-indigo-600 dark:text-indigo-400">Rp {{ formatRupiah(selectedResellerMinDeposit) }}</strong>
+                                </span>
+                                <span
+                                    v-if="selectedReseller.is_master && selectedReseller.master_deposit_meta"
+                                    class="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                                    :class="selectedReseller.master_deposit_meta.has_completed_initial_deposit ? 'bg-emerald-100 text-emerald-700' : 'bg-purple-100 text-purple-700'"
+                                >
+                                    {{ selectedReseller.master_deposit_meta.has_completed_initial_deposit
+                                        ? 'Tahap Selanjutnya (Awal Rp ' + formatRupiah(selectedReseller.master_deposit_meta.initial_min_deposit) + ' terpenuhi)'
+                                        : 'Isi Saldo Awal (Selanjutnya min. Rp ' + formatRupiah(selectedReseller.master_deposit_meta.repeat_min_deposit) + ')' }}
                                 </span>
                             </div>
                             <div class="flex items-center gap-1.5 flex-wrap mt-2">
@@ -1195,14 +1204,26 @@ const isAdminAmountBelowMin = computed(() => {
     return form.amount !== null && form.amount !== '' && Number(form.amount) < selectedResellerMinDeposit.value;
 });
 
+const selectedResellerMasterStageLabel = computed(() => {
+    if (!selectedReseller.value?.is_master) return '';
+    const hasInit = Boolean(selectedReseller.value?.master_deposit_meta?.has_completed_initial_deposit);
+    return hasInit ? 'Isi Saldo Selanjutnya' : 'Modal Awal';
+});
+
 const adminTopUpPresets = computed(() => {
+    if (Array.isArray(selectedReseller.value?.presets) && selectedReseller.value.presets.length > 0) {
+        return selectedReseller.value.presets;
+    }
     const pType = selectedReseller.value?.partner_type;
     const typePresets = pType ? props.deposit_policy?.partner_types?.[pType]?.presets : null;
     if (Array.isArray(typePresets) && typePresets.length > 0) {
         return typePresets;
     }
     if (selectedReseller.value?.is_master) {
-        const masterPresets = props.deposit_policy?.master_presets;
+        const hasInit = Boolean(selectedReseller.value?.master_deposit_meta?.has_completed_initial_deposit);
+        const masterPresets = hasInit
+            ? (props.deposit_policy?.master_repeat_presets || props.deposit_policy?.master_presets)
+            : props.deposit_policy?.master_presets;
         if (Array.isArray(masterPresets) && masterPresets.length > 0) {
             return masterPresets;
         }

@@ -261,7 +261,7 @@ class ResellerSettingController extends Controller
 
                 $partnerType = ResellerDepositPolicy::resolvePartnerType($r);
                 $resellerCid = $r->company_id ?: null;
-                $minDeposit = ResellerDepositPolicy::getMinDepositForType($partnerType, $resellerCid);
+                $minDeposit = ResellerDepositPolicy::getMinDepositForReseller($r, $resellerCid);
                 $partnerLabel = ResellerDepositPolicy::getLabel($partnerType, $resellerCid);
 
                 $masterName = $r->master
@@ -295,6 +295,7 @@ class ResellerSettingController extends Controller
         $billerRegularMinDeposit = ResellerDepositPolicy::getBillerRegularMinDeposit();
         $billerResellerMinDeposit = ResellerDepositPolicy::getBillerResellerMinDeposit();
         $billerMinDeposit = ResellerDepositPolicy::getMasterBillerMinDeposit();
+        $masterBillerRepeatMinDeposit = ResellerDepositPolicy::getMasterBillerRepeatMinDeposit();
         $partnerLabels = ResellerDepositPolicy::getAllLabels();
         $partnerTypes = ResellerDepositPolicy::getAllTypesConfig();
         $billerFeeMode = (string) Setting::forActiveCompany('biller_fee_mode', 'potong_paket');
@@ -314,6 +315,7 @@ class ResellerSettingController extends Controller
             'biller_regular_min_deposit' => $billerRegularMinDeposit,
             'biller_reseller_min_deposit' => $billerResellerMinDeposit,
             'biller_min_deposit' => $billerMinDeposit,
+            'master_biller_repeat_min_deposit' => $masterBillerRepeatMinDeposit,
             'partner_label_reseller' => $partnerLabels[ResellerDepositPolicy::TYPE_RESELLER],
             'partner_label_biller' => $partnerLabels[ResellerDepositPolicy::TYPE_BILLER],
             'partner_label_biller_reseller' => $partnerLabels[ResellerDepositPolicy::TYPE_BILLER_RESELLER],
@@ -338,7 +340,8 @@ class ResellerSettingController extends Controller
                 $billerMinDeposit,
                 $billerRegularMinDeposit,
                 $billerResellerMinDeposit,
-                $partnerLabels
+                $partnerLabels,
+                $masterBillerRepeatMinDeposit
             ),
             'company_phone' => Setting::forActiveCompany('company_phone', '088976397034'),
         ];
@@ -361,6 +364,7 @@ class ResellerSettingController extends Controller
                 'biller_regular_min_deposit' => $billerRegularMinDeposit,
                 'biller_reseller_min_deposit' => $billerResellerMinDeposit,
                 'biller_min_deposit' => $billerMinDeposit,
+                'master_biller_repeat_min_deposit' => $masterBillerRepeatMinDeposit,
             ],
             'filters' => [
                 'search' => $search,
@@ -404,6 +408,7 @@ class ResellerSettingController extends Controller
             'biller_regular_min_deposit' => 'nullable|numeric|min:0',
             'biller_reseller_min_deposit' => 'nullable|numeric|min:0',
             'biller_min_deposit' => 'required|numeric|min:0',
+            'master_biller_repeat_min_deposit' => 'nullable|numeric|min:0',
             'partner_label_reseller' => 'nullable|string|max:60',
             'partner_label_biller' => 'nullable|string|max:60',
             'partner_label_biller_reseller' => 'nullable|string|max:60',
@@ -433,6 +438,9 @@ class ResellerSettingController extends Controller
             ? max(0, (int) $validated['biller_reseller_min_deposit'])
             : ResellerDepositPolicy::getBillerResellerMinDeposit();
         $newBillerMin = max(0, (int) $validated['biller_min_deposit']);
+        $newMasterBillerRepeatMin = isset($validated['master_biller_repeat_min_deposit'])
+            ? max(0, (int) $validated['master_biller_repeat_min_deposit'])
+            : ResellerDepositPolicy::getMasterBillerRepeatMinDeposit();
 
         $newLabels = [
             ResellerDepositPolicy::TYPE_RESELLER => trim((string) ($validated['partner_label_reseller'] ?? '')) ?: ResellerDepositPolicy::DEFAULT_LABEL_RESELLER,
@@ -447,7 +455,8 @@ class ResellerSettingController extends Controller
             $newBillerMin,
             $newBillerRegularMin,
             $newBillerResellerMin,
-            $newLabels
+            $newLabels,
+            $newMasterBillerRepeatMin
         );
 
         Setting::setForActiveCompany('reseller_registration_enabled', $validated['reseller_registration_enabled'] ? '1' : '0');
@@ -459,6 +468,7 @@ class ResellerSettingController extends Controller
         Setting::setForActiveCompany('biller_reseller_min_deposit', (string) $newBillerResellerMin);
         Setting::setForActiveCompany('biller_min_deposit', (string) $newBillerMin);
         Setting::setForActiveCompany('master_reseller_min_deposit', (string) $newBillerMin); // sinkronkan master biller
+        Setting::setForActiveCompany('master_biller_repeat_min_deposit', (string) $newMasterBillerRepeatMin);
         Setting::setForActiveCompany('partner_label_reseller', $newLabels[ResellerDepositPolicy::TYPE_RESELLER]);
         Setting::setForActiveCompany('partner_label_biller', $newLabels[ResellerDepositPolicy::TYPE_BILLER]);
         Setting::setForActiveCompany('partner_label_biller_reseller', $newLabels[ResellerDepositPolicy::TYPE_BILLER_RESELLER]);
@@ -520,7 +530,7 @@ class ResellerSettingController extends Controller
                 null,
                 null,
                 'settings',
-                "Admin memperbarui konfigurasi 4 jenis mitra: {$newLabels[ResellerDepositPolicy::TYPE_RESELLER]} (Rp " . number_format($newResellerMin, 0, ',', '.') . "), {$newLabels[ResellerDepositPolicy::TYPE_BILLER]} (Rp " . number_format($newBillerRegularMin, 0, ',', '.') . "), {$newLabels[ResellerDepositPolicy::TYPE_BILLER_RESELLER]} (Rp " . number_format($newBillerResellerMin, 0, ',', '.') . "), {$newLabels[ResellerDepositPolicy::TYPE_MASTER_BILLER]} (Rp " . number_format($newBillerMin, 0, ',', '.') . "), Approval: " . ($validated['reseller_registration_require_approval'] ? 'Wajib' : 'Otomatis')
+                "Admin memperbarui konfigurasi 4 jenis mitra: {$newLabels[ResellerDepositPolicy::TYPE_RESELLER]} (Rp " . number_format($newResellerMin, 0, ',', '.') . "), {$newLabels[ResellerDepositPolicy::TYPE_BILLER]} (Rp " . number_format($newBillerRegularMin, 0, ',', '.') . "), {$newLabels[ResellerDepositPolicy::TYPE_BILLER_RESELLER]} (Rp " . number_format($newBillerResellerMin, 0, ',', '.') . "), {$newLabels[ResellerDepositPolicy::TYPE_MASTER_BILLER]} (awal Rp " . number_format($newBillerMin, 0, ',', '.') . ", selanjutnya Rp " . number_format($newMasterBillerRepeatMin, 0, ',', '.') . "), Approval: " . ($validated['reseller_registration_require_approval'] ? 'Wajib' : 'Otomatis')
             );
         } catch (\Throwable $e) {}
 

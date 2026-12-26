@@ -479,7 +479,14 @@
                                 <span>Minimal pengisian untuk <strong>{{ partnerDisplayLabel }}</strong> adalah <strong>Rp {{ Number(effectiveMinDeposit).toLocaleString('id-ID') }}</strong>.</span>
                                 <button type="button" @click="topUpForm.amount = effectiveMinDeposit" class="px-2 py-0.5 rounded-lg bg-rose-600 text-white font-bold text-[10px] shrink-0 cursor-pointer">Pasang Min</button>
                             </div>
-                            <span v-else class="text-[11px] text-gray-500 mt-1 block">Minimal pengisian saldo ({{ partnerDisplayLabel }}): <strong>Rp {{ Number(effectiveMinDeposit).toLocaleString('id-ID') }}</strong></span>
+                            <span v-else class="text-[11px] text-gray-500 mt-1 block">
+                                Minimal pengisian saldo ({{ partnerDisplayLabel }}): <strong>Rp {{ Number(effectiveMinDeposit).toLocaleString('id-ID') }}</strong>
+                                <span v-if="is_master && master_deposit_meta" class="block text-[10px] text-indigo-700 font-semibold mt-0.5">
+                                    {{ master_deposit_meta.has_completed_initial_deposit
+                                        ? 'Saldo awal Rp ' + Number(master_deposit_meta.initial_min_deposit).toLocaleString('id-ID') + ' sudah terpenuhi — selanjutnya minimal Rp ' + Number(effectiveMinDeposit).toLocaleString('id-ID') + '.'
+                                        : 'Isi saldo pertama min. Rp ' + Number(master_deposit_meta.initial_min_deposit).toLocaleString('id-ID') + '; selanjutnya min. Rp ' + Number(master_deposit_meta.repeat_min_deposit).toLocaleString('id-ID') + '.' }}
+                                </span>
+                            </span>
                         </div>
 
                         <!-- Pilihan Saluran Pembayaran -->
@@ -565,7 +572,15 @@ const props = defineProps({
     },
     biller_min_deposit: {
         type: Number,
-        default: 2000000
+        default: 1000000
+    },
+    master_biller_repeat_min_deposit: {
+        type: Number,
+        default: 700000
+    },
+    master_deposit_meta: {
+        type: Object,
+        default: null
     },
     topup_presets: {
         type: Array,
@@ -663,7 +678,7 @@ const effectiveMinDeposit = computed(() => {
         return Math.max(1000, Number(props.min_deposit));
     }
     return props.is_master
-        ? Math.max(1000, Number(props.biller_min_deposit ?? 2000000))
+        ? Math.max(1000, Number(props.biller_min_deposit ?? 1000000))
         : Math.max(1000, Number(props.reseller_min_deposit ?? 20000));
 });
 

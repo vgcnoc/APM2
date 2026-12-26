@@ -36,6 +36,10 @@ const props = defineProps({
         type: Number,
         default: 1000000,
     },
+    minDepositMasterRepeat: {
+        type: Number,
+        default: 700000,
+    },
     partnerTypes: {
         type: Object,
         default: () => ({}),
@@ -103,6 +107,7 @@ const availablePartnerOptions = computed(() => {
             label: pt.master_biller?.label || 'Master Biller',
             description: pt.master_biller?.description || 'Bina warung loket binaan, transfer saldo downline, & nikmati royalti pasif tiap transaksi.',
             min_deposit: Number(pt.master_biller?.min_deposit ?? props.minDepositMaster ?? 1000000),
+            repeat_min_deposit: Number(pt.master_biller?.repeat_min_deposit ?? props.minDepositMasterRepeat ?? 700000),
             accent: 'purple',
             badge: 'Distributor',
         });
@@ -318,13 +323,18 @@ const submit = () => {
                                         </p>
                                     </div>
                                     <div class="mt-3 pt-2.5 border-t border-gray-200/70 flex items-center justify-between text-[11px]">
-                                        <span class="text-gray-500 font-medium">Min. Isi Saldo:</span>
-                                        <strong
-                                            class="font-bold font-mono text-xs"
-                                            :class="opt.accent === 'purple' ? 'text-purple-900' : opt.accent === 'indigo' ? 'text-indigo-700' : opt.accent === 'sky' ? 'text-sky-700' : 'text-emerald-700'"
-                                        >
-                                            {{ formatRupiah(opt.min_deposit) }}
-                                        </strong>
+                                        <span class="text-gray-500 font-medium">{{ opt.tier === 'master' ? 'Min. Saldo Awal:' : 'Min. Isi Saldo:' }}</span>
+                                        <div class="text-right">
+                                            <strong
+                                                class="font-bold font-mono text-xs block"
+                                                :class="opt.accent === 'purple' ? 'text-purple-900' : opt.accent === 'indigo' ? 'text-indigo-700' : opt.accent === 'sky' ? 'text-sky-700' : 'text-emerald-700'"
+                                            >
+                                                {{ formatRupiah(opt.min_deposit) }}
+                                            </strong>
+                                            <span v-if="opt.tier === 'master' && opt.repeat_min_deposit" class="text-[10px] font-semibold text-purple-700 block">
+                                                Selanjutnya: {{ formatRupiah(opt.repeat_min_deposit) }}
+                                            </span>
+                                        </div>
                                     </div>
                                 </div>
                             </div>

@@ -209,14 +209,14 @@ class PaymentGatewayController extends Controller
 
         $minDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($reseller);
         $maxDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMax($reseller);
-        $partnerLabel = \App\Support\ResellerDepositPolicy::resolvePartnerLabel($reseller);
+        $belowMinMessage = \App\Support\ResellerDepositPolicy::buildBelowMinMessage($reseller);
 
         $validated = $request->validate([
             'amount' => "required|integer|min:{$minDeposit}|max:{$maxDeposit}",
             'channel' => 'nullable|string|max:30',
         ], [
             'amount.integer' => 'Nominal pengisian saldo harus berupa bilangan bulat Rupiah.',
-            'amount.min' => 'Minimal pengisian saldo untuk ' . $partnerLabel . ' adalah Rp ' . number_format($minDeposit, 0, ',', '.') . '.',
+            'amount.min' => $belowMinMessage,
             'amount.max' => 'Maksimal pengisian saldo per transaksi adalah Rp ' . number_format($maxDeposit, 0, ',', '.') . '.',
         ]);
 

@@ -101,9 +101,9 @@
                     <div class="text-xl sm:text-2xl font-black text-purple-900 mt-2 font-mono group-hover:text-purple-950 transition-colors">
                         Rp {{ formatRupiah(settingsForm.biller_min_deposit) }}
                     </div>
-                    <div class="text-[11px] text-slate-400 mt-0.5 flex items-center justify-between">
-                        <span>Syarat modal distributor &amp; loket resmi</span>
-                        <span class="text-purple-700 opacity-0 group-hover:opacity-100 font-bold transition-opacity">Ubah &rarr;</span>
+                    <div class="text-[11px] text-slate-400 mt-0.5 flex items-center justify-between gap-1">
+                        <span class="truncate">Awal &middot; Selanjutnya min. Rp {{ formatRupiah(settingsForm.master_biller_repeat_min_deposit) }}</span>
+                        <span class="text-purple-700 opacity-0 group-hover:opacity-100 font-bold transition-opacity shrink-0">Ubah &rarr;</span>
                     </div>
                 </div>
             </div>
@@ -538,26 +538,46 @@
                                         class="w-full px-3.5 py-2 bg-white border border-purple-300 rounded-xl text-xs font-bold text-slate-900 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
                                     />
                                 </div>
-                                <div>
-                                    <label for="biller_min_deposit" class="block text-[11px] font-extrabold uppercase tracking-wider text-purple-950 mb-1">
-                                        Minimal Isi Saldo (Rp) <span class="text-rose-500">*</span>
-                                    </label>
-                                    <div class="relative">
-                                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-xs font-bold text-purple-700">Rp</span>
-                                        <input
-                                            id="biller_min_deposit"
-                                            type="number"
-                                            v-model.number="settingsForm.biller_min_deposit"
-                                            min="0"
-                                            step="10000"
-                                            required
-                                            placeholder="1000000"
-                                            class="w-full pl-10 pr-4 py-2.5 bg-white border border-purple-300 rounded-xl text-sm font-black font-mono text-purple-950 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
-                                        />
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <div>
+                                        <label for="biller_min_deposit" class="block text-[11px] font-extrabold uppercase tracking-wider text-purple-950 mb-1">
+                                            Min. Saldo Awal (Rp) <span class="text-rose-500">*</span>
+                                        </label>
+                                        <div class="relative">
+                                            <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-xs font-bold text-purple-700">Rp</span>
+                                            <input
+                                                id="biller_min_deposit"
+                                                type="number"
+                                                v-model.number="settingsForm.biller_min_deposit"
+                                                min="0"
+                                                step="10000"
+                                                required
+                                                placeholder="1000000"
+                                                class="w-full pl-9 pr-3 py-2.5 bg-white border border-purple-300 rounded-xl text-sm font-black font-mono text-purple-950 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                                            />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label for="master_biller_repeat_min_deposit" class="block text-[11px] font-extrabold uppercase tracking-wider text-purple-950 mb-1">
+                                            Min. Saldo Selanjutnya (Rp) <span class="text-rose-500">*</span>
+                                        </label>
+                                        <div class="relative">
+                                            <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-xs font-bold text-purple-700">Rp</span>
+                                            <input
+                                                id="master_biller_repeat_min_deposit"
+                                                type="number"
+                                                v-model.number="settingsForm.master_biller_repeat_min_deposit"
+                                                min="0"
+                                                step="10000"
+                                                required
+                                                placeholder="700000"
+                                                class="w-full pl-9 pr-3 py-2.5 bg-white border border-purple-300 rounded-xl text-sm font-black font-mono text-purple-950 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                                            />
+                                        </div>
                                     </div>
                                 </div>
                                 <p class="text-[10.5px] text-slate-500 leading-relaxed">
-                                    Berlaku untuk <strong>{{ settingsForm.partner_label_master_biller || 'Master Biller' }}</strong> dengan hak distribusi saldo P2P, kode referral, &amp; royalti pasif.
+                                    Berlaku untuk <strong>{{ settingsForm.partner_label_master_biller || 'Master Biller' }}</strong>: isi saldo pertama wajib memenuhi <strong>Min. Saldo Awal</strong> (Rp {{ formatRupiah(settingsForm.biller_min_deposit) }}), pengisian selanjutnya otomatis turun ke <strong>Min. Saldo Selanjutnya</strong> (Rp {{ formatRupiah(settingsForm.master_biller_repeat_min_deposit) }}).
                                 </p>
                             </div>
                         </div>
@@ -2705,36 +2725,39 @@ const buildDefaultTermsText = (
     billerRegularMin = 200000,
     billerResellerMin = 300000,
     masterBillerMin = 1000000,
-    labels = {}
+    labels = {},
+    masterBillerRepeatMin = 700000
 ) => {
     const rFmt = 'Rp ' + Number(resellerMin || 0).toLocaleString('id-ID');
     const bFmt = 'Rp ' + Number(billerRegularMin || 0).toLocaleString('id-ID');
     const brFmt = 'Rp ' + Number(billerResellerMin || 0).toLocaleString('id-ID');
     const mFmt = 'Rp ' + Number(masterBillerMin || 0).toLocaleString('id-ID');
+    const mRepeatFmt = 'Rp ' + Number(masterBillerRepeatMin ?? 700000).toLocaleString('id-ID');
     const lR = labels.reseller || 'Reseller Voucher';
     const lB = labels.biller || 'Loket Biller';
     const lBR = labels.biller_reseller || 'Biller + Reseller';
     const lM = labels.master_biller || 'Master Biller';
 
     return `1. Calon mitra wajib mengisi data identitas diri dan lokasi konter/toko/loket usaha secara benar dan valid.
-2. Ketentuan minimal pengisian saldo modal awal berdasarkan jenis kemitraan:
+2. Ketentuan minimal pengisian saldo modal berdasarkan jenis kemitraan:
    - ${lR} (Voucher saja): minimal ${rFmt}.
    - ${lB} (Tagihan saja): minimal ${bFmt}.
    - ${lBR} (Tagihan & Voucher): minimal ${brFmt}.
-   - ${lM} (Distributor & Loket Resmi): minimal ${mFmt}.
+   - ${lM} (Distributor & Loket Resmi): minimal awal ${mFmt} (isi saldo selanjutnya minimal ${mRepeatFmt}).
 3. Setiap pendaftaran mandiri melalui sistem wajib melalui proses verifikasi dan persetujuan (approval) resmi dari Administrator.
 4. Akun kemitraan bebas dari iuran bulanan dan saldo modal dapat langsung digunakan melayani transaksi setelah akun disetujui.
 5. Mitra wajib menjaga kerahasiaan kredensial akun dan mematuhi etika operasional serta tarif resmi yang berlaku.`;
 };
 
-const syncTermsNominalText = (rawTerms, resellerMin, billerRegularMin, billerResellerMin, masterBillerMin, labels = {}) => {
+const syncTermsNominalText = (rawTerms, resellerMin, billerRegularMin, billerResellerMin, masterBillerMin, labels = {}, masterBillerRepeatMin = 700000) => {
     if (!rawTerms || !String(rawTerms).trim()) {
-        return buildDefaultTermsText(resellerMin, billerRegularMin, billerResellerMin, masterBillerMin, labels);
+        return buildDefaultTermsText(resellerMin, billerRegularMin, billerResellerMin, masterBillerMin, labels, masterBillerRepeatMin);
     }
     const rFmt = 'Rp ' + Number(resellerMin || 0).toLocaleString('id-ID');
     const bFmt = 'Rp ' + Number(billerRegularMin || 0).toLocaleString('id-ID');
     const brFmt = 'Rp ' + Number(billerResellerMin || 0).toLocaleString('id-ID');
     const mFmt = 'Rp ' + Number(masterBillerMin || 0).toLocaleString('id-ID');
+    const mRepeatFmt = 'Rp ' + Number(masterBillerRepeatMin ?? 700000).toLocaleString('id-ID');
     const lR = String(labels.reseller || 'Reseller Voucher').toLowerCase();
     const lB = String(labels.biller || 'Loket Biller').toLowerCase();
     const lBR = String(labels.biller_reseller || 'Biller + Reseller').toLowerCase();
@@ -2749,7 +2772,15 @@ const syncTermsNominalText = (rawTerms, resellerMin, billerRegularMin, billerRes
                 return line;
             }
             if (lower.includes('master') || lower.includes(lM) || lower.includes('distributor')) {
-                return line.replace(/Rp\s*[\d\.\,]+/i, mFmt);
+                let idx = 0;
+                let updated = line.replace(/Rp\s*[\d\.\,]+/gi, () => {
+                    idx += 1;
+                    return idx === 1 ? mFmt : mRepeatFmt;
+                });
+                if (!lower.includes('selanjutnya')) {
+                    updated = updated.replace(/\.?\s*$/, '') + ` (isi saldo selanjutnya minimal ${mRepeatFmt}).`;
+                }
+                return updated;
             }
             if (lower.includes('tagihan & voucher') || lower.includes('biller + reseller') || lower.includes('biller+reseller') || lower.includes(lBR)) {
                 return line.replace(/Rp\s*[\d\.\,]+/i, brFmt);
@@ -2811,6 +2842,7 @@ const settingsForm = useForm({
     biller_regular_min_deposit: props.settings?.biller_regular_min_deposit ?? 200000,
     biller_reseller_min_deposit: props.settings?.biller_reseller_min_deposit ?? 300000,
     biller_min_deposit: props.settings?.biller_min_deposit ?? 1000000,
+    master_biller_repeat_min_deposit: props.settings?.master_biller_repeat_min_deposit ?? 700000,
     partner_label_reseller: props.settings?.partner_label_reseller || 'Reseller Voucher',
     partner_label_biller: props.settings?.partner_label_biller || 'Loket Biller',
     partner_label_biller_reseller: props.settings?.partner_label_biller_reseller || 'Biller + Reseller',
@@ -2840,7 +2872,8 @@ const settingsForm = useForm({
             biller: props.settings?.partner_label_biller || 'Loket Biller',
             biller_reseller: props.settings?.partner_label_biller_reseller || 'Biller + Reseller',
             master_biller: props.settings?.partner_label_master_biller || 'Master Biller',
-        }
+        },
+        props.settings?.master_biller_repeat_min_deposit ?? 700000
     ),
 });
 
@@ -2981,12 +3014,13 @@ watch(
         settingsForm.biller_regular_min_deposit,
         settingsForm.biller_reseller_min_deposit,
         settingsForm.biller_min_deposit,
+        settingsForm.master_biller_repeat_min_deposit,
         settingsForm.partner_label_reseller,
         settingsForm.partner_label_biller,
         settingsForm.partner_label_biller_reseller,
         settingsForm.partner_label_master_biller,
     ],
-    ([rMin, bRegMin, bResMin, mMin]) => {
+    ([rMin, bRegMin, bResMin, mMin, mRepeatMin]) => {
         if (rMin === '' || rMin === null || mMin === '' || mMin === null) return;
         const synced = syncTermsNominalText(
             settingsForm.reseller_registration_terms,
@@ -2994,7 +3028,8 @@ watch(
             bRegMin ?? 200000,
             bResMin ?? 300000,
             mMin,
-            currentPartnerLabels.value
+            currentPartnerLabels.value,
+            mRepeatMin ?? 700000
         );
         if (synced !== settingsForm.reseller_registration_terms) {
             settingsForm.reseller_registration_terms = synced;
@@ -3010,6 +3045,7 @@ watch(
         settingsForm.biller_regular_min_deposit = newSettings.biller_regular_min_deposit ?? 200000;
         settingsForm.biller_reseller_min_deposit = newSettings.biller_reseller_min_deposit ?? 300000;
         settingsForm.biller_min_deposit = newSettings.biller_min_deposit ?? 1000000;
+        settingsForm.master_biller_repeat_min_deposit = newSettings.master_biller_repeat_min_deposit ?? 700000;
         settingsForm.partner_label_reseller = newSettings.partner_label_reseller || 'Reseller Voucher';
         settingsForm.partner_label_biller = newSettings.partner_label_biller || 'Loket Biller';
         settingsForm.partner_label_biller_reseller = newSettings.partner_label_biller_reseller || 'Biller + Reseller';
@@ -3020,7 +3056,8 @@ watch(
             settingsForm.biller_regular_min_deposit,
             settingsForm.biller_reseller_min_deposit,
             settingsForm.biller_min_deposit,
-            currentPartnerLabels.value
+            currentPartnerLabels.value,
+            settingsForm.master_biller_repeat_min_deposit
         );
     },
     { deep: true }
@@ -3061,7 +3098,8 @@ const resetTermsToDefault = () => {
         settingsForm.biller_regular_min_deposit,
         settingsForm.biller_reseller_min_deposit,
         settingsForm.biller_min_deposit,
-        currentPartnerLabels.value
+        currentPartnerLabels.value,
+        settingsForm.master_biller_repeat_min_deposit
     );
 };
 

@@ -49,6 +49,7 @@ class RegisterResellerController extends Controller
         $minDepositBillerRegular = ResellerDepositPolicy::getBillerRegularMinDeposit();
         $minDepositBillerReseller = ResellerDepositPolicy::getBillerResellerMinDeposit();
         $minDepositMaster = ResellerDepositPolicy::getMasterBillerMinDeposit();
+        $minDepositMasterRepeat = ResellerDepositPolicy::getMasterBillerRepeatMinDeposit();
         $partnerTypes = ResellerDepositPolicy::getAllTypesConfig();
         $requireApproval = (bool) ((int) Setting::get('reseller_registration_require_approval', '1'));
         $termsText = ResellerDepositPolicy::syncTermsWithDeposits(
@@ -56,7 +57,9 @@ class RegisterResellerController extends Controller
             $minDepositRegular,
             $minDepositMaster,
             $minDepositBillerRegular,
-            $minDepositBillerReseller
+            $minDepositBillerReseller,
+            null,
+            $minDepositMasterRepeat
         );
         $companyPhone = Setting::get('company_phone', '088976397034');
 
@@ -69,6 +72,7 @@ class RegisterResellerController extends Controller
             'featureBillingEnabled' => $billingFeatureEnabled,
             'minDepositRegular' => $minDepositRegular,
             'minDepositMaster' => $minDepositMaster,
+            'minDepositMasterRepeat' => $minDepositMasterRepeat,
             'partnerTypes' => $partnerTypes,
             'requireApproval' => $requireApproval,
             'termsText' => $termsText,

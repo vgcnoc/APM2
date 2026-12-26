@@ -108,6 +108,7 @@ class HandleInertiaRequests extends Middleware
                             'partner_type' => $partnerType,
                             'partner_label' => \App\Support\ResellerDepositPolicy::getLabel($partnerType, $resellerCompanyId),
                             'min_deposit' => \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($resellerObj, $resellerCompanyId),
+                            'master_deposit_meta' => \App\Support\ResellerDepositPolicy::getMasterBillerDepositMeta($resellerObj, $resellerCompanyId),
                             'is_active' => (bool) ($resellerObj->is_active && $resellerObj->status !== 'pending'),
                         ];
                     }

@@ -844,7 +844,15 @@ const props = defineProps({
     },
     biller_min_deposit: {
         type: Number,
-        default: 2000000
+        default: 1000000
+    },
+    master_biller_repeat_min_deposit: {
+        type: Number,
+        default: 700000
+    },
+    master_deposit_meta: {
+        type: Object,
+        default: null
     },
     topup_presets: {
         type: Array,
@@ -1149,7 +1157,7 @@ const effectiveMinDeposit = computed(() => {
         return Math.max(1000, Number(props.min_deposit));
     }
     return props.is_master
-        ? Math.max(1000, Number(props.biller_min_deposit ?? 2000000))
+        ? Math.max(1000, Number(props.biller_min_deposit ?? 1000000))
         : Math.max(1000, Number(props.reseller_min_deposit ?? 20000));
 });
 

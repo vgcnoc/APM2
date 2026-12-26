@@ -504,6 +504,8 @@ class ResellerClientController extends Controller
 
         $resellerMinDeposit = \App\Support\ResellerDepositPolicy::getResellerMinDeposit($resellerCompanyId);
         $billerMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerMinDeposit($resellerCompanyId);
+        $masterBillerRepeatMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerRepeatMinDeposit($resellerCompanyId);
+        $masterDepositMeta = \App\Support\ResellerDepositPolicy::getMasterBillerDepositMeta($reseller, $resellerCompanyId);
         $partnerType = \App\Support\ResellerDepositPolicy::resolvePartnerType($reseller);
         $partnerLabel = \App\Support\ResellerDepositPolicy::getLabel($partnerType, $resellerCompanyId);
         $partnerTypes = \App\Support\ResellerDepositPolicy::getAllTypesConfig($resellerCompanyId);
@@ -563,6 +565,8 @@ class ResellerClientController extends Controller
             'max_deposit' => $maxDeposit,
             'reseller_min_deposit' => $resellerMinDeposit,
             'biller_min_deposit' => $billerMinDeposit,
+            'master_biller_repeat_min_deposit' => $masterBillerRepeatMinDeposit,
+            'master_deposit_meta' => $masterDepositMeta,
             'topup_presets' => $topupPresets,
             'override_fee_amount' => $this->resolveOverrideFee($reseller),
             'all_resellers_for_transfer' => $this->getAllResellersForTransfer($reseller),
@@ -661,6 +665,8 @@ class ResellerClientController extends Controller
 
         $resellerMinDeposit = \App\Support\ResellerDepositPolicy::getResellerMinDeposit($resellerCompanyId);
         $billerMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerMinDeposit($resellerCompanyId);
+        $masterBillerRepeatMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerRepeatMinDeposit($resellerCompanyId);
+        $masterDepositMeta = \App\Support\ResellerDepositPolicy::getMasterBillerDepositMeta($reseller, $resellerCompanyId);
         $partnerType = \App\Support\ResellerDepositPolicy::resolvePartnerType($reseller);
         $partnerLabel = \App\Support\ResellerDepositPolicy::getLabel($partnerType, $resellerCompanyId);
         $partnerTypes = \App\Support\ResellerDepositPolicy::getAllTypesConfig($resellerCompanyId);
@@ -685,6 +691,8 @@ class ResellerClientController extends Controller
             'max_deposit' => $maxDeposit,
             'reseller_min_deposit' => $resellerMinDeposit,
             'biller_min_deposit' => $billerMinDeposit,
+            'master_biller_repeat_min_deposit' => $masterBillerRepeatMinDeposit,
+            'master_deposit_meta' => $masterDepositMeta,
             'topup_presets' => $topupPresets,
             'override_fee_amount' => $this->resolveOverrideFee($reseller),
             'all_resellers_for_transfer' => $this->getAllResellersForTransfer($reseller),
@@ -967,6 +975,8 @@ class ResellerClientController extends Controller
 
         $resellerMinDeposit = \App\Support\ResellerDepositPolicy::getResellerMinDeposit($resellerCompanyId);
         $billerMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerMinDeposit($resellerCompanyId);
+        $masterBillerRepeatMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerRepeatMinDeposit($resellerCompanyId);
+        $masterDepositMeta = \App\Support\ResellerDepositPolicy::getMasterBillerDepositMeta($reseller, $resellerCompanyId);
         $partnerType = \App\Support\ResellerDepositPolicy::resolvePartnerType($reseller);
         $partnerLabel = \App\Support\ResellerDepositPolicy::getLabel($partnerType, $resellerCompanyId);
         $partnerTypes = \App\Support\ResellerDepositPolicy::getAllTypesConfig($resellerCompanyId);
@@ -991,6 +1001,8 @@ class ResellerClientController extends Controller
             'max_deposit' => $maxDeposit,
             'reseller_min_deposit' => $resellerMinDeposit,
             'biller_min_deposit' => $billerMinDeposit,
+            'master_biller_repeat_min_deposit' => $masterBillerRepeatMinDeposit,
+            'master_deposit_meta' => $masterDepositMeta,
             'topup_presets' => $topupPresets,
             'biller_fee_mode' => $feeConfig['mode'],
             'biller_default_fee' => $feeConfig['default_package_fee'],

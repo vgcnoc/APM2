@@ -3,8 +3,12 @@
 namespace App\Support;
 
 use App\Models\Reseller;
+use App\Models\ResellerBalanceRequest;
+use App\Models\ResellerTransaction;
 use App\Models\Setting;
 use App\Models\VoucherProfile;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Kebijakan Terpusat Minimal Isi Saldo & Sebutan Status untuk 4 Jenis Akun Mitra:
@@ -28,6 +32,7 @@ class ResellerDepositPolicy
     public const DEFAULT_BILLER_REGULAR_MIN = 200000;
     public const DEFAULT_BILLER_RESELLER_MIN = 300000;
     public const DEFAULT_MASTER_BILLER_MIN = 1000000;
+    public const DEFAULT_MASTER_BILLER_REPEAT_MIN = 700000;
 
     public const DEFAULT_LABEL_RESELLER = 'Reseller Voucher';
     public const DEFAULT_LABEL_BILLER = 'Loket Biller';
@@ -81,6 +86,167 @@ class ResellerDepositPolicy
         return self::DEFAULT_MASTER_BILLER_MIN;
     }
 
+    /**
+     * Minimal isi saldo lanjutan (top-up ke-2 dan seterusnya) khusus Master Biller.
+     */
+    public static function getMasterBillerRepeatMinDeposit(?int $companyId = null): int
+    {
+        $repeat = self::getSetting('master_biller_repeat_min_deposit', null, $companyId);
+        if ($repeat !== null && $repeat !== '') {
+            return max(0, (int) $repeat);
+        }
+
+        return self::DEFAULT_MASTER_BILLER_REPEAT_MIN;
+    }
+
+    /**
+     * Naikkan versi cache metadata auth Inertia agar UI mitra langsung melihat perubahan batas minimal top-up.
+     */
+    public static function invalidateInertiaResellerMetaCache(): void
+    {
+        try {
+            if (!Cache::has('inertia_rbac_ver')) {
+                Cache::forever('inertia_rbac_ver', 2);
+            } else {
+                Cache::increment('inertia_rbac_ver');
+            }
+        } catch (\Throwable $e) {
+            // Abaikan bila driver cache tidak mendukung increment
+        }
+    }
+
+    /**
+     * Cek secara akurat apakah Master Biller sudah pernah menyelesaikan minimal 1 pengisian saldo awal.
+     * Menutup celah bypass: permintaan pending/ditolak/unpaid PG tidak dihitung.
+     */
+    public static function hasCompletedMasterBillerInitialDeposit(
+        ?Reseller $reseller,
+        ?int $excludeBalanceRequestId = null,
+        ?int $companyId = null
+    ): bool {
+        if (!$reseller || !$reseller->isMaster()) {
+            return false;
+        }
+
+        $cid = self::resolveCompanyId($reseller, $companyId);
+
+        // 1. Cek apakah ada permintaan isi saldo (ResellerBalanceRequest) yang sudah APPROVED (> 0)
+        try {
+            if (Schema::hasTable('reseller_balance_requests')) {
+                $reqQuery = ResellerBalanceRequest::withoutGlobalScopes()
+                    ->where('reseller_id', $reseller->id)
+                    ->where('status', 'approved')
+                    ->where('amount', '>', 0);
+
+                if ($excludeBalanceRequestId !== null && $excludeBalanceRequestId > 0) {
+                    $reqQuery->where('id', '!=', $excludeBalanceRequestId);
+                }
+
+                if ($reqQuery->exists()) {
+                    return true;
+                }
+            }
+        } catch (\Throwable $e) {
+            // Lanjutkan pemeriksaan sumber lain bila tabel belum siap pada konteks tes minimal
+        }
+
+        // 2. Cek apakah ada mutasi kredit top-up saldo yang sah (mis. Payment Gateway PG paid, INIT-*, ADJ-*, TOPUP-*)
+        try {
+            if (Schema::hasTable('reseller_transactions')) {
+                $txQuery = ResellerTransaction::withoutGlobalScopes()
+                    ->where('reseller_id', $reseller->id)
+                    ->where('type', 'credit')
+                    ->where('amount', '>', 0)
+                    ->where(function ($q) {
+                        $q->whereNull('reference_id')
+                          ->orWhere(function ($qRef) {
+                              $qRef->where('reference_id', 'not like', 'OVR-%')
+                                   ->where('reference_id', 'not like', 'TRF-FEE-%')
+                                   ->where('reference_id', 'not like', 'REFUND-%')
+                                   ->where('reference_id', 'not like', 'CORR-%')
+                                   ->where('reference_id', 'not like', 'COMMISSION-%');
+                          });
+                    })
+                    ->where(function ($q) {
+                        $q->whereNull('description')
+                          ->orWhere(function ($qDesc) {
+                              $qDesc->where('description', 'not like', 'Override%')
+                                    ->where('description', 'not like', 'Royalti%')
+                                    ->where('description', 'not like', 'Bonus Transfer%')
+                                    ->where('description', 'not like', 'Pengembalian%')
+                                    ->where('description', 'not like', 'Refund%');
+                          });
+                    });
+
+                if ($excludeBalanceRequestId !== null && $excludeBalanceRequestId > 0) {
+                    $txQuery->where(function ($qEx) use ($excludeBalanceRequestId) {
+                        $qEx->whereNull('reference_id')
+                            ->orWhereNotIn('reference_id', [
+                                'TOPUP-' . $excludeBalanceRequestId,
+                                'REQ-' . $excludeBalanceRequestId,
+                            ]);
+                    });
+                }
+
+                if ($txQuery->exists()) {
+                    return true;
+                }
+            }
+        } catch (\Throwable $e) {
+            // Abaikan bila tabel belum siap pada konteks tes minimal
+        }
+
+        // 3. Fallback untuk Master Biller lama yang dibuat dengan saldo awal >= minimal awal tanpa riwayat mutasi
+        if ($excludeBalanceRequestId === null) {
+            $initialMin = self::getMasterBillerMinDeposit($cid);
+            if ($initialMin > 0 && (float) ($reseller->balance ?? 0) >= $initialMin) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Ringkasan status & tahap minimal isi saldo Master Biller (awal vs selanjutnya).
+     *
+     * @return array<string, mixed>
+     */
+    public static function getMasterBillerDepositMeta(
+        ?Reseller $reseller,
+        ?int $companyId = null,
+        ?int $excludeBalanceRequestId = null
+    ): array {
+        $cid = self::resolveCompanyId($reseller, $companyId);
+        $initialMin = self::getMasterBillerMinDeposit($cid);
+        $repeatMin = self::getMasterBillerRepeatMinDeposit($cid);
+        $isMaster = $reseller && $reseller->isMaster();
+
+        if (!$isMaster) {
+            $stdMin = self::getEffectiveTopUpMin($reseller, $cid, $excludeBalanceRequestId);
+            return [
+                'is_master' => false,
+                'initial_min_deposit' => $stdMin,
+                'repeat_min_deposit' => $stdMin,
+                'has_completed_initial_deposit' => false,
+                'deposit_stage' => 'standard',
+                'effective_min_deposit' => $stdMin,
+            ];
+        }
+
+        $hasInitial = self::hasCompletedMasterBillerInitialDeposit($reseller, $excludeBalanceRequestId, $cid);
+        $effectiveMin = max(1000, $hasInitial ? $repeatMin : $initialMin);
+
+        return [
+            'is_master' => true,
+            'initial_min_deposit' => max(1000, $initialMin),
+            'repeat_min_deposit' => max(1000, $repeatMin),
+            'has_completed_initial_deposit' => $hasInitial,
+            'deposit_stage' => $hasInitial ? 'repeat' : 'initial',
+            'effective_min_deposit' => $effectiveMin,
+        ];
+    }
+
     public static function getLabel(string $type, ?int $companyId = null): string
     {
         $map = [
@@ -126,6 +292,7 @@ class ResellerDepositPolicy
         $bMin = self::getBillerRegularMinDeposit($companyId);
         $brMin = self::getBillerResellerMinDeposit($companyId);
         $mMin = self::getMasterBillerMinDeposit($companyId);
+        $mRepeatMin = self::getMasterBillerRepeatMinDeposit($companyId);
 
         return [
             self::TYPE_RESELLER => [
@@ -166,11 +333,13 @@ class ResellerDepositPolicy
                 'tier' => 'master',
                 'can_pay_bills' => true,
                 'can_sell_vouchers' => true,
-                'label' => self::getLabel(self::TYPE_MASTER_BILLER),
+                'label' => self::getLabel(self::TYPE_MASTER_BILLER, $companyId),
                 'min_deposit' => $mMin,
                 'min_deposit_formatted' => 'Rp ' . number_format($mMin, 0, ',', '.'),
+                'repeat_min_deposit' => $mRepeatMin,
+                'repeat_min_deposit_formatted' => 'Rp ' . number_format($mRepeatMin, 0, ',', '.'),
                 'presets' => self::getPresetAmounts(true, $mMin),
-                'description' => 'Distributor wilayah, transfer saldo P2P ke loket binaan & royalti pasif.',
+                'description' => 'Distributor wilayah, transfer saldo P2P ke loket binaan & royalti pasif (awal min. Rp ' . number_format($mMin, 0, ',', '.') . ', selanjutnya min. Rp ' . number_format($mRepeatMin, 0, ',', '.') . ').',
             ],
         ];
     }
@@ -244,20 +413,62 @@ class ResellerDepositPolicy
     }
 
     /**
-     * Ambil minimal isi saldo aktual untuk instance model Reseller (memperhitungkan 4 jenis akun).
+     * Ambil minimal isi saldo aktual untuk instance model Reseller (memperhitungkan 4 jenis akun & tahap awal/selanjutnya Master Biller).
      */
-    public static function getMinDepositForReseller(?Reseller $reseller, ?int $companyId = null): int
-    {
+    public static function getMinDepositForReseller(
+        ?Reseller $reseller,
+        ?int $companyId = null,
+        ?int $excludeBalanceRequestId = null
+    ): int {
         $cid = self::resolveCompanyId($reseller, $companyId);
+        if ($reseller && $reseller->isMaster()) {
+            return self::hasCompletedMasterBillerInitialDeposit($reseller, $excludeBalanceRequestId, $cid)
+                ? self::getMasterBillerRepeatMinDeposit($cid)
+                : self::getMasterBillerMinDeposit($cid);
+        }
+
         return self::getMinDepositForType(self::resolvePartnerType($reseller), $cid);
     }
 
     /**
      * Batas minimal top-up online via Payment Gateway (floor Rp 1.000 agar valid di gateway).
      */
-    public static function getEffectiveTopUpMin(?Reseller $reseller, ?int $companyId = null): int
-    {
-        return max(1000, self::getMinDepositForReseller($reseller, $companyId));
+    public static function getEffectiveTopUpMin(
+        ?Reseller $reseller,
+        ?int $companyId = null,
+        ?int $excludeBalanceRequestId = null
+    ): int {
+        return max(1000, self::getMinDepositForReseller($reseller, $companyId, $excludeBalanceRequestId));
+    }
+
+    /**
+     * Bangun pesan penolakan nominal di bawah minimal yang informatif (menjelaskan tahap awal vs selanjutnya untuk Master Biller).
+     */
+    public static function buildBelowMinMessage(
+        ?Reseller $reseller,
+        ?int $companyId = null,
+        ?int $excludeBalanceRequestId = null,
+        bool $isCorrection = false
+    ): string {
+        $cid = self::resolveCompanyId($reseller, $companyId);
+        $partnerLabel = self::resolvePartnerLabel($reseller, $cid);
+        $minDeposit = self::getEffectiveTopUpMin($reseller, $cid, $excludeBalanceRequestId);
+        $minFmt = 'Rp ' . number_format($minDeposit, 0, ',', '.');
+        $prefix = $isCorrection ? 'Nominal koreksi ditolak!' : 'Nominal ditolak!';
+
+        if ($reseller && $reseller->isMaster()) {
+            $meta = self::getMasterBillerDepositMeta($reseller, $cid, $excludeBalanceRequestId);
+            $initFmt = 'Rp ' . number_format($meta['initial_min_deposit'], 0, ',', '.');
+            $repFmt = 'Rp ' . number_format($meta['repeat_min_deposit'], 0, ',', '.');
+
+            if ($meta['has_completed_initial_deposit']) {
+                return "{$prefix} Minimal isi saldo selanjutnya untuk {$partnerLabel} adalah {$minFmt} (isi saldo awal {$initFmt} sudah terpenuhi).";
+            }
+
+            return "{$prefix} Minimal isi saldo awal untuk {$partnerLabel} adalah {$minFmt} (pengisian selanjutnya minimal {$repFmt}).";
+        }
+
+        return "{$prefix} Minimal pengisian saldo untuk {$partnerLabel} adalah {$minFmt}.";
     }
 
     /**
@@ -321,12 +532,14 @@ class ResellerDepositPolicy
         ?int $billerRegularMin = null,
         ?int $billerResellerMin = null,
         ?int $masterBillerMin = null,
-        ?array $labels = null
+        ?array $labels = null,
+        ?int $masterBillerRepeatMin = null
     ): string {
         $rMin = $resellerMin !== null ? max(0, $resellerMin) : self::getResellerMinDeposit();
         $bMin = $billerRegularMin !== null ? max(0, $billerRegularMin) : self::getBillerRegularMinDeposit();
         $brMin = $billerResellerMin !== null ? max(0, $billerResellerMin) : self::getBillerResellerMinDeposit();
         $mMin = $masterBillerMin !== null ? max(0, $masterBillerMin) : self::getMasterBillerMinDeposit();
+        $mRepeatMin = $masterBillerRepeatMin !== null ? max(0, $masterBillerRepeatMin) : self::getMasterBillerRepeatMinDeposit();
 
         $lbl = array_merge(self::getAllLabels(), $labels ?? []);
 
@@ -334,13 +547,14 @@ class ResellerDepositPolicy
         $bFmt = 'Rp ' . number_format($bMin, 0, ',', '.');
         $brFmt = 'Rp ' . number_format($brMin, 0, ',', '.');
         $mFmt = 'Rp ' . number_format($mMin, 0, ',', '.');
+        $mRepeatFmt = 'Rp ' . number_format($mRepeatMin, 0, ',', '.');
 
         return "1. Calon mitra wajib mengisi data identitas diri dan lokasi konter/toko/loket usaha secara benar dan valid.\n"
-            . "2. Ketentuan minimal pengisian saldo modal awal berdasarkan jenis kemitraan:\n"
+            . "2. Ketentuan minimal pengisian saldo modal berdasarkan jenis kemitraan:\n"
             . "   - {$lbl[self::TYPE_RESELLER]} (Voucher saja): minimal {$rFmt}.\n"
             . "   - {$lbl[self::TYPE_BILLER]} (Tagihan saja): minimal {$bFmt}.\n"
             . "   - {$lbl[self::TYPE_BILLER_RESELLER]} (Tagihan & Voucher): minimal {$brFmt}.\n"
-            . "   - {$lbl[self::TYPE_MASTER_BILLER]} (Distributor & Loket Resmi): minimal {$mFmt}.\n"
+            . "   - {$lbl[self::TYPE_MASTER_BILLER]} (Distributor & Loket Resmi): minimal awal {$mFmt} (isi saldo selanjutnya minimal {$mRepeatFmt}).\n"
             . "3. Setiap pendaftaran mandiri melalui sistem wajib melalui proses verifikasi dan persetujuan (approval) resmi dari Administrator.\n"
             . "4. Akun kemitraan bebas dari iuran bulanan dan saldo modal dapat langsung digunakan melayani transaksi setelah akun disetujui.\n"
             . "5. Mitra wajib menjaga kerahasiaan kredensial akun dan mematuhi etika operasional serta tarif resmi yang berlaku.";
@@ -355,21 +569,24 @@ class ResellerDepositPolicy
         int $masterBillerMin,
         ?int $billerRegularMin = null,
         ?int $billerResellerMin = null,
-        ?array $labels = null
+        ?array $labels = null,
+        ?int $masterBillerRepeatMin = null
     ): string {
         $bMin = $billerRegularMin ?? self::getBillerRegularMinDeposit();
         $brMin = $billerResellerMin ?? self::getBillerResellerMinDeposit();
+        $mRepeatMin = $masterBillerRepeatMin ?? self::getMasterBillerRepeatMinDeposit();
         $lbl = array_merge(self::getAllLabels(), $labels ?? []);
 
         $raw = trim((string) ($terms ?? ''));
         if ($raw === '') {
-            return self::getDefaultTerms($resellerMin, $bMin, $brMin, $masterBillerMin, $lbl);
+            return self::getDefaultTerms($resellerMin, $bMin, $brMin, $masterBillerMin, $lbl, $mRepeatMin);
         }
 
         $rFmt = 'Rp ' . number_format(max(0, $resellerMin), 0, ',', '.');
         $bFmt = 'Rp ' . number_format(max(0, $bMin), 0, ',', '.');
         $brFmt = 'Rp ' . number_format(max(0, $brMin), 0, ',', '.');
         $mFmt = 'Rp ' . number_format(max(0, $masterBillerMin), 0, ',', '.');
+        $mRepeatFmt = 'Rp ' . number_format(max(0, $mRepeatMin), 0, ',', '.');
 
         $rLabelLower = mb_strtolower($lbl[self::TYPE_RESELLER]);
         $bLabelLower = mb_strtolower($lbl[self::TYPE_BILLER]);
@@ -389,7 +606,14 @@ class ResellerDepositPolicy
             }
 
             if (str_contains($lower, 'master') || str_contains($lower, $mLabelLower) || str_contains($lower, 'distributor')) {
-                $line = preg_replace('/Rp\s*[\d\.\,]+/i', $mFmt, $line, 1);
+                $rpIdx = 0;
+                $line = (string) preg_replace_callback('/Rp\s*[\d\.\,]+/i', function () use (&$rpIdx, $mFmt, $mRepeatFmt) {
+                    $rpIdx++;
+                    return $rpIdx === 1 ? $mFmt : $mRepeatFmt;
+                }, $line);
+                if (!str_contains($lower, 'selanjutnya')) {
+                    $line = preg_replace('/\.?\s*$/', '', $line) . " (isi saldo selanjutnya minimal {$mRepeatFmt}).";
+                }
             } elseif (str_contains($lower, 'tagihan & voucher') || str_contains($lower, 'biller + reseller') || str_contains($lower, 'biller+reseller') || str_contains($lower, $brLabelLower)) {
                 $line = preg_replace('/Rp\s*[\d\.\,]+/i', $brFmt, $line, 1);
             } elseif (str_contains($lower, 'tagihan saja') || str_contains($lower, 'loket biller') || str_contains($lower, $bLabelLower)) {
@@ -585,7 +809,7 @@ class ResellerDepositPolicy
                 'icon' => 'wallet',
                 'title' => 'Minimal Modal Awal',
                 'value' => $types[self::TYPE_MASTER_BILLER]['min_deposit_formatted'],
-                'desc' => 'Saldo utuh 100% menjadi modal distribusi jaringan & seluruh transaksi.',
+                'desc' => 'Isi saldo selanjutnya min. ' . $types[self::TYPE_MASTER_BILLER]['repeat_min_deposit_formatted'] . '. Saldo utuh 100% menjadi modal distribusi jaringan.',
             ],
             [
                 'key' => 'transfer_fee',

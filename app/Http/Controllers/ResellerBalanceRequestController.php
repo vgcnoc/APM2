@@ -140,7 +140,8 @@ class ResellerBalanceRequestController extends Controller
             $phone = $res->customer?->phone ?? $res->user?->phone ?? '-';
             $partnerType = \App\Support\ResellerDepositPolicy::resolvePartnerType($res);
             $partnerLabel = \App\Support\ResellerDepositPolicy::getLabel($partnerType);
-            $partnerMinDeposit = \App\Support\ResellerDepositPolicy::getMinDepositForType($partnerType);
+            $partnerMinDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($res);
+            $masterDepositMeta = \App\Support\ResellerDepositPolicy::getMasterBillerDepositMeta($res);
             return [
                 'id' => $res->id,
                 'name' => $name,
@@ -152,6 +153,8 @@ class ResellerBalanceRequestController extends Controller
                 'partner_type' => $partnerType,
                 'partner_label' => $partnerLabel,
                 'min_deposit' => $partnerMinDeposit,
+                'master_deposit_meta' => $masterDepositMeta,
+                'presets' => \App\Support\ResellerDepositPolicy::getPresetAmounts($res->isMaster(), $partnerMinDeposit),
                 'is_active' => (bool)$res->is_active,
                 'status' => $res->status,
                 'has_customer' => !empty($res->customer_id),
@@ -173,6 +176,7 @@ class ResellerBalanceRequestController extends Controller
         $partnerTypes = \App\Support\ResellerDepositPolicy::getAllTypesConfig();
         $resellerMinDeposit = \App\Support\ResellerDepositPolicy::getResellerMinDeposit();
         $billerMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerMinDeposit();
+        $masterBillerRepeatMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerRepeatMinDeposit();
 
         return Inertia::render('ResellerRequests/Index', [
             'transactions' => $transactions,
@@ -182,8 +186,10 @@ class ResellerBalanceRequestController extends Controller
             'deposit_policy' => [
                 'reseller_min_deposit' => $resellerMinDeposit,
                 'biller_min_deposit' => $billerMinDeposit,
+                'master_biller_repeat_min_deposit' => $masterBillerRepeatMinDeposit,
                 'regular_presets' => \App\Support\ResellerDepositPolicy::getPresetAmounts(false, $resellerMinDeposit),
                 'master_presets' => \App\Support\ResellerDepositPolicy::getPresetAmounts(true, $billerMinDeposit),
+                'master_repeat_presets' => \App\Support\ResellerDepositPolicy::getPresetAmounts(true, $masterBillerRepeatMinDeposit),
                 'partner_types' => $partnerTypes,
             ],
             'filters' => $request->only(['tab', 'search', 'reseller_id', 'type', 'status', 'start_date', 'end_date'])
@@ -234,9 +240,8 @@ class ResellerBalanceRequestController extends Controller
 
             $minDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($reseller);
             if ((float) $validated['amount'] < $minDeposit) {
-                $partnerLabel = \App\Support\ResellerDepositPolicy::resolvePartnerLabel($reseller);
                 DB::rollBack();
-                $msg = "Nominal ditolak! Minimal pengisian saldo untuk {$partnerLabel} adalah Rp " . number_format($minDeposit, 0, ',', '.') . '.';
+                $msg = \App\Support\ResellerDepositPolicy::buildBelowMinMessage($reseller);
                 return back()->withErrors(['amount' => $msg])->with('error', $msg);
             }
 
@@ -313,6 +318,7 @@ class ResellerBalanceRequestController extends Controller
             }
 
             DB::commit();
+            \App\Support\ResellerDepositPolicy::invalidateInertiaResellerMetaCache();
             return back()->with('success', 'Saldo reseller berhasil ditambahkan sebesar Rp ' . number_format($validated['amount'], 0, ',', '.') . ($isKasbon ? ' (Order: ' . $orderDate->format('d/m/Y') . ', Jatuh Tempo: ' . $dueDate->format('d/m/Y') . ') dan invoice kasbon telah dibuat.' : ' (Tanggal Order: ' . $orderDate->format('d/m/Y') . ').'));
         } catch (\Exception $e) {
             DB::rollBack();
@@ -396,6 +402,7 @@ class ResellerBalanceRequestController extends Controller
             }
 
             DB::commit();
+            \App\Support\ResellerDepositPolicy::invalidateInertiaResellerMetaCache();
             return back()->with('success', 'Permintaan saldo disetujui. Saldo reseller bertambah Rp ' . number_format($lockedRequest->amount, 0, ',', '.') . '.');
         } catch (\Exception $e) {
             DB::rollBack();
@@ -423,11 +430,10 @@ class ResellerBalanceRequestController extends Controller
             $reseller = Reseller::withoutGlobalScopes()->with(['customer', 'user'])->lockForUpdate()->findOrFail($balanceRequest->reseller_id);
             $this->assertResellerInCurrentCompany($reseller);
 
-            $minDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($reseller);
+            $minDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($reseller, null, $balanceRequest->id);
             if ($newAmount < $minDeposit) {
-                $partnerLabel = \App\Support\ResellerDepositPolicy::resolvePartnerLabel($reseller);
                 DB::rollBack();
-                $msg = "Nominal koreksi ditolak! Minimal pengisian saldo untuk {$partnerLabel} adalah Rp " . number_format($minDeposit, 0, ',', '.') . '.';
+                $msg = \App\Support\ResellerDepositPolicy::buildBelowMinMessage($reseller, null, $balanceRequest->id, true);
                 return back()->withErrors(['amount' => $msg])->with('error', $msg);
             }
 
@@ -496,6 +502,7 @@ class ResellerBalanceRequestController extends Controller
             $balanceRequest->update($updateData);
 
             DB::commit();
+            \App\Support\ResellerDepositPolicy::invalidateInertiaResellerMetaCache();
             return back()->with('success', 'Nominal saldo berhasil dikoreksi menjadi Rp ' . number_format($newAmount, 0, ',', '.') . '. Saldo reseller telah disesuaikan.');
         } catch (\Exception $e) {
             DB::rollBack();
@@ -558,6 +565,7 @@ class ResellerBalanceRequestController extends Controller
             ]);
 
             DB::commit();
+            \App\Support\ResellerDepositPolicy::invalidateInertiaResellerMetaCache();
             return back()->with('success', 'Pengisian saldo berhasil dibatalkan dan saldo reseller telah dikembalikan.');
         } catch (\Exception $e) {
             DB::rollBack();
