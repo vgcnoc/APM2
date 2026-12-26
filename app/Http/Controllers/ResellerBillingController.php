@@ -78,11 +78,38 @@ class ResellerBillingController extends Controller
 
         $scopedAreaIds = $this->scopedAreaIds($user);
         if (!empty($scopedAreaIds)) {
-            $invoice->loadMissing(['customer', 'reseller.user']);
-            $custAreaId = (int) ($invoice->customer?->area_id ?? $invoice->reseller?->user?->area_id ?? 0);
-            if ($custAreaId === 0 || !in_array($custAreaId, $scopedAreaIds, true)) {
+            $invoice->loadMissing(['customer', 'reseller.customer', 'reseller.user', 'kasbonVouchers.creator']);
+            $resolvedAreaIds = collect([
+                $invoice->customer?->area_id,
+                $invoice->reseller?->customer?->area_id,
+                $invoice->reseller?->user?->area_id,
+            ])
+                ->merge($invoice->kasbonVouchers->map(fn ($v) => $v->creator?->area_id))
+                ->filter(fn ($id) => !empty($id) && (int) $id > 0)
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
+
+            if (!empty($resolvedAreaIds) && empty(array_intersect($resolvedAreaIds, $scopedAreaIds))) {
                 abort(403, 'Anda tidak memiliki akses ke wilayah tagihan reseller ini.');
             }
+        }
+    }
+
+    /**
+     * Validasi akses wilayah user untuk entitas reseller tertentu.
+     */
+    private function authorizeResellerInScope(Reseller $reseller, ?\App\Models\User $user, string $message = 'Anda tidak memiliki akses ke wilayah reseller ini.'): void
+    {
+        $scopedAreaIds = $this->scopedAreaIds($user);
+        if (empty($scopedAreaIds)) {
+            return;
+        }
+
+        $resellerAreaId = (int) ($reseller->customer?->area_id ?? $reseller->user?->area_id ?? 0);
+        if ($resellerAreaId > 0 && !in_array($resellerAreaId, $scopedAreaIds, true)) {
+            abort(403, $message);
         }
     }
 
@@ -105,31 +132,56 @@ class ResellerBillingController extends Controller
     }
 
     /**
-     * Filter query invoice berdasarkan area pelanggan atau area mitra user mandiri.
+     * Filter query invoice berdasarkan area pelanggan, mitra user, maupun pembuat kasbon voucher system.
      *
      * @param  int[]  $areaIds
      */
-    private function applyInvoiceAreaFilter($query, array $areaIds): void
+    private function applyInvoiceAreaFilter($query, array $areaIds, bool $includeUnassignedArea = false): void
     {
-        $query->where(function ($aq) use ($areaIds) {
+        $query->where(function ($aq) use ($areaIds, $includeUnassignedArea) {
             $aq->whereHas('customer', fn ($c) => $c->whereIn('area_id', $areaIds))
                ->orWhereHas('reseller', function ($rq) use ($areaIds) {
                    $rq->whereHas('customer', fn ($c) => $c->whereIn('area_id', $areaIds))
                       ->orWhereHas('user', fn ($u) => $u->whereIn('area_id', $areaIds));
+               })
+               ->orWhereHas('kasbonVouchers', function ($vq) use ($areaIds) {
+                   $vq->whereHas('creator', fn ($u) => $u->whereIn('area_id', $areaIds));
                });
+
+            if ($includeUnassignedArea) {
+                $aq->orWhere(function ($uq) {
+                    $uq->where(function ($cCheck) {
+                        $cCheck->whereNull('customer_id')
+                               ->orWhereHas('customer', fn ($c) => $c->whereNull('area_id'));
+                    })->where(function ($rCheck) {
+                        $rCheck->whereNull('reseller_id')
+                               ->orWhereHas('reseller', function ($rq) {
+                                   $rq->where(function ($rc) {
+                                       $rc->whereNull('customer_id')
+                                          ->orWhereHas('customer', fn ($c) => $c->whereNull('area_id'));
+                                   })->where(function ($ru) {
+                                       $ru->whereNull('user_id')
+                                          ->orWhereHas('user', fn ($u) => $u->whereNull('area_id'));
+                                   });
+                               });
+                    })->whereDoesntHave('kasbonVouchers', function ($vq) {
+                        $vq->whereHas('creator', fn ($u) => $u->whereNotNull('area_id'));
+                    });
+                });
+            }
         });
     }
 
     /**
-     * Filter query payment berdasarkan area pelanggan atau area mitra user dari invoice terkait.
+     * Filter query payment berdasarkan area pelanggan atau area mitra/kasbon dari invoice terkait.
      *
      * @param  int[]  $areaIds
      */
-    private function applyPaymentAreaFilter($query, array $areaIds): void
+    private function applyPaymentAreaFilter($query, array $areaIds, bool $includeUnassignedArea = false): void
     {
-        $query->where(function ($pq) use ($areaIds) {
+        $query->where(function ($pq) use ($areaIds, $includeUnassignedArea) {
             $pq->whereHas('customer', fn ($c) => $c->whereIn('area_id', $areaIds))
-               ->orWhereHas('invoice', fn ($iq) => $this->applyInvoiceAreaFilter($iq, $areaIds));
+               ->orWhereHas('invoice', fn ($iq) => $this->applyInvoiceAreaFilter($iq, $areaIds, $includeUnassignedArea));
         });
     }
 
@@ -185,7 +237,11 @@ class ResellerBillingController extends Controller
         if (!empty($userAccessibleAreaIds)) {
             $resellersQuery->where(function ($aq) use ($userAccessibleAreaIds) {
                 $aq->whereHas('customer', fn ($c) => $c->whereIn('area_id', $userAccessibleAreaIds))
-                   ->orWhereHas('user', fn ($u) => $u->whereIn('area_id', $userAccessibleAreaIds));
+                   ->orWhereHas('user', fn ($u) => $u->whereIn('area_id', $userAccessibleAreaIds))
+                   ->orWhere(function ($unassigned) {
+                       $unassigned->whereNull('customer_id')
+                                  ->where(fn ($u) => $u->whereNull('user_id')->orWhereHas('user', fn ($uu) => $uu->whereNull('area_id')));
+                   });
             });
         }
 
@@ -506,13 +562,13 @@ class ResellerBillingController extends Controller
                 });
 
             if (!empty($userAccessibleAreaIds)) {
-                $this->applyInvoiceAreaFilter($q, $userAccessibleAreaIds);
+                $this->applyInvoiceAreaFilter($q, $userAccessibleAreaIds, true);
             }
 
             if ($request->filled('area_id')) {
                 $areaId = (int) $request->area_id;
                 if (empty($userAccessibleAreaIds) || in_array($areaId, $userAccessibleAreaIds, true)) {
-                    $this->applyInvoiceAreaFilter($q, [$areaId]);
+                    $this->applyInvoiceAreaFilter($q, [$areaId], false);
                 } else {
                     $q->whereRaw('1 = 0');
                 }
@@ -659,11 +715,11 @@ class ResellerBillingController extends Controller
             ->whereHas('invoice', fn($q) => $q->where('is_reseller_balance', true));
 
         if (!empty($userAccessibleAreaIds)) {
-            $this->applyPaymentAreaFilter($todayPaymentsQuery, $userAccessibleAreaIds);
+            $this->applyPaymentAreaFilter($todayPaymentsQuery, $userAccessibleAreaIds, true);
         }
 
         if ($request->filled('area_id')) {
-            $this->applyPaymentAreaFilter($todayPaymentsQuery, [(int) $request->area_id]);
+            $this->applyPaymentAreaFilter($todayPaymentsQuery, [(int) $request->area_id], false);
         }
 
         $todayVerifiedAmount = (float) (clone $todayPaymentsQuery)->where('status', 'verified')->sum('amount');
@@ -956,12 +1012,12 @@ class ResellerBillingController extends Controller
                 });
 
             if (!empty($userAccessibleAreaIds)) {
-                $this->applyInvoiceAreaFilter($q, $userAccessibleAreaIds);
+                $this->applyInvoiceAreaFilter($q, $userAccessibleAreaIds, true);
             }
             if ($request->filled('area_id')) {
                 $areaId = (int) $request->area_id;
                 if (empty($userAccessibleAreaIds) || in_array($areaId, $userAccessibleAreaIds, true)) {
-                    $this->applyInvoiceAreaFilter($q, [$areaId]);
+                    $this->applyInvoiceAreaFilter($q, [$areaId], false);
                 } else {
                     $q->whereRaw('1 = 0');
                 }
@@ -1084,13 +1140,7 @@ class ResellerBillingController extends Controller
         $user = auth()->user();
         $reseller->loadMissing(['customer.areaModel', 'user']);
 
-        $scopedAreaIds = $this->scopedAreaIds($user);
-        if (!empty($scopedAreaIds)) {
-            $custAreaId = (int) ($reseller->customer?->area_id ?? 0);
-            if ($custAreaId === 0 || !in_array($custAreaId, $scopedAreaIds, true)) {
-                abort(403, 'Anda tidak memiliki akses ke wilayah reseller ini.');
-            }
-        }
+        $this->authorizeResellerInScope($reseller, $user, 'Anda tidak memiliki akses ke wilayah reseller ini.');
 
         $startDate = $request->filled('start_date') ? $request->start_date : null;
         $endDate = $request->filled('end_date') ? $request->end_date : null;
@@ -1244,13 +1294,7 @@ class ResellerBillingController extends Controller
             abort(403, 'Data reseller ini tidak termasuk dalam perusahaan yang sedang aktif.');
         }
 
-        $scopedAreaIds = $this->scopedAreaIds($user);
-        if (!empty($scopedAreaIds)) {
-            $custAreaId = (int) ($reseller->customer?->area_id ?? $reseller->user?->area_id ?? 0);
-            if ($custAreaId === 0 || !in_array($custAreaId, $scopedAreaIds, true)) {
-                abort(403, 'Anda tidak memiliki akses ke wilayah reseller ini.');
-            }
-        }
+        $this->authorizeResellerInScope($reseller, $user, 'Anda tidak memiliki akses ke wilayah reseller ini.');
 
         $validated = $request->validate([
             'payment_channel' => 'required|in:cash,transfer',
@@ -1576,10 +1620,10 @@ class ResellerBillingController extends Controller
             $q->where('is_reseller_balance', true);
         });
         if (!empty($userAccessibleAreaIds) && !$isGlobalFinance) {
-            $this->applyPaymentAreaFilter($baseQuery, $userAccessibleAreaIds);
+            $this->applyPaymentAreaFilter($baseQuery, $userAccessibleAreaIds, true);
         }
         if ($request->filled('area_id')) {
-            $this->applyPaymentAreaFilter($baseQuery, [(int) $request->area_id]);
+            $this->applyPaymentAreaFilter($baseQuery, [(int) $request->area_id], false);
         }
 
         // 2. Base Query Konsinyasi (consignment_settlements)
@@ -1671,10 +1715,10 @@ class ResellerBillingController extends Controller
             });
 
             if (!empty($userAccessibleAreaIds) && !$isGlobalFinance) {
-                $this->applyPaymentAreaFilter($query, $userAccessibleAreaIds);
+                $this->applyPaymentAreaFilter($query, $userAccessibleAreaIds, true);
             }
             if ($request->filled('area_id')) {
-                $this->applyPaymentAreaFilter($query, [(int) $request->area_id]);
+                $this->applyPaymentAreaFilter($query, [(int) $request->area_id], false);
             }
             if ($activeTab === 'verified') {
                 $query->where('status', 'verified');
