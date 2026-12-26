@@ -16,6 +16,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 use Inertia\Inertia;
 
@@ -563,6 +564,15 @@ class ResellerSettingController extends Controller
 
         $initialBalance = (float) ($validated['initial_balance'] ?? 0);
         $partnerName = $reseller->customer?->name ?: $reseller->user?->name ?: ('Mitra #' . $reseller->id);
+        $partnerType = ResellerDepositPolicy::resolvePartnerType($reseller);
+        $partnerLabel = ResellerDepositPolicy::getLabel($partnerType, $reseller->company_id ?: null);
+        $minInitialDeposit = ResellerDepositPolicy::getMinDepositForType($partnerType, $reseller->company_id ?: null);
+
+        if ($initialBalance > 0 && $minInitialDeposit > 0 && $initialBalance < $minInitialDeposit) {
+            throw ValidationException::withMessages([
+                'initial_balance' => "Saldo awal aktivasi {$partnerLabel} minimal Rp " . number_format($minInitialDeposit, 0, ',', '.') . " (atau isi 0 jika saldo diisi nanti via top-up).",
+            ]);
+        }
 
         DB::transaction(function () use ($reseller, $initialBalance, $validated, $partnerName) {
             $reseller->status = 'active';
@@ -748,12 +758,14 @@ class ResellerSettingController extends Controller
             'can_sell_vouchers' => 'nullable|boolean',
             'can_pay_bills' => 'nullable|boolean',
             'balance' => 'nullable|numeric|min:0',
+            'defer_initial_deposit' => 'nullable|boolean',
             'area_id' => 'nullable|exists:areas,id',
             'voucher_profile_ids' => 'nullable|array',
             'voucher_profile_ids.*' => 'exists:voucher_profiles,id',
         ]);
 
-        $initialBalance = (float) ($validated['balance'] ?? 0);
+        $deferInitialDeposit = $request->boolean('defer_initial_deposit');
+        $initialBalance = $deferInitialDeposit ? 0.0 : (float) ($validated['balance'] ?? 0);
         $areaId = $validated['area_id'] ?? null;
         $area = $areaId ? Area::find($areaId) : null;
 
@@ -764,7 +776,30 @@ class ResellerSettingController extends Controller
         }
         $activeCompanyId = (int) $activeCompanyId;
 
-        DB::transaction(function () use ($validated, $initialBalance, $area, $areaId, $activeCompanyId) {
+        $canSellVouchers = array_key_exists('can_sell_vouchers', $validated)
+            ? (bool) $validated['can_sell_vouchers']
+            : (bool) ((int) Setting::forCompany($activeCompanyId, 'reseller_feature_vouchers_enabled', '0'));
+        $canPayBills = array_key_exists('can_pay_bills', $validated)
+            ? (bool) $validated['can_pay_bills']
+            : (bool) ((int) Setting::forCompany($activeCompanyId, 'reseller_feature_billing_enabled', '1'));
+
+        $partnerType = ResellerDepositPolicy::resolveTypeFromFlags($validated['tier'], $canPayBills, $canSellVouchers);
+        $partnerLabel = ResellerDepositPolicy::getLabel($partnerType, $activeCompanyId);
+        $minInitialDeposit = ResellerDepositPolicy::getMinDepositForType($partnerType, $activeCompanyId);
+
+        if ($validated['tier'] === 'master') {
+            if (!$deferInitialDeposit && $minInitialDeposit > 0 && $initialBalance < $minInitialDeposit) {
+                throw ValidationException::withMessages([
+                    'balance' => "Saldo modal awal {$partnerLabel} minimal Rp " . number_format($minInitialDeposit, 0, ',', '.') . " (atau centang opsi 'Isi Saldo Menyusul').",
+                ]);
+            }
+        } elseif ($initialBalance > 0 && $minInitialDeposit > 0 && $initialBalance < $minInitialDeposit) {
+            throw ValidationException::withMessages([
+                'balance' => "Saldo modal awal {$partnerLabel} minimal Rp " . number_format($minInitialDeposit, 0, ',', '.') . " (atau isi 0 jika saldo diisi nanti).",
+            ]);
+        }
+
+        DB::transaction(function () use ($validated, $initialBalance, $area, $areaId, $activeCompanyId, $canSellVouchers, $canPayBills) {
             // 1. Buat User Login Reseller
             $user = User::create([
                 'company_id' => $activeCompanyId,
@@ -784,13 +819,6 @@ class ResellerSettingController extends Controller
             } catch (\Throwable $e) {}
 
             // 2. Buat Entitas Reseller (Murni Reseller, Tanpa Record Customer)
-            $canSellVouchers = array_key_exists('can_sell_vouchers', $validated)
-                ? (bool) $validated['can_sell_vouchers']
-                : (bool) ((int) Setting::forActiveCompany('reseller_feature_vouchers_enabled', '0'));
-            $canPayBills = array_key_exists('can_pay_bills', $validated)
-                ? (bool) $validated['can_pay_bills']
-                : (bool) ((int) Setting::forActiveCompany('reseller_feature_billing_enabled', '1'));
-
             $profileIds = array_values(array_unique(array_map('intval', $validated['voucher_profile_ids'] ?? [])));
 
             $reseller = Reseller::create([

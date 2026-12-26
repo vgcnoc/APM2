@@ -99,6 +99,7 @@ class MasterBillerInitialAndRepeatDepositTest extends TestCase
             $t->string('phone')->nullable();
             $t->string('password');
             $t->string('role')->default('admin');
+            $t->text('address')->nullable();
             $t->boolean('is_active')->default(true);
             $t->timestamps();
         });
@@ -128,6 +129,8 @@ class MasterBillerInitialAndRepeatDepositTest extends TestCase
             $t->string('referral_code')->nullable();
             $t->boolean('can_sell_vouchers')->default(true);
             $t->boolean('can_pay_bills')->default(true);
+            $t->decimal('override_fee', 12, 2)->nullable();
+            $t->json('allowed_voucher_profile_ids')->nullable();
             $t->timestamps();
         });
 
@@ -424,5 +427,123 @@ class MasterBillerInitialAndRepeatDepositTest extends TestCase
             'status' => 'approved',
         ]);
         $this->assertSame(500000, ResellerDepositPolicy::getEffectiveTopUpMin($this->masterBiller));
+    }
+
+    public function test_store_user_and_approve_reject_master_biller_initial_balance_below_minimum_and_small_tx_does_not_bypass(): void
+    {
+        $this->withoutMiddleware([
+            EnsureCompanyModule::class,
+            CheckPermission::class,
+            HandleInertiaRequests::class,
+            PermissionMiddleware::class,
+        ]);
+        app()->instance('forced_company_id', 1);
+
+        // 1. Small initial transaction (< 1.000.000) must NOT mark initial deposit as completed
+        ResellerTransaction::create([
+            'company_id' => 1,
+            'reseller_id' => $this->masterBiller->id,
+            'type' => 'credit',
+            'amount' => 50000,
+            'reference_id' => 'INIT-OLD-50K',
+            'description' => 'Saldo Modal Awal Lama',
+        ]);
+        $this->assertFalse(ResellerDepositPolicy::hasCompletedMasterBillerInitialDeposit($this->masterBiller));
+        $this->assertSame(1000000, ResellerDepositPolicy::getEffectiveTopUpMin($this->masterBiller));
+
+        // 2. Creating Master Biller via storeUser with Rp 50.000 must be rejected
+        $this->actingAs($this->admin)
+            ->post('/settings/resellers/users/store', [
+                'name' => 'Deri Gantinayasa',
+                'email' => 'apkdey86@gmail.com',
+                'phone' => '088298509080',
+                'password' => 'reseller123',
+                'tier' => 'master',
+                'balance' => 50000,
+                'can_pay_bills' => true,
+                'can_sell_vouchers' => true,
+            ])
+            ->assertSessionHasErrors('balance');
+
+        // 3. Creating Master Biller with 0 without defer flag must also be rejected
+        $this->actingAs($this->admin)
+            ->post('/settings/resellers/users/store', [
+                'name' => 'Deri Zero',
+                'email' => 'deri0@gmail.com',
+                'phone' => '088298509081',
+                'password' => 'reseller123',
+                'tier' => 'master',
+                'balance' => 0,
+                'can_pay_bills' => true,
+                'can_sell_vouchers' => true,
+            ])
+            ->assertSessionHasErrors('balance');
+
+        // 4. Creating Master Biller with defer_initial_deposit=true starts at Rp 0 and still enforces Rp 1.000.000 on first top-up
+        $this->actingAs($this->admin)
+            ->post('/settings/resellers/users/store', [
+                'name' => 'Deri Defer',
+                'email' => 'deri.defer@gmail.com',
+                'phone' => '088298509082',
+                'password' => 'reseller123',
+                'tier' => 'master',
+                'balance' => 50000, // ignored/forced to 0 when deferred
+                'defer_initial_deposit' => true,
+                'can_pay_bills' => true,
+                'can_sell_vouchers' => true,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $deferredMaster = Reseller::whereHas('user', fn ($q) => $q->where('email', 'deri.defer@gmail.com'))->firstOrFail();
+        $this->assertEquals(0.0, (float) $deferredMaster->balance);
+        $this->assertFalse(ResellerDepositPolicy::hasCompletedMasterBillerInitialDeposit($deferredMaster));
+        $this->assertSame(1000000, ResellerDepositPolicy::getEffectiveTopUpMin($deferredMaster));
+
+        // 5. Creating Master Biller with valid >= 1.000.000 succeeds and unlocks 700.000 repeat min
+        $this->actingAs($this->admin)
+            ->post('/settings/resellers/users/store', [
+                'name' => 'Deri Valid',
+                'email' => 'deri.valid@gmail.com',
+                'phone' => '088298509083',
+                'password' => 'reseller123',
+                'tier' => 'master',
+                'balance' => 1000000,
+                'can_pay_bills' => true,
+                'can_sell_vouchers' => true,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $validMaster = Reseller::whereHas('user', fn ($q) => $q->where('email', 'deri.valid@gmail.com'))->firstOrFail();
+        $this->assertEquals(1000000.0, (float) $validMaster->balance);
+        $this->assertTrue(ResellerDepositPolicy::hasCompletedMasterBillerInitialDeposit($validMaster));
+        $this->assertSame(700000, ResellerDepositPolicy::getEffectiveTopUpMin($validMaster));
+
+        // 6. approveReseller rejects initial_balance = 50000 for pending Master Biller
+        $pendingUser = User::create([
+            'company_id' => 1,
+            'name' => 'Pending Master',
+            'email' => 'pending.master@test.local',
+            'password' => bcrypt('secret'),
+            'role' => 'reseller',
+            'is_active' => false,
+        ]);
+        $pendingMaster = Reseller::create([
+            'company_id' => 1,
+            'user_id' => $pendingUser->id,
+            'balance' => 0,
+            'is_active' => false,
+            'status' => 'pending',
+            'tier' => 'master',
+            'can_sell_vouchers' => true,
+            'can_pay_bills' => true,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->post("/settings/resellers/{$pendingMaster->id}/approve", [
+                'initial_balance' => 50000,
+            ])
+            ->assertSessionHasErrors('initial_balance');
     }
 }

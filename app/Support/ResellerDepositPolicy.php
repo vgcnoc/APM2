@@ -130,13 +130,15 @@ class ResellerDepositPolicy
 
         $cid = self::resolveCompanyId($reseller, $companyId);
 
-        // 1. Cek apakah ada permintaan isi saldo (ResellerBalanceRequest) yang sudah APPROVED (> 0)
+        $initialMin = self::getMasterBillerMinDeposit($cid);
+
+        // 1. Cek apakah ada permintaan isi saldo (ResellerBalanceRequest) yang sudah APPROVED dan memenuhi minimal awal
         try {
             if (Schema::hasTable('reseller_balance_requests')) {
                 $reqQuery = ResellerBalanceRequest::withoutGlobalScopes()
                     ->where('reseller_id', $reseller->id)
                     ->where('status', 'approved')
-                    ->where('amount', '>', 0);
+                    ->where('amount', '>=', max(1, $initialMin));
 
                 if ($excludeBalanceRequestId !== null && $excludeBalanceRequestId > 0) {
                     $reqQuery->where('id', '!=', $excludeBalanceRequestId);
@@ -150,13 +152,13 @@ class ResellerDepositPolicy
             // Lanjutkan pemeriksaan sumber lain bila tabel belum siap pada konteks tes minimal
         }
 
-        // 2. Cek apakah ada mutasi kredit top-up saldo yang sah (mis. Payment Gateway PG paid, INIT-*, ADJ-*, TOPUP-*)
+        // 2. Cek apakah ada mutasi kredit top-up saldo yang sah dengan nominal >= minimal awal (PG/INIT/ADJ/TOPUP)
         try {
             if (Schema::hasTable('reseller_transactions')) {
                 $txQuery = ResellerTransaction::withoutGlobalScopes()
                     ->where('reseller_id', $reseller->id)
                     ->where('type', 'credit')
-                    ->where('amount', '>', 0)
+                    ->where('amount', '>=', max(1, $initialMin))
                     ->where(function ($q) {
                         $q->whereNull('reference_id')
                           ->orWhere(function ($qRef) {
@@ -198,7 +200,6 @@ class ResellerDepositPolicy
 
         // 3. Fallback untuk Master Biller lama yang dibuat dengan saldo awal >= minimal awal tanpa riwayat mutasi
         if ($excludeBalanceRequestId === null) {
-            $initialMin = self::getMasterBillerMinDeposit($cid);
             if ($initialMin > 0 && (float) ($reseller->balance ?? 0) >= $initialMin) {
                 return true;
             }

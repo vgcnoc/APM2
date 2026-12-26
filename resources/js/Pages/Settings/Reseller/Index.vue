@@ -1752,9 +1752,14 @@
 
                         <!-- Input Saldo Modal Awal -->
                         <div>
-                            <label for="approve_initial_balance" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                                Saldo Awal Aktivasi (Rp)
-                            </label>
+                            <div class="flex items-center justify-between mb-1">
+                                <label for="approve_initial_balance" class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                                    Saldo Awal Aktivasi (Rp)
+                                </label>
+                                <span v-if="selectedPending?.min_deposit > 0" class="text-[11px] font-bold text-emerald-700">
+                                    Min jika diisi: Rp {{ formatRupiah(selectedPending.min_deposit) }}
+                                </span>
+                            </div>
                             <input
                                 id="approve_initial_balance"
                                 type="number"
@@ -1762,10 +1767,17 @@
                                 min="0"
                                 step="1000"
                                 placeholder="0"
-                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-mono font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-sm font-mono font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                                :class="(Number(approveForm.initial_balance || 0) > 0 && Number(approveForm.initial_balance || 0) < Number(selectedPending?.min_deposit || 0)) || approveForm.errors.initial_balance ? 'border-rose-500 ring-1 ring-rose-500/30' : 'border-slate-300'"
                             />
-                            <p class="text-[11px] text-slate-500 mt-1">
-                                Masukkan nominal saldo modal awal jika calon mitra sudah melakukan transfer (Default: 0 jika saldo diisi nanti via top-up).
+                            <p v-if="approveForm.errors.initial_balance" class="text-rose-600 text-[11px] font-semibold mt-1">
+                                {{ approveForm.errors.initial_balance }}
+                            </p>
+                            <p v-else-if="Number(approveForm.initial_balance || 0) > 0 && Number(approveForm.initial_balance || 0) < Number(selectedPending?.min_deposit || 0)" class="text-rose-600 text-[11px] font-semibold mt-1">
+                                Minimal saldo awal aktivasi jika diisi adalah Rp {{ formatRupiah(selectedPending?.min_deposit || 0) }} (atau isi 0 jika top-up dilakukan nanti).
+                            </p>
+                            <p v-else class="text-[11px] text-slate-500 mt-1">
+                                Masukkan nominal saldo modal awal (min. Rp {{ formatRupiah(selectedPending?.min_deposit || 0) }}) jika calon mitra sudah melakukan transfer, atau isi 0 jika saldo diisi nanti via top-up.
                             </p>
                         </div>
 
@@ -2505,26 +2517,48 @@
 
                             <!-- Saldo Modal Awal -->
                             <div class="space-y-2 pt-2 border-t border-slate-100">
-                                <div class="flex items-center justify-between">
+                                <div class="flex items-center justify-between gap-2 flex-wrap">
                                     <label for="create_reseller_balance" class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                                        Saldo Modal Awal (Rp)
+                                        Saldo Modal Awal (Rp) <span v-if="createResellerForm.tier === 'master' && !createResellerForm.defer_initial_deposit" class="text-rose-500">*</span>
                                     </label>
-                                    <span class="text-[11px] text-slate-400">
-                                        Min rekomendasi ({{ resolveCreatePartnerLabel }}): Rp {{ formatRupiah(resolveCreateMinDeposit) }}
+                                    <span
+                                        class="text-[11px] font-bold"
+                                        :class="createResellerForm.tier === 'master' ? 'text-purple-700' : 'text-slate-500'"
+                                    >
+                                        {{ createResellerForm.tier === 'master' ? 'Min wajib awal' : 'Min rekomendasi' }} ({{ resolveCreatePartnerLabel }}): Rp {{ formatRupiah(resolveCreateMinDeposit) }}
                                     </span>
                                 </div>
                                 <input
                                     id="create_reseller_balance"
                                     v-model.number="createResellerForm.balance"
                                     type="number"
-                                    min="0"
+                                    :min="createResellerForm.tier === 'master' && !createResellerForm.defer_initial_deposit ? resolveCreateMinDeposit : 0"
                                     step="1000"
+                                    :disabled="createResellerForm.defer_initial_deposit"
                                     placeholder="0"
-                                    class="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-xl font-mono font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                                    class="w-full px-3.5 py-2.5 text-xs bg-slate-50 border rounded-xl font-mono font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 disabled:opacity-60 disabled:cursor-not-allowed"
+                                    :class="createBalanceValidationMessage || createResellerForm.errors.balance ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/30' : 'border-slate-300'"
                                 />
-                                <p class="text-[11px] text-slate-500">
-                                    Nominal terbaca: <strong class="text-emerald-700">Rp {{ formatRupiah(createResellerForm.balance) }}</strong>. Saldo ini langsung tersedia di dompet reseller.
+                                <p v-if="createResellerForm.errors.balance" class="text-rose-600 text-[11px] font-bold">
+                                    ⚠️ {{ createResellerForm.errors.balance }}
                                 </p>
+                                <p v-else-if="createBalanceValidationMessage" class="text-rose-600 text-[11px] font-bold">
+                                    ⚠️ {{ createBalanceValidationMessage }}
+                                </p>
+                                <p v-else class="text-[11px] text-slate-500">
+                                    Nominal terbaca: <strong class="text-emerald-700">Rp {{ formatRupiah(createResellerForm.defer_initial_deposit ? 0 : createResellerForm.balance) }}</strong>.
+                                    <span v-if="createResellerForm.defer_initial_deposit">Akun dibuat dengan saldo Rp 0; top-up pertama tetap wajib minimal Rp {{ formatRupiah(resolveCreateMinDeposit) }}.</span>
+                                    <span v-else>Saldo ini langsung tersedia di dompet reseller.</span>
+                                </p>
+
+                                <label class="flex items-center gap-2 pt-1 cursor-pointer select-none text-[11px] font-semibold text-slate-600">
+                                    <input
+                                        type="checkbox"
+                                        v-model="createResellerForm.defer_initial_deposit"
+                                        class="w-3.5 h-3.5 rounded text-purple-600 border-slate-300 focus:ring-purple-500"
+                                    />
+                                    <span>Isi saldo menyusul nanti (mulai dengan Rp 0; top-up pertama tetap wajib min. Rp {{ formatRupiah(resolveCreateMinDeposit) }})</span>
+                                </label>
                             </div>
 
                             <!-- Royalti Override Pasif Khusus Master Biller -->
@@ -3524,6 +3558,7 @@ const createResellerForm = useForm({
     password: '',
     tier: 'regular',
     balance: 20000,
+    defer_initial_deposit: false,
     override_fee: '',
     area_id: '',
     can_sell_vouchers: false,
@@ -3560,6 +3595,20 @@ const resolveCreateMinDeposit = computed(() =>
     getMinDepositByFlags(createResellerForm.tier, createResellerForm.can_pay_bills, createResellerForm.can_sell_vouchers)
 );
 
+const createBalanceValidationMessage = computed(() => {
+    if (createResellerForm.defer_initial_deposit) return '';
+    const min = Number(resolveCreateMinDeposit.value || 0);
+    const val = Number(createResellerForm.balance || 0);
+    if (min <= 0) return '';
+    if (createResellerForm.tier === 'master' && val < min) {
+        return `Saldo modal awal ${resolveCreatePartnerLabel.value} minimal Rp ${formatRupiah(min)} (atau centang opsi 'Isi saldo menyusul nanti').`;
+    }
+    if (createResellerForm.tier !== 'master' && val > 0 && val < min) {
+        return `Saldo modal awal ${resolveCreatePartnerLabel.value} minimal Rp ${formatRupiah(min)} (atau isi 0 / centang 'Isi saldo menyusul nanti').`;
+    }
+    return '';
+});
+
 const openCreateResellerModal = () => {
     createResellerForm.name = '';
     createResellerForm.email = '';
@@ -3568,6 +3617,7 @@ const openCreateResellerModal = () => {
     createResellerForm.tier = 'regular';
     createResellerForm.can_sell_vouchers = Boolean(props.settings?.reseller_feature_vouchers_enabled ?? false);
     createResellerForm.can_pay_bills = Boolean(props.settings?.reseller_feature_billing_enabled ?? true);
+    createResellerForm.defer_initial_deposit = false;
     createResellerForm.balance = getMinDepositByFlags('regular', createResellerForm.can_pay_bills, createResellerForm.can_sell_vouchers);
     createResellerForm.override_fee = '';
     createResellerForm.area_id = '';
@@ -3581,10 +3631,23 @@ watch(
     () => [createResellerForm.tier, createResellerForm.can_pay_bills, createResellerForm.can_sell_vouchers],
     ([newTier, newPay, newVch], [oldTier, oldPay, oldVch]) => {
         if (!showCreateResellerModal.value) return;
+        if (createResellerForm.defer_initial_deposit) return;
         const prevDefault = getMinDepositByFlags(oldTier, oldPay, oldVch);
         const nextDefault = getMinDepositByFlags(newTier, newPay, newVch);
-        if (!createResellerForm.balance || Number(createResellerForm.balance) === prevDefault) {
+        if (!createResellerForm.balance || Number(createResellerForm.balance) === prevDefault || (newTier === 'master' && Number(createResellerForm.balance) < nextDefault)) {
             createResellerForm.balance = nextDefault;
+        }
+    }
+);
+
+watch(
+    () => createResellerForm.defer_initial_deposit,
+    (deferred) => {
+        if (!showCreateResellerModal.value) return;
+        if (deferred) {
+            createResellerForm.balance = 0;
+        } else if (Number(createResellerForm.balance || 0) < Number(resolveCreateMinDeposit.value || 0)) {
+            createResellerForm.balance = Number(resolveCreateMinDeposit.value || 0);
         }
     }
 );
@@ -3599,6 +3662,16 @@ const toggleLimitVouchers = () => {
 };
 
 const submitCreateReseller = () => {
+    if (createBalanceValidationMessage.value) {
+        Swal.fire({
+            icon: 'warning',
+            title: 'Saldo Modal Awal Belum Memenuhi Syarat',
+            text: createBalanceValidationMessage.value,
+            confirmButtonColor: '#7c3aed',
+        });
+        return;
+    }
+
     createResellerForm.post(route('settings.resellers.user.store'), {
         preserveScroll: true,
         onSuccess: () => {
