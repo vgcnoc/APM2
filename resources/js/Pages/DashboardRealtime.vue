@@ -143,9 +143,9 @@
         </div>
 
         <!-- ═══ 2. MODERN NOC OPERATIONS COMMAND DECK & FILTER BAR ═══ -->
-        <div class="rounded-2xl overflow-hidden shadow-md border border-slate-200/80 dark:border-slate-800 mb-5 bg-white dark:bg-slate-900 transition-all">
+        <div class="rounded-2xl overflow-hidden shadow-md border border-slate-200/80 dark:border-slate-800 mb-4 bg-white dark:bg-slate-900 transition-all">
             <!-- Dark NOC Command Header Strip -->
-            <div class="relative bg-slate-950 bg-gradient-to-r from-slate-900 via-[#170f38] to-indigo-950 text-white p-4 md:p-5 border-b border-violet-500/20 overflow-hidden">
+            <div class="ws-hero-compact relative bg-slate-950 bg-gradient-to-r from-slate-900 via-[#170f38] to-indigo-950 text-white border-b border-violet-500/20 overflow-hidden">
                 <div class="pointer-events-none absolute inset-0 opacity-20" style="background-image: radial-gradient(circle at 14% 20%, rgba(16, 185, 129, 0.35), transparent 36%), radial-gradient(circle at 88% 15%, rgba(139, 92, 246, 0.45), transparent 40%), linear-gradient(to right, rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.04) 1px, transparent 1px); background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;"></div>
                 <div class="relative flex flex-col xl:flex-row xl:items-center justify-between gap-4">
                     <!-- Left: NOC Identity & Live Telemetry Pills -->
@@ -292,111 +292,125 @@
                 </div>
             </div>
 
-            <!-- Bottom Row: Filter Controls (Area, NAS, Layanan, Status, Periode, Live Search) -->
-            <div class="p-4 md:px-5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-                <!-- 1. Filter Area -->
-                <div>
-                    <label class="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 mb-1.5">Wilayah / Area</label>
-                    <select
-                        v-model="activeAreaId"
-                        @change="onFilterChange"
-                        class="w-full text-xs font-semibold rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-2 pl-3 pr-8 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
-                    >
-                        <option value="all">Semua Wilayah</option>
-                        <option v-for="area in availableAreas" :key="area.id" :value="area.id">
-                            {{ area.name }}
-                        </option>
-                    </select>
-                </div>
+            <!-- Bottom Row: Collapsible Filter Controls -->
+            <div class="p-3 md:px-4">
+                <CollapsibleFilterPanel
+                    title="Filter Area, NAS, Layanan & Status"
+                    :active-count="realtimeDrawerFiltersCount"
+                    :default-open="false"
+                    :dense="true"
+                    container-class="border-slate-100 dark:border-slate-800 shadow-none bg-slate-50/50 dark:bg-slate-800/30"
+                    @reset="resetRealtimeFilters"
+                >
+                    <template #toolbar>
+                        <div class="relative flex-1 min-w-[200px] max-w-md">
+                            <svg class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                            </svg>
+                            <input
+                                v-model="searchKeyword"
+                                @input="onSearchInput"
+                                @keydown.enter="onFilterChange"
+                                type="text"
+                                placeholder="Cari Nama / IP / ODP / HP..."
+                                class="w-full text-xs rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-1.5 pl-8 pr-7 focus:ring-indigo-500/20 focus:border-indigo-500"
+                            />
+                            <button
+                                v-if="searchKeyword"
+                                @click="searchKeyword = ''; onFilterChange();"
+                                type="button"
+                                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                    </template>
 
-                <!-- 2. Filter Router NAS -->
-                <div>
-                    <label class="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 mb-1.5">Router NAS</label>
-                    <select
-                        v-model="activeNasId"
-                        @change="onFilterChange"
-                        class="w-full text-xs font-semibold rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-2 pl-3 pr-8 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
-                    >
-                        <option value="all">Semua Router NAS</option>
-                        <option v-for="nas in availableNas" :key="nas.id" :value="nas.id">
-                            {{ nas.shortname }} ({{ nas.nasname }})
-                        </option>
-                    </select>
-                </div>
+                    <template #filters>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                            <!-- 1. Filter Area -->
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Wilayah / Area</label>
+                                <select
+                                    v-model="activeAreaId"
+                                    @change="onFilterChange"
+                                    class="w-full text-xs font-semibold rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-1.5 pl-3 pr-8 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
+                                >
+                                    <option value="all">Semua Wilayah</option>
+                                    <option v-for="area in availableAreas" :key="area.id" :value="area.id">
+                                        {{ area.name }}
+                                    </option>
+                                </select>
+                            </div>
 
-                <!-- 3. Filter Layanan (Service) -->
-                <div>
-                    <label class="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 mb-1.5">Layanan</label>
-                    <select
-                        v-model="activeService"
-                        @change="onFilterChange"
-                        class="w-full text-xs font-semibold rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-2 pl-3 pr-8 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
-                    >
-                        <option value="all">Semua Layanan</option>
-                        <option value="pppoe">Hanya PPPoE</option>
-                        <option value="hotspot_member">Hanya Hotspot / Member</option>
-                        <option value="hotspot">Hanya Voucher Hotspot</option>
-                    </select>
-                </div>
+                            <!-- 2. Filter Router NAS -->
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Router NAS</label>
+                                <select
+                                    v-model="activeNasId"
+                                    @change="onFilterChange"
+                                    class="w-full text-xs font-semibold rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-1.5 pl-3 pr-8 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
+                                >
+                                    <option value="all">Semua Router NAS</option>
+                                    <option v-for="nas in availableNas" :key="nas.id" :value="nas.id">
+                                        {{ nas.shortname }} ({{ nas.nasname }})
+                                    </option>
+                                </select>
+                            </div>
 
-                <!-- 4. Filter Status (UP / DOWN / Isolir / Expired) -->
-                <div>
-                    <label class="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 mb-1.5">Status Koneksi</label>
-                    <select
-                        v-model="activeStatus"
-                        @change="onFilterChange"
-                        class="w-full text-xs font-semibold rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-2 pl-3 pr-8 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
-                    >
-                        <option value="all">Semua Status</option>
-                        <option value="up">Hanya ONLINE (UP)</option>
-                        <option value="down">Hanya OFFLINE (DOWN)</option>
-                        <option value="isolir">Hanya ISOLIR</option>
-                        <option value="expired">Hanya EXPIRED</option>
-                    </select>
-                </div>
+                            <!-- 3. Filter Layanan (Service) -->
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Layanan</label>
+                                <select
+                                    v-model="activeService"
+                                    @change="onFilterChange"
+                                    class="w-full text-xs font-semibold rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-1.5 pl-3 pr-8 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
+                                >
+                                    <option value="all">Semua Layanan</option>
+                                    <option value="pppoe">Hanya PPPoE</option>
+                                    <option value="hotspot_member">Hanya Hotspot / Member</option>
+                                    <option value="hotspot">Hanya Voucher Hotspot</option>
+                                </select>
+                            </div>
 
-                <!-- 5. Filter Periode -->
-                <div>
-                    <label class="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 mb-1.5">Periode</label>
-                    <select
-                        v-model="activePeriod"
-                        @change="onFilterChange"
-                        class="w-full text-xs font-semibold rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-2 pl-3 pr-8 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
-                    >
-                        <option value="today">Hari Ini</option>
-                        <option value="24h">24 Jam Terakhir</option>
-                        <option value="7d">7 Hari Terakhir</option>
-                        <option value="30d">Bulan Ini</option>
-                    </select>
-                </div>
+                            <!-- 4. Filter Status (UP / DOWN / Isolir / Expired) -->
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Status Koneksi</label>
+                                <select
+                                    v-model="activeStatus"
+                                    @change="onFilterChange"
+                                    class="w-full text-xs font-semibold rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-1.5 pl-3 pr-8 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
+                                >
+                                    <option value="all">Semua Status</option>
+                                    <option value="up">Hanya ONLINE (UP)</option>
+                                    <option value="down">Hanya OFFLINE (DOWN)</option>
+                                    <option value="isolir">Hanya ISOLIR</option>
+                                    <option value="expired">Hanya EXPIRED</option>
+                                </select>
+                            </div>
 
-                <!-- 6. Live Search Input -->
-                <div>
-                    <label class="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 mb-1.5">Pencarian Cepat</label>
-                    <div class="relative">
-                        <input
-                            v-model="searchKeyword"
-                            @input="onSearchInput"
-                            @keydown.enter="onFilterChange"
-                            type="text"
-                            placeholder="Cari Nama/IP/ODP/HP..."
-                            class="w-full text-xs rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-2 pl-3 pr-7 focus:ring-indigo-500/20 focus:border-indigo-500"
-                        />
-                        <button
-                            v-if="searchKeyword"
-                            @click="searchKeyword = ''; onFilterChange();"
-                            type="button"
-                            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer"
-                        >
-                            ✕
-                        </button>
-                    </div>
-                </div>
+                            <!-- 5. Filter Periode -->
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Periode</label>
+                                <select
+                                    v-model="activePeriod"
+                                    @change="onFilterChange"
+                                    class="w-full text-xs font-semibold rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-1.5 pl-3 pr-8 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
+                                >
+                                    <option value="today">Hari Ini</option>
+                                    <option value="24h">24 Jam Terakhir</option>
+                                    <option value="7d">7 Hari Terakhir</option>
+                                    <option value="30d">Bulan Ini</option>
+                                </select>
+                            </div>
+                        </div>
+                    </template>
+                </CollapsibleFilterPanel>
             </div>
         </div>
 
         <!-- ═══ 3. TOP SECTION: REALTIME CARD + TRAFIK INTERNET BANDWIDTH LIVE ═══ -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-5">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-4">
             <!-- Left: RealtimeWidget Core (6 Cols) -->
             <div class="lg:col-span-6 flex flex-col">
                 <RealtimeWidget
@@ -540,7 +554,7 @@
         </div>
 
         <!-- ═══ 4A. SERVICE STATUS ROW: PPPoE, HOTSPOT / MEMBER, & VOUCHER HOTSPOT ═══ -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-5">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
             <!-- 1. PPPoE Online & Down Card -->
             <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-xs hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 flex flex-col justify-between">
                 <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-sky-500 to-blue-500"></div>
@@ -1623,6 +1637,7 @@ import { router, Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import Swal from 'sweetalert2';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import RealtimeWidget from '@/Components/Dashboard/RealtimeWidget.vue';
 import InterfaceTrafficChart from '@/Components/InterfaceTrafficChart.vue';
 import { useNocPollSync } from '@/Composables/useNocPollSync';
@@ -1686,6 +1701,26 @@ const activeService = ref(props.selectedService);
 const activeStatus = ref(props.selectedStatus);
 const searchKeyword = ref(props.searchQuery);
 const tableFilterStatus = ref('all');
+
+const realtimeDrawerFiltersCount = computed(() => {
+    let count = 0;
+    if (String(activeAreaId.value) !== 'all') count++;
+    if (String(activeNasId.value) !== 'all') count++;
+    if (activeService.value && activeService.value !== 'all') count++;
+    if (activeStatus.value && activeStatus.value !== 'all') count++;
+    if (activePeriod.value && activePeriod.value !== 'today') count++;
+    return count;
+});
+
+const resetRealtimeFilters = () => {
+    activeAreaId.value = 'all';
+    activeNasId.value = 'all';
+    activeService.value = 'all';
+    activeStatus.value = 'all';
+    activePeriod.value = 'today';
+    searchKeyword.value = '';
+    onFilterChange();
+};
 
 // Live State Data (shallowRef mencegah Vue membuat puluhan ribu nested Proxy setiap polling)
 const stats = shallowRef({ ...props.realtimeStats });

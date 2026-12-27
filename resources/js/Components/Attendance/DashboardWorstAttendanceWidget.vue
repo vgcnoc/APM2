@@ -1,7 +1,7 @@
 <template>
     <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden transition-all duration-200 hover:shadow-md">
         <!-- TOP MODERN HEADER -->
-        <div class="px-5 py-3.5 bg-gradient-to-r from-rose-50/45 via-white to-slate-50/80 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800/70 flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800">
+        <div class="px-4 py-2.5 bg-gradient-to-r from-rose-50/45 via-white to-slate-50/80 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800/70 flex flex-col md:flex-row md:items-center justify-between gap-2.5 border-b border-slate-100 dark:border-slate-800">
             <div class="flex flex-wrap items-center gap-2.5">
                 <div class="w-8 h-8 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-500/30 flex items-center justify-center shrink-0">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -27,7 +27,7 @@
                 </div>
             </div>
 
-            <!-- Area & Month Selector -->
+            <!-- Compact Controls + Collapsible Filter Toggle -->
             <div class="flex flex-wrap items-center gap-2 self-start md:self-auto">
                 <!-- Toggle Personal vs Team if Admin/Manager has own employee record -->
                 <div v-if="myStat && canSendTeguran" class="inline-flex rounded-xl bg-slate-100/90 dark:bg-slate-800 p-0.5 border border-slate-200/80 dark:border-slate-700">
@@ -49,24 +49,55 @@
                     </button>
                 </div>
 
-                <!-- Area Filter Dropdown (if available) -->
-                <div v-if="availableAreas && availableAreas.length > 0" class="flex items-center gap-1.5">
-                    <select
-                        :value="selectedAreaId"
-                        @change="onAreaChange($event.target.value)"
-                        class="bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-100 text-xs font-semibold rounded-xl px-3 py-1.5 border border-slate-200 dark:border-slate-700 hover:border-indigo-300 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition cursor-pointer"
-                        title="Filter Wilayah Evaluasi Presensi"
-                    >
-                        <option value="all">Semua Wilayah</option>
-                        <option v-for="area in availableAreas" :key="area.id" :value="area.id">
-                            {{ area.name }}
-                        </option>
-                    </select>
-                </div>
+                <!-- Toggle Filter Wilayah & Bulan -->
+                <button
+                    type="button"
+                    @click="showWorstFilters = !showWorstFilters"
+                    :aria-expanded="showWorstFilters"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer"
+                    :class="showWorstFilters || worstActiveFiltersCount > 0
+                        ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/35'
+                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50'"
+                    :title="showWorstFilters ? 'Sembunyikan filter' : 'Tampilkan filter wilayah & bulan'"
+                >
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+                    </svg>
+                    <span>Filter</span>
+                    <span v-if="worstActiveFiltersCount > 0" class="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-indigo-600 text-white tabular-nums">
+                        {{ worstActiveFiltersCount }}
+                    </span>
+                    <svg class="w-3 h-3 transition-transform" :class="{ 'rotate-180': showWorstFilters }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
 
-                <label class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold hidden sm:inline">Bulan:</label>
-                <input 
-                    type="month" 
+        <!-- Collapsible Filter Drawer (Wilayah & Bulan) -->
+        <div
+            v-show="showWorstFilters"
+            class="px-4 py-2.5 bg-slate-50/70 dark:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2.5"
+        >
+            <div v-if="availableAreas && availableAreas.length > 0" class="flex items-center gap-1.5">
+                <label class="text-[11px] font-bold text-slate-500 dark:text-slate-400">Wilayah:</label>
+                <select
+                    :value="selectedAreaId"
+                    @change="onAreaChange($event.target.value)"
+                    class="bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-100 text-xs font-semibold rounded-xl px-3 py-1.5 border border-slate-200 dark:border-slate-700 hover:border-indigo-300 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition cursor-pointer"
+                    title="Filter Wilayah Evaluasi Presensi"
+                >
+                    <option value="all">Semua Wilayah</option>
+                    <option v-for="area in availableAreas" :key="area.id" :value="area.id">
+                        {{ area.name }}
+                    </option>
+                </select>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+                <label class="text-[11px] text-slate-500 dark:text-slate-400 font-bold">Bulan:</label>
+                <input
+                    type="month"
                     :value="currentMonthValue"
                     @change="onMonthChange($event.target.value)"
                     class="bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-100 text-xs font-semibold rounded-xl px-3 py-1.5 border border-slate-200 dark:border-slate-700 hover:border-indigo-300 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition cursor-pointer"
@@ -76,9 +107,9 @@
         </div>
 
         <!-- MAIN BODY -->
-        <div class="p-5 sm:p-6 space-y-6">
+        <div class="p-3.5 sm:p-4 space-y-4">
             <!-- 1. STAT CARDS ROW (4 METRICS: CERDAS MENYESUAIKAN AKUN STAF VS MANAJEMEN/SUPER ADMIN) -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div class="ws-kpi-compact grid grid-cols-2 lg:grid-cols-4 gap-2.5">
                 <!-- Card 1: Total Potongan Denda -->
                 <div class="dash-pastel-tile dash-tile-rose group hover:shadow-sm transition-all">
                     <div class="flex items-center justify-between gap-2">
@@ -201,11 +232,11 @@
                 </div>
 
                 <!-- List/Table -->
-                <div v-if="hasInfractions" class="space-y-2.5">
+                <div v-if="hasInfractions" class="space-y-2">
                     <div 
                         v-for="(emp, idx) in paginatedEmployees"
                         :key="emp.id"
-                        class="p-3.5 sm:p-4 rounded-xl border transition-all duration-200 bg-white dark:bg-slate-800/40 hover:bg-slate-50/80 dark:hover:bg-slate-800/70 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4"
+                        class="p-2.5 sm:p-3 rounded-xl border transition-all duration-200 bg-white dark:bg-slate-800/40 hover:bg-slate-50/80 dark:hover:bg-slate-800/70 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3"
                         :class="[
                             isCurrentUser(emp) ? 'ring-2 ring-indigo-400 bg-indigo-50/20' : '',
                             rankOffset + idx === 0 ? 'border-rose-200 dark:border-rose-500/40 ring-1 ring-rose-200/50 bg-rose-50/15' :
@@ -389,9 +420,18 @@ const props = defineProps({
 
 const page = usePage();
 const currentUser = computed(() => page.props.auth?.user || {});
+const showWorstFilters = ref(false);
 
 const currentMonthValue = computed(() => {
     return props.worstMonth || props.data?.summary?.month || props.data?.selectedMonth || (new Date()).toISOString().slice(0, 7);
+});
+
+const worstActiveFiltersCount = computed(() => {
+    let count = 0;
+    if (props.selectedAreaId && String(props.selectedAreaId) !== 'all') count++;
+    const defaultYm = (new Date()).toISOString().slice(0, 7);
+    if (currentMonthValue.value && currentMonthValue.value !== defaultYm) count++;
+    return count;
 });
 
 const onMonthChange = (val) => {

@@ -1,7 +1,7 @@
 <template>
     <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden transition-all duration-200 hover:shadow-md">
         <!-- TOP MODERN HEADER -->
-        <div class="px-5 py-3.5 bg-gradient-to-r from-slate-50/90 via-white to-indigo-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800/70 flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800">
+        <div class="px-4 py-2.5 bg-gradient-to-r from-slate-50/90 via-white to-indigo-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800/70 flex flex-col md:flex-row md:items-center justify-between gap-2.5 border-b border-slate-100 dark:border-slate-800">
             <div class="flex flex-wrap items-center gap-2">
                 <!-- Mode Badge: Tim Khusus vs Reguler -->
                 <template v-if="isSpecialTeam">
@@ -93,16 +93,16 @@
         </div>
 
         <!-- MAIN CARD BODY (3 COLUMNS) -->
-        <div class="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+        <div class="p-3.5 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-center">
             <!-- COL 1: KARYAWAN & STATUS (5 COLS) -->
-            <div class="lg:col-span-5 space-y-3.5">
-                <div class="flex items-center gap-3.5">
+            <div class="lg:col-span-5 space-y-2.5">
+                <div class="flex items-center gap-3">
                     <div
                         :class="[
                             isSpecialTeam
                                 ? 'bg-gradient-to-tr from-violet-600 via-indigo-600 to-purple-700 text-white shadow-violet-500/20'
                                 : 'bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-indigo-500/20',
-                            'w-12 h-12 rounded-2xl font-black text-lg flex items-center justify-center shrink-0 shadow-md ring-2 ring-white dark:ring-slate-900'
+                            'w-10 h-10 rounded-xl font-black text-base flex items-center justify-center shrink-0 shadow-sm ring-2 ring-white dark:ring-slate-900'
                         ]"
                     >
                         {{ (currentEmployee?.name || 'K').charAt(0).toUpperCase() }}
@@ -144,7 +144,7 @@
                 </div>
 
                 <!-- ═══ BLOK INFORMASI SHIFT, JAM KERJA & KETERANGAN LIBUR ═══ -->
-                <div class="p-3.5 rounded-2xl border bg-slate-50/80 dark:bg-slate-800/50 border-slate-200/80 dark:border-slate-700/70 space-y-2.5">
+                <div class="p-2.5 sm:p-3 rounded-xl border bg-slate-50/80 dark:bg-slate-800/50 border-slate-200/80 dark:border-slate-700/70 space-y-2">
                     <!-- Baris Atas: Shift & Jam Kerja + Badge Status -->
                     <div class="flex items-center justify-between gap-2 flex-wrap">
                         <div class="flex items-center gap-2.5 min-w-0">

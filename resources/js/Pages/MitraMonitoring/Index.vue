@@ -4,7 +4,7 @@
         subtitle="Sistem MRTG multi-timeframe, statistik 95th percentile, & inspeksi port router MikroTik seluruh Mitra"
     >
         <!-- ═══ 1. NOC MULTI-TENANT COMMAND BAR ═══ -->
-        <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-xs mb-5">
+        <div class="ws-hero-compact relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs mb-4">
             <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 via-indigo-500 to-sky-500"></div>
 
             <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
@@ -288,7 +288,7 @@
         </div>
 
         <!-- ═══ 3. 5 GLOBAL KPI HERO CARDS ═══ -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-5">
+        <div class="ws-kpi-compact grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
             <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs">
                 <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-indigo-500 to-violet-500"></div>
                 <p class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Mitra Terdaftar</p>
@@ -581,46 +581,55 @@
             </div>
         </div>
 
-        <!-- ═══ 5. FILTER, HEALTH TABS & SEARCH BAR ═══ -->
-        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs mb-5">
-            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                <div class="flex items-center gap-1.5 flex-wrap">
-                    <button
-                        v-for="tab in statusTabs"
-                        :key="tab.key"
-                        type="button"
-                        @click="statusFilter = tab.key"
-                        class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition inline-flex items-center gap-1.5 cursor-pointer border"
-                        :class="statusFilter === tab.key
-                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                            : 'bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'"
-                    >
-                        <span>{{ tab.label }}</span>
-                        <span
-                            class="px-1.5 py-0.2 rounded-full text-[10px] font-mono"
-                            :class="statusFilter === tab.key ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'"
-                        >
-                            {{ tab.count }}
-                        </span>
-                    </button>
+        <!-- ═══ 5. FILTER, HEALTH TABS & SEARCH BAR (COLLAPSIBLE) ═══ -->
+        <CollapsibleFilterPanel
+            title="Filter Status & Urutkan"
+            :active-count="mitraDrawerFiltersCount"
+            :default-open="false"
+            :dense="true"
+            container-class="mb-4"
+            @reset="resetMitraFilters"
+        >
+            <template #toolbar>
+                <div class="relative flex-1 min-w-[200px] max-w-md">
+                    <input
+                        v-model="searchQuery"
+                        type="text"
+                        placeholder="Cari nama mitra, kode, router, IP..."
+                        class="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl pl-8 pr-3 py-1.5 text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500"
+                    />
+                    <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
                 </div>
+            </template>
 
-                <div class="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
-                    <div class="relative flex-1 sm:w-64">
-                        <input
-                            v-model="searchQuery"
-                            type="text"
-                            placeholder="Cari nama mitra, kode, router, IP..."
-                            class="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl pl-8 pr-3 py-2 text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500"
-                        />
-                        <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                        </svg>
+            <template #filters>
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <button
+                            v-for="tab in statusTabs"
+                            :key="tab.key"
+                            type="button"
+                            @click="statusFilter = tab.key"
+                            class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold transition inline-flex items-center gap-1.5 cursor-pointer border"
+                            :class="statusFilter === tab.key
+                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                : 'bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'"
+                        >
+                            <span>{{ tab.label }}</span>
+                            <span
+                                class="px-1.5 py-0.2 rounded-full text-[10px] font-mono"
+                                :class="statusFilter === tab.key ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'"
+                            >
+                                {{ tab.count }}
+                            </span>
+                        </button>
                     </div>
 
                     <select
                         v-model="sortBy"
-                        class="text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-700 dark:text-slate-200"
+                        class="text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-slate-700 dark:text-slate-200 cursor-pointer shrink-0"
                     >
                         <option value="traffic">Urut: Trafik Tertinggi</option>
                         <option value="severity">Urut: Gangguan Terdahulu</option>
@@ -628,8 +637,8 @@
                         <option value="name">Urut: Nama Mitra (A–Z)</option>
                     </select>
                 </div>
-            </div>
-        </div>
+            </template>
+        </CollapsibleFilterPanel>
 
         <!-- ═══ 6. PER-MITRA MINI-MRTG MATRIX CARDS ═══ -->
         <div v-if="filteredMitra.length" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
@@ -828,77 +837,89 @@
         </div>
 
         <!-- ═══ 6B. PANEL RIWAYAT & REKAP DOWNTIME PERSISTEN (1H · 3H · 7H · 30H · PER BULAN) ═══ -->
-        <div id="downtime-history-panel" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs mt-6 p-5">
-            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
-                <div>
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <h3 class="text-base font-extrabold text-slate-900 dark:text-white tracking-tight">
-                            Riwayat &amp; Rekap Downtime Koneksi (1 Hari · 3 Hari · 7 Hari · 1 Bulan &amp; Bulanan)
-                        </h3>
-                        <span
-                            v-if="(activeDowntimeReport.ongoing_count || 0) > 0"
-                            class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-600 text-white animate-pulse"
-                        >
-                            {{ activeDowntimeReport.ongoing_count }} Sedang Down
-                        </span>
+        <div id="downtime-history-panel" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs mt-5 p-4">
+            <CollapsibleFilterPanel
+                title="Filter Riwayat Downtime"
+                :active-count="downtimeDrawerFiltersCount"
+                :default-open="false"
+                :dense="true"
+                container-class="mb-3.5 border-slate-100 dark:border-slate-800 shadow-none bg-slate-50/40 dark:bg-slate-800/30"
+                @reset="resetDowntimeFilters"
+            >
+                <template #toolbar>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h3 class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight">
+                                Riwayat &amp; Rekap Downtime Koneksi
+                            </h3>
+                            <span
+                                v-if="(activeDowntimeReport.ongoing_count || 0) > 0"
+                                class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-600 text-white animate-pulse"
+                            >
+                                {{ activeDowntimeReport.ongoing_count }} Sedang Down
+                            </span>
+                        </div>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                            Terekam otomatis setiap menit (1 Hari · 3 Hari · 7 Hari · 1 Bulan &amp; Bulanan)
+                        </p>
                     </div>
-                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        Terekam otomatis setiap menit oleh NOC scheduler (API Putus maupun Offline Total beserta durasi &amp; bulannya).
-                    </p>
-                </div>
+                </template>
 
-                <!-- Filters: Company, Window, Month -->
-                <div class="flex items-center gap-2 flex-wrap">
-                    <select
-                        v-model="downtimeFilterCompanyId"
-                        @change="fetchDowntimeReport"
-                        class="text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-slate-700 dark:text-slate-200"
-                    >
-                        <option value="all">Semua ({{ mitraList.length }})</option>
-                        <option v-for="m in mitraList" :key="`dwopt-${m.id}`" :value="String(m.id)">
-                            {{ m.is_holding ? '⭐ ' : '🏢 ' }}{{ m.name }}
-                        </option>
-                    </select>
-
-                    <select
-                        v-model="downtimeFilterWindow"
-                        @change="fetchDowntimeReport"
-                        class="text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-slate-700 dark:text-slate-200"
-                    >
-                        <option value="all">Semua Rentang</option>
-                        <option v-for="dw in downtimeWindowDefs" :key="`dwf-${dw.key}`" :value="dw.key">
-                            {{ dw.label }}
-                        </option>
-                    </select>
-
-                    <select
-                        v-model="downtimeFilterMonth"
-                        @change="fetchDowntimeReport"
-                        class="text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-slate-700 dark:text-slate-200"
-                    >
-                        <option value="all">Semua Bulan</option>
-                        <option
-                            v-for="mb in (activeDowntimeReport.by_month || [])"
-                            :key="`dwm-${mb.month_key}`"
-                            :value="mb.month_key"
-                        >
-                            {{ mb.month_label }} ({{ mb.count }}x)
-                        </option>
-                    </select>
-
+                <template #actions>
                     <button
                         type="button"
                         @click="fetchDowntimeReport"
                         :disabled="isLoadingDowntime"
-                        class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer disabled:opacity-50"
+                        class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                     >
                         {{ isLoadingDowntime ? 'Memuat...' : '↻ Segarkan' }}
                     </button>
-                </div>
-            </div>
+                </template>
+
+                <template #filters>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <select
+                            v-model="downtimeFilterCompanyId"
+                            @change="fetchDowntimeReport"
+                            class="text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-slate-700 dark:text-slate-200 cursor-pointer"
+                        >
+                            <option value="all">Semua ({{ mitraList.length }})</option>
+                            <option v-for="m in mitraList" :key="`dwopt-${m.id}`" :value="String(m.id)">
+                                {{ m.is_holding ? '⭐ ' : '🏢 ' }}{{ m.name }}
+                            </option>
+                        </select>
+
+                        <select
+                            v-model="downtimeFilterWindow"
+                            @change="fetchDowntimeReport"
+                            class="text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-slate-700 dark:text-slate-200 cursor-pointer"
+                        >
+                            <option value="all">Semua Rentang</option>
+                            <option v-for="dw in downtimeWindowDefs" :key="`dwf-${dw.key}`" :value="dw.key">
+                                {{ dw.label }}
+                            </option>
+                        </select>
+
+                        <select
+                            v-model="downtimeFilterMonth"
+                            @change="fetchDowntimeReport"
+                            class="text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-slate-700 dark:text-slate-200 cursor-pointer"
+                        >
+                            <option value="all">Semua Bulan</option>
+                            <option
+                                v-for="mb in (activeDowntimeReport.by_month || [])"
+                                :key="`dwm-${mb.month_key}`"
+                                :value="mb.month_key"
+                            >
+                                {{ mb.month_label }} ({{ mb.count }}x)
+                            </option>
+                        </select>
+                    </div>
+                </template>
+            </CollapsibleFilterPanel>
 
             <!-- 4 Window Cards (1 Hari, 3 Hari, 7 Hari, 30 Hari / 1 Bulan) -->
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+            <div class="ws-kpi-compact grid grid-cols-2 lg:grid-cols-4 gap-2.5 mb-3.5">
                 <button
                     v-for="dw in downtimeWindowDefs"
                     :key="`dwcard-${dw.key}`"
@@ -1252,6 +1273,7 @@ import { ref, shallowRef, computed, watch, onMounted, onBeforeUnmount } from 'vu
 import { router } from '@inertiajs/vue3';
 import axios from 'axios';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import InterfaceTrafficChart from '@/Components/InterfaceTrafficChart.vue';
 import { useNocPollSync } from '@/Composables/useNocPollSync';
 import {
@@ -1304,6 +1326,19 @@ const linkCapacityMbps = ref(0);
 const statusFilter = ref('all');
 const searchQuery = ref('');
 const sortBy = ref('traffic');
+
+const mitraDrawerFiltersCount = computed(() => {
+    let count = 0;
+    if (statusFilter.value && statusFilter.value !== 'all') count++;
+    if (sortBy.value && sortBy.value !== 'traffic') count++;
+    return count;
+});
+
+const resetMitraFilters = () => {
+    statusFilter.value = 'all';
+    sortBy.value = 'traffic';
+    searchQuery.value = '';
+};
 const selectedMitraDetailId = ref(null);
 const isAlertBannerDismissed = ref(false);
 const scanningNasId = ref(null);
@@ -1839,6 +1874,21 @@ const downtimeWindowDefs = [
 const downtimeFilterCompanyId = ref('all');
 const downtimeFilterWindow = ref('all');
 const downtimeFilterMonth = ref('all');
+
+const downtimeDrawerFiltersCount = computed(() => {
+    let count = 0;
+    if (downtimeFilterCompanyId.value && downtimeFilterCompanyId.value !== 'all') count++;
+    if (downtimeFilterWindow.value && downtimeFilterWindow.value !== 'all') count++;
+    if (downtimeFilterMonth.value && downtimeFilterMonth.value !== 'all') count++;
+    return count;
+});
+
+const resetDowntimeFilters = () => {
+    downtimeFilterCompanyId.value = 'all';
+    downtimeFilterWindow.value = 'all';
+    downtimeFilterMonth.value = 'all';
+    fetchDowntimeReport();
+};
 const isLoadingDowntime = ref(false);
 const customDowntimeReport = ref(null);
 

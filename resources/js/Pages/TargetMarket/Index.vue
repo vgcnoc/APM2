@@ -1,6 +1,6 @@
 <template>
     <AppLayout title="Bonus Target Market" subtitle="Sistem reward pencapaian target pasar & komisi closing seluruh karyawan">
-        <div class="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 space-y-6 font-sans">
+        <div class="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 space-y-4 font-sans">
             <!-- Flash Message Alerts -->
             <div v-if="$page.props.flash?.error" class="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 flex items-center justify-between text-xs font-bold shadow-xs">
                 <div class="flex items-center gap-2">
@@ -17,50 +17,64 @@
                 <button type="button" @click="$page.props.flash.success = null" class="text-emerald-500 hover:text-emerald-800 p-1 font-bold cursor-pointer">✕</button>
             </div>
 
-            <!-- ═══ Top Filter Bar & Action Buttons ═══ -->
-            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-5 rounded-3xl border border-gray-100 shadow-sm">
-                <div class="flex flex-wrap items-center gap-3">
-                    <div class="flex items-center gap-2">
-                        <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">Periode:</label>
-                        <select v-model="selectedMonth" @change="changePeriod" class="text-xs font-bold bg-gray-50 border-gray-200 rounded-xl py-2 px-3 focus:ring-indigo-500 focus:border-indigo-500">
-                            <option v-for="(m, idx) in months" :key="idx" :value="idx + 1">{{ m }}</option>
-                        </select>
-                        <select v-model="selectedYear" @change="changePeriod" class="text-xs font-bold bg-gray-50 border-gray-200 rounded-xl py-2 px-3 focus:ring-indigo-500 focus:border-indigo-500">
-                            <option v-for="y in [2025, 2026, 2027, 2028]" :key="y" :value="y">{{ y }}</option>
-                        </select>
+            <!-- ═══ Top Collapsible Filter Bar & Action Buttons ═══ -->
+            <CollapsibleFilterPanel
+                :title="`Periode: ${months[(selectedMonth || 1) - 1]} ${selectedYear}`"
+                :active-count="periodFilterCount"
+                :default-open="false"
+                :dense="true"
+                @reset="resetPeriod"
+            >
+                <template #toolbar>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
+                            {{ months[(selectedMonth || 1) - 1] }} {{ selectedYear }}
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                            <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span>
+                            {{ kpi.active_programs }} Program Aktif
+                        </span>
                     </div>
-                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
-                        <span class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse"></span>
-                        {{ kpi.active_programs }} Program Aktif
-                    </span>
-                </div>
+                </template>
 
-                <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+                <template #actions>
                     <!-- Tombol Hitung Ulang -->
                     <button v-if="can('target_market_recalculate') || can('target_market_manage')" @click="triggerRecalculate" :disabled="processingRecalc"
-                        class="px-3.5 py-2 rounded-xl text-xs font-bold bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
-                        <svg class="w-4 h-4" :class="{ 'animate-spin': processingRecalc }" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                        class="px-3 py-1.5 rounded-xl text-xs font-bold bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap">
+                        <svg class="w-3.5 h-3.5" :class="{ 'animate-spin': processingRecalc }" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
                         <span>Hitung Ulang</span>
                     </button>
 
                     <!-- Tombol Transfer ke Payroll -->
                     <button v-if="can('target_market_sync_payroll') || can('target_market_manage')" @click="triggerSyncPayroll" :disabled="processingSync"
-                        class="px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-sm shadow-emerald-200 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                         <span>Cairkan ke Payroll</span>
                     </button>
 
                     <!-- Tombol Tambah Program Target -->
                     <button v-if="can('target_market_program_create') || can('target_market_manage')" @click="openCreateModal"
-                        class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-200 transition-all flex items-center gap-1.5 cursor-pointer">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                        class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                         <span>Buat Program Target</span>
                     </button>
-                </div>
-            </div>
+                </template>
+
+                <template #filters>
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <label class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Pilih Periode:</label>
+                        <select v-model="selectedMonth" @change="changePeriod" class="text-xs font-bold bg-gray-50 border-gray-200 rounded-xl py-1.5 px-3 focus:ring-indigo-500 focus:border-indigo-500 cursor-pointer">
+                            <option v-for="(m, idx) in months" :key="idx" :value="idx + 1">{{ m }}</option>
+                        </select>
+                        <select v-model="selectedYear" @change="changePeriod" class="text-xs font-bold bg-gray-50 border-gray-200 rounded-xl py-1.5 px-3 focus:ring-indigo-500 focus:border-indigo-500 cursor-pointer">
+                            <option v-for="y in [2025, 2026, 2027, 2028]" :key="y" :value="y">{{ y }}</option>
+                        </select>
+                    </div>
+                </template>
+            </CollapsibleFilterPanel>
 
             <!-- ═══ KPI Stats Cards ═══ -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="ws-kpi-compact grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <!-- Total Bonus Terkumpul -->
                 <div class="bg-white rounded-3xl p-5 border border-gray-100 shadow-sm relative overflow-hidden">
                     <div class="flex items-center justify-between mb-2">
@@ -752,9 +766,10 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import Swal from 'sweetalert2';
 import { usePermission } from '@/Composables/usePermission';
 
@@ -776,6 +791,18 @@ const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 
 const selectedMonth = ref(props.month);
 const selectedYear = ref(props.year);
 const activeTab = ref(props.tab || 'leaderboard');
+
+const periodFilterCount = computed(() => {
+    const cur = new Date();
+    return (Number(selectedMonth.value) !== (cur.getMonth() + 1) || Number(selectedYear.value) !== cur.getFullYear()) ? 1 : 0;
+});
+
+function resetPeriod() {
+    const cur = new Date();
+    selectedMonth.value = cur.getMonth() + 1;
+    selectedYear.value = cur.getFullYear();
+    changePeriod();
+}
 
 const processingRecalc = ref(false);
 const processingSync = ref(false);

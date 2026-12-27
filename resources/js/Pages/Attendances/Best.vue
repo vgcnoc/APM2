@@ -1,25 +1,28 @@
 <template>
     <AppLayout title="Absen Terbaik" subtitle="Papan Peringkat Kedisiplinan & Penghargaan Absensi Karyawan">
-        <div class="space-y-6 pb-12">
+        <div class="space-y-4 pb-10">
             <!-- ========================================================= -->
-            <!-- 1. HEADER SECTION & FILTER BULAN/TAHUN                    -->
+            <!-- 1. COMPACT HEADER + COLLAPSIBLE FILTER PERIODE & KATEGORI -->
             <!-- ========================================================= -->
-            <div class="bg-white rounded-2xl border border-gray-200/80 p-5 sm:p-6 shadow-sm">
-                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div class="bg-white rounded-2xl border border-gray-200/80 p-3.5 sm:p-4 shadow-2xs space-y-3">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <!-- Title & Subtitle -->
-                    <div class="flex items-start sm:items-center gap-4">
-                        <div class="w-12 h-12 rounded-xl bg-emerald-600 flex items-center justify-center text-white shrink-0 shadow-md shadow-emerald-500/20 text-2xl">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-10 h-10 rounded-xl bg-emerald-600 flex items-center justify-center text-white shrink-0 shadow-sm text-lg">
                             🏆
                         </div>
-                        <div>
-                            <h1 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+                        <div class="min-w-0">
+                            <h1 class="text-base sm:text-lg font-black text-slate-900 tracking-tight flex items-center gap-2 flex-wrap">
                                 <span>Absen Terbaik</span>
-                                <span v-if="!props.filters?.is_month_completed" class="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1">
+                                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                                    {{ monthNames[selectedMonth - 1] }} {{ selectedYear }}
+                                </span>
+                                <span v-if="!props.filters?.is_month_completed" class="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1">
                                     <span>⏳</span>
-                                    <span>Periode Berjalan (Sementara)</span>
+                                    <span>Sementara</span>
                                 </span>
                             </h1>
-                            <p class="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
+                            <p class="text-xs text-slate-500 font-medium truncate">
                                 <span v-if="currentScope === 'global'">
                                     Nominasi global: Juara 1 tiap cabang berkompetisi — Top 3 mendapat reward perusahaan
                                 </span>
@@ -33,50 +36,18 @@
                         </div>
                     </div>
 
-                    <!-- Month, Year & Action Controls -->
-                    <div class="flex flex-wrap items-center gap-2.5">
-                        <!-- Dropdown Bulan -->
-                        <div class="relative">
-                            <select
-                                v-model="selectedMonth"
-                                @change="applyFilters"
-                                class="appearance-none bg-slate-50 border border-slate-200 text-slate-800 text-xs sm:text-sm font-bold rounded-xl pl-3.5 pr-8 py-2.5 hover:bg-slate-100 transition focus:ring-2 focus:ring-emerald-500 focus:outline-none cursor-pointer"
-                            >
-                                <option v-for="(mName, mIdx) in monthNames" :key="mIdx" :value="mIdx + 1">
-                                    {{ mName }}
-                                </option>
-                            </select>
-                            <svg class="w-4 h-4 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
-                            </svg>
-                        </div>
-
-                        <!-- Dropdown Tahun -->
-                        <div class="relative">
-                            <select
-                                v-model="selectedYear"
-                                @change="applyFilters"
-                                class="appearance-none bg-slate-50 border border-slate-200 text-slate-800 text-xs sm:text-sm font-bold rounded-xl pl-3.5 pr-8 py-2.5 hover:bg-slate-100 transition focus:ring-2 focus:ring-emerald-500 focus:outline-none cursor-pointer"
-                            >
-                                <option v-for="y in yearOptions" :key="y" :value="y">
-                                    {{ y }}
-                                </option>
-                            </select>
-                            <svg class="w-4 h-4 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
-                            </svg>
-                        </div>
-
+                    <!-- Primary Action Buttons -->
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
                         <!-- Action: Print / Cetak Pengumuman -->
                         <button
                             v-if="can('attendance_best_btn_print')"
                             type="button"
                             @click="handlePrintClick"
-                            class="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition flex items-center gap-1.5"
+                            class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition flex items-center gap-1.5 cursor-pointer"
                             title="Cetak Pengumuman Juara"
                         >
                             <span>🖨️</span>
-                            <span class="hidden sm:inline">Cetak Pengumuman</span>
+                            <span class="hidden sm:inline">Cetak</span>
                         </button>
 
                         <!-- Action: Sinkronkan ke Payroll -->
@@ -85,42 +56,38 @@
                             type="button"
                             @click="syncToPayroll"
                             :class="[
-                                'px-4 py-2.5 font-bold text-xs rounded-xl transition shadow-md flex items-center gap-1.5 active:scale-95',
+                                'px-3.5 py-1.5 font-bold text-xs rounded-xl transition shadow-xs flex items-center gap-1.5 active:scale-95',
                                 props.filters?.is_month_completed
-                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20'
+                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
                                     : 'bg-slate-100 hover:bg-slate-200 text-slate-500 border border-slate-200 cursor-not-allowed'
                             ]"
                             :title="props.filters?.is_month_completed ? 'Kirim bonus reward ke modul penggajian' : 'Reward baru dapat disinkronkan setelah 1 bulan penuh selesai'"
                         >
                             <span>⚡</span>
                             <span>Sinkron ke Payroll</span>
-                            <span v-if="!props.filters?.is_month_completed" class="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-semibold ml-1">Setelah 1 Bln</span>
+                            <span v-if="!props.filters?.is_month_completed" class="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-semibold">1 Bln</span>
                         </button>
                     </div>
                 </div>
 
-                <!-- Banner Info: Periode Bulan Berjalan -->
-                <div v-if="!props.filters?.is_month_completed" class="mt-4 p-3.5 bg-amber-50/80 border border-amber-200/90 rounded-2xl flex items-center gap-3 text-xs text-amber-900">
-                    <span class="text-base flex-shrink-0">⏳</span>
-                    <div>
-                        <strong class="font-bold">Periode {{ monthNames[selectedMonth - 1] }} {{ selectedYear }} masih berjalan:</strong>
-                        <span class="text-amber-800 ml-1">Klasemen & ranking di bawah ini bersifat kalkulasi sementara. Sesuai ketentuan, reward absen terbaik baru dapat disinkronkan ke payroll setelah 1 bulan penuh selesai (akhir bulan).</span>
-                    </div>
-                </div>
-
-                <!-- ===================================================== -->
-                <!-- 2. FILTER KATEGORI (SCOPE: GLOBAL / PER CABANG / JUARA MAINTENANCE) -->
-                <!-- ===================================================== -->
-                <div class="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <div class="flex items-center gap-1.5 bg-slate-100/80 p-1 rounded-xl">
+                <!-- Scope Switcher + Collapsible Period & Branch Filter -->
+                <CollapsibleFilterPanel
+                    :title="`Filter Periode (${monthNames[selectedMonth - 1]} ${selectedYear})`"
+                    :active-count="bestDrawerFiltersCount"
+                    :default-open="false"
+                    :dense="true"
+                    container-class="border-slate-100 shadow-none bg-slate-50/50"
+                    @reset="resetBestFilters"
+                >
+                    <template #toolbar>
+                        <div class="flex items-center gap-1 bg-slate-100/90 p-0.5 rounded-xl flex-wrap">
                             <button
                                 type="button"
                                 @click="setScope('global')"
                                 :class="[
-                                    'px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5',
+                                    'px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer',
                                     currentScope === 'global'
-                                        ? 'bg-white text-slate-900 shadow-sm'
+                                        ? 'bg-white text-slate-900 shadow-xs'
                                         : 'text-slate-600 hover:text-slate-900'
                                 ]"
                             >
@@ -131,9 +98,9 @@
                                 type="button"
                                 @click="setScope('branch')"
                                 :class="[
-                                    'px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5',
+                                    'px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer',
                                     currentScope === 'branch'
-                                        ? 'bg-white text-slate-900 shadow-sm'
+                                        ? 'bg-white text-slate-900 shadow-xs'
                                         : 'text-slate-600 hover:text-slate-900'
                                 ]"
                             >
@@ -145,9 +112,9 @@
                                 type="button"
                                 @click="setScope('maintenance')"
                                 :class="[
-                                    'px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5',
+                                    'px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer',
                                     currentScope === 'maintenance'
-                                        ? 'bg-white text-slate-900 shadow-sm'
+                                        ? 'bg-white text-slate-900 shadow-xs'
                                         : 'text-slate-600 hover:text-slate-900'
                                 ]"
                             >
@@ -155,23 +122,62 @@
                                 <span>Juara Maintenance (All)</span>
                             </button>
                         </div>
+                    </template>
 
-                        <!-- Dropdown Cabang hanya saat scope branch aktif -->
-                        <div v-if="currentScope === 'branch'" class="relative">
-                            <select
-                                v-model="selectedAreaId"
-                                @change="applyFilters"
-                                class="appearance-none bg-slate-50 border border-slate-200 text-slate-800 text-xs font-bold rounded-xl pl-3 pr-7 py-2 hover:bg-slate-100 transition focus:ring-2 focus:ring-emerald-500 focus:outline-none cursor-pointer"
-                            >
-                                <option :value="null">Semua Cabang</option>
-                                <option v-for="area in areas" :key="area.id" :value="area.id">
-                                    {{ area.name }}
-                                </option>
-                            </select>
-                            <svg class="w-3.5 h-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
-                            </svg>
+                    <template #filters>
+                        <div class="flex flex-wrap items-end gap-2.5">
+                            <!-- Dropdown Bulan -->
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Bulan</label>
+                                <select
+                                    v-model="selectedMonth"
+                                    @change="applyFilters"
+                                    class="bg-white border border-slate-200 text-slate-800 text-xs font-bold rounded-xl pl-3 pr-8 py-1.5 hover:bg-slate-50 transition focus:ring-2 focus:ring-emerald-500 focus:outline-none cursor-pointer"
+                                >
+                                    <option v-for="(mName, mIdx) in monthNames" :key="mIdx" :value="mIdx + 1">
+                                        {{ mName }}
+                                    </option>
+                                </select>
+                            </div>
+
+                            <!-- Dropdown Tahun -->
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Tahun</label>
+                                <select
+                                    v-model="selectedYear"
+                                    @change="applyFilters"
+                                    class="bg-white border border-slate-200 text-slate-800 text-xs font-bold rounded-xl pl-3 pr-8 py-1.5 hover:bg-slate-50 transition focus:ring-2 focus:ring-emerald-500 focus:outline-none cursor-pointer"
+                                >
+                                    <option v-for="y in yearOptions" :key="y" :value="y">
+                                        {{ y }}
+                                    </option>
+                                </select>
+                            </div>
+
+                            <!-- Dropdown Cabang hanya saat scope branch aktif -->
+                            <div v-if="currentScope === 'branch'">
+                                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Cabang / Area</label>
+                                <select
+                                    v-model="selectedAreaId"
+                                    @change="applyFilters"
+                                    class="bg-white border border-slate-200 text-slate-800 text-xs font-bold rounded-xl pl-3 pr-8 py-1.5 hover:bg-slate-50 transition focus:ring-2 focus:ring-emerald-500 focus:outline-none cursor-pointer"
+                                >
+                                    <option :value="null">Semua Cabang</option>
+                                    <option v-for="area in areas" :key="area.id" :value="area.id">
+                                        {{ area.name }}
+                                    </option>
+                                </select>
+                            </div>
                         </div>
+                    </template>
+                </CollapsibleFilterPanel>
+
+                <!-- Banner Info: Periode Bulan Berjalan -->
+                <div v-if="!props.filters?.is_month_completed" class="px-3.5 py-2.5 bg-amber-50/80 border border-amber-200/90 rounded-xl flex items-center gap-2.5 text-xs text-amber-900">
+                    <span class="text-sm flex-shrink-0">⏳</span>
+                    <div>
+                        <strong class="font-bold">Periode {{ monthNames[selectedMonth - 1] }} {{ selectedYear }} masih berjalan:</strong>
+                        <span class="text-amber-800 ml-1">Klasemen bersifat sementara dan reward baru dapat disinkronkan ke payroll setelah akhir bulan.</span>
                     </div>
                 </div>
             </div>
@@ -250,7 +256,7 @@
             <!-- ========================================================= -->
             <!-- 4. KPI STAT CARDS (5 KARTU STATISTIK DARI GAMBAR)         -->
             <!-- ========================================================= -->
-            <div class="grid grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
+            <div class="ws-kpi-compact grid grid-cols-2 lg:grid-cols-5 gap-3">
                 <!-- Card 1: Total Karyawan -->
                 <div class="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 flex items-center gap-3.5 shadow-sm">
                     <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
@@ -1333,6 +1339,7 @@
 import { ref, computed, watch } from 'vue';
 import { router, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import Swal from 'sweetalert2';
 import { usePermission } from '@/Composables/usePermission';
 
@@ -1389,6 +1396,22 @@ const selectedMonth = ref(Number(props.filters.month) || (now.getMonth() + 1));
 const selectedYear = ref(Number(props.filters.year) || now.getFullYear());
 const currentScope = ref(props.filters.scope || 'global');
 const selectedAreaId = ref(props.filters.area_id ? Number(props.filters.area_id) : null);
+
+const bestDrawerFiltersCount = computed(() => {
+    let count = 0;
+    const cur = new Date();
+    if (Number(selectedMonth.value) !== (cur.getMonth() + 1) || Number(selectedYear.value) !== cur.getFullYear()) count++;
+    if (currentScope.value === 'branch' && selectedAreaId.value) count++;
+    return count;
+});
+
+const resetBestFilters = () => {
+    const cur = new Date();
+    selectedMonth.value = cur.getMonth() + 1;
+    selectedYear.value = cur.getFullYear();
+    selectedAreaId.value = null;
+    applyFilters();
+};
 
 watch(
     () => props.filters,
