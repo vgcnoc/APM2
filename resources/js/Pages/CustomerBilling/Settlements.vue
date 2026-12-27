@@ -13,7 +13,7 @@
             </div>
 
             <!-- ── 4 RINGKASAN STATISTIK CARDS (SEMUA INTERAKTIF & SINKRON 1:1 DENGAN TABEL) ── -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
+            <div class="ws-kpi-compact grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
 
                 <!-- Card 1: Menunggu Validasi -->
                 <div
@@ -135,190 +135,178 @@
 
             </div>
 
-            <!-- ── FILTER BAR ── -->
-            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-gray-200/80 dark:border-slate-800 p-4 sm:p-5 transition-all min-w-0">
-                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-3 items-end">
+            <!-- ── FILTER BAR (COLLAPSIBLE) ── -->
+            <CollapsibleFilterPanel
+                title="Filter Setoran & Tanggal"
+                :active-count="drawerFiltersCount"
+                :default-open="false"
+                @reset="resetFilters"
+            >
+                <template #toolbar>
+                    <div class="relative w-full">
+                        <input
+                            type="text"
+                            v-model="filterForm.search"
+                            @input="onSearchInput"
+                            @keyup.enter="applyFilters"
+                            placeholder="Cari nama, ID, HP, invoice, rekening, catatan..."
+                            class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 pl-8 pr-3 py-2 transition-colors"
+                        />
+                        <svg class="w-4 h-4 text-gray-400 absolute left-2.5 top-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                    </div>
+                </template>
 
-                    <!-- Search Input -->
-                    <div class="xl:col-span-4 min-w-0">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
-                            Pencarian Data
-                        </label>
-                        <div class="relative">
+                <template #actions>
+                    <select
+                        v-model="filterForm.per_page"
+                        @change="applyFilters"
+                        class="text-xs font-bold rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/80 dark:bg-slate-800 text-gray-800 dark:text-slate-100 py-1.5 pl-2.5 pr-7 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 cursor-pointer"
+                        title="Jumlah baris per halaman"
+                    >
+                        <option :value="10">10 / hal</option>
+                        <option :value="25">25 / hal</option>
+                        <option :value="50">50 / hal</option>
+                        <option :value="100">100 / hal</option>
+                    </select>
+
+                    <select
+                        v-model="exportScope"
+                        class="text-xs font-bold rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/80 dark:bg-slate-800 text-gray-800 dark:text-slate-100 py-1.5 pl-3 pr-7 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 cursor-pointer"
+                    >
+                        <option value="active">Tab Aktif Saat Ini</option>
+                        <option value="pending">Menunggu Validasi</option>
+                        <option value="verified">Sudah Tervalidasi</option>
+                        <option value="all">Semua Setoran (Lengkap)</option>
+                    </select>
+
+                    <button
+                        type="button"
+                        @click="openExportSettlements('print')"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white shadow-xs transition-all cursor-pointer whitespace-nowrap"
+                        title="Cetak (Print) Daftar Setoran Pelanggan"
+                    >
+                        <span>🖨️ Print</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="openExportSettlements('pdf')"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition-all cursor-pointer whitespace-nowrap"
+                        title="Download PDF Daftar Setoran Pelanggan"
+                    >
+                        <span>📄 PDF</span>
+                    </button>
+                </template>
+
+                <template #filters>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-3 items-end">
+                        <!-- Filter Petugas / Sumber Setoran -->
+                        <div class="xl:col-span-3 min-w-0">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
+                                Petugas / Sumber Setoran
+                            </label>
+                            <select
+                                v-model="filterForm.collector_id"
+                                @change="applyFilters"
+                                class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
+                            >
+                                <option value="">Semua Petugas &amp; Sumber</option>
+                                <optgroup v-if="is_admin" label="Sumber Mandiri &amp; Otomatis">
+                                    <option value="self_transfer">📱 Upload Mandiri Pelanggan (Client Area)</option>
+                                    <option value="payment_gateway">⚡ Payment Gateway Otomatis</option>
+                                </optgroup>
+                                <optgroup label="Petugas Penagih / Kasir">
+                                    <option v-for="c in collectors" :key="c.id" :value="String(c.id)">
+                                        {{ c.name }}
+                                    </option>
+                                </optgroup>
+                            </select>
+                        </div>
+
+                        <!-- Filter Metode Pembayaran -->
+                        <div class="xl:col-span-2 min-w-0">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
+                                Metode Bayar
+                            </label>
+                            <select
+                                v-model="filterForm.payment_method"
+                                @change="applyFilters"
+                                class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
+                            >
+                                <option value="">Semua Metode</option>
+                                <option value="cash">Tunai (Cash)</option>
+                                <option value="transfer">Transfer Bank / E-Wallet</option>
+                                <option value="payment_gateway">Payment Gateway</option>
+                                <option value="qris">QRIS</option>
+                                <option value="reseller_balance">Loket Mitra / Reseller</option>
+                            </select>
+                        </div>
+
+                        <!-- Filter Bukti Foto -->
+                        <div class="xl:col-span-2 min-w-0">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
+                                Lampiran Bukti
+                            </label>
+                            <select
+                                v-model="filterForm.has_proof"
+                                @change="applyFilters"
+                                class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
+                            >
+                                <option value="">Semua Setoran</option>
+                                <option value="with_proof">🖼️ Ada Foto Bukti</option>
+                                <option value="without_proof">Tanpa Foto Bukti</option>
+                            </select>
+                        </div>
+
+                        <div class="xl:col-span-2 min-w-0">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
+                                Tanggal Terima Dari
+                            </label>
                             <input
-                                type="text"
-                                v-model="filterForm.search"
-                                @input="onSearchInput"
-                                @keyup.enter="applyFilters"
-                                placeholder="Cari nama, ID, HP, invoice, rekening, catatan..."
-                                class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 pl-8 pr-3 py-2 transition-colors"
+                                type="date"
+                                v-model="filterForm.start_date"
+                                @change="applyFilters"
+                                class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-1.5 transition-colors"
                             />
-                            <svg class="w-4 h-4 text-gray-400 absolute left-2.5 top-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                            </svg>
+                        </div>
+
+                        <div class="xl:col-span-2 min-w-0">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
+                                Sampai Dengan
+                            </label>
+                            <input
+                                type="date"
+                                v-model="filterForm.end_date"
+                                @change="applyFilters"
+                                class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-1.5 transition-colors"
+                            />
+                        </div>
+
+                        <div class="xl:col-span-1 flex items-center gap-1.5">
+                            <button
+                                @click="applyFilters"
+                                type="button"
+                                class="flex-1 inline-flex items-center justify-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2 px-3 rounded-xl transition shadow-xs cursor-pointer"
+                                title="Terapkan Filter"
+                            >
+                                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
+                                <span class="xl:hidden">Filter</span>
+                            </button>
+                            <button
+                                v-if="hasActiveFilters"
+                                @click="resetFilters"
+                                type="button"
+                                title="Reset Semua Filter"
+                                class="inline-flex items-center justify-center bg-gray-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/60 hover:text-rose-600 text-gray-600 dark:text-slate-300 text-xs font-bold py-2 px-2.5 rounded-xl transition border border-gray-200 dark:border-slate-700 cursor-pointer shrink-0"
+                            >
+                                ↺
+                            </button>
                         </div>
                     </div>
-
-                    <!-- Filter Petugas / Sumber Setoran -->
-                    <div class="xl:col-span-3 min-w-0">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
-                            Petugas / Sumber Setoran
-                        </label>
-                        <select
-                            v-model="filterForm.collector_id"
-                            @change="applyFilters"
-                            class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
-                        >
-                            <option value="">Semua Petugas &amp; Sumber</option>
-                            <optgroup v-if="is_admin" label="Sumber Mandiri &amp; Otomatis">
-                                <option value="self_transfer">📱 Upload Mandiri Pelanggan (Client Area)</option>
-                                <option value="payment_gateway">⚡ Payment Gateway Otomatis</option>
-                            </optgroup>
-                            <optgroup label="Petugas Penagih / Kasir">
-                                <option v-for="c in collectors" :key="c.id" :value="String(c.id)">
-                                    {{ c.name }}
-                                </option>
-                            </optgroup>
-                        </select>
-                    </div>
-
-                    <!-- Filter Metode Pembayaran -->
-                    <div class="xl:col-span-2 min-w-0">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
-                            Metode Bayar
-                        </label>
-                        <select
-                            v-model="filterForm.payment_method"
-                            @change="applyFilters"
-                            class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
-                        >
-                            <option value="">Semua Metode</option>
-                            <option value="cash">Tunai (Cash)</option>
-                            <option value="transfer">Transfer Bank / E-Wallet</option>
-                            <option value="payment_gateway">Payment Gateway</option>
-                            <option value="qris">QRIS</option>
-                            <option value="reseller_balance">Loket Mitra / Reseller</option>
-                        </select>
-                    </div>
-
-                    <!-- Filter Bukti Foto -->
-                    <div class="xl:col-span-2 min-w-0">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
-                            Lampiran Bukti
-                        </label>
-                        <select
-                            v-model="filterForm.has_proof"
-                            @change="applyFilters"
-                            class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
-                        >
-                            <option value="">Semua Setoran</option>
-                            <option value="with_proof">🖼️ Ada Foto Bukti</option>
-                            <option value="without_proof">Tanpa Foto Bukti</option>
-                        </select>
-                    </div>
-
-                    <!-- Action Buttons -->
-                    <div class="xl:col-span-1 flex items-center gap-1.5">
-                        <button
-                            @click="applyFilters"
-                            type="button"
-                            class="flex-1 inline-flex items-center justify-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2 px-3 rounded-xl transition shadow-xs cursor-pointer"
-                            title="Terapkan Filter"
-                        >
-                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
-                            <span class="xl:hidden">Filter</span>
-                        </button>
-                        <button
-                            v-if="hasActiveFilters"
-                            @click="resetFilters"
-                            type="button"
-                            title="Reset Semua Filter"
-                            class="inline-flex items-center justify-center bg-gray-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/60 hover:text-rose-600 text-gray-600 dark:text-slate-300 text-xs font-bold py-2 px-2.5 rounded-xl transition border border-gray-200 dark:border-slate-700 cursor-pointer shrink-0"
-                        >
-                            ↺
-                        </button>
-                    </div>
-
-                </div>
-
-                <!-- Date Range & Export Row -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-3 mt-3 pt-3 border-t border-gray-100 dark:border-slate-800 items-end">
-                    <div class="xl:col-span-3 min-w-0">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
-                            Tanggal Terima Dari
-                        </label>
-                        <input
-                            type="date"
-                            v-model="filterForm.start_date"
-                            @change="applyFilters"
-                            class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-1.5 transition-colors"
-                        />
-                    </div>
-                    <div class="xl:col-span-3 min-w-0">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
-                            Sampai Dengan Tanggal
-                        </label>
-                        <input
-                            type="date"
-                            v-model="filterForm.end_date"
-                            @change="applyFilters"
-                            class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-1.5 transition-colors"
-                        />
-                    </div>
-                    <div class="sm:col-span-2 xl:col-span-6 flex flex-wrap items-center justify-start xl:justify-end gap-2 text-xs text-gray-500 dark:text-slate-400">
-                        <button
-                            v-if="hasActiveFilters"
-                            type="button"
-                            @click="resetFilters"
-                            class="inline-flex items-center gap-1.5 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 text-amber-700 dark:text-amber-300 px-3 py-1.5 rounded-xl border border-amber-200 dark:border-amber-800 font-bold text-xs cursor-pointer transition"
-                            title="Klik untuk menghapus semua filter"
-                        >
-                            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-                            Reset Filter
-                        </button>
-
-                        <select
-                            v-model="filterForm.per_page"
-                            @change="applyFilters"
-                            class="text-xs font-bold rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/80 dark:bg-slate-800 text-gray-800 dark:text-slate-100 py-1.5 pl-2.5 pr-7 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 cursor-pointer"
-                            title="Jumlah baris per halaman"
-                        >
-                            <option :value="10">10 / hal</option>
-                            <option :value="25">25 / hal</option>
-                            <option :value="50">50 / hal</option>
-                            <option :value="100">100 / hal</option>
-                        </select>
-
-                        <select
-                            v-model="exportScope"
-                            class="text-xs font-bold rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/80 dark:bg-slate-800 text-gray-800 dark:text-slate-100 py-1.5 pl-3 pr-7 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 cursor-pointer"
-                        >
-                            <option value="active">Tab Aktif Saat Ini</option>
-                            <option value="pending">Menunggu Validasi</option>
-                            <option value="verified">Sudah Tervalidasi</option>
-                            <option value="all">Semua Setoran (Lengkap)</option>
-                        </select>
-
-                        <button
-                            type="button"
-                            @click="openExportSettlements('print')"
-                            class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white shadow-xs transition-all cursor-pointer whitespace-nowrap"
-                            title="Cetak (Print) Daftar Setoran Pelanggan"
-                        >
-                            <span>🖨️ Print</span>
-                        </button>
-
-                        <button
-                            type="button"
-                            @click="openExportSettlements('pdf')"
-                            class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition-all cursor-pointer whitespace-nowrap"
-                            title="Download PDF Daftar Setoran Pelanggan"
-                        >
-                            <span>📄 PDF</span>
-                        </button>
-                    </div>
-                </div>
-            </div>
+                </template>
+            </CollapsibleFilterPanel>
 
             <!-- ── TABEL DAFTAR SETORAN ── -->
             <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-gray-100 dark:border-slate-800 overflow-hidden min-w-0">
@@ -744,6 +732,7 @@ import { ref, reactive, computed } from 'vue';
 import { router, Link } from '@inertiajs/vue3';
 import Swal from 'sweetalert2';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 
 const props = defineProps({
     payments: Object,
@@ -810,6 +799,15 @@ const hasActiveFilters = computed(() => {
         filterForm.start_date ||
         filterForm.end_date
     );
+});
+
+const drawerFiltersCount = computed(() => {
+    let count = 0;
+    if (filterForm.collector_id) count++;
+    if (filterForm.payment_method) count++;
+    if (filterForm.has_proof) count++;
+    if (filterForm.start_date || filterForm.end_date) count++;
+    return count;
 });
 
 let searchTimeout = null;

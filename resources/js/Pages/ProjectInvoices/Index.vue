@@ -3,7 +3,7 @@
         <div class="space-y-6">
 
             <!-- 1. STATS SUMMARY CARDS -->
-            <div v-if="$can('project_invoices_card_stats')" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div v-if="$can('project_invoices_card_stats')" class="ws-kpi-compact grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <!-- Total Proyek -->
                 <div class="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-100 dark:border-gray-700/60 shadow-sm flex items-center justify-between">
                     <div>
@@ -50,100 +50,104 @@
             </div>
 
             <!-- 2. ACTION & FILTER BAR -->
-            <div class="bg-white dark:bg-gray-800 rounded-2xl p-4 sm:p-5 border border-gray-100 dark:border-gray-700/60 shadow-sm space-y-4">
-                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                    <!-- Pencarian Cepat -->
-                    <div class="relative flex-1 max-w-md">
+            <CollapsibleFilterPanel
+                title="Filter Invoice Proyek"
+                :active-count="drawerFiltersCount"
+                :default-open="false"
+                @reset="resetFilters"
+            >
+                <template #toolbar>
+                    <div class="relative w-full">
                         <input
                             v-model="searchQuery"
                             @keyup.enter="applyFilters"
                             type="text"
                             placeholder="Cari No. Invoice, Nama Klien, No. PO/SPK, Judul..."
-                            class="w-full pl-10 pr-4 py-2.5 text-sm bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:text-white"
+                            class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:text-white"
                         />
-                        <svg class="w-4 h-4 text-gray-400 absolute left-3.5 top-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                        <svg class="w-4 h-4 text-gray-400 absolute left-3 top-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                     </div>
+                </template>
 
-                    <!-- Tombol Aksi Kanan -->
-                    <div class="flex items-center gap-2.5 shrink-0">
-                        <button
-                            v-if="$can('project_invoices_create')"
-                            @click="openCreateModal"
-                            class="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl shadow-sm transition"
-                        >
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-                            + Buat Invoice Proyek
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Dropdown Filter Bar -->
-                <div class="flex flex-wrap items-center gap-3 pt-3 border-t border-gray-100 dark:border-gray-700">
-                    <!-- Status Filter -->
-                    <div class="flex items-center gap-2">
-                        <span class="text-xs font-semibold text-gray-500 dark:text-gray-400">Status:</span>
-                        <select
-                            v-model="selectedStatus"
-                            @change="applyFilters"
-                            class="text-xs py-1.5 pl-2.5 pr-8 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg dark:text-white font-medium"
-                        >
-                            <option value="all">Semua Status</option>
-                            <option value="unpaid">Belum Lunas</option>
-                            <option value="partial">Sebagian / DP</option>
-                            <option value="paid">Lunas</option>
-                            <option value="draft">Draf</option>
-                            <option value="cancelled">Dibatalkan</option>
-                        </select>
-                    </div>
-
-                    <!-- Scheme Filter -->
-                    <div class="flex items-center gap-2">
-                        <span class="text-xs font-semibold text-gray-500 dark:text-gray-400">Skema:</span>
-                        <select
-                            v-model="selectedScheme"
-                            @change="applyFilters"
-                            class="text-xs py-1.5 pl-2.5 pr-8 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg dark:text-white font-medium"
-                        >
-                            <option value="all">Semua Skema</option>
-                            <option value="full">Penuh (100%)</option>
-                            <option value="termin_dp">Termin 1 (DP)</option>
-                            <option value="termin_progress">Termin Progres</option>
-                            <option value="termin_final">Pelunasan</option>
-                        </select>
-                    </div>
-
-                    <!-- Date From -->
-                    <div class="flex items-center gap-1.5">
-                        <span class="text-xs font-semibold text-gray-500 dark:text-gray-400">Tgl:</span>
-                        <input
-                            v-model="dateFrom"
-                            type="date"
-                            class="text-xs py-1 px-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg dark:text-white"
-                        />
-                        <span class="text-xs text-gray-400">-</span>
-                        <input
-                            v-model="dateTo"
-                            type="date"
-                            class="text-xs py-1 px-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg dark:text-white"
-                        />
-                        <button
-                            @click="applyFilters"
-                            class="px-2.5 py-1 text-xs bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-800 dark:text-white rounded-lg font-medium"
-                        >
-                            Terapkan
-                        </button>
-                    </div>
-
-                    <!-- Reset Filter -->
+                <template #actions>
                     <button
-                        v-if="hasActiveFilters"
-                        @click="resetFilters"
-                        class="text-xs text-rose-500 hover:underline font-medium ml-auto"
+                        v-if="$can('project_invoices_create')"
+                        @click="openCreateModal"
+                        class="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-sm transition cursor-pointer whitespace-nowrap"
                     >
-                        Reset Filter
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                        + Buat Invoice Proyek
                     </button>
-                </div>
-            </div>
+                </template>
+
+                <template #filters>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <!-- Status Filter -->
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-semibold text-gray-500 dark:text-gray-400">Status:</span>
+                            <select
+                                v-model="selectedStatus"
+                                @change="applyFilters"
+                                class="text-xs py-1.5 pl-2.5 pr-8 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg dark:text-white font-medium"
+                            >
+                                <option value="all">Semua Status</option>
+                                <option value="unpaid">Belum Lunas</option>
+                                <option value="partial">Sebagian / DP</option>
+                                <option value="paid">Lunas</option>
+                                <option value="draft">Draf</option>
+                                <option value="cancelled">Dibatalkan</option>
+                            </select>
+                        </div>
+
+                        <!-- Scheme Filter -->
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-semibold text-gray-500 dark:text-gray-400">Skema:</span>
+                            <select
+                                v-model="selectedScheme"
+                                @change="applyFilters"
+                                class="text-xs py-1.5 pl-2.5 pr-8 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg dark:text-white font-medium"
+                            >
+                                <option value="all">Semua Skema</option>
+                                <option value="full">Penuh (100%)</option>
+                                <option value="termin_dp">Termin 1 (DP)</option>
+                                <option value="termin_progress">Termin Progres</option>
+                                <option value="termin_final">Pelunasan</option>
+                            </select>
+                        </div>
+
+                        <!-- Date From -->
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-xs font-semibold text-gray-500 dark:text-gray-400">Tgl:</span>
+                            <input
+                                v-model="dateFrom"
+                                type="date"
+                                class="text-xs py-1 px-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg dark:text-white"
+                            />
+                            <span class="text-xs text-gray-400">-</span>
+                            <input
+                                v-model="dateTo"
+                                type="date"
+                                class="text-xs py-1 px-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg dark:text-white"
+                            />
+                            <button
+                                @click="applyFilters"
+                                class="px-2.5 py-1 text-xs bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium cursor-pointer"
+                            >
+                                Terapkan
+                            </button>
+                        </div>
+
+                        <!-- Reset Filter -->
+                        <button
+                            v-if="hasActiveFilters"
+                            @click="resetFilters"
+                            class="text-xs text-rose-500 hover:underline font-medium ml-auto cursor-pointer"
+                        >
+                            Reset Filter
+                        </button>
+                    </div>
+                </template>
+            </CollapsibleFilterPanel>
 
             <!-- 3. TABEL DATA INVOICE PROYEK -->
             <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700/60 shadow-sm overflow-hidden">
@@ -787,6 +791,7 @@
 import { ref, computed } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import Swal from 'sweetalert2';
 
 const props = defineProps({
@@ -805,6 +810,14 @@ const dateTo = ref(props.filters.date_to || '');
 
 const hasActiveFilters = computed(() => {
     return searchQuery.value !== '' || selectedStatus.value !== 'all' || selectedScheme.value !== 'all' || dateFrom.value !== '' || dateTo.value !== '';
+});
+
+const drawerFiltersCount = computed(() => {
+    let count = 0;
+    if (selectedStatus.value && selectedStatus.value !== 'all') count++;
+    if (selectedScheme.value && selectedScheme.value !== 'all') count++;
+    if (dateFrom.value || dateTo.value) count++;
+    return count;
 });
 
 const applyFilters = () => {

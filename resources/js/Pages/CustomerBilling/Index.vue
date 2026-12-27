@@ -43,7 +43,7 @@
 
                 <!-- ── 1. KARTU KHUSUS TERIMA SETORAN (Tampil untuk Karyawan/Petugas, atau Admin mode 'collector') ── -->
                 <div v-if="!is_admin || adminViewMode === 'collector'" class="space-y-3">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+                    <div class="ws-kpi-compact grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
                         
                         <!-- Card 1: Setoran Hari Ini (Tunai di Tangan / Menunggu Setor) -->
                         <div class="rounded-2xl p-4 sm:p-5 border bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-white border-amber-300/80 shadow-xs relative overflow-hidden group hover:shadow-sm transition">
@@ -132,7 +132,7 @@
                 </div>
 
                 <!-- ── 2. KARTU GLOBAL MANAJEMEN (Hanya tampil untuk Akun Admin & mode 'global') ── -->
-                <div v-if="is_admin && adminViewMode === 'global'" class="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-6 gap-2.5 sm:gap-4">
+                <div v-if="is_admin && adminViewMode === 'global'" class="ws-kpi-compact grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-6 gap-2.5 sm:gap-3">
                     
                     <!-- Card 1: Belum Lunas (Klik untuk aktifkan tab Belum Lunas) -->
                     <div 
@@ -308,12 +308,63 @@
                 </div>
             </div>
 
-            <!-- ── FILTER BAR (Wilayah/Area, Tanggal, & Pencarian) ── -->
-            <div class="bg-white rounded-2xl shadow-xs border border-gray-200/80 p-4 transition-all min-w-0">
-                <div class="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
-                    
-                    <!-- Filters Grid -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5 flex-1 min-w-0">
+            <!-- ── FILTER BAR (COLLAPSIBLE) ── -->
+            <CollapsibleFilterPanel
+                title="Filter Wilayah, Periode & Tanggal"
+                :active-count="drawerFiltersCount"
+                :default-open="false"
+                @reset="resetFilters"
+            >
+                <template #toolbar>
+                    <div class="relative w-full">
+                        <div class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-gray-400">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                            </svg>
+                        </div>
+                        <input
+                            type="text"
+                            v-model="filterForm.search"
+                            @input="handleSearchInput"
+                            placeholder="Cari nama, telp, alamat, invoice..."
+                            class="block w-full pl-8 pr-3 text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors"
+                        />
+                    </div>
+                </template>
+
+                <template #actions>
+                    <select
+                        v-model="exportScope"
+                        class="text-xs font-bold rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/80 dark:bg-slate-800 text-gray-800 dark:text-slate-100 py-1.5 pl-3 pr-7 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 cursor-pointer"
+                        title="Pilih jenis laporan yang ingin dicetak atau diunduh sebagai PDF"
+                    >
+                        <option value="active">📋 Daftar Tagihan (Tab Aktif)</option>
+                        <option value="collector_sheet">📝 Lembar Kerja Kolektor</option>
+                        <option value="my_collections">💰 Rekap Setoran Saya</option>
+                        <option value="all_summary">📊 Ringkasan Lengkap</option>
+                    </select>
+
+                    <button
+                        type="button"
+                        @click="openExportReport('print')"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white shadow-xs transition-all cursor-pointer whitespace-nowrap"
+                        title="Buka pratinjau cetak (Print) sesuai filter & cakupan"
+                    >
+                        <span>🖨️ Print</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="openExportReport('pdf')"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition-all cursor-pointer whitespace-nowrap"
+                        title="Download file PDF resmi sesuai filter & cakupan"
+                    >
+                        <span>📄 PDF</span>
+                    </button>
+                </template>
+
+                <template #filters>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5 items-end">
                         <!-- Filter Bulan / Periode -->
                         <div class="min-w-0">
                             <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1 flex items-center justify-between gap-1">
@@ -322,10 +373,10 @@
                                     Per Bulan
                                 </span>
                             </label>
-                            <select 
-                                v-model="filterForm.period" 
+                            <select
+                                v-model="filterForm.period"
                                 @change="executeFilter"
-                                class="block w-full text-xs rounded-xl border-gray-300 bg-gray-50/50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
+                                class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
                             >
                                 <option value="">Bulan Ini (Lunas {{ current_month_short || 'Berjalan' }})</option>
                                 <option v-for="p in available_periods" :key="p.value" :value="p.value">
@@ -340,10 +391,10 @@
                             <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
                                 Wilayah / Area
                             </label>
-                            <select 
-                                v-model="filterForm.area_id" 
+                            <select
+                                v-model="filterForm.area_id"
                                 @change="onAreaChange"
-                                class="block w-full text-xs rounded-xl border-gray-300 bg-gray-50/50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
+                                class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
                             >
                                 <option value="">Semua Wilayah / Area</option>
                                 <option v-for="area in areas" :key="area.id" :value="area.id">
@@ -352,7 +403,7 @@
                             </select>
                         </div>
 
-                        <!-- Filter Desa / Kelurahan (Mengikuti Wilayah / Area yang dipilih) -->
+                        <!-- Filter Desa / Kelurahan -->
                         <div class="min-w-0">
                             <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1 flex items-center justify-between gap-1">
                                 <span class="truncate">Desa / Kelurahan</span>
@@ -360,10 +411,10 @@
                                     Sesuai Area
                                 </span>
                             </label>
-                            <select 
-                                v-model="filterForm.desa" 
+                            <select
+                                v-model="filterForm.desa"
                                 @change="executeFilter"
-                                class="block w-full text-xs rounded-xl border-gray-300 bg-gray-50/50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
+                                class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
                             >
                                 <option value="">Semua Desa / Kelurahan</option>
                                 <option v-if="filterForm.area_id && availableDesas.length === 0" disabled value="">
@@ -380,11 +431,11 @@
                             <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
                                 {{ activeTab === 'paid' ? 'Tgl Bayar Dari' : (activeTab === 'promise' ? 'Tgl Janji Dari' : 'Jatuh Tempo Dari') }}
                             </label>
-                            <input 
-                                type="date" 
-                                v-model="filterForm.start_date" 
+                            <input
+                                type="date"
+                                v-model="filterForm.start_date"
                                 @change="executeFilter"
-                                class="block w-full text-xs rounded-xl border-gray-300 bg-gray-50/50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-1.5 transition-colors"
+                                class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-1.5 transition-colors"
                             />
                         </div>
 
@@ -393,90 +444,28 @@
                             <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
                                 Sampai Dengan
                             </label>
-                            <input 
-                                type="date" 
-                                v-model="filterForm.end_date" 
+                            <input
+                                type="date"
+                                v-model="filterForm.end_date"
                                 @change="executeFilter"
-                                class="block w-full text-xs rounded-xl border-gray-300 bg-gray-50/50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-1.5 transition-colors"
+                                class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-1.5 transition-colors"
                             />
                         </div>
-                    </div>
 
-                    <!-- Search Box & Reset Button -->
-                    <div class="flex items-end gap-2 w-full xl:w-64 2xl:w-80 shrink-0">
-                        <div class="flex-1 min-w-0">
-                            <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
-                                Pencarian Cepat
-                            </label>
-                            <div class="relative">
-                                <div class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-gray-400">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                                    </svg>
-                                </div>
-                                <input 
-                                    type="text" 
-                                    v-model="filterForm.search" 
-                                    @input="handleSearchInput"
-                                    placeholder="Cari nama, telp, alamat, invoice..."
-                                    class="block w-full pl-8 text-xs rounded-xl border-gray-300 bg-gray-50/50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors"
-                                />
-                            </div>
+                        <div class="flex items-center gap-1.5">
+                            <button
+                                v-if="hasActiveFilters"
+                                type="button"
+                                @click="resetFilters"
+                                class="w-full px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold rounded-xl transition-colors whitespace-nowrap shadow-2xs cursor-pointer"
+                                title="Reset semua filter"
+                            >
+                                ↺ Reset Filter
+                            </button>
                         </div>
-
-                        <button 
-                            v-if="hasActiveFilters"
-                            type="button" 
-                            @click="resetFilters" 
-                            class="px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shadow-2xs shrink-0"
-                            title="Reset semua filter"
-                        >
-                            Reset
-                        </button>
                     </div>
-
-                </div>
-
-                <!-- ── BAR CETAK (PRINT) & DOWNLOAD PDF CERDAS ── -->
-                <div class="mt-3 pt-3 border-t border-gray-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-                    <div class="flex items-center gap-2 text-xs text-gray-600">
-                        <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-indigo-50 text-indigo-600 font-bold border border-indigo-100 shrink-0">🖨️</span>
-                        <span class="font-semibold text-gray-700">Cetak & Export PDF Penagihan:</span>
-                        <span class="hidden md:inline text-gray-400">Otomatis mengikuti bulan, wilayah, desa, tanggal & tab aktif</span>
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-2">
-                        <select
-                            v-model="exportScope"
-                            class="text-xs font-bold rounded-xl border-gray-300 bg-gray-50/80 text-gray-800 py-1.5 pl-3 pr-8 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 cursor-pointer"
-                            title="Pilih jenis laporan yang ingin dicetak atau diunduh sebagai PDF"
-                        >
-                            <option value="active">📋 Daftar Tagihan (Tab Aktif Saat Ini)</option>
-                            <option value="collector_sheet">📝 Lembar Kerja Kolektor Lapangan (Form Tagih)</option>
-                            <option value="my_collections">💰 Rekap & Berita Acara Setoran Saya</option>
-                            <option value="all_summary">📊 Semua Modul & Ringkasan Lengkap</option>
-                        </select>
-
-                        <button
-                            type="button"
-                            @click="openExportReport('print')"
-                            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white shadow-xs transition-all cursor-pointer whitespace-nowrap"
-                            title="Buka pratinjau cetak (Print) sesuai filter & cakupan"
-                        >
-                            <span>🖨️ Print</span>
-                        </button>
-
-                        <button
-                            type="button"
-                            @click="openExportReport('pdf')"
-                            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition-all cursor-pointer whitespace-nowrap"
-                            title="Download file PDF resmi sesuai filter & cakupan"
-                        >
-                            <span>📄 Download PDF</span>
-                        </button>
-                    </div>
-                </div>
-            </div>
+                </template>
+            </CollapsibleFilterPanel>
 
             <!-- ── TABLE SECTION ── -->
             <div class="bg-white rounded-3xl shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-gray-100 overflow-hidden min-w-0">
@@ -1431,6 +1420,7 @@ import { ref, reactive, computed, nextTick, watch } from 'vue';
 import { useForm, Link, router, usePage } from '@inertiajs/vue3';
 import { buildCompanyPortalUrl } from '@/Utils/companyPortalUrl';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import CustomerQuickDetailModal from '@/Components/CustomerQuickDetailModal.vue';
 import debounce from 'lodash/debounce';
 import { checkUserPermission } from '@/Directives/can';
@@ -1531,6 +1521,15 @@ const filterForm = reactive({
 
 const hasActiveFilters = computed(() => {
     return !!(filterForm.period || filterForm.area_id || filterForm.desa || filterForm.start_date || filterForm.end_date || filterForm.search);
+});
+
+const drawerFiltersCount = computed(() => {
+    let count = 0;
+    if (filterForm.period) count++;
+    if (filterForm.area_id) count++;
+    if (filterForm.desa) count++;
+    if (filterForm.start_date || filterForm.end_date) count++;
+    return count;
 });
 
 // Daftar Desa dinamis mengikuti Area yang dipilih

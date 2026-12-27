@@ -1,40 +1,62 @@
 <template>
     <AppLayout title="Laporan Keuangan Pelanggan" subtitle="Rekapitulasi pemasukan dan piutang pelanggan internet">
-        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-5 sm:space-y-6 pb-8">
+        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-4 pb-8">
             
-            <!-- Filter Periode & Area -->
-            <div class="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4 bg-white p-4 rounded-3xl shadow-sm border border-gray-100 min-w-0">
-                <div class="flex items-center gap-3 min-w-0">
-                    <div class="p-2.5 bg-sky-50 text-sky-600 rounded-xl shrink-0">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+            <!-- Filter Periode & Area (Collapsible) -->
+            <CollapsibleFilterPanel
+                :title="`Filter Periode & Wilayah (${months[(props.month || 1) - 1]} ${props.year})`"
+                :active-count="drawerFiltersCount"
+                :default-open="false"
+                @reset="resetReportFilter"
+            >
+                <template #toolbar>
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="p-2 bg-sky-50 text-sky-600 rounded-xl shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                        </div>
+                        <div class="min-w-0">
+                            <h2 class="text-xs sm:text-sm font-bold text-gray-900 truncate">
+                                Periode {{ months[(props.month || 1) - 1] }} {{ props.year }}
+                                <span v-if="selectedAreaName" class="text-sky-600">• {{ selectedAreaName }}</span>
+                            </h2>
+                            <p class="text-[11px] text-gray-500 truncate">Klik Filter untuk mengubah bulan, tahun, atau wilayah</p>
+                        </div>
                     </div>
-                    <div class="min-w-0">
-                        <h2 class="text-sm font-bold text-gray-900">Filter Laporan</h2>
-                        <p class="text-xs text-gray-500">Sesuaikan periode bulan, tahun & wilayah</p>
+                </template>
+
+                <template #filters>
+                    <div class="flex flex-wrap items-end gap-2.5">
+                        <div class="min-w-[150px] flex-1 sm:flex-initial">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">Wilayah / Area</label>
+                            <select v-model="form.area_id" class="block w-full sm:w-44 border-gray-200 bg-gray-50 focus:bg-white rounded-xl text-xs font-medium focus:ring-sky-500 focus:border-sky-500">
+                                <option value="">Semua Area</option>
+                                <option v-for="a in areas" :key="a.id" :value="a.id">{{ a.name }}</option>
+                            </select>
+                        </div>
+
+                        <div class="min-w-[130px] flex-1 sm:flex-initial">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">Bulan</label>
+                            <select v-model="form.month" class="block w-full sm:w-36 border-gray-200 bg-gray-50 focus:bg-white rounded-xl text-xs font-medium focus:ring-sky-500 focus:border-sky-500">
+                                <option v-for="(m, i) in months" :key="i" :value="i + 1">{{ m }}</option>
+                            </select>
+                        </div>
+
+                        <div class="min-w-[100px] flex-1 sm:flex-initial">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">Tahun</label>
+                            <select v-model="form.year" class="block w-full sm:w-24 border-gray-200 bg-gray-50 focus:bg-white rounded-xl text-xs font-medium focus:ring-sky-500 focus:border-sky-500">
+                                <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
+                            </select>
+                        </div>
+
+                        <button @click="applyFilter" type="button" class="bg-sky-600 hover:bg-sky-700 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition-all whitespace-nowrap cursor-pointer">
+                            Terapkan Filter
+                        </button>
                     </div>
-                </div>
-                <div class="grid grid-cols-2 sm:flex sm:flex-wrap lg:flex-nowrap gap-2 w-full lg:w-auto items-center">
-                    <!-- Area Filter -->
-                    <select v-model="form.area_id" class="col-span-2 sm:col-span-1 block w-full sm:w-36 border-gray-200 bg-gray-50 focus:bg-white rounded-xl text-xs sm:text-sm font-medium focus:ring-sky-500 focus:border-sky-500">
-                        <option value="">Semua Area</option>
-                        <option v-for="a in areas" :key="a.id" :value="a.id">{{ a.name }}</option>
-                    </select>
-                    <!-- Bulan Filter -->
-                    <select v-model="form.month" class="block w-full sm:w-32 border-gray-200 bg-gray-50 focus:bg-white rounded-xl text-xs sm:text-sm font-medium focus:ring-sky-500 focus:border-sky-500">
-                        <option v-for="(m, i) in months" :key="i" :value="i + 1">{{ m }}</option>
-                    </select>
-                    <!-- Tahun Filter -->
-                    <select v-model="form.year" class="block w-full sm:w-24 border-gray-200 bg-gray-50 focus:bg-white rounded-xl text-xs sm:text-sm font-medium focus:ring-sky-500 focus:border-sky-500">
-                        <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
-                    </select>
-                    <button @click="applyFilter" class="col-span-2 sm:col-span-1 bg-sky-600 hover:bg-sky-700 text-white px-4 py-2 rounded-xl text-xs sm:text-sm font-bold shadow-sm transition-all hover:shadow whitespace-nowrap">
-                        Filter
-                    </button>
-                </div>
-            </div>
+                </template>
+            </CollapsibleFilterPanel>
 
             <!-- Summary Cards (Interactive & Linked to Table Tabs) -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+            <div class="ws-kpi-compact grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
                 <!-- Card 1: Total Pemasukan -->
                 <div @click="setActiveTab('pembayaran', true)" 
                      :class="['cursor-pointer transition-all duration-200 rounded-3xl p-5 sm:p-6 min-w-0 text-white shadow-lg relative overflow-hidden group select-none',
@@ -405,6 +427,7 @@
 import { ref, computed, watch } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import VueApexCharts from 'vue3-apexcharts';
 
 const props = defineProps({
@@ -610,6 +633,28 @@ const applyFilter = () => {
         preserveState: true,
         preserveScroll: true
     });
+};
+
+const selectedAreaName = computed(() => {
+    if (!form.area_id) return '';
+    const found = (props.areas || []).find(a => String(a.id) === String(form.area_id));
+    return found ? found.name : '';
+});
+
+const drawerFiltersCount = computed(() => {
+    let count = 0;
+    if (form.area_id) count++;
+    const now = new Date();
+    if (Number(form.month) !== (now.getMonth() + 1) || Number(form.year) !== now.getFullYear()) count++;
+    return count;
+});
+
+const resetReportFilter = () => {
+    const now = new Date();
+    form.area_id = '';
+    form.month = now.getMonth() + 1;
+    form.year = now.getFullYear();
+    applyFilter();
 };
 
 const formatRupiah = (number) => {

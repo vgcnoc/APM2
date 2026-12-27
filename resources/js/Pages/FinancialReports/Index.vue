@@ -1,9 +1,9 @@
 <template>
     <AppLayout title="Laporan Keuangan Keseluruhan" subtitle="Master Dashboard Keuangan">
-        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-5 sm:space-y-6 pb-8">
+        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-4 pb-8">
             
             <!-- Filter Bulan & Tahun -->
-            <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-4 bg-white p-4 rounded-3xl shadow-sm border border-gray-100 min-w-0">
+            <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-white p-3 sm:p-3.5 rounded-2xl shadow-sm border border-gray-100 min-w-0">
                 <div class="flex items-center gap-3 min-w-0">
                     <div class="p-2.5 bg-blue-50 text-blue-600 rounded-xl shrink-0">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
@@ -41,7 +41,7 @@
             </div>
 
             <!-- Grand Summary Cards -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div class="ws-kpi-compact grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
                 <!-- Omzet -->
                 <div class="bg-gradient-to-br from-indigo-500 to-purple-600 rounded-3xl p-5 min-w-0 text-white shadow-lg relative overflow-hidden group">
                     <div class="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white opacity-10 rounded-full blur-xl group-hover:scale-150 transition-transform duration-700"></div>
@@ -198,169 +198,171 @@
                     </div>
                 </div>
 
-                <!-- FILTER LENGKAP TOOLBAR -->
-                <div class="p-4 sm:p-5 border-b border-gray-100 bg-white space-y-4">
-                    <!-- Filter Controls Grid -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 items-end">
-                        
-                        <!-- Search Box -->
-                        <div>
-                            <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
-                                Pencarian Transaksi
-                            </label>
-                            <div class="relative">
+                <!-- FILTER LENGKAP TOOLBAR (COLLAPSIBLE) -->
+                <div class="p-3.5 sm:p-4 border-b border-gray-100 bg-white space-y-3">
+                    <CollapsibleFilterPanel
+                        title="Filter Mutasi, Kategori, Area & Tanggal"
+                        :active-count="ledgerDrawerFiltersCount"
+                        :default-open="false"
+                        container-class="border-gray-100 shadow-none bg-gray-50/40"
+                        @reset="resetLedgerFilter"
+                    >
+                        <template #toolbar>
+                            <div class="relative w-full">
                                 <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                                 </span>
-                                <input 
-                                    type="text" 
-                                    v-model="ledgerFilter.search" 
+                                <input
+                                    type="text"
+                                    v-model="ledgerFilter.search"
                                     @keyup.enter="applyLedgerFilter(true)"
-                                    placeholder="Keterangan, nama, admin..." 
-                                    class="w-full pl-9 pr-8 py-2 text-xs sm:text-sm border-gray-200 bg-gray-50 focus:bg-white rounded-xl focus:ring-blue-500 focus:border-blue-500 font-medium placeholder-gray-400"
+                                    placeholder="Cari keterangan, nama, admin..."
+                                    class="w-full pl-9 pr-8 py-2 text-xs sm:text-sm border-gray-200 bg-white rounded-xl focus:ring-blue-500 focus:border-blue-500 font-medium placeholder-gray-400"
                                 />
-                                <button 
-                                    v-if="ledgerFilter.search" 
-                                    @click="ledgerFilter.search = ''; applyLedgerFilter(true)" 
-                                    type="button" 
+                                <button
+                                    v-if="ledgerFilter.search"
+                                    @click="ledgerFilter.search = ''; applyLedgerFilter(true)"
+                                    type="button"
                                     class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-gray-400 hover:text-gray-600"
                                 >
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                                 </button>
                             </div>
-                        </div>
+                        </template>
 
-                        <!-- Tipe Mutasi -->
-                        <div>
-                            <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
-                                Tipe Mutasi
-                            </label>
-                            <select 
-                                v-model="ledgerFilter.type" 
+                        <template #actions>
+                            <select
+                                v-model="ledgerFilter.per_page"
                                 @change="applyLedgerFilter(true)"
-                                class="w-full py-2 px-3 text-xs sm:text-sm border-gray-200 bg-gray-50 focus:bg-white rounded-xl focus:ring-blue-500 focus:border-blue-500 font-medium"
+                                class="py-1.5 px-2.5 text-xs border-gray-200 bg-white rounded-xl focus:ring-blue-500 focus:border-blue-500 font-bold cursor-pointer"
+                                title="Jumlah baris per halaman"
                             >
-                                <option value="all">Semua Tipe Mutasi</option>
-                                <option value="income">🟢 Pemasukan Kas (+)</option>
-                                <option value="expense">🔴 Pengeluaran Kas (-)</option>
+                                <option :value="10">10 / hal</option>
+                                <option :value="25">25 / hal</option>
+                                <option :value="50">50 / hal</option>
+                                <option :value="100">100 / hal</option>
                             </select>
-                        </div>
 
-                        <!-- Kategori -->
-                        <div>
-                            <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
-                                Kategori
-                            </label>
-                            <select 
-                                v-model="ledgerFilter.category" 
-                                @change="applyLedgerFilter(true)"
-                                class="w-full py-2 px-3 text-xs sm:text-sm border-gray-200 bg-gray-50 focus:bg-white rounded-xl focus:ring-blue-500 focus:border-blue-500 font-medium"
+                            <button
+                                @click="printReport"
+                                type="button"
+                                class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1 shadow-2xs whitespace-nowrap"
+                                title="Cetak Laporan Buku Kas Sesuai Filter Saat Ini"
                             >
-                                <option value="all">Semua Kategori</option>
-                                <optgroup label="Sumber Pemasukan">
-                                    <option value="customer">👤 Pelanggan Reguler</option>
-                                    <option value="reseller">🏷️ Reseller Voucher</option>
-                                    <option value="voucher_system">🎫 Voucher System / Hotspot</option>
-                                    <option value="manual_income">💰 Pemasukan Kas Lainnya (Semua)</option>
-                                    <option v-for="cat in income_categories" :key="'inc_'+cat.id" :value="cat.id">
-                                        {{ cat.code ? '[' + cat.code + '] ' : '' }}{{ cat.name }}
-                                    </option>
-                                </optgroup>
-                                <optgroup label="Kategori Pengeluaran">
-                                    <option value="material">📦 Belanja Material (Order Toko)</option>
-                                    <option v-for="cat in expense_categories" :key="cat.id" :value="cat.id">
-                                        {{ cat.code ? '[' + cat.code + '] ' : '' }}{{ cat.name }}
-                                    </option>
-                                </optgroup>
-                            </select>
-                        </div>
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                                <span>Cetak</span>
+                            </button>
+                        </template>
 
-                        <!-- Area / Wilayah -->
-                        <div>
-                            <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
-                                Area / Wilayah
-                            </label>
-                            <select 
-                                v-model="ledgerFilter.area" 
-                                @change="applyLedgerFilter(true)"
-                                class="w-full py-2 px-3 text-xs sm:text-sm border-gray-200 bg-gray-50 focus:bg-white rounded-xl focus:ring-blue-500 focus:border-blue-500 font-medium"
-                            >
-                                <option value="all">Semua Wilayah</option>
-                                <option v-for="a in areas" :key="a.id" :value="a.id">
-                                    {{ a.name }}
-                                </option>
-                            </select>
-                        </div>
+                        <template #filters>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+                                <!-- Tipe Mutasi -->
+                                <div>
+                                    <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
+                                        Tipe Mutasi
+                                    </label>
+                                    <select
+                                        v-model="ledgerFilter.type"
+                                        @change="applyLedgerFilter(true)"
+                                        class="w-full py-2 px-3 text-xs sm:text-sm border-gray-200 bg-gray-50 focus:bg-white rounded-xl focus:ring-blue-500 focus:border-blue-500 font-medium"
+                                    >
+                                        <option value="all">Semua Tipe Mutasi</option>
+                                        <option value="income">🟢 Pemasukan Kas (+)</option>
+                                        <option value="expense">🔴 Pengeluaran Kas (-)</option>
+                                    </select>
+                                </div>
 
-                        <!-- Rentang Tanggal -->
-                        <div>
-                            <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
-                                Tanggal Spesifik
-                            </label>
-                            <div class="grid grid-cols-2 gap-1.5">
-                                <input 
-                                    type="date" 
-                                    v-model="ledgerFilter.date_from" 
-                                    title="Dari Tanggal"
-                                    class="w-full p-1.5 text-[11px] border-gray-200 bg-gray-50 focus:bg-white rounded-xl focus:ring-blue-500 focus:border-blue-500 font-medium"
-                                />
-                                <input 
-                                    type="date" 
-                                    v-model="ledgerFilter.date_to" 
-                                    title="Sampai Tanggal"
-                                    class="w-full p-1.5 text-[11px] border-gray-200 bg-gray-50 focus:bg-white rounded-xl focus:ring-blue-500 focus:border-blue-500 font-medium"
-                                />
+                                <!-- Kategori -->
+                                <div>
+                                    <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
+                                        Kategori
+                                    </label>
+                                    <select
+                                        v-model="ledgerFilter.category"
+                                        @change="applyLedgerFilter(true)"
+                                        class="w-full py-2 px-3 text-xs sm:text-sm border-gray-200 bg-gray-50 focus:bg-white rounded-xl focus:ring-blue-500 focus:border-blue-500 font-medium"
+                                    >
+                                        <option value="all">Semua Kategori</option>
+                                        <optgroup label="Sumber Pemasukan">
+                                            <option value="customer">👤 Pelanggan Reguler</option>
+                                            <option value="reseller">🏷️ Reseller Voucher</option>
+                                            <option value="voucher_system">🎫 Voucher System / Hotspot</option>
+                                            <option value="manual_income">💰 Pemasukan Kas Lainnya (Semua)</option>
+                                            <option v-for="cat in income_categories" :key="'inc_'+cat.id" :value="cat.id">
+                                                {{ cat.code ? '[' + cat.code + '] ' : '' }}{{ cat.name }}
+                                            </option>
+                                        </optgroup>
+                                        <optgroup label="Kategori Pengeluaran">
+                                            <option value="material">📦 Belanja Material (Order Toko)</option>
+                                            <option v-for="cat in expense_categories" :key="cat.id" :value="cat.id">
+                                                {{ cat.code ? '[' + cat.code + '] ' : '' }}{{ cat.name }}
+                                            </option>
+                                        </optgroup>
+                                    </select>
+                                </div>
+
+                                <!-- Area / Wilayah -->
+                                <div>
+                                    <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
+                                        Area / Wilayah
+                                    </label>
+                                    <select
+                                        v-model="ledgerFilter.area"
+                                        @change="applyLedgerFilter(true)"
+                                        class="w-full py-2 px-3 text-xs sm:text-sm border-gray-200 bg-gray-50 focus:bg-white rounded-xl focus:ring-blue-500 focus:border-blue-500 font-medium"
+                                    >
+                                        <option value="all">Semua Wilayah</option>
+                                        <option v-for="a in areas" :key="a.id" :value="a.id">
+                                            {{ a.name }}
+                                        </option>
+                                    </select>
+                                </div>
+
+                                <!-- Rentang Tanggal -->
+                                <div>
+                                    <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
+                                        Tanggal Spesifik
+                                    </label>
+                                    <div class="grid grid-cols-2 gap-1.5">
+                                        <input
+                                            type="date"
+                                            v-model="ledgerFilter.date_from"
+                                            title="Dari Tanggal"
+                                            class="w-full p-1.5 text-[11px] border-gray-200 bg-gray-50 focus:bg-white rounded-xl focus:ring-blue-500 focus:border-blue-500 font-medium"
+                                        />
+                                        <input
+                                            type="date"
+                                            v-model="ledgerFilter.date_to"
+                                            title="Sampai Tanggal"
+                                            class="w-full p-1.5 text-[11px] border-gray-200 bg-gray-50 focus:bg-white rounded-xl focus:ring-blue-500 focus:border-blue-500 font-medium"
+                                        />
+                                    </div>
+                                </div>
+
+                                <!-- Terapkan & Reset -->
+                                <div class="flex items-center gap-1.5">
+                                    <button
+                                        @click="applyLedgerFilter(true)"
+                                        type="button"
+                                        class="flex-1 bg-slate-900 hover:bg-slate-800 text-white py-2 px-3 rounded-xl text-xs font-bold transition shadow-xs flex items-center justify-center gap-1 cursor-pointer"
+                                        title="Terapkan Filter"
+                                    >
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                        <span>Terapkan</span>
+                                    </button>
+                                    <button
+                                        v-if="hasActiveFilters"
+                                        @click="resetLedgerFilter"
+                                        type="button"
+                                        class="bg-gray-100 hover:bg-gray-200 text-gray-600 p-2 rounded-xl text-xs transition cursor-pointer"
+                                        title="Reset Semua Filter"
+                                    >
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                                    </button>
+                                </div>
                             </div>
-                        </div>
-
-                        <!-- Baris Per Halaman & Tombol Aksi -->
-                        <div class="flex items-center gap-1.5">
-                            <div class="w-24 shrink-0">
-                                <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
-                                    Paginasi
-                                </label>
-                                <select 
-                                    v-model="ledgerFilter.per_page" 
-                                    @change="applyLedgerFilter(true)"
-                                    class="w-full py-2 px-2 text-xs border-gray-200 bg-gray-50 focus:bg-white rounded-xl focus:ring-blue-500 focus:border-blue-500 font-bold"
-                                >
-                                    <option :value="10">10 / hal</option>
-                                    <option :value="25">25 / hal</option>
-                                    <option :value="50">50 / hal</option>
-                                    <option :value="100">100 / hal</option>
-                                </select>
-                            </div>
-                            <div class="flex-1 flex items-center gap-1 pt-4">
-                                <button 
-                                    @click="applyLedgerFilter(true)" 
-                                    type="button"
-                                    class="flex-1 bg-slate-900 hover:bg-slate-800 text-white py-2 px-2 rounded-xl text-xs font-bold transition shadow-xs flex items-center justify-center gap-1 cursor-pointer"
-                                    title="Terapkan Filter"
-                                >
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                                    <span>Terapkan</span>
-                                </button>
-                                <button 
-                                    @click="printReport" 
-                                    type="button" 
-                                    class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 p-2 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1 shadow-2xs"
-                                    title="Cetak Laporan Buku Kas Sesuai Filter Saat Ini"
-                                >
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-                                    <span class="hidden xl:inline">Cetak</span>
-                                </button>
-                                <button 
-                                    @click="resetLedgerFilter" 
-                                    type="button" 
-                                    class="bg-gray-100 hover:bg-gray-200 text-gray-600 p-2 rounded-xl text-xs transition cursor-pointer"
-                                    title="Reset Semua Filter"
-                                >
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                                </button>
-                            </div>
-                        </div>
-
-                    </div>
+                        </template>
+                    </CollapsibleFilterPanel>
 
                     <!-- Active Filter Chips & Intelligent Subtotals -->
                     <div class="pt-2 border-t border-gray-100 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
@@ -1095,6 +1097,7 @@
 import { ref, computed } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import VueApexCharts from 'vue3-apexcharts';
 import Swal from 'sweetalert2';
 
@@ -1192,6 +1195,15 @@ const hasActiveFilters = computed(() => {
         ledgerFilter.value.date_to ||
         Number(ledgerFilter.value.per_page) !== 10
     );
+});
+
+const ledgerDrawerFiltersCount = computed(() => {
+    let count = 0;
+    if (ledgerFilter.value.type && ledgerFilter.value.type !== 'all') count++;
+    if (ledgerFilter.value.category && ledgerFilter.value.category !== 'all') count++;
+    if (ledgerFilter.value.area && ledgerFilter.value.area !== 'all') count++;
+    if (ledgerFilter.value.date_from || ledgerFilter.value.date_to) count++;
+    return count;
 });
 
 const getCategoryLabel = (val) => {

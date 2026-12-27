@@ -1,7 +1,7 @@
 <template>
     <AppLayout title="Invoice Pelanggan" subtitle="Kelola tagihan pelanggan dan status pembayarannya">
         <!-- Summary Cards (Tegas & Modern) -->
-        <div v-if="$can('invoices_card_summary')" v-can="'invoices_card_summary'" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4 mb-5">
+        <div v-if="$can('invoices_card_summary')" v-can="'invoices_card_summary'" class="ws-kpi-compact grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-4">
             <!-- Card 1: Total Belum Lunas -->
             <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 min-w-0 gap-3 border border-slate-200/90 dark:border-slate-800 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all flex items-center justify-between">
                 <div class="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-slate-700 to-slate-900"></div>
@@ -176,6 +176,8 @@
             searchRoute="/invoices"
             :filters="filters"
             :rowClass="getInvoiceRowClass"
+            :collapsibleFilters="true"
+            :activeFiltersCount="activeFiltersCount"
         >
             <template #filters>
                 <div class="flex flex-wrap items-center gap-2.5 w-full">

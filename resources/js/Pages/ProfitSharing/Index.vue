@@ -1,6 +1,6 @@
 <template>
     <AppLayout title="Bagi Hasil & Kemitraan" subtitle="Sistem manajemen profit sharing, investor jaringan, dan bagi hasil mitra ISP">
-        <div class="max-w-[1600px] w-full mx-auto space-y-6 font-sans">
+        <div class="max-w-[1600px] w-full mx-auto space-y-4 font-sans">
             <!-- Flash notification -->
             <div v-if="$page.props.flash?.success" class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-5 py-4 rounded-2xl text-xs font-bold flex items-center gap-3 shadow-xs animate-fade-in-up">
                 <span class="text-lg">✅</span>
@@ -12,36 +12,36 @@
             </div>
 
             <!-- Header Banner -->
-            <div class="rounded-3xl p-6 sm:p-8 bg-gradient-to-br from-slate-900 via-indigo-950 to-blue-950 text-white border border-slate-800 shadow-xl relative overflow-hidden">
+            <div class="ws-hero-compact rounded-2xl bg-gradient-to-br from-slate-900 via-indigo-950 to-blue-950 text-white border border-slate-800 shadow-lg relative overflow-hidden">
                 <div class="absolute -right-10 -bottom-10 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
                 
-                <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                    <div class="space-y-2">
-                        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
+                <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div class="space-y-1">
+                        <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
                             <span>🤝</span>
                             <span>SISTEM PROFIT SHARING & REVENUE SHARING</span>
                         </div>
-                        <h2 class="text-2xl sm:text-3xl font-black tracking-tight text-white">
+                        <h2 class="text-xl sm:text-2xl font-black tracking-tight text-white">
                             Kerjasama & Bagi Hasil Mitra
                         </h2>
-                        <p class="text-xs sm:text-sm text-indigo-200 max-w-2xl leading-relaxed">
-                            Otomatisasi pembagian hasil omset pelanggan antara ISP dan Mitra Jaringan (Investor Area, Reseller, Tokoh Wilayah). Transparan, presisi, dan siap cetak.
+                        <p class="text-xs text-indigo-200 max-w-2xl leading-relaxed">
+                            Otomatisasi pembagian hasil omset pelanggan antara ISP dan Mitra Jaringan (Investor Area, Reseller, Tokoh Wilayah).
                         </p>
                     </div>
 
                     <!-- Action Buttons -->
-                    <div class="flex flex-wrap items-center gap-2.5">
+                    <div class="flex flex-wrap items-center gap-2">
                         <button 
                             type="button" 
                             @click="openPartnershipModal()" 
-                            class="px-5 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md shadow-indigo-900/40 transition-all active:scale-95 flex items-center gap-2">
+                            class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md shadow-indigo-900/40 transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer">
                             <span>➕</span>
                             <span>Hubungkan Kemitraan</span>
                         </button>
                         <button 
                             type="button" 
                             @click="openSchemeModal()" 
-                            class="px-5 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-bold transition-all active:scale-95 flex items-center gap-2">
+                            class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-bold transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer">
                             <span>📋</span>
                             <span>Tambah Skema</span>
                         </button>
@@ -49,7 +49,7 @@
                 </div>
 
                 <!-- KPI Metric Cards -->
-                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-8 pt-6 border-t border-white/10">
+                <div class="ws-kpi-compact grid grid-cols-2 lg:grid-cols-4 gap-3 mt-4 pt-4 border-t border-white/10">
                     <div class="p-4 rounded-2xl bg-white/5 border border-white/10">
                         <p class="text-[10px] font-bold text-indigo-300 uppercase tracking-wider">Total Omset Kemitraan</p>
                         <p class="text-xl sm:text-2xl font-black text-white font-mono mt-1">{{ formatCurrency(summary.total_gross_revenue) }}</p>
@@ -76,81 +76,89 @@
                 </div>
             </div>
 
-            <!-- Tab Navigation & Period Selector Bar -->
-            <div class="bg-white dark:bg-gray-800 rounded-3xl p-4 border border-gray-100 dark:border-gray-700 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <!-- Tabs -->
-                <div class="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 scrollbar-none">
-                    <button 
-                        type="button" 
-                        @click="activeTab = 'live'" 
-                        class="px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer"
-                        :class="activeTab === 'live' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
-                        <span>📊</span>
-                        <span>Rekap Bulanan (Live)</span>
-                        <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20 text-white font-mono font-normal">{{ live_calculations.length }}</span>
-                    </button>
+            <!-- Tab Navigation & Collapsible Period Selector -->
+            <CollapsibleFilterPanel
+                :title="`Periode: ${monthNames[selectedMonth - 1]} ${selectedYear}`"
+                :active-count="periodFilterCount"
+                :default-open="false"
+                :show-reset="false"
+            >
+                <template #toolbar>
+                    <div class="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 scrollbar-none w-full">
+                        <button 
+                            type="button" 
+                            @click="activeTab = 'live'" 
+                            class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer"
+                            :class="activeTab === 'live' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
+                            <span>📊</span>
+                            <span>Rekap Bulanan (Live)</span>
+                            <span class="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-normal" :class="activeTab === 'live' ? 'bg-white/20 text-white' : 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200'">{{ live_calculations.length }}</span>
+                        </button>
 
-                    <button 
-                        type="button" 
-                        @click="activeTab = 'calculator'" 
-                        class="px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer"
-                        :class="activeTab === 'calculator' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
-                        <span>⚡</span>
-                        <span>Kalkulator Cepat</span>
-                    </button>
+                        <button 
+                            type="button" 
+                            @click="activeTab = 'calculator'" 
+                            class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer"
+                            :class="activeTab === 'calculator' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
+                            <span>⚡</span>
+                            <span>Kalkulator Cepat</span>
+                        </button>
 
-                    <button 
-                        type="button" 
-                        @click="activeTab = 'schemes'" 
-                        class="px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer"
-                        :class="activeTab === 'schemes' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
-                        <span>📋</span>
-                        <span>Master Skema ({{ schemes.length }})</span>
-                    </button>
+                        <button 
+                            type="button" 
+                            @click="activeTab = 'schemes'" 
+                            class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer"
+                            :class="activeTab === 'schemes' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
+                            <span>📋</span>
+                            <span>Master Skema ({{ schemes.length }})</span>
+                        </button>
 
-                    <button 
-                        type="button" 
-                        @click="activeTab = 'partnerships'" 
-                        class="px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer"
-                        :class="activeTab === 'partnerships' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
-                        <span>🤝</span>
-                        <span>Daftar Kemitraan ({{ partnerships.length }})</span>
-                    </button>
+                        <button 
+                            type="button" 
+                            @click="activeTab = 'partnerships'" 
+                            class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer"
+                            :class="activeTab === 'partnerships' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
+                            <span>🤝</span>
+                            <span>Daftar Kemitraan ({{ partnerships.length }})</span>
+                        </button>
 
-                    <button 
-                        type="button" 
-                        @click="activeTab = 'settlements'" 
-                        class="px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer"
-                        :class="activeTab === 'settlements' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-100' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
-                        <span>📜</span>
-                        <span>Riwayat Payout</span>
-                    </button>
-                </div>
+                        <button 
+                            type="button" 
+                            @click="activeTab = 'settlements'" 
+                            class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer"
+                            :class="activeTab === 'settlements' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
+                            <span>📜</span>
+                            <span>Riwayat Payout</span>
+                        </button>
+                    </div>
+                </template>
 
-                <!-- Period Selector -->
-                <div class="flex items-center gap-2 shrink-0">
-                    <select 
-                        v-model="selectedMonth" 
-                        @change="changePeriod" 
-                        class="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-xs font-bold text-gray-800 dark:text-gray-200 focus:ring-indigo-500">
-                        <option v-for="(mName, mIdx) in monthNames" :key="mIdx" :value="mIdx + 1">{{ mName }}</option>
-                    </select>
+                <template #filters>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs font-bold text-gray-500 uppercase tracking-wider mr-1">Periode Rekap:</span>
+                        <select 
+                            v-model="selectedMonth" 
+                            @change="changePeriod" 
+                            class="px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-xs font-bold text-gray-800 dark:text-gray-200 focus:ring-indigo-500 cursor-pointer">
+                            <option v-for="(mName, mIdx) in monthNames" :key="mIdx" :value="mIdx + 1">{{ mName }}</option>
+                        </select>
 
-                    <select 
-                        v-model="selectedYear" 
-                        @change="changePeriod" 
-                        class="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-xs font-bold text-gray-800 dark:text-gray-200 focus:ring-indigo-500">
-                        <option v-for="y in yearOptions" :key="y" :value="y">{{ y }}</option>
-                    </select>
+                        <select 
+                            v-model="selectedYear" 
+                            @change="changePeriod" 
+                            class="px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-xs font-bold text-gray-800 dark:text-gray-200 focus:ring-indigo-500 cursor-pointer">
+                            <option v-for="y in yearOptions" :key="y" :value="y">{{ y }}</option>
+                        </select>
 
-                    <button 
-                        type="button" 
-                        @click="setThisMonth" 
-                        class="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700 text-xs font-bold text-gray-700 dark:text-gray-300 transition-colors">
-                        Bulan Ini
-                    </button>
-                </div>
-            </div>
+                        <button 
+                            type="button" 
+                            @click="setThisMonth" 
+                            class="px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700 text-xs font-bold text-gray-700 dark:text-gray-300 transition-colors cursor-pointer">
+                            Bulan Ini
+                        </button>
+                    </div>
+                </template>
+            </CollapsibleFilterPanel>
 
             <!-- TAB 1: REKAP BULANAN LIVE -->
             <div v-if="activeTab === 'live'" class="space-y-4">
@@ -816,6 +824,7 @@ import { ref, computed } from 'vue';
 import { router } from '@inertiajs/vue3';
 import axios from 'axios';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 
 const props = defineProps({
     period: { type: Object, default: () => ({ month: 11, year: 2026, label: '' }) },
@@ -833,6 +842,11 @@ const props = defineProps({
 const activeTab = ref('live');
 const selectedMonth = ref(props.period.month);
 const selectedYear = ref(props.period.year);
+
+const periodFilterCount = computed(() => {
+    const now = new Date();
+    return (Number(selectedMonth.value) !== (now.getMonth() + 1) || Number(selectedYear.value) !== now.getFullYear()) ? 1 : 0;
+});
 
 const monthNames = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
