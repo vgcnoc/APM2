@@ -766,15 +766,6 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/project-invoices/{id}/receipt', [\App\Http\Controllers\ProjectInvoiceController::class, 'printReceipt'])->name('project-invoices.receipt');
     });
     
-    // ── Pantauan Pelanggan (Menunggak, Janji Bayar, Stop Sementara) ──────
-    Route::middleware(['company_module:customers|billing', 'permission:menu_monitoring_pelanggan|menu_customers_all'])->group(function () {
-        Route::get('/monitoring-pelanggan', [\App\Http\Controllers\CustomerMonitoringController::class, 'index'])->name('monitoring-pelanggan.index');
-        Route::post('/monitoring-pelanggan/{customer}/unsuspend', [\App\Http\Controllers\CustomerMonitoringController::class, 'unsuspend'])->name('monitoring-pelanggan.unsuspend');
-        Route::post('/monitoring-pelanggan/{customer}/suspend', [\App\Http\Controllers\CustomerMonitoringController::class, 'suspend'])->name('monitoring-pelanggan.suspend');
-        Route::post('/monitoring-pelanggan/{invoice}/set-promise', [\App\Http\Controllers\CustomerMonitoringController::class, 'setPromise'])->name('monitoring-pelanggan.set-promise');
-        Route::get('/monitoring-pelanggan/{invoice}/print-promise', [\App\Http\Controllers\CustomerMonitoringController::class, 'printPromise'])->name('monitoring-pelanggan.print-promise');
-    });
-
     // ── Monitoring Belum Bayar Per Area / Wilayah & Rekapitulasi All Area ──────
     Route::middleware(['company_module:customers|billing', 'permission:menu_monitoring_area'])->group(function () {
         Route::get('/monitoring-area', [\App\Http\Controllers\AreaMonitoringController::class, 'index'])->name('monitoring-area.index');

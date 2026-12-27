@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\CustomerAreaController;
 use App\Http\Controllers\CustomerBillingController;
-use App\Http\Controllers\CustomerMonitoringController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\ResellerClientController;
 use App\Models\Area;
@@ -182,13 +181,6 @@ class StopSementaraBillingTest extends TestCase
         $this->assertSame('2026-12-18', $row['customer']['suspend_start']);
         $this->assertSame('2027-01-18', $row['customer']['suspend_end']);
         $this->assertTrue($row['customer']['is_on_active_cuti']);
-
-        // 5. CustomerMonitoring tidak menghitung pelanggan Cuti ke dalam terisolir tunggakan
-        $monReq = Request::create('/monitoring/customers', 'GET', ['tab' => 'stop_sementara']);
-        $monReq->setUserResolver(fn () => $this->admin);
-        $monProps = $this->extractInertiaProps(app(CustomerMonitoringController::class)->index($monReq));
-        $this->assertSame(0, $monProps['stats']['stop_karena_tunggakan_count']);
-        $this->assertSame(1, $monProps['stats']['stop_sementara_cuti_count']);
     }
 
     public function test_during_active_cuti_no_payments_are_accepted_and_no_new_invoices_are_generated(): void

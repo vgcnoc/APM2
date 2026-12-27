@@ -238,9 +238,7 @@ class MitraRoleDefaultsService
             return $company->hasModule('customers');
         }
         if (
-            $permName === 'menu_monitoring_pelanggan'
-            || str_starts_with($permName, 'monitoring_pelanggan_')
-            || $permName === 'menu_monitoring_area'
+            $permName === 'menu_monitoring_area'
             || str_starts_with($permName, 'monitoring_area_')
         ) {
             return $company->hasModule('customers') || $company->hasModule('billing');

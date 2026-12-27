@@ -26,7 +26,7 @@ class AreaMonitoringController extends Controller
 
         // Scoping hak akses area jika user dibatasi
         $user = auth()->user();
-        $isAreaRestricted = $user && !$user->hasRole(['admin', 'super admin']) && !$user->can('monitoring_area_view_all') && !$user->can('monitoring_pelanggan_view_all');
+        $isAreaRestricted = $user && !$user->hasRole(['admin', 'super admin']) && !$user->can('monitoring_area_view_all');
         $userAreaIds = $isAreaRestricted ? $user->getAccessibleAreaIds() : [];
 
         $areasQuery = Area::orderBy('name');

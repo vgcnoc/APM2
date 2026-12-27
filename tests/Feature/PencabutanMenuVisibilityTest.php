@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Http\Controllers\AreaMonitoringController;
 use App\Http\Controllers\CustomerBillingController;
 use App\Http\Controllers\CustomerController;
-use App\Http\Controllers\CustomerMonitoringController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\NetworkMapController;
 use App\Http\Controllers\NetworkRadarController;
@@ -317,20 +316,6 @@ class PencabutanMenuVisibilityTest extends TestCase
         $stopIds = collect($stopData['items'] ?? [])->pluck('customer_id')->all();
         $this->assertContains($this->terminatedCust->id, $stopIds);
         $this->assertContains($this->openCbpCust->id, $stopIds);
-
-        // CustomerMonitoringController menunggak & terisolir
-        $custMonCtrl = app(CustomerMonitoringController::class);
-        foreach (['menunggak', 'terisolir', 'janji_bayar'] as $tab) {
-            $req = Request::create('/monitoring/customers', 'GET', ['tab' => $tab]);
-            $req->setUserResolver(fn () => $this->admin);
-            $props = $this->extractInertiaProps($custMonCtrl->index($req));
-            $rowIds = collect($props['items']['data'] ?? [])->map(fn ($r) => is_numeric($r['customer_id'] ?? null) ? (int) $r['customer_id'] : (int) $r['id'])->all();
-            $this->assertContains($this->activeCust->id, $rowIds, "Missing active customer in {$tab}");
-            $this->assertNotContains($this->terminatedCust->id, $rowIds, "Terminated leaked in {$tab}");
-            $this->assertNotContains($this->openCbpCust->id, $rowIds, "Open CBP leaked in {$tab}");
-            $this->assertSame(1, $props['stats']['total_menunggak_count']);
-            $this->assertSame(1, $props['stats']['terisolir_count']);
-        }
     }
 
     public function test_billing_field_biller_search_radar_map_whatsapp_and_generate_invoices_exclude_pencabutan(): void

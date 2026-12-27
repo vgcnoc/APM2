@@ -751,31 +751,6 @@ class DataScopeService
     }
 
     /**
-     * Terapkan filter scope pada query Pantauan Pelanggan (Menunggak & Janji Bayar)
-     */
-    public static function applyCustomerMonitoringScope(Builder $query, ?User $user = null): Builder
-    {
-        $user = $user ?? auth()->user();
-        if (!$user) {
-            return $query;
-        }
-
-        $level = self::getScopeLevel($user, 'monitoring_pelanggan');
-
-        if ($level === 'all') {
-            return $query;
-        }
-
-        if ($level === 'area') {
-            $accessibleAreas = $user->getAccessibleAreaIds();
-            return $query->whereIn('area_id', $accessibleAreas);
-        }
-
-        // Level: 'own' (Hanya pelanggan binaan sales bersangkutan)
-        return $query->where('sales_id', $user->id);
-    }
-
-    /**
      * Terapkan filter scope pada query Penagihan Lapangan & Setoran
      */
     public static function applyCustomerBillingScope(Builder $query, ?User $user = null): Builder

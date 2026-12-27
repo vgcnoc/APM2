@@ -1189,15 +1189,6 @@ const menuItems = [
     },
     {
         type: 'link',
-        href: '/monitoring-pelanggan',
-        icon: 'calendar',
-        label: 'Pantauan Pelanggan',
-        theme: 'blue',
-        active: (url) => (url || '').startsWith('/monitoring-pelanggan'),
-        permission: 'menu_monitoring_pelanggan',
-    },
-    {
-        type: 'link',
         href: '/monitoring-area',
         icon: 'presentation-chart-line',
         label: 'Monitoring Belum Bayar Area',
@@ -1627,7 +1618,6 @@ const isPathHiddenByMasking = (hrefOrPath) => {
         if (masked.includes('survey') && path.includes('/customers/survey')) return true;
         if (masked.includes('installed') && path.includes('/customers/installed')) return true;
         if (masked.includes('activation') && path.includes('/customers/activation')) return true;
-        if (masked.includes('monitoring_pelanggan') && path.includes('/monitoring-pelanggan')) return true;
         if (masked.includes('customers') && (path === '/customers' || path.startsWith('/customers?') || path.startsWith('/customers/paid') || path.startsWith('/customers/online') || path.startsWith('/customers/isolir'))) return true;
         if (masked.includes('invoices') && (path === '/invoices' || path.startsWith('/invoices?'))) return true;
         if (masked.includes('billing') && (path.includes('/customer-billing') || path.includes('/customer-settlements'))) return true;

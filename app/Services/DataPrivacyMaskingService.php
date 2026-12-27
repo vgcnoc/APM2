@@ -464,7 +464,6 @@ class DataPrivacyMaskingService
             '/customers/installed' => 'installed',
             '/customers/activation' => 'activation',
             '/customers' => 'customers',
-            '/monitoring-pelanggan' => 'monitoring_pelanggan',
             '/invoices' => 'invoices',
             '/customer-billing' => 'billing',
             '/customer-settlements' => 'billing',

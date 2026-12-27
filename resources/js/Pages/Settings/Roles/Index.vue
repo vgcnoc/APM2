@@ -852,7 +852,6 @@ const categoryMap = {
         'Pemasangan Baru (PSB) - 2. Survey',
         'Pemasangan Baru (PSB) - 3. Instalasi',
         'Pemasangan Baru (PSB) - 4. Aktivasi Layanan',
-        'Pantauan Pelanggan (Menunggak & Janji Bayar)',
     ],
     'billing': [
         'Billing & Invoice Pelanggan',

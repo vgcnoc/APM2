@@ -601,11 +601,10 @@ const moduleCategories = [
     },
     {
         key: 'customers',
-        title: 'Data Pelanggan & Pantauan',
+        title: 'Data Pelanggan',
         icon: '👥',
         modules: [
             { key: 'customers', label: 'Semua Pelanggan Aktif', badge: '/customers', desc: 'Batasi jumlah data pelanggan sesuai kalkulator omset.' },
-            { key: 'monitoring_pelanggan', label: 'Pantauan Pelanggan (Isolir & Tunggakan)', badge: '/monitoring-pelanggan', desc: 'Batasi data menunggak, janji bayar, dan isolir.' },
         ]
     },
     {
