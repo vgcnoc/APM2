@@ -4,6 +4,7 @@ import { Head, router, useForm, Link, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import Swal from 'sweetalert2';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import { resolveCompanyOrigin, buildCompanyPortalUrl } from '@/Utils/companyPortalUrl';
 
 const page = usePage();
@@ -905,7 +906,7 @@ onUnmounted(() => {
         title="Kemitraan Reseller & Master Biller" 
         subtitle="Kelola dompet saldo, distributor Master Biller, jaringan loket binaan, dan kredensial login"
     >
-        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-5 sm:space-y-6 pb-12">
+        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-4 pb-12">
             <!-- Header Section -->
             <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div class="min-w-0">
@@ -945,7 +946,7 @@ onUnmounted(() => {
             </div>
 
             <!-- 4 KPI Stats Cards -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
+            <div class="ws-kpi-compact grid grid-cols-2 xl:grid-cols-4 gap-3">
                 <!-- Total Mitra -->
                 <div class="bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-slate-700 p-4.5 min-w-0 shadow-xs">
                     <div class="flex items-center justify-between gap-2 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">
@@ -992,16 +993,20 @@ onUnmounted(() => {
                 </div>
             </div>
 
-            <!-- Filter & Search Bar -->
-            <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-xs border border-gray-100 dark:border-slate-700 p-3.5 sm:p-4 space-y-3">
-                <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 min-w-0">
+            <!-- Filter & Search Bar (Collapsible) -->
+            <CollapsibleFilterPanel
+                :active-count="(statusFilter !== 'all' ? 1 : 0) + (balanceFilter !== 'all' ? 1 : 0) + (areaFilter !== 'all' ? 1 : 0)"
+                :show-reset="isFilterActive"
+                @reset="resetAllFilters"
+            >
+                <template #toolbar>
                     <!-- Tier Filter Tabs -->
                     <div class="flex items-center p-1 bg-slate-100 dark:bg-slate-900/60 rounded-xl gap-1 overflow-x-auto max-w-full overscroll-x-contain">
                         <button 
                             type="button" 
                             @click="setTierFilter('all')" 
                             :class="tierFilter === 'all' ? 'bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs font-bold' : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 font-medium'"
-                            class="px-3.5 py-1.5 rounded-lg text-xs transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5"
+                            class="px-3 py-1.5 rounded-lg text-xs transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5"
                         >
                             <span>Semua Mitra</span>
                             <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="tierFilter === 'all' ? 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200' : 'bg-slate-200/60 dark:bg-slate-800 text-slate-600'">{{ stats.total || 0 }}</span>
@@ -1010,7 +1015,7 @@ onUnmounted(() => {
                             type="button" 
                             @click="setTierFilter('master')" 
                             :class="tierFilter === 'master' ? 'bg-amber-500 text-white shadow-xs font-bold' : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 font-medium'"
-                            class="px-3.5 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                            class="px-3 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                         >
                             <span>👑 Master Biller</span>
                             <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="tierFilter === 'master' ? 'bg-amber-600 text-white' : 'bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-gray-300'">{{ stats.master || 0 }}</span>
@@ -1019,7 +1024,7 @@ onUnmounted(() => {
                             type="button" 
                             @click="setTierFilter('regular')" 
                             :class="tierFilter === 'regular' ? 'bg-blue-600 text-white shadow-xs font-bold' : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 font-medium'"
-                            class="px-3.5 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                            class="px-3 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                         >
                             <span>🏪 Loket Biasa</span>
                             <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="tierFilter === 'regular' ? 'bg-blue-700 text-white' : 'bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-gray-300'">{{ stats.regular || 0 }}</span>
@@ -1027,74 +1032,64 @@ onUnmounted(() => {
                     </div>
 
                     <!-- Search Input -->
-                    <div class="relative w-full lg:w-72 xl:w-80 shrink-0">
+                    <div class="relative flex-1 min-w-[200px] lg:max-w-xs">
                         <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
                             <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                         </div>
                         <input 
                             v-model="search" 
                             type="text" 
-                            class="block w-full pl-9 pr-3 py-2 border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-xl focus:ring-amber-500 focus:border-amber-500 text-xs text-gray-900 dark:text-white placeholder-gray-400 transition-colors" 
-                            placeholder="Cari nama, konter/outlet, WA, kode referral..." 
+                            class="block w-full pl-9 pr-3 py-1.5 border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-xl focus:ring-amber-500 focus:border-amber-500 text-xs text-gray-900 dark:text-white placeholder-gray-400 transition-colors" 
+                            placeholder="Cari nama, konter/outlet, WA, referral..." 
                         />
                     </div>
-                </div>
+                </template>
 
-                <!-- Secondary Filter Bar (Status, Saldo, Area) -->
-                <div class="flex items-center gap-2.5 flex-wrap pt-2 border-t border-gray-100 dark:border-slate-700/60 text-xs">
-                    <!-- Status Filter -->
-                    <div class="flex items-center gap-1.5">
-                        <span class="text-gray-500 dark:text-gray-400 font-semibold text-[11px]">Status:</span>
-                        <select 
-                            v-model="statusFilter" 
-                            @change="applyFilter" 
-                            class="py-1 px-2.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-800 dark:text-gray-200 text-xs focus:ring-amber-500 focus:border-amber-500"
-                        >
-                            <option value="all">Semua Status</option>
-                            <option value="active">🟢 Aktif Saja</option>
-                            <option value="inactive">🔴 Nonaktif</option>
-                        </select>
+                <template #filters>
+                    <div class="flex items-center gap-3 flex-wrap text-xs">
+                        <!-- Status Filter -->
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-gray-500 dark:text-gray-400 font-semibold text-[11px]">Status:</span>
+                            <select 
+                                v-model="statusFilter" 
+                                @change="applyFilter" 
+                                class="py-1.5 px-2.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-800 dark:text-gray-200 text-xs focus:ring-amber-500 focus:border-amber-500"
+                            >
+                                <option value="all">Semua Status</option>
+                                <option value="active">🟢 Aktif Saja</option>
+                                <option value="inactive">🔴 Nonaktif</option>
+                            </select>
+                        </div>
+
+                        <!-- Saldo Filter -->
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-gray-500 dark:text-gray-400 font-semibold text-[11px]">Saldo:</span>
+                            <select 
+                                v-model="balanceFilter" 
+                                @change="applyFilter" 
+                                class="py-1.5 px-2.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-800 dark:text-gray-200 text-xs focus:ring-amber-500 focus:border-amber-500"
+                            >
+                                <option value="all">Semua Saldo</option>
+                                <option value="positive">💰 Memiliki Saldo (&gt; Rp 0)</option>
+                                <option value="zero">⚪ Saldo Nol (Rp 0)</option>
+                            </select>
+                        </div>
+
+                        <!-- Area Filter -->
+                        <div v-if="areas && areas.length > 0" class="flex items-center gap-1.5">
+                            <span class="text-gray-500 dark:text-gray-400 font-semibold text-[11px]">Area:</span>
+                            <select 
+                                v-model="areaFilter" 
+                                @change="applyFilter" 
+                                class="py-1.5 px-2.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-800 dark:text-gray-200 text-xs focus:ring-amber-500 focus:border-amber-500 max-w-[170px] truncate"
+                            >
+                                <option value="all">Semua Area</option>
+                                <option v-for="a in areas" :key="a.id" :value="a.id">{{ a.name }}</option>
+                            </select>
+                        </div>
                     </div>
-
-                    <!-- Saldo Filter -->
-                    <div class="flex items-center gap-1.5">
-                        <span class="text-gray-500 dark:text-gray-400 font-semibold text-[11px]">Saldo:</span>
-                        <select 
-                            v-model="balanceFilter" 
-                            @change="applyFilter" 
-                            class="py-1 px-2.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-800 dark:text-gray-200 text-xs focus:ring-amber-500 focus:border-amber-500"
-                        >
-                            <option value="all">Semua Saldo</option>
-                            <option value="positive">💰 Memiliki Saldo (> Rp 0)</option>
-                            <option value="zero">⚪ Saldo Nol (Rp 0)</option>
-                        </select>
-                    </div>
-
-                    <!-- Area Filter -->
-                    <div v-if="areas && areas.length > 0" class="flex items-center gap-1.5">
-                        <span class="text-gray-500 dark:text-gray-400 font-semibold text-[11px]">Area:</span>
-                        <select 
-                            v-model="areaFilter" 
-                            @change="applyFilter" 
-                            class="py-1 px-2.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-800 dark:text-gray-200 text-xs focus:ring-amber-500 focus:border-amber-500 max-w-[170px] truncate"
-                        >
-                            <option value="all">Semua Area</option>
-                            <option v-for="a in areas" :key="a.id" :value="a.id">{{ a.name }}</option>
-                        </select>
-                    </div>
-
-                    <!-- Reset Filter Button -->
-                    <button 
-                        v-if="isFilterActive" 
-                        type="button" 
-                        @click="resetAllFilters" 
-                        class="ml-auto inline-flex items-center gap-1 text-[11px] text-rose-600 dark:text-rose-400 hover:underline font-bold cursor-pointer"
-                    >
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                        <span>Reset Filter</span>
-                    </button>
-                </div>
-            </div>
+                </template>
+            </CollapsibleFilterPanel>
 
             <!-- Table of Resellers -->
             <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-xs border border-gray-100 dark:border-slate-700 overflow-hidden min-w-0">

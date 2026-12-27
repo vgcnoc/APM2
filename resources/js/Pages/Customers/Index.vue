@@ -1,7 +1,7 @@
 <template>
     <AppLayout :title="isolirOnly ? 'Pelanggan Isolir' : 'Data Pelanggan'" :subtitle="isolirOnly ? 'Daftar pelanggan yang layanannya sedang diisolir' : 'Kelola semua data pelanggan ISP'">
         <!-- STATS SECTION FOR ISOLIR -->
-        <div v-if="isolirOnly" v-can="'customers_card_summary'" class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+        <div v-if="isolirOnly" v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
             <!-- Total Pelanggan Isolir -->
             <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs hover:shadow-md transition-all duration-200 flex items-center justify-between gap-3">
                 <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-rose-500 to-red-500"></div>
@@ -74,7 +74,7 @@
         </div>
 
         <!-- STATS SECTION FOR ALL CUSTOMERS (EXECUTIVE KPI STRIP) -->
-        <div v-if="stats && !isolirOnly" v-can="'customers_card_summary'" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
+        <div v-if="stats && !isolirOnly" v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
             <!-- 1. Total Pelanggan -->
             <div 
                 @click="setQuickStatus('')" 
@@ -229,6 +229,8 @@
             searchPlaceholder="Cari nama, kode pelanggan, telepon, atau alamat..."
             :searchRoute="customerListRoute"
             :filters="activeFiltersPayload"
+            :collapsibleFilters="true"
+            :activeFiltersCount="activeFiltersCount"
             :emptyTitle="isolirOnly ? (hasActiveFilters ? 'Tidak Ada Pelanggan Isolir yang Cocok' : 'Tidak Ada Pelanggan Terisolir') : 'Tidak ada data ditemukan'"
             :emptySubtitle="isolirOnly ? (hasActiveFilters ? 'Coba ubah kriteria pencarian atau bersihkan filter di atas.' : 'Semua layanan pelanggan saat ini aktif dan berjalan normal.') : ''"
             selectable

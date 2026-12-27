@@ -35,7 +35,7 @@
             </div>
         </template>
 
-        <div class="space-y-5" :class="{ 'print:hidden': isPrintingDetail }">
+        <div class="space-y-4" :class="{ 'print:hidden': isPrintingDetail }">
             <!-- Header Khusus Cetak -->
             <div class="hidden print:block border-b-2 border-gray-800 pb-3 mb-4">
                 <div class="flex items-start justify-between">
@@ -53,7 +53,7 @@
             </div>
 
             <!-- 1. KPI Summary Cards -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 print:grid-cols-5">
+            <div class="ws-kpi-compact grid grid-cols-2 lg:grid-cols-5 gap-3 print:grid-cols-5">
                 <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-gray-200/80 dark:border-slate-800 shadow-xs">
                     <div class="flex items-center justify-between">
                         <span class="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400">Voucher Terjual</span>
@@ -150,157 +150,140 @@
                 </div>
             </div>
 
-            <!-- 2. Panel Filter -->
-            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-gray-200/80 dark:border-slate-800 shadow-xs p-4 space-y-3.5 print:hidden">
-                <!-- Baris 1: Quick Presets & Basis Tanggal -->
-                <div class="flex flex-wrap items-center justify-between gap-2.5">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        <button
-                            v-for="preset in periodPresets"
-                            :key="preset.key"
-                            type="button"
-                            @click="selectPreset(preset.key)"
-                            class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer"
-                            :class="form.period === preset.key && !customDateActive
-                                ? 'bg-indigo-600 text-white shadow-xs'
-                                : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-700'"
-                        >
-                            {{ preset.label }}
-                        </button>
+            <!-- 2. Panel Filter (Collapsible) -->
+            <CollapsibleFilterPanel
+                container-class="print:hidden"
+                :active-count="(form.area_id ? 1 : 0) + (form.profile_id ? 1 : 0) + (form.reseller_id ? 1 : 0) + (form.activity !== 'all' ? 1 : 0) + (customDateActive ? 1 : 0)"
+                :show-reset="true"
+                @reset="resetFilters"
+            >
+                <template #toolbar>
+                    <div class="relative flex-1 min-w-[200px]">
+                        <input
+                            v-model="form.search"
+                            type="text"
+                            @keyup.enter="applyFilters"
+                            placeholder="Cari nama reseller / no WA..."
+                            class="w-full pl-9 pr-3 py-2 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-white text-xs focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                        />
+                        <svg class="w-4 h-4 text-gray-400 absolute left-3 top-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                     </div>
-                    <div class="flex items-center gap-1.5 bg-gray-100 dark:bg-slate-800 p-1 rounded-xl">
-                        <button
-                            type="button"
-                            @click="setDateBasis('created')"
-                            class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer"
-                            :class="form.date_basis === 'created'
-                                ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-xs'
-                                : 'text-gray-500 dark:text-slate-400'"
-                        >
-                            Berdasarkan Tgl Generate
-                        </button>
-                        <button
-                            type="button"
-                            @click="setDateBasis('used')"
-                            class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer"
-                            :class="form.date_basis === 'used'
-                                ? 'bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-xs'
-                                : 'text-gray-500 dark:text-slate-400'"
-                        >
-                            Berdasarkan Tgl Terpakai
-                        </button>
-                    </div>
-                </div>
+                </template>
 
-                <!-- Baris 2: Filter Inputs -->
-                <form @submit.prevent="applyFilters" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                    <div>
-                        <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Dari Tanggal</label>
-                        <input
-                            v-model="form.start_date"
-                            type="date"
-                            @change="customDateActive = true"
-                            class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2"
-                        />
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Sampai Tanggal</label>
-                        <input
-                            v-model="form.end_date"
-                            type="date"
-                            @change="customDateActive = true"
-                            class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2"
-                        />
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Wilayah / Area</label>
-                        <select
-                            v-model="form.area_id"
-                            class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2"
-                        >
-                            <option value="">Semua Wilayah</option>
-                            <option v-for="a in areas" :key="a.id" :value="String(a.id)">{{ a.name }}</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Profil Paket</label>
-                        <select
-                            v-model="form.profile_id"
-                            class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2"
-                        >
-                            <option value="">Semua Profil</option>
-                            <option v-for="p in profiles" :key="p.id" :value="String(p.id)">
-                                {{ p.name }} (Rp {{ formatRupiah(p.price) }})
-                            </option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Reseller</label>
-                        <select
-                            v-model="form.reseller_id"
-                            class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2"
-                        >
-                            <option value="">Semua Reseller</option>
-                            <option v-for="r in resellerOptions" :key="r.id" :value="String(r.id)">
-                                {{ r.name }}
-                            </option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Aktivitas</label>
-                        <select
-                            v-model="form.activity"
-                            class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2"
-                        >
-                            <option value="all">Semua Reseller</option>
-                            <option value="has_sales">Ada Penjualan / Generate</option>
-                            <option value="no_sales">Belum Ada Transaksi</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Urutkan</label>
-                        <select
-                            v-model="form.sort"
-                            class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2"
-                        >
-                            <option value="omzet_desc">Omzet Terjual Tertinggi</option>
-                            <option value="qty_sold_desc">Keping Terjual Terbanyak</option>
-                            <option value="qty_generated_desc">Generate Terbanyak</option>
-                            <option value="modal_desc">Modal ISP Tertinggi</option>
-                            <option value="setor_desc">Setor ke ISP Tertinggi</option>
-                            <option value="consignment_unsettled_desc">Belum Disetor Konsinyasi Tertinggi</option>
-                            <option value="profit_desc">Laba Reseller Tertinggi</option>
-                            <option value="stock_desc">Sisa Stok Terbanyak</option>
-                            <option value="name_asc">Nama Reseller (A-Z)</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Cari Reseller</label>
-                        <div class="flex gap-1.5">
-                            <input
-                                v-model="form.search"
-                                type="text"
-                                placeholder="Nama / WA..."
-                                class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2"
-                            />
-                            <button
-                                type="submit"
-                                class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0 transition cursor-pointer"
-                            >
-                                Filter
-                            </button>
-                            <button
-                                type="button"
-                                @click="resetFilters"
-                                title="Reset Filter"
-                                class="px-2.5 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-gray-600 dark:text-slate-300 text-xs font-bold shrink-0 transition cursor-pointer"
-                            >
-                                ↺
-                            </button>
+                <template #actions>
+                    <button
+                        type="button"
+                        @click="applyFilters"
+                        class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0 transition cursor-pointer"
+                    >
+                        Terapkan
+                    </button>
+                </template>
+
+                <template #filters>
+                    <div class="space-y-3">
+                        <!-- Baris 1: Quick Presets & Basis Tanggal -->
+                        <div class="flex flex-wrap items-center justify-between gap-2.5">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <button
+                                    v-for="preset in periodPresets"
+                                    :key="preset.key"
+                                    type="button"
+                                    @click="selectPreset(preset.key)"
+                                    class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer"
+                                    :class="form.period === preset.key && !customDateActive
+                                        ? 'bg-indigo-600 text-white shadow-xs'
+                                        : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-700'"
+                                >
+                                    {{ preset.label }}
+                                </button>
+                            </div>
+                            <div class="flex items-center gap-1.5 bg-gray-100 dark:bg-slate-800 p-1 rounded-xl">
+                                <button
+                                    type="button"
+                                    @click="setDateBasis('created')"
+                                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer"
+                                    :class="form.date_basis === 'created'
+                                        ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-xs'
+                                        : 'text-gray-500 dark:text-slate-400'"
+                                >
+                                    Berdasarkan Tgl Generate
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="setDateBasis('used')"
+                                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer"
+                                    :class="form.date_basis === 'used'
+                                        ? 'bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-xs'
+                                        : 'text-gray-500 dark:text-slate-400'"
+                                >
+                                    Berdasarkan Tgl Terpakai
+                                </button>
+                            </div>
                         </div>
+
+                        <!-- Baris 2: Filter Inputs -->
+                        <form @submit.prevent="applyFilters" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Dari Tanggal</label>
+                                <input v-model="form.start_date" type="date" @change="customDateActive = true" class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2" />
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Sampai Tanggal</label>
+                                <input v-model="form.end_date" type="date" @change="customDateActive = true" class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2" />
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Wilayah / Area</label>
+                                <select v-model="form.area_id" class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2">
+                                    <option value="">Semua Wilayah</option>
+                                    <option v-for="a in areas" :key="a.id" :value="String(a.id)">{{ a.name }}</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Profil Paket</label>
+                                <select v-model="form.profile_id" class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2">
+                                    <option value="">Semua Profil</option>
+                                    <option v-for="p in profiles" :key="p.id" :value="String(p.id)">{{ p.name }} (Rp {{ formatRupiah(p.price) }})</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Reseller</label>
+                                <select v-model="form.reseller_id" class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2">
+                                    <option value="">Semua Reseller</option>
+                                    <option v-for="r in resellerOptions" :key="r.id" :value="String(r.id)">{{ r.name }}</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Aktivitas</label>
+                                <select v-model="form.activity" class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2">
+                                    <option value="all">Semua Reseller</option>
+                                    <option value="has_sales">Ada Penjualan / Generate</option>
+                                    <option value="no_sales">Belum Ada Transaksi</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Urutkan</label>
+                                <select v-model="form.sort" class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2">
+                                    <option value="omzet_desc">Omzet Terjual Tertinggi</option>
+                                    <option value="qty_sold_desc">Keping Terjual Terbanyak</option>
+                                    <option value="qty_generated_desc">Generate Terbanyak</option>
+                                    <option value="modal_desc">Modal ISP Tertinggi</option>
+                                    <option value="setor_desc">Setor ke ISP Tertinggi</option>
+                                    <option value="consignment_unsettled_desc">Belum Disetor Konsinyasi Tertinggi</option>
+                                    <option value="profit_desc">Laba Reseller Tertinggi</option>
+                                    <option value="stock_desc">Sisa Stok Terbanyak</option>
+                                    <option value="name_asc">Nama Reseller (A-Z)</option>
+                                </select>
+                            </div>
+                            <div class="flex items-end">
+                                <button type="submit" class="w-full px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer">
+                                    Terapkan Filter
+                                </button>
+                            </div>
+                        </form>
                     </div>
-                </form>
-            </div>
+                </template>
+            </CollapsibleFilterPanel>
 
             <!-- 3. Ringkasan Penjualan per Profil Paket -->
             <div v-if="profileSummaries.length > 0" class="bg-white dark:bg-slate-900 rounded-2xl border border-gray-200/80 dark:border-slate-800 shadow-xs p-4">
@@ -1443,6 +1426,7 @@ import { reactive, ref, computed, watch, nextTick } from 'vue';
 import { router } from '@inertiajs/vue3';
 import axios from 'axios';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 
 const props = defineProps({
     summary: Object,

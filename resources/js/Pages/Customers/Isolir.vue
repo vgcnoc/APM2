@@ -2,7 +2,7 @@
     <AppLayout title="Pelanggan Isolir" subtitle="Daftar pelanggan yang koneksinya sedang diblokir / ditangguhkan">
         
         <!-- Statistik Cards -->
-        <div v-can="'customers_card_summary'" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
             <StatCard 
                 title="Total Pelanggan Isolir" 
                 :value="stats?.isolir || 0" 
@@ -23,6 +23,8 @@
             :pagination="customers"
             searchPlaceholder="Cari pelanggan isolir..."
             searchRoute="/customers/isolir"
+            :collapsibleFilters="true"
+            :activeFiltersCount="(filterArea ? 1 : 0) + (filterPackage ? 1 : 0)"
             selectable
             v-model:selected="selectedIds"
         >

@@ -1,14 +1,14 @@
 <template>
-    <div :class="['stat-card', color]">
-        <div class="flex items-start justify-between">
-            <div>
-                <p class="text-sm font-medium text-gray-500 mb-1">{{ title }}</p>
-                <p class="text-3xl font-bold text-gray-900 tracking-tight">{{ formattedValue }}</p>
-                <p v-if="subtitle" class="text-xs text-gray-500 mt-1">{{ subtitle }}</p>
+    <div :class="['stat-card', color, '!p-3.5 sm:!p-4 !rounded-xl']">
+        <div class="flex items-start justify-between gap-2.5">
+            <div class="min-w-0">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-0.5 truncate">{{ title }}</p>
+                <p class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight tabular-nums leading-tight">{{ formattedValue }}</p>
+                <p v-if="subtitle" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">{{ subtitle }}</p>
             </div>
-            <div :class="['p-3 rounded-xl', iconBgClass]">
+            <div :class="['w-8 h-8 rounded-lg flex items-center justify-center shrink-0', iconBgClass]">
                 <slot name="icon">
-                    <svg class="w-6 h-6" :class="iconColorClass" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="w-4 h-4" :class="iconColorClass" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" :d="iconPath"/>
                     </svg>
                 </slot>
@@ -16,17 +16,17 @@
         </div>
 
         <!-- Optional Trend -->
-        <div v-if="trend" class="flex items-center gap-1 mt-3">
-            <svg v-if="trend > 0" class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div v-if="trend" class="flex items-center gap-1 mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800/80">
+            <svg v-if="trend > 0" class="w-3.5 h-3.5 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/>
             </svg>
-            <svg v-else class="w-4 h-4 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg v-else class="w-3.5 h-3.5 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6"/>
             </svg>
-            <span :class="trend > 0 ? 'text-emerald-400' : 'text-red-400'" class="text-xs font-medium">
+            <span :class="trend > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'" class="text-[11px] font-bold">
                 {{ Math.abs(trend) }}%
             </span>
-            <span class="text-xs text-gray-500">dari bulan lalu</span>
+            <span class="text-[11px] text-slate-400">dari bulan lalu</span>
         </div>
     </div>
 </template>

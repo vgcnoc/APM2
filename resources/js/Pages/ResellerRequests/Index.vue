@@ -1,9 +1,9 @@
 <template>
     <AppLayout title="Riwayat &amp; Mutasi Saldo Reseller" subtitle="Pantau seluruh mutasi saldo masuk &amp; keluar (voucher, loket, kasbon) dan kelola permohonan isi saldo reseller.">
-        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-5 sm:space-y-6 pb-12">
+        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-4 pb-12">
             
             <!-- Header Actions & Flash Messages -->
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white dark:bg-slate-800 p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-100 dark:border-slate-700/80 shadow-[0_4px_20px_rgb(0,0,0,0.02)] min-w-0 transition-colors">
+            <div class="ws-hero-compact flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-white dark:bg-slate-800 p-4 rounded-2xl border border-gray-100 dark:border-slate-700/80 shadow-2xs min-w-0 transition-colors">
                 <div class="min-w-0">
                     <h2 class="text-lg sm:text-xl font-black text-gray-900 dark:text-white tracking-tight flex items-center gap-2 flex-wrap">
                         <span>💳</span>
@@ -25,7 +25,7 @@
             </div>
 
             <!-- KPI Stats Cards -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
+            <div class="ws-kpi-compact grid grid-cols-2 xl:grid-cols-4 gap-3">
                 <!-- Total Saldo Beredar -->
                 <div class="bg-gradient-to-br from-purple-500 to-indigo-600 rounded-2xl sm:rounded-3xl p-4 sm:p-5 text-white shadow-lg shadow-indigo-100 dark:shadow-indigo-950/40 relative overflow-hidden min-w-0">
                     <div class="absolute -right-4 -bottom-4 w-24 h-24 bg-white/10 rounded-full blur-xl pointer-events-none"></div>
@@ -141,11 +141,15 @@
                     </div>
                 </div>
 
-                <!-- Filter Controls Toolbar -->
-                <div class="p-4 sm:p-6 border-b border-gray-100 dark:border-slate-700/80 bg-white dark:bg-slate-800 transition-colors">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-3">
-                        <!-- Search Box -->
-                        <div class="sm:col-span-2 xl:col-span-3 relative min-w-0">
+                <!-- Filter Controls Toolbar (Collapsible) -->
+                <CollapsibleFilterPanel
+                    container-class="rounded-none border-x-0 border-t-0 shadow-none"
+                    :active-count="(filterForm.reseller_id ? 1 : 0) + (activeTab === 'transactions' ? (filterForm.type ? 1 : 0) : (filterForm.status ? 1 : 0)) + (filterForm.start_date ? 1 : 0) + (filterForm.end_date ? 1 : 0)"
+                    :show-reset="hasActiveFilters"
+                    @reset="resetFilters"
+                >
+                    <template #toolbar>
+                        <div class="relative flex-1 min-w-[220px]">
                             <span class="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-gray-400 dark:text-slate-500">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                             </span>
@@ -153,70 +157,74 @@
                                 v-model="filterForm.search" 
                                 @input="debouncedSearch"
                                 type="text" 
-                                class="w-full pl-10 pr-4 py-2.5 bg-gray-50/70 dark:bg-slate-900/80 border border-gray-200 dark:border-slate-700 rounded-xl text-sm text-gray-900 dark:text-slate-200 placeholder-gray-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition" 
+                                class="w-full pl-10 pr-4 py-2 bg-gray-50/70 dark:bg-slate-900/80 border border-gray-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-gray-900 dark:text-slate-200 placeholder-gray-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition" 
                                 placeholder="Cari keterangan, kode ref, nama..."
                             />
                         </div>
+                    </template>
 
-                        <!-- Reseller Dropdown Filter -->
-                        <div class="xl:col-span-3 min-w-0">
-                            <select 
-                                v-model="filterForm.reseller_id" 
-                                @change="applyFilters"
-                                class="w-full px-3 py-2.5 bg-gray-50/70 dark:bg-slate-900/80 border border-gray-200 dark:border-slate-700 rounded-xl text-sm text-gray-900 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition cursor-pointer"
-                            >
-                                <option value="">Semua Reseller</option>
-                                <option v-for="res in resellers" :key="res.id" :value="res.id">
-                                    {{ res.name }} (Saldo: Rp {{ formatRupiah(res.balance) }})
-                                </option>
-                            </select>
-                        </div>
+                    <template #filters>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-3 w-full">
+                            <!-- Reseller Dropdown Filter -->
+                            <div class="xl:col-span-4 min-w-0">
+                                <select 
+                                    v-model="filterForm.reseller_id" 
+                                    @change="applyFilters"
+                                    class="w-full px-3 py-2 bg-gray-50/70 dark:bg-slate-900/80 border border-gray-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-gray-900 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition cursor-pointer"
+                                >
+                                    <option value="">Semua Reseller</option>
+                                    <option v-for="res in resellers" :key="res.id" :value="res.id">
+                                        {{ res.name }} (Saldo: Rp {{ formatRupiah(res.balance) }})
+                                    </option>
+                                </select>
+                            </div>
 
-                        <!-- Type / Status Filter depending on active tab -->
-                        <div v-if="activeTab === 'transactions'" class="xl:col-span-2 min-w-0">
-                            <select 
-                                v-model="filterForm.type" 
-                                @change="applyFilters"
-                                class="w-full px-3 py-2.5 bg-gray-50/70 dark:bg-slate-900/80 border border-gray-200 dark:border-slate-700 rounded-xl text-sm text-gray-900 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition cursor-pointer"
-                            >
-                                <option value="">Semua Tipe Mutasi</option>
-                                <option value="credit">➕ Saldo Masuk (Kredit)</option>
-                                <option value="debit">➖ Saldo Keluar (Debit)</option>
-                            </select>
-                        </div>
-                        <div v-else class="xl:col-span-2 min-w-0">
-                            <select 
-                                v-model="filterForm.status" 
-                                @change="applyFilters"
-                                class="w-full px-3 py-2.5 bg-gray-50/70 dark:bg-slate-900/80 border border-gray-200 dark:border-slate-700 rounded-xl text-sm text-gray-900 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition cursor-pointer"
-                            >
-                                <option value="">Semua Status</option>
-                                <option value="pending">⏳ Menunggu (Pending)</option>
-                                <option value="approved">✅ Disetujui (Approved)</option>
-                                <option value="rejected">❌ Ditolak (Rejected)</option>
-                            </select>
-                        </div>
+                            <!-- Type / Status Filter depending on active tab -->
+                            <div v-if="activeTab === 'transactions'" class="xl:col-span-3 min-w-0">
+                                <select 
+                                    v-model="filterForm.type" 
+                                    @change="applyFilters"
+                                    class="w-full px-3 py-2 bg-gray-50/70 dark:bg-slate-900/80 border border-gray-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-gray-900 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition cursor-pointer"
+                                >
+                                    <option value="">Semua Tipe Mutasi</option>
+                                    <option value="credit">➕ Saldo Masuk (Kredit)</option>
+                                    <option value="debit">➖ Saldo Keluar (Debit)</option>
+                                </select>
+                            </div>
+                            <div v-else class="xl:col-span-3 min-w-0">
+                                <select 
+                                    v-model="filterForm.status" 
+                                    @change="applyFilters"
+                                    class="w-full px-3 py-2 bg-gray-50/70 dark:bg-slate-900/80 border border-gray-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-gray-900 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition cursor-pointer"
+                                >
+                                    <option value="">Semua Status</option>
+                                    <option value="pending">⏳ Menunggu (Pending)</option>
+                                    <option value="approved">✅ Disetujui (Approved)</option>
+                                    <option value="rejected">❌ Ditolak (Rejected)</option>
+                                </select>
+                            </div>
 
-                        <!-- Date Range Filters -->
-                        <div class="sm:col-span-2 xl:col-span-4 grid grid-cols-1 xs:grid-cols-2 sm:flex sm:items-center gap-2 min-w-0">
-                            <input 
-                                v-model="filterForm.start_date" 
-                                @change="applyFilters"
-                                type="date" 
-                                class="w-full sm:flex-1 min-w-0 px-2.5 py-2 bg-gray-50/70 dark:bg-slate-900/80 border border-gray-200 dark:border-slate-700 rounded-xl text-xs text-gray-900 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                                title="Dari Tanggal"
-                            />
-                            <span class="hidden sm:inline text-gray-400 dark:text-slate-500 text-xs shrink-0">-</span>
-                            <input 
-                                v-model="filterForm.end_date" 
-                                @change="applyFilters"
-                                type="date" 
-                                class="w-full sm:flex-1 min-w-0 px-2.5 py-2 bg-gray-50/70 dark:bg-slate-900/80 border border-gray-200 dark:border-slate-700 rounded-xl text-xs text-gray-900 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                                title="Sampai Tanggal"
-                            />
+                            <!-- Date Range Filters -->
+                            <div class="sm:col-span-2 xl:col-span-5 grid grid-cols-1 xs:grid-cols-2 sm:flex sm:items-center gap-2 min-w-0">
+                                <input 
+                                    v-model="filterForm.start_date" 
+                                    @change="applyFilters"
+                                    type="date" 
+                                    class="w-full sm:flex-1 min-w-0 px-2.5 py-2 bg-gray-50/70 dark:bg-slate-900/80 border border-gray-200 dark:border-slate-700 rounded-xl text-xs text-gray-900 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                                    title="Dari Tanggal"
+                                />
+                                <span class="hidden sm:inline text-gray-400 dark:text-slate-500 text-xs shrink-0">-</span>
+                                <input 
+                                    v-model="filterForm.end_date" 
+                                    @change="applyFilters"
+                                    type="date" 
+                                    class="w-full sm:flex-1 min-w-0 px-2.5 py-2 bg-gray-50/70 dark:bg-slate-900/80 border border-gray-200 dark:border-slate-700 rounded-xl text-xs text-gray-900 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                                    title="Sampai Tanggal"
+                                />
+                            </div>
                         </div>
-                    </div>
-                </div>
+                    </template>
+                </CollapsibleFilterPanel>
 
                 <!-- TAB 1: Mutasi Transaksi Saldo (Kredit & Debit) -->
                 <div v-if="activeTab === 'transactions'">
@@ -1038,6 +1046,7 @@
 import { ref, computed } from 'vue';
 import { router, useForm, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import Swal from 'sweetalert2';
 
 const page = usePage();

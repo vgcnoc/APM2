@@ -703,6 +703,63 @@
     html.dark .workspace-ui :is(.dash-tile-amber, .dash-tile-rose, .dash-tile-emerald, .dash-tile-indigo, .dash-tile-sky, .dash-tile-violet) {
         background: var(--ws-subtle) !important;
     }
+
+    /* Executive Compact KPI Strip & Hero Compression (Pelanggan, Mitra/Reseller, Hotspot/Voucher) */
+    .workspace-ui .ws-kpi-compact {
+        gap: 0.625rem !important;
+        margin-bottom: 0.875rem !important;
+    }
+    .workspace-ui .ws-kpi-compact > div,
+    .workspace-ui .ws-kpi-compact > button {
+        padding: 0.7rem 0.9rem !important;
+        border-radius: 14px !important;
+        box-shadow: 0 1px 2px rgb(15 23 42 / .035);
+    }
+    .workspace-ui .ws-kpi-compact > :is(div, button) :is(h2, h3, .text-2xl, .text-3xl) {
+        font-size: 1.25rem !important;
+        line-height: 1.2 !important;
+        margin-top: 0.1rem !important;
+    }
+    .workspace-ui .ws-kpi-compact > :is(div, button) .w-10.h-10,
+    .workspace-ui .ws-kpi-compact > :is(div, button) .w-11.h-11,
+    .workspace-ui .ws-kpi-compact > :is(div, button) .w-12.h-12 {
+        width: 2rem !important;
+        height: 2rem !important;
+        border-radius: 10px !important;
+    }
+    .workspace-ui .ws-kpi-compact > :is(div, button) .w-10.h-10 svg,
+    .workspace-ui .ws-kpi-compact > :is(div, button) .w-11.h-11 svg,
+    .workspace-ui .ws-kpi-compact > :is(div, button) .w-12.h-12 svg {
+        width: 1rem !important;
+        height: 1rem !important;
+    }
+    .workspace-ui .ws-kpi-compact > :is(div, button) > .mt-3 {
+        margin-top: 0.45rem !important;
+        padding-top: 0.4rem !important;
+    }
+    .workspace-ui .ws-kpi-compact > :is(div, button) > .mt-2 {
+        margin-top: 0.35rem !important;
+    }
+    .workspace-ui .ws-kpi-compact > :is(div, button) > .mb-3 {
+        margin-bottom: 0.35rem !important;
+    }
+    .workspace-ui .ws-kpi-compact > :is(div, button) > .absolute.h-1 {
+        height: 2px !important;
+    }
+
+    .workspace-ui .ws-hero-compact {
+        padding: 0.85rem 1.15rem !important;
+        border-radius: 16px !important;
+    }
+    .workspace-ui .ws-hero-compact h2,
+    .workspace-ui .ws-hero-compact h1 {
+        font-size: 1.125rem !important;
+        line-height: 1.25 !important;
+    }
+    .workspace-ui .ws-hero-compact p {
+        font-size: 0.75rem !important;
+        line-height: 1.35 !important;
+    }
 }
 
 @media screen and (max-width: 1279px) {

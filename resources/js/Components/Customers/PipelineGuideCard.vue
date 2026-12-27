@@ -1,26 +1,26 @@
 <template>
-    <div class="mb-6 rounded-3xl border transition-all duration-300 shadow-xs overflow-hidden" :class="themeClasses.container">
+    <div class="mb-4 rounded-2xl border transition-all duration-300 shadow-2xs overflow-hidden" :class="themeClasses.container">
         
         <!-- Header Bar / Collapsible Toggle -->
         <div 
             @click="toggleCollapse"
-            class="p-4 sm:p-5 flex items-center justify-between cursor-pointer select-none transition-colors"
+            class="px-4 py-2.5 flex items-center justify-between cursor-pointer select-none transition-colors"
             :class="themeClasses.header"
         >
-            <div class="flex items-center gap-3.5">
-                <div class="w-10 h-10 rounded-2xl flex items-center justify-center text-xl shadow-xs shrink-0" :class="themeClasses.iconBox">
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl flex items-center justify-center text-base shadow-2xs shrink-0" :class="themeClasses.iconBox">
                     {{ currentData.icon }}
                 </div>
                 <div>
                     <div class="flex items-center gap-2 flex-wrap">
-                        <h2 class="text-sm sm:text-base font-black tracking-tight" :class="themeClasses.title">
+                        <h2 class="text-xs sm:text-sm font-black tracking-tight" :class="themeClasses.title">
                             {{ currentData.title }}
                         </h2>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider" :class="themeClasses.badge">
+                        <span class="px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider" :class="themeClasses.badge">
                             Panduan & SOP Resmi
                         </span>
                     </div>
-                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1 sm:line-clamp-none">
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">
                         {{ currentData.subtitle }}
                     </p>
                 </div>
@@ -31,7 +31,7 @@
                 <span class="hidden sm:inline text-[11px] font-bold" :class="themeClasses.toggleText">
                     {{ isCollapsed ? 'Buka Panduan' : 'Tutup Panduan' }}
                 </span>
-                <div class="w-8 h-8 rounded-xl flex items-center justify-center transition-transform duration-300" :class="[themeClasses.toggleBtn, isCollapsed ? '' : 'rotate-180']">
+                <div class="w-7 h-7 rounded-lg flex items-center justify-center transition-transform duration-300" :class="[themeClasses.toggleBtn, isCollapsed ? '' : 'rotate-180']">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
                     </svg>

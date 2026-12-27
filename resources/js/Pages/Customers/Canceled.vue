@@ -5,7 +5,7 @@
         <PipelineGuideCard stage="canceled" />
         
         <!-- Statistik -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+        <div class="ws-kpi-compact grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
             <div class="glass-card p-6 animate-fade-in-up" style="animation-delay: 0.1s">
                 <div class="flex items-center justify-between">
                     <div>

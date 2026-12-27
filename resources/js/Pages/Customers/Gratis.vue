@@ -14,7 +14,7 @@
             </div>
 
             <!-- Top Header & Action -->
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-700 p-6 rounded-3xl text-white shadow-lg relative overflow-hidden">
+            <div class="ws-hero-compact flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-700 p-5 rounded-2xl text-white shadow-lg relative overflow-hidden">
                 <div class="absolute -right-8 -bottom-8 w-44 h-44 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
                 <div class="relative z-10 space-y-1">
                     <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-xs font-bold uppercase tracking-wider text-emerald-100 border border-white/20">
@@ -38,7 +38,7 @@
             </div>
 
             <!-- ── 4 RINGKASAN METRIK CERDAS ── -->
-            <div v-can="'customers_card_summary'" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-2 lg:grid-cols-4 gap-3">
                 
                 <!-- Card 1: Total Pelanggan Gratis -->
                 <div 
@@ -163,23 +163,22 @@
                 </button>
             </div>
 
-            <!-- ── FILTER BAR ── -->
-            <div v-can="'customers_filter_search'" class="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 sm:p-5 transition-all">
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-                    
-                    <!-- Search Input -->
-                    <div class="lg:col-span-3">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
-                            Pencarian Data
-                        </label>
-                        <div class="relative">
+            <!-- ── FILTER BAR (COLLAPSIBLE) ── -->
+            <div v-can="'customers_filter_search'">
+                <CollapsibleFilterPanel
+                    :active-count="(filterForm.area_id ? 1 : 0) + (filterForm.package_id ? 1 : 0) + (filterForm.access_mode ? 1 : 0)"
+                    :show-reset="Boolean(filterForm.search || filterForm.area_id || filterForm.package_id || filterForm.access_mode || filterForm.status)"
+                    @reset="resetFilters"
+                >
+                    <template #toolbar>
+                        <div class="relative flex-1 min-w-[220px]">
                             <input 
                                 type="text" 
                                 v-model="filterForm.search" 
                                 @input="onSearchInput"
                                 @keyup.enter="applyFilters"
                                 placeholder="Cari nama, kode, HP, user PPPoE..." 
-                                class="block w-full text-xs rounded-xl border-gray-300 bg-gray-50/50 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 pl-8 pr-7 py-2 transition-colors"
+                                class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-white focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 pl-8 pr-7 py-2 transition-colors"
                             />
                             <svg class="w-4 h-4 text-gray-400 absolute left-2.5 top-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -194,80 +193,50 @@
                                 ✕
                             </button>
                         </div>
-                    </div>
+                    </template>
 
-                    <!-- Filter Area / Wilayah -->
-                    <div class="lg:col-span-2">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
-                            Wilayah / Area
-                        </label>
-                        <select 
-                            v-model="filterForm.area_id" 
-                            @change="applyFilters"
-                            class="block w-full text-xs rounded-xl border-gray-300 bg-gray-50/50 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 py-2 transition-colors cursor-pointer"
-                        >
-                            <option value="">Semua Wilayah</option>
-                            <option v-for="a in areas" :key="a.id" :value="a.id">
-                                {{ a.name }}
-                            </option>
-                        </select>
-                    </div>
+                    <template #filters>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full">
+                            <div>
+                                <label class="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">Wilayah / Area</label>
+                                <select 
+                                    v-model="filterForm.area_id" 
+                                    @change="applyFilters"
+                                    class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-white focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 py-2 transition-colors cursor-pointer"
+                                >
+                                    <option value="">Semua Wilayah</option>
+                                    <option v-for="a in areas" :key="a.id" :value="a.id">{{ a.name }}</option>
+                                </select>
+                            </div>
 
-                    <!-- Filter Paket Internet -->
-                    <div class="lg:col-span-3">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
-                            Paket Layanan
-                        </label>
-                        <select 
-                            v-model="filterForm.package_id" 
-                            @change="applyFilters"
-                            class="block w-full text-xs rounded-xl border-gray-300 bg-gray-50/50 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 py-2 transition-colors cursor-pointer"
-                        >
-                            <option value="">Semua Paket</option>
-                            <option v-for="p in packages" :key="p.id" :value="p.id">
-                                {{ p.name }} ({{ p.speed_mbps }} Mbps)
-                            </option>
-                        </select>
-                    </div>
+                            <div>
+                                <label class="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">Paket Layanan</label>
+                                <select 
+                                    v-model="filterForm.package_id" 
+                                    @change="applyFilters"
+                                    class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-white focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 py-2 transition-colors cursor-pointer"
+                                >
+                                    <option value="">Semua Paket</option>
+                                    <option v-for="p in packages" :key="p.id" :value="p.id">{{ p.name }} ({{ p.speed_mbps }} Mbps)</option>
+                                </select>
+                            </div>
 
-                    <!-- Filter Mode Akses -->
-                    <div class="lg:col-span-2">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
-                            Mode Akses
-                        </label>
-                        <select 
-                            v-model="filterForm.access_mode" 
-                            @change="applyFilters"
-                            class="block w-full text-xs rounded-xl border-gray-300 bg-gray-50/50 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 py-2 transition-colors cursor-pointer font-medium"
-                        >
-                            <option value="">Semua Mode</option>
-                            <option value="pppoe">⚡ PPPoE</option>
-                            <option value="static">🌐 Static IP</option>
-                            <option value="hotspot">📶 Hotspot</option>
-                        </select>
-                    </div>
-
-                    <!-- Action Buttons -->
-                    <div class="lg:col-span-2 flex items-center gap-2">
-                        <button 
-                            @click="applyFilters"
-                            type="button" 
-                            class="flex-1 inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2 px-3 rounded-xl transition shadow-sm cursor-pointer"
-                        >
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
-                            Filter
-                        </button>
-                        <button 
-                            @click="resetFilters" 
-                            type="button" 
-                            title="Reset Semua Filter"
-                            class="inline-flex items-center justify-center bg-gray-100 hover:bg-rose-50 hover:text-rose-600 text-gray-600 text-xs font-bold py-2 px-3 rounded-xl transition border border-gray-200 cursor-pointer"
-                        >
-                            Reset
-                        </button>
-                    </div>
-
-                </div>
+                            <div>
+                                <label class="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">Mode Akses</label>
+                                <select 
+                                    v-model="filterForm.access_mode" 
+                                    @change="applyFilters"
+                                    class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-white focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 py-2 transition-colors cursor-pointer font-medium"
+                                >
+                                    <option value="">Semua Mode</option>
+                                    <option value="pppoe">⚡ PPPoE</option>
+                                    <option value="static">🌐 Static IP</option>
+                                    <option value="hotspot">📶 Hotspot</option>
+                                </select>
+                            </div>
+                        </div>
+                    </template>
+                </CollapsibleFilterPanel>
             </div>
 
             <!-- ── TABEL DAFTAR PELANGGAN GRATIS ── -->
@@ -564,6 +533,7 @@ import { ref, reactive, computed, watch } from 'vue';
 import { router, Link, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import CustomerCategoryTabs from '@/Components/CustomerCategoryTabs.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 
 const props = defineProps({
     customers: Object,

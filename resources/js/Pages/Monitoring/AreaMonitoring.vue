@@ -1,26 +1,78 @@
 <template>
     <AppLayout title="Monitoring Belum Bayar Area" subtitle="Rekapitulasi tagihan belum bayar, lunas, nunggak, dan status pelanggan per area & all area">
-        <!-- ── 1. HEADER & FILTER PERIODE ───────────────────────────── -->
-        <div class="mb-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
-            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div>
-                    <div class="flex items-center gap-2.5">
-                        <div class="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center border border-blue-100 dark:border-blue-900 shadow-sm">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                            </svg>
-                        </div>
-                        <div>
-                            <h1 class="text-xl font-black text-slate-800 dark:text-slate-100 tracking-tight">Monitoring Belum Bayar & Status Pelanggan Per Area</h1>
-                            <p class="text-xs font-semibold text-slate-500 dark:text-slate-400">Rekapitulasi komprehensif penagihan, tunggakan, dan status siklus hidup pelanggan per wilayah & konsolidasi seluruh area</p>
-                        </div>
+        <!-- ── 1. HEADER & COLLAPSIBLE FILTER PERIODE ───────────────────────────── -->
+        <CollapsibleFilterPanel
+            container-class="mb-4"
+            :active-count="filterArea !== 'all' ? 1 : 0"
+            :show-reset="false"
+        >
+            <template #toolbar>
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center border border-blue-100 dark:border-blue-900 shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                        </svg>
+                    </div>
+                    <div class="min-w-0">
+                        <h1 class="text-sm sm:text-base font-black text-slate-800 dark:text-slate-100 tracking-tight truncate">Monitoring Belum Bayar & Status Per Area</h1>
+                        <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">Rekap penagihan, tunggakan, & status pelanggan periode {{ months[filterMonth] || filterMonth }} {{ filterYear }}</p>
                     </div>
                 </div>
+            </template>
 
-                <!-- Action Controls: Period, Area, Export, Print -->
+            <template #actions>
+                <!-- Tombol Tampilkan / Sembunyikan Nominal -->
+                <button 
+                    type="button"
+                    @click="toggleNominal"
+                    :class="[
+                        'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition shadow-2xs border cursor-pointer',
+                        showNominal
+                            ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700 hover:bg-amber-100'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-200'
+                    ]"
+                    :title="showNominal ? 'Klik untuk menyembunyikan kolom nominal tagihan' : 'Klik untuk menampilkan kolom nominal tagihan'"
+                >
+                    <svg v-if="showNominal" class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                    </svg>
+                    <svg v-else class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18" />
+                    </svg>
+                    <span class="hidden sm:inline">{{ showNominal ? 'Sembunyikan Nominal' : 'Tampilkan Nominal' }}</span>
+                </button>
+
+                <!-- Export Excel / CSV -->
+                <a 
+                    :href="exportUrl" 
+                    target="_blank"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition shadow-2xs"
+                    title="Unduh Spreadsheet Format Excel / CSV"
+                >
+                    <svg class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    <span>Excel</span>
+                </a>
+
+                <!-- Cetak / Print -->
+                <button 
+                    @click="printTable"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 transition shadow-2xs cursor-pointer"
+                    title="Cetak Laporan / Simpan PDF"
+                >
+                    <svg class="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                    </svg>
+                    <span>Cetak</span>
+                </button>
+            </template>
+
+            <template #filters>
                 <div class="flex flex-wrap items-center gap-2.5">
                     <!-- Dropdown Bulan -->
-                    <div class="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 shadow-sm">
+                    <div class="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5">
                         <span class="text-xs font-bold text-slate-500 dark:text-slate-400">Bulan:</span>
                         <select 
                             v-model="filterMonth" 
@@ -32,7 +84,7 @@
                     </div>
 
                     <!-- Dropdown Tahun -->
-                    <div class="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 shadow-sm">
+                    <div class="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5">
                         <span class="text-xs font-bold text-slate-500 dark:text-slate-400">Tahun:</span>
                         <select 
                             v-model="filterYear" 
@@ -44,70 +96,23 @@
                     </div>
 
                     <!-- Filter Area Dropdown -->
-                    <div class="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 shadow-sm">
+                    <div class="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5">
                         <span class="text-xs font-bold text-slate-500 dark:text-slate-400">Area:</span>
                         <select 
                             v-model="filterArea" 
                             @change="applyFilter"
-                            class="bg-transparent text-xs font-bold text-slate-800 dark:text-slate-200 border-none p-0 focus:ring-0 cursor-pointer max-w-[130px]"
+                            class="bg-transparent text-xs font-bold text-slate-800 dark:text-slate-200 border-none p-0 focus:ring-0 cursor-pointer max-w-[160px]"
                         >
                             <option value="all" class="dark:bg-slate-800">Semua Area</option>
                             <option v-for="a in areas" :key="a.id" :value="a.id" class="dark:bg-slate-800">{{ a.name }}</option>
                         </select>
                     </div>
-
-                    <!-- Tombol Tampilkan / Sembunyikan Nominal -->
-                    <button 
-                        type="button"
-                        @click="toggleNominal"
-                        :class="[
-                            'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition shadow-sm border',
-                            showNominal
-                                ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700 hover:bg-amber-100'
-                                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-200'
-                        ]"
-                        :title="showNominal ? 'Klik untuk menyembunyikan kolom nominal tagihan' : 'Klik untuk menampilkan kolom nominal tagihan'"
-                    >
-                        <svg v-if="showNominal" class="w-4 h-4 text-amber-600 dark:text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                        </svg>
-                        <svg v-else class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18" />
-                        </svg>
-                        <span>{{ showNominal ? 'Sembunyikan Nominal' : 'Tampilkan Nominal' }}</span>
-                    </button>
-
-                    <!-- Export Excel / CSV -->
-                    <a 
-                        :href="exportUrl" 
-                        target="_blank"
-                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition shadow-sm"
-                        title="Unduh Spreadsheet Format Excel / CSV"
-                    >
-                        <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                        </svg>
-                        Export Excel
-                    </a>
-
-                    <!-- Cetak / Print -->
-                    <button 
-                        @click="printTable"
-                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 transition shadow-sm"
-                        title="Cetak Laporan / Simpan PDF"
-                    >
-                        <svg class="w-4 h-4 text-slate-600 dark:text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-                        </svg>
-                        Cetak
-                    </button>
                 </div>
-            </div>
-        </div>
+            </template>
+        </CollapsibleFilterPanel>
 
         <!-- ── 2. TOP KPI SUMMARY CARDS ─────────────────────────────── -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div class="ws-kpi-compact grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
             <!-- KPI 1: Collection Rate -->
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden group">
                 <div class="flex items-center justify-between mb-2">
@@ -1085,6 +1090,7 @@
 import { ref, reactive, computed } from 'vue';
 import { router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 
 const props = defineProps({
     rows: { type: Array, default: () => [] },

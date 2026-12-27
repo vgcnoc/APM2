@@ -2,7 +2,7 @@
     <AppLayout title="Data Voucher Gratis" subtitle="Kelola dan generate voucher hotspot gratis">
 
         <!-- EXECUTIVE KPI STATS CARDS -->
-        <div v-if="can('voucher_free_card_stats')" class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4 mb-6">
+        <div v-if="can('voucher_free_card_stats')" class="ws-kpi-compact grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
             <!-- Card 1: Total Voucher Gratis -->
             <div 
                 @click="filterByStatus('')" 
@@ -443,40 +443,38 @@
                     </span>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2 flex-1 justify-end">
-                    <!-- Search Input -->
-                    <div class="relative flex-1 min-w-[200px] max-w-sm">
-                        <input 
-                            v-model="search" 
-                            type="text" 
-                            placeholder="Cari kode / username / nama..." 
-                            class="w-full pl-10 pr-4 py-2 bg-white border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 text-sm shadow-2xs"
-                            @keyup.enter="doFilterVouchers"
-                        >
-                        <svg class="w-5 h-5 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                        </svg>
-                    </div>
+                <CollapsibleFilterPanel
+                    container-class="flex-1"
+                    :active-count="profileFilter ? 1 : 0"
+                    :show-reset="Boolean(search || statusFilter || profileFilter)"
+                    @reset="resetVoucherFilter"
+                >
+                    <template #toolbar>
+                        <div class="relative flex-1 min-w-[200px]">
+                            <input 
+                                v-model="search" 
+                                type="text" 
+                                placeholder="Cari kode / username / nama..." 
+                                class="w-full pl-10 pr-4 py-2 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 text-gray-900 dark:text-white rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 text-xs sm:text-sm shadow-2xs"
+                                @keyup.enter="doFilterVouchers"
+                            >
+                            <svg class="w-4 h-4 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                            </svg>
+                        </div>
+                    </template>
 
-                    <!-- Profile Filter -->
-                    <select v-model="profileFilter" @change="doFilterVouchers" class="bg-white border-gray-300 rounded-xl text-sm shadow-2xs focus:ring-emerald-500 focus:border-emerald-500 max-w-[200px]">
-                        <option value="">Semua Profil</option>
-                        <option v-for="prof in (freeProfiles?.length ? freeProfiles : allProfiles)" :key="prof.id" :value="prof.id">
-                            {{ prof.name }} ({{ prof.duration || 'Unlimited' }})
-                        </option>
-                    </select>
-
-                    <!-- Reset Filter Button -->
-                    <button 
-                        v-if="search || statusFilter || profileFilter" 
-                        @click="resetVoucherFilter" 
-                        class="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-2xs shrink-0 cursor-pointer"
-                        title="Reset Filter"
-                    >
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                        <span>Reset</span>
-                    </button>
-                </div>
+                    <template #filters>
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <select v-model="profileFilter" @change="doFilterVouchers" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-white rounded-xl text-xs shadow-2xs focus:ring-emerald-500 focus:border-emerald-500 max-w-[220px] py-2">
+                                <option value="">Semua Profil</option>
+                                <option v-for="prof in (freeProfiles?.length ? freeProfiles : allProfiles)" :key="prof.id" :value="prof.id">
+                                    {{ prof.name }} ({{ prof.duration || 'Unlimited' }})
+                                </option>
+                            </select>
+                        </div>
+                    </template>
+                </CollapsibleFilterPanel>
             </div>
 
             <!-- VISUAL COLOR INDICATOR LEGEND (Hanya jika di tab vouchers) -->
@@ -1933,6 +1931,7 @@
 import { ref, computed, watch } from 'vue';
 import { useForm, router, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import Swal from 'sweetalert2';
 import { usePermission } from '@/Composables/usePermission';
 

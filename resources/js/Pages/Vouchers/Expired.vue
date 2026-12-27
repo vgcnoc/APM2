@@ -1,6 +1,6 @@
 <template>
     <component :is="layoutComponent" title="Voucher Expired" subtitle="Daftar voucher yang sudah habis masa aktifnya / kedaluwarsa">
-        <div v-if="layoutComponent === ClientAreaLayout" class="relative overflow-hidden rounded-2xl bg-white dark:bg-slate-900/85 border border-slate-200/80 dark:border-slate-700/70 px-5 py-4 sm:px-6 sm:py-5 mb-6 shadow-xs">
+        <div v-if="layoutComponent === ClientAreaLayout" class="ws-hero-compact relative overflow-hidden rounded-2xl bg-white dark:bg-slate-900/85 border border-slate-200/80 dark:border-slate-700/70 px-5 py-3.5 mb-4 shadow-xs">
             <div class="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-rose-500 via-amber-500 to-indigo-500 opacity-85"></div>
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div class="min-w-0">
@@ -29,7 +29,7 @@
         />
 
         <!-- EXECUTIVE KPI STATS CARDS -->
-        <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 mb-6">
+        <div class="ws-kpi-compact grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
             <!-- Card 1: Total Expired -->
             <div class="relative overflow-hidden border border-rose-200/80 dark:border-rose-500/35 bg-white dark:bg-slate-900/90 rounded-2xl p-4 shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
                 <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-rose-500 via-red-400 to-orange-400"></div>
@@ -116,128 +116,71 @@
             </div>
         </div>
 
-        <!-- FILTER & ACTION BAR -->
-        <div class="mb-6 flex flex-col xl:flex-row justify-between items-stretch xl:items-center gap-3">
-            <div class="flex flex-wrap items-center gap-2 flex-1">
-                <!-- Search Input -->
-                <div class="relative flex-1 min-w-[220px]">
+        <!-- FILTER & ACTION BAR (Collapsible) -->
+        <CollapsibleFilterPanel
+            container-class="mb-4"
+            :active-count="(profileFilter ? 1 : 0) + (resellerFilter ? 1 : 0) + (areaFilter ? 1 : 0)"
+            :show-reset="hasActiveFilter"
+            @reset="resetFilter"
+        >
+            <template #toolbar>
+                <div class="relative flex-1 min-w-[200px]">
                     <input 
                         v-model="search" 
                         type="text" 
                         placeholder="Cari kode, user, password, profil, reseller, area, pembeli..." 
-                        class="w-full pl-10 pr-9 py-2 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm shadow-2xs"
+                        class="w-full pl-10 pr-9 py-2 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-xs sm:text-sm shadow-2xs"
                     >
-                    <svg class="w-5 h-5 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="w-4 h-4 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                     </svg>
-                    <button 
-                        v-if="search" 
-                        @click="search = ''" 
-                        class="absolute right-3 top-2.5 text-gray-400 hover:text-gray-600 dark:hover:text-slate-300"
-                    >
+                    <button v-if="search" @click="search = ''" class="absolute right-3 top-2.5 text-gray-400 hover:text-gray-600 dark:hover:text-slate-300">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                     </button>
                 </div>
+            </template>
 
-                <!-- Profil Filter -->
-                <select v-model="profileFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-sm shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[200px]">
-                    <option value="">Semua Profil</option>
-                    <option v-for="prof in profiles" :key="prof.id" :value="prof.name">{{ prof.name }}</option>
-                </select>
-
-                <!-- Reseller Filter -->
-                <select v-if="layoutComponent === AppLayout && categoryFilter !== 'office'" v-model="resellerFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-sm shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px]">
-                    <option value="">Semua Pemilik / Reseller</option>
-                    <option v-if="categoryFilter === ''" value="Kantor / System">🏢 Kantor / System</option>
-                    <option v-for="res in resellers" :key="res.id" :value="res.name">
-                        👤 {{ res.name }}
-                    </option>
-                </select>
-
-                <!-- Area / Wilayah Filter -->
-                <select v-if="layoutComponent === AppLayout" v-model="areaFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-sm shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px]">
-                    <option value="">Semua Area / Wilayah</option>
-                    <option v-for="area in areas" :key="area.id" :value="area.name">
-                        📍 {{ area.name }}
-                    </option>
-                </select>
-
-                <!-- Active Filter Pill & Reset Button -->
-                <div v-if="hasActiveFilter" class="flex items-center gap-1.5">
-                    <span class="px-2.5 py-1 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 rounded-xl text-xs font-bold">
-                        {{ activeFilterCount }} Filter Aktif
-                    </span>
-                    <button 
-                        @click="resetFilter" 
-                        class="px-2.5 py-1 bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 text-gray-600 dark:text-slate-300 rounded-xl text-xs font-semibold flex items-center gap-1 transition-colors shadow-2xs"
-                        title="Reset Filter"
-                    >
-                        <svg class="w-3.5 h-3.5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                        <span>Reset</span>
-                    </button>
-                </div>
-            </div>
-
-            <!-- Actions Right -->
-            <div class="flex items-center gap-2 shrink-0 flex-wrap">
-                <!-- Bulk Delete Selected -->
-                <button 
-                    v-if="canDeleteExpired && selectedVouchers.length > 0" 
-                    @click="bulkDelete" 
-                    class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 transition-all animate-in fade-in"
-                >
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                    <span>Hapus Terpilih ({{ selectedVouchers.length }})</span>
+            <template #actions>
+                <button v-if="canDeleteExpired && selectedVouchers.length > 0" @click="bulkDelete" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                    <span>Hapus ({{ selectedVouchers.length }})</span>
                 </button>
-
-                <!-- Purge All Expired Button -->
-                <button 
-                    v-if="canDeleteExpired && filteredData.length > 0 && selectedVouchers.length === 0" 
-                    @click="purgeAllExpired" 
-                    class="px-3.5 py-2 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-xl text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-colors"
-                    title="Bersihkan semua voucher expired dari sistem"
-                >
-                    <svg class="w-4 h-4 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                <button v-if="canDeleteExpired && filteredData.length > 0 && selectedVouchers.length === 0" @click="purgeAllExpired" class="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-xl text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer" title="Bersihkan semua voucher expired dari sistem">
+                    <svg class="w-3.5 h-3.5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                     <span>Bersihkan Semua</span>
                 </button>
-
-                <!-- Export Excel -->
-                <button 
-                    @click="exportCsv" 
-                    class="px-3.5 py-2 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-700 dark:text-slate-200 font-semibold text-xs rounded-xl shadow-xs flex items-center gap-1.5 transition-colors"
-                    title="Export data voucher expired ke file spreadsheet Excel/CSV"
-                >
-                    <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                    </svg>
+                <button @click="exportCsv" class="px-3 py-1.5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-700 dark:text-slate-200 font-semibold text-xs rounded-xl shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer" title="Export data voucher expired ke file spreadsheet Excel/CSV">
+                    <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                     <span>Export Excel</span>
                 </button>
-
-                <!-- Print Daftar -->
-                <button 
-                    @click="openPrintModal" 
-                    class="px-3.5 py-2 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-700 dark:text-slate-200 font-semibold text-xs rounded-xl shadow-xs flex items-center gap-1.5 transition-colors"
-                    title="Cetak lembar laporan voucher expired"
-                >
-                    <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
-                    </svg>
+                <button @click="openPrintModal" class="px-3 py-1.5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-700 dark:text-slate-200 font-semibold text-xs rounded-xl shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer" title="Cetak lembar laporan voucher expired">
+                    <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
                     <span>Print Daftar</span>
                 </button>
-
-                <!-- Refresh Button -->
-                <button 
-                    id="btn-refresh-expired" 
-                    @click="refresh" 
-                    class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl shadow-xs flex items-center gap-1.5 transition-colors"
-                >
-                    <svg class="w-3.5 h-3.5" :class="{ 'animate-spin': refreshing }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-                    </svg>
+                <button id="btn-refresh-expired" @click="refresh" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer">
+                    <svg class="w-3.5 h-3.5" :class="{ 'animate-spin': refreshing }" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
                     <span>Refresh</span>
                 </button>
-            </div>
-        </div>
+            </template>
+
+            <template #filters>
+                <div class="flex flex-wrap items-center gap-2.5 w-full">
+                    <select v-model="profileFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-xs shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[200px] py-2">
+                        <option value="">Semua Profil</option>
+                        <option v-for="prof in profiles" :key="prof.id" :value="prof.name">{{ prof.name }}</option>
+                    </select>
+                    <select v-if="layoutComponent === AppLayout && categoryFilter !== 'office'" v-model="resellerFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-xs shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px] py-2">
+                        <option value="">Semua Pemilik / Reseller</option>
+                        <option v-if="categoryFilter === ''" value="Kantor / System">🏢 Kantor / System</option>
+                        <option v-for="res in resellers" :key="res.id" :value="res.name">👤 {{ res.name }}</option>
+                    </select>
+                    <select v-if="layoutComponent === AppLayout" v-model="areaFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-xs shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px] py-2">
+                        <option value="">Semua Area / Wilayah</option>
+                        <option v-for="area in areas" :key="area.id" :value="area.name">📍 {{ area.name }}</option>
+                    </select>
+                </div>
+            </template>
+        </CollapsibleFilterPanel>
 
         <!-- TABLE SECTION -->
         <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-gray-200 dark:border-slate-800 overflow-hidden">
@@ -777,6 +720,7 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import ClientAreaLayout from '@/Layouts/ClientAreaLayout.vue';
 import VoucherRenewModal from '@/Components/VoucherRenewModal.vue';
 import VoucherChannelTabs from '@/Components/VoucherChannelTabs.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import Swal from 'sweetalert2';
 
 const page = usePage();

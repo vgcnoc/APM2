@@ -5,7 +5,7 @@
         <PipelineGuideCard stage="survey" />
         
         <!-- Statistik Cards -->
-        <div v-can="'customers_survey_card_stats'" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div v-can="'customers_survey_card_stats'" class="ws-kpi-compact grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
             <StatCard 
                 title="Belum Dijadwalkan" 
                 :value="stats?.jadwalkan || 0" 
@@ -41,7 +41,7 @@
         </div>
 
         <!-- Tabs Status Filter -->
-        <div class="flex space-x-1 bg-gray-100/70 p-1.5 rounded-xl mb-6 overflow-x-auto shadow-inner border border-gray-200/60">
+        <div class="flex space-x-1 bg-gray-100/70 p-1 rounded-xl mb-4 overflow-x-auto shadow-inner border border-gray-200/60">
             <button @click="selectedStatus = 'semua'; applyFilters()" :class="['px-4 py-2.5 rounded-lg text-sm font-bold transition-all duration-200 whitespace-nowrap flex-1 text-center', selectedStatus === 'semua' ? 'bg-white text-blue-600 shadow-sm ring-1 ring-gray-900/5' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-200/50']">
                 Semua Status
             </button>
@@ -81,6 +81,8 @@
             :pagination="customers"
             searchPlaceholder="Cari pelanggan..."
             searchRoute="/customers/survey"
+            :collapsibleFilters="true"
+            :activeFiltersCount="(selectedTechnician ? 1 : 0) + (selectedDate ? 1 : 0) + (selectedArea ? 1 : 0)"
             selectable
             v-model:selected="selectedIds"
         >

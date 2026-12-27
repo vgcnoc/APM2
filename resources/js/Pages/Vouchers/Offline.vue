@@ -1,6 +1,6 @@
 <template>
     <component :is="layoutComponent" title="Voucher Offline" subtitle="Daftar voucher yang sedang tidak terhubung / offline">
-        <div v-if="layoutComponent === ClientAreaLayout" class="relative overflow-hidden rounded-2xl bg-white dark:bg-slate-900/85 border border-slate-200/80 dark:border-slate-700/70 px-5 py-4 sm:px-6 sm:py-5 mb-6 shadow-xs">
+        <div v-if="layoutComponent === ClientAreaLayout" class="ws-hero-compact relative overflow-hidden rounded-2xl bg-white dark:bg-slate-900/85 border border-slate-200/80 dark:border-slate-700/70 px-5 py-3.5 mb-4 shadow-xs">
             <div class="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-slate-500 via-indigo-500 to-violet-500 opacity-85"></div>
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div class="min-w-0">
@@ -20,7 +20,7 @@
             </div>
         </div>
         <!-- Summary -->
-        <div class="flex flex-wrap items-center gap-3 mb-5">
+        <div class="ws-kpi-compact flex flex-wrap items-center gap-3 mb-4">
             <div class="relative overflow-hidden bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700/70 rounded-2xl px-5 py-3.5 shadow-xs flex items-center gap-3.5">
                 <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-slate-400 to-indigo-400"></div>
                 <div class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 flex items-center justify-center">
@@ -39,6 +39,7 @@
             :pagination="paginatedData"
             searchPlaceholder="Cari kode, profile, reseller..."
             @search="handleSearch"
+            :collapsibleFilters="true"
             :clientSidePagination="true"
         >
             <template #actions>

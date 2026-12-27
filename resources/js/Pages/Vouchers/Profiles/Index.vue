@@ -1,9 +1,9 @@
 <template>
     <AppLayout title="Profil Voucher" subtitle="Kelola daftar profil, durasi, kecepatan, shared user, dan fee reseller">
         <MasterDataTabs />
-        <div class="space-y-6">
+        <div class="space-y-4">
             <!-- HEADER -->
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                 <div>
                     <h1 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
                         <span class="p-2 bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 rounded-xl">
@@ -42,7 +42,7 @@
             </div>
 
             <!-- EXECUTIVE KPI CARDS -->
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div class="ws-kpi-compact grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <!-- Card 1: Total Profil -->
                 <div class="bg-white dark:bg-slate-800 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-700/80 shadow-sm">
                     <div class="flex items-center justify-between">
@@ -114,11 +114,14 @@
                 </div>
             </div>
 
-            <!-- FILTER & SEARCH BAR -->
-            <div class="bg-white dark:bg-slate-800 rounded-2xl p-4 border border-slate-200 dark:border-slate-700/80 shadow-sm space-y-3">
-                <div class="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
-                    <!-- Search Input -->
-                    <div class="relative flex-1">
+            <!-- FILTER & SEARCH BAR (Collapsible) -->
+            <CollapsibleFilterPanel
+                :active-count="(filterType ? 1 : 0) + (filterShared ? 1 : 0)"
+                :show-reset="Boolean(searchQuery || filterType || filterShared)"
+                @reset="resetFilter"
+            >
+                <template #toolbar>
+                    <div class="relative flex-1 min-w-[200px]">
                         <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                         </svg>
@@ -129,12 +132,13 @@
                             class="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
                         >
                     </div>
+                </template>
 
-                    <!-- Filter Dropdowns -->
-                    <div class="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
+                <template #filters>
+                    <div class="flex items-center gap-2.5 flex-wrap">
                         <select 
                             v-model="filterType"
-                            class="px-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                            class="px-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                         >
                             <option value="">Semua Tipe</option>
                             <option value="paid">Berbayar (Komersial)</option>
@@ -144,23 +148,15 @@
 
                         <select 
                             v-model="filterShared"
-                            class="px-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                            class="px-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                         >
                             <option value="">Semua Shared User</option>
                             <option value="1">1 User (Strict)</option>
-                            <option value="multi">Multi Device (>1 User)</option>
+                            <option value="multi">Multi Device (&gt;1 User)</option>
                         </select>
-
-                        <button 
-                            v-if="searchQuery || filterType || filterShared"
-                            @click="resetFilter"
-                            class="px-3 py-2 text-xs font-bold text-slate-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 transition-colors whitespace-nowrap"
-                        >
-                            Reset
-                        </button>
                     </div>
-                </div>
-            </div>
+                </template>
+            </CollapsibleFilterPanel>
 
             <!-- TABLE -->
             <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700/80 overflow-hidden">
@@ -814,6 +810,7 @@ import { ref, computed, nextTick, watch } from 'vue';
 import { useForm, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import MasterDataTabs from '@/Components/MasterDataTabs.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import Swal from 'sweetalert2';
 import LimitRateCalculator from '@/Components/LimitRateCalculator.vue';
 

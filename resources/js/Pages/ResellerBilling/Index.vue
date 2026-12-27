@@ -1,6 +1,6 @@
 <template>
     <AppLayout title="Penagihan Reseller" subtitle="Menu untuk Penagih menerima pembayaran kasbon deposit voucher reseller">
-        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-5 sm:space-y-6 pb-12 font-sans">
+        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-4 pb-12 font-sans">
             
             <!-- Alert Messages -->
             <div v-if="$page.props.flash?.success" class="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 px-4 py-3 rounded-2xl text-sm font-medium shadow-xs">
@@ -11,7 +11,7 @@
             </div>
 
             <!-- ── 7 SYNCHRONIZED STATS CARDS RESELLER ── -->
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7 gap-2.5 sm:gap-3">
+            <div class="ws-kpi-compact grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7 gap-2.5">
                 
                 <!-- Card 1: Semua Belum Lunas -->
                 <div 
@@ -213,7 +213,7 @@
             </div>
 
             <!-- ── ALUR OTOMATIS PENAGIHAN KASBON (LIVE PIPELINE) ── -->
-            <div class="bg-gradient-to-r from-sky-50/80 via-amber-50/70 to-rose-50/80 dark:from-slate-800 dark:via-slate-800 dark:to-slate-800 rounded-2xl border border-slate-200/90 dark:border-slate-700 p-3.5 sm:p-4 shadow-2xs">
+            <div class="bg-gradient-to-r from-sky-50/80 via-amber-50/70 to-rose-50/80 dark:from-slate-800 dark:via-slate-800 dark:to-slate-800 rounded-2xl border border-slate-200/90 dark:border-slate-700 p-3 shadow-2xs">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
                     <div class="flex items-center gap-2">
                         <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-black shadow-2xs">⚡</span>
@@ -329,15 +329,56 @@
                 </div>
             </div>
 
-            <!-- ── FILTER BAR RESELLER (Wilayah/Area, Tanggal, & Pencarian) ── -->
-            <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-xs border border-gray-200/80 dark:border-slate-700 p-4 transition-all min-w-0">
-                <div class="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
-                    
-                    <!-- Filters Grid -->
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 flex-1 min-w-0">
+            <!-- ── FILTER BAR RESELLER (Collapsible) ── -->
+            <CollapsibleFilterPanel
+                :active-count="(filterForm.area_id ? 1 : 0) + (filterForm.start_date ? 1 : 0) + (filterForm.end_date ? 1 : 0)"
+                :show-reset="hasActiveFilters"
+                @reset="resetFilters"
+            >
+                <template #toolbar>
+                    <div class="relative flex-1 min-w-[220px]">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400 dark:text-slate-500">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                            </svg>
+                        </div>
+                        <input 
+                            type="text" 
+                            v-model="filterForm.search" 
+                            @input="handleSearchInput"
+                            placeholder="Cari reseller, telepon, invoice..."
+                            class="block w-full pl-9 pr-3 text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-900 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors"
+                        />
+                    </div>
+                </template>
+
+                <template #actions>
+                    <!-- Tombol Cetak / PDF Penagihan -->
+                    <button
+                        type="button"
+                        @click="openPrintList('print')"
+                        class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all shadow-xs inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95"
+                        :title="activeTab === 'resellers' ? 'Cetak lembar penagihan & transaksi reseller' : 'Cetak daftar tagihan kasbon reseller'"
+                    >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                        <span>{{ activeTab === 'resellers' && selectedResellerIds.length > 0 ? `Print (${selectedResellerIds.length})` : 'Print Penagihan' }}</span>
+                    </button>
+                    <button
+                        type="button"
+                        @click="openPrintList('pdf')"
+                        class="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-bold rounded-xl transition-all shadow-2xs inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95"
+                        title="Download daftar penagihan format PDF"
+                    >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        <span>PDF</span>
+                    </button>
+                </template>
+
+                <template #filters>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full">
                         <!-- Filter Area / Wilayah -->
                         <div class="min-w-0">
-                            <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
+                            <label class="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
                                 Wilayah / Area Reseller
                             </label>
                             <select 
@@ -354,7 +395,7 @@
 
                         <!-- Filter Tanggal Mulai -->
                         <div class="min-w-0">
-                            <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
+                            <label class="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
                                 {{ activeTab === 'paid' ? 'Tgl Bayar Dari' : (activeTab === 'promise' ? 'Tgl Janji Dari' : (activeTab === 'resellers' ? 'Tgl Transaksi Dari' : 'Jatuh Tempo Dari')) }}
                             </label>
                             <input 
@@ -367,7 +408,7 @@
 
                         <!-- Filter Tanggal Selesai -->
                         <div class="min-w-0">
-                            <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
+                            <label class="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
                                 Sampai Dengan
                             </label>
                             <input 
@@ -378,64 +419,8 @@
                             />
                         </div>
                     </div>
-
-                    <!-- Search Box & Reset Button -->
-                    <div class="flex items-end gap-2 w-full xl:w-72 2xl:w-80 shrink-0">
-                        <div class="flex-1 min-w-0">
-                            <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
-                                Pencarian Cepat
-                            </label>
-                            <div class="relative">
-                                <div class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-gray-400 dark:text-slate-500">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                                    </svg>
-                                </div>
-                                <input 
-                                    type="text" 
-                                    v-model="filterForm.search" 
-                                    @input="handleSearchInput"
-                                    placeholder="Cari reseller, telepon, invoice..."
-                                    class="block w-full pl-8 text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-900 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors"
-                                />
-                            </div>
-                        </div>
-
-                        <button 
-                            v-if="hasActiveFilters"
-                            type="button" 
-                            @click="resetFilters" 
-                            class="px-3.5 py-2 bg-gray-100 dark:bg-slate-700 hover:bg-gray-200 dark:hover:bg-slate-600 text-gray-700 dark:text-slate-200 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shadow-2xs shrink-0 cursor-pointer"
-                            title="Reset semua filter"
-                        >
-                            Reset
-                        </button>
-                    </div>
-
-                    <!-- Tombol Cetak / PDF Penagihan -->
-                    <div class="flex items-end gap-1.5 shrink-0">
-                        <button
-                            type="button"
-                            @click="openPrintList('print')"
-                            class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all shadow-xs inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95"
-                            :title="activeTab === 'resellers' ? 'Cetak lembar penagihan & transaksi reseller' : 'Cetak daftar tagihan kasbon reseller'"
-                        >
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-                            <span>{{ activeTab === 'resellers' && selectedResellerIds.length > 0 ? `Print (${selectedResellerIds.length})` : 'Print Penagihan' }}</span>
-                        </button>
-                        <button
-                            type="button"
-                            @click="openPrintList('pdf')"
-                            class="px-3 py-2 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-bold rounded-xl transition-all shadow-2xs inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95"
-                            title="Download daftar penagihan format PDF"
-                        >
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                            <span>PDF</span>
-                        </button>
-                    </div>
-
-                </div>
-            </div>
+                </template>
+            </CollapsibleFilterPanel>
 
             <!-- ── TABLE SECTION RESELLER ── -->
             <div class="bg-white dark:bg-slate-800 rounded-3xl shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-gray-100 dark:border-slate-700/80 overflow-hidden min-w-0 transition-colors">
@@ -1793,6 +1778,7 @@
 import { ref, reactive, computed, watch } from 'vue';
 import { useForm, Link, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import debounce from 'lodash/debounce';
 import Swal from 'sweetalert2';
 

@@ -5,7 +5,7 @@
         <PipelineGuideCard stage="booking" />
 
         <!-- Tabs Reguler vs Khusus Reseller Voucher -->
-        <div class="flex space-x-1.5 bg-slate-100/80 p-1.5 rounded-xl mb-6 shadow-inner border border-slate-200/60 overflow-x-auto">
+        <div class="flex space-x-1.5 bg-slate-100/80 p-1 rounded-xl mb-4 shadow-inner border border-slate-200/60 overflow-x-auto">
             <button 
                 type="button" 
                 @click="switchTab('regular')" 
@@ -42,7 +42,7 @@
         </div>
         
         <!-- Statistik -->
-        <div v-can="'customers_booking_card_stats'" class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+        <div v-can="'customers_booking_card_stats'" class="ws-kpi-compact grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
             <!-- Total Booking -->
             <div @click="filterStatus = ''; applyFilters()" class="glass-card p-6 animate-fade-in-up cursor-pointer hover:shadow-md hover:scale-[1.01] transition-all" :class="!filterStatus ? 'ring-2 ring-blue-500 border-blue-400 bg-blue-50/20' : ''" style="animation-delay: 0.1s">
                 <div class="flex items-center justify-between">
@@ -95,6 +95,8 @@
             :pagination="customers"
             searchPlaceholder="Cari nama, telepon..."
             searchRoute="/customers/booking"
+            :collapsibleFilters="true"
+            :activeFiltersCount="(filterDate ? 1 : 0) + (filterArea ? 1 : 0) + (filterStatus ? 1 : 0)"
             selectable
             v-model:selected="selectedIds"
         >

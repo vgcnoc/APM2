@@ -1,6 +1,6 @@
 <template>
     <AppLayout title="Pelunasan Reseller" subtitle="Verifikasi penerimaan setoran Kasbon & Konsinyasi dari Reseller">
-        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-5 sm:space-y-6 pb-12 font-sans">
+        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-4 pb-12 font-sans">
             
             <!-- Alert Messages -->
             <div v-if="$page.props.flash?.success" class="bg-green-50 dark:bg-emerald-950/40 border border-green-200 dark:border-emerald-800 text-green-700 dark:text-emerald-300 px-4 py-3 rounded-2xl text-sm font-medium shadow-xs flex items-center gap-2">
@@ -13,7 +13,7 @@
             </div>
 
             <!-- ── 4 RINGKASAN STATISTIK CARDS ── -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
+            <div class="ws-kpi-compact grid grid-cols-2 xl:grid-cols-4 gap-3">
                 
                 <!-- Card 1: Menunggu Validasi (Klik untuk filter tab pending) -->
                 <div 
@@ -121,152 +121,84 @@
 
             </div>
 
-            <!-- ── FILTER BAR ── -->
-            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-gray-200/80 dark:border-slate-800 p-4 sm:p-5 transition-all min-w-0">
-                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-3 items-end">
-                    
-                    <!-- Search Input -->
-                    <div class="xl:col-span-3 min-w-0">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
-                            Pencarian Data
-                        </label>
-                        <div class="relative">
-                            <input 
-                                type="text" 
-                                v-model="filterForm.search" 
-                                @input="onSearchInput"
-                                @keyup.enter="applyFilters"
-                                placeholder="Cari nama reseller, invoice, penagih..." 
-                                class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 pl-8 pr-3 py-2 transition-colors"
-                            />
-                            <svg class="w-4 h-4 text-gray-400 dark:text-slate-500 absolute left-2.5 top-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                            </svg>
+            <!-- ── FILTER BAR (Collapsible) ── -->
+            <CollapsibleFilterPanel
+                :active-count="(filterForm.area_id ? 1 : 0) + (filterForm.collector_id ? 1 : 0) + (filterForm.payment_method ? 1 : 0) + (filterForm.type ? 1 : 0) + (filterForm.start_date ? 1 : 0) + (filterForm.end_date ? 1 : 0)"
+                :show-reset="hasActiveFilters"
+                @reset="resetFilters"
+            >
+                <template #toolbar>
+                    <div class="relative flex-1 min-w-[220px]">
+                        <input 
+                            type="text" 
+                            v-model="filterForm.search" 
+                            @input="onSearchInput"
+                            @keyup.enter="applyFilters"
+                            placeholder="Cari nama reseller, invoice, penagih..." 
+                            class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 pl-8 pr-3 py-2 transition-colors"
+                        />
+                        <svg class="w-4 h-4 text-gray-400 dark:text-slate-500 absolute left-2.5 top-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                    </div>
+                </template>
+
+                <template #actions>
+                    <button 
+                        @click="applyFilters" 
+                        type="button" 
+                        class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-1.5 px-3 rounded-xl transition shadow-xs cursor-pointer whitespace-nowrap"
+                    >
+                        <span>Terapkan</span>
+                    </button>
+                </template>
+
+                <template #filters>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 w-full">
+                        <div v-if="areas && areas.length" class="min-w-0">
+                            <label class="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">Wilayah / Area</label>
+                            <select v-model="filterForm.area_id" @change="applyFilters" class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 py-2 cursor-pointer">
+                                <option value="">Semua Wilayah</option>
+                                <option v-for="a in areas" :key="a.id" :value="a.id">{{ a.name }}</option>
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">Petugas Penagih</label>
+                            <select v-model="filterForm.collector_id" @change="applyFilters" class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 py-2 cursor-pointer">
+                                <option value="">Semua Petugas Penagih</option>
+                                <option v-for="c in collectors" :key="c.id" :value="c.id">{{ c.name }}</option>
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">Metode Pembayaran</label>
+                            <select v-model="filterForm.payment_method" @change="applyFilters" class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 py-2 cursor-pointer">
+                                <option value="">Semua Metode</option>
+                                <option value="cash">Tunai (Cash)</option>
+                                <option value="transfer">Transfer Bank</option>
+                                <option value="qris">QRIS</option>
+                                <option value="loket">Loket Mitra</option>
+                                <option value="other">Lainnya</option>
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">Jenis Setoran</label>
+                            <select v-model="filterForm.type" @change="applyFilters" class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 py-1.5 cursor-pointer">
+                                <option value="">Semua Jenis (Kasbon &amp; Konsinyasi)</option>
+                                <option value="kasbon">💳 Kasbon Reseller</option>
+                                <option value="consignment">🤝 Konsinyasi / Titip Jual</option>
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">Tanggal Terima Dari</label>
+                            <input type="date" v-model="filterForm.start_date" @change="applyFilters" class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 py-1.5" />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">Sampai Dengan Tanggal</label>
+                            <input type="date" v-model="filterForm.end_date" @change="applyFilters" class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 py-1.5" />
                         </div>
                     </div>
-
-                    <!-- Filter Area / Wilayah -->
-                    <div v-if="areas && areas.length" class="xl:col-span-2 min-w-0">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
-                            Wilayah / Area
-                        </label>
-                        <select 
-                            v-model="filterForm.area_id" 
-                            @change="applyFilters"
-                            class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
-                        >
-                            <option value="">Semua Wilayah</option>
-                            <option v-for="a in areas" :key="a.id" :value="a.id">
-                                {{ a.name }}
-                            </option>
-                        </select>
-                    </div>
-
-                    <!-- Filter Petugas Penagih -->
-                    <div :class="areas && areas.length ? 'xl:col-span-3' : 'xl:col-span-4'" class="min-w-0">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
-                            Petugas Penagih
-                        </label>
-                        <select 
-                            v-model="filterForm.collector_id" 
-                            @change="applyFilters"
-                            class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
-                        >
-                            <option value="">Semua Petugas Penagih</option>
-                            <option v-for="c in collectors" :key="c.id" :value="c.id">
-                                {{ c.name }}
-                            </option>
-                        </select>
-                    </div>
-
-                    <!-- Filter Metode Pembayaran -->
-                    <div :class="areas && areas.length ? 'xl:col-span-2' : 'xl:col-span-3'" class="min-w-0">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
-                            Metode Pembayaran
-                        </label>
-                        <select 
-                            v-model="filterForm.payment_method" 
-                            @change="applyFilters"
-                            class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
-                        >
-                            <option value="">Semua Metode</option>
-                            <option value="cash">Tunai (Cash)</option>
-                            <option value="transfer">Transfer Bank</option>
-                            <option value="qris">QRIS</option>
-                            <option value="loket">Loket Mitra</option>
-                            <option value="other">Lainnya</option>
-                        </select>
-                    </div>
-
-                    <!-- Action Buttons -->
-                    <div class="xl:col-span-2 flex items-center gap-2">
-                        <button 
-                            @click="applyFilters"
-                            type="button" 
-                            class="flex-1 inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2 px-3 rounded-xl transition shadow-xs cursor-pointer"
-                        >
-                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
-                            Filter
-                        </button>
-                        <button 
-                            v-if="hasActiveFilters"
-                            @click="resetFilters" 
-                            type="button" 
-                            title="Reset Semua Filter"
-                            class="inline-flex items-center justify-center bg-gray-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 dark:hover:text-rose-400 text-gray-600 dark:text-slate-300 text-xs font-bold py-2 px-3 rounded-xl transition border border-gray-200 dark:border-slate-700 cursor-pointer shrink-0"
-                        >
-                            Reset
-                        </button>
-                    </div>
-
-                </div>
-
-                <!-- Date Range & Jenis Setoran Row -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-3 mt-3 pt-3 border-t border-gray-100 dark:border-slate-800 items-center">
-                    <div class="xl:col-span-3 min-w-0">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
-                            Jenis Setoran
-                        </label>
-                        <select
-                            v-model="filterForm.type"
-                            @change="applyFilters"
-                            class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-1.5 transition-colors cursor-pointer"
-                        >
-                            <option value="">Semua Jenis (Kasbon &amp; Konsinyasi)</option>
-                            <option value="kasbon">💳 Kasbon Reseller</option>
-                            <option value="consignment">🤝 Konsinyasi / Titip Jual</option>
-                        </select>
-                    </div>
-                    <div class="xl:col-span-3 min-w-0">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
-                            Tanggal Terima Dari
-                        </label>
-                        <input 
-                            type="date" 
-                            v-model="filterForm.start_date" 
-                            @change="applyFilters"
-                            class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-1.5 transition-colors"
-                        />
-                    </div>
-                    <div class="xl:col-span-3 min-w-0">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
-                            Sampai Dengan Tanggal
-                        </label>
-                        <input 
-                            type="date" 
-                            v-model="filterForm.end_date" 
-                            @change="applyFilters"
-                            class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-1.5 transition-colors"
-                        />
-                    </div>
-                    <div class="sm:col-span-2 xl:col-span-3 flex items-center justify-start xl:justify-end text-xs text-gray-500 dark:text-slate-400 pt-1 xl:pt-4">
-                        <span v-if="hasActiveFilters" class="inline-flex items-center gap-1.5 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 px-3 py-1 rounded-xl border border-amber-200 dark:border-amber-800 font-bold text-xs">
-                            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-                            Filter sedang aktif
-                        </span>
-                    </div>
-                </div>
-            </div>
+                </template>
+            </CollapsibleFilterPanel>
 
             <!-- ── TABEL DAFTAR SETORAN ── -->
             <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-gray-100 dark:border-slate-800 overflow-hidden min-w-0">
@@ -592,6 +524,7 @@
 import { reactive, computed, ref } from 'vue';
 import { router, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import Swal from 'sweetalert2';
 
 const props = defineProps({

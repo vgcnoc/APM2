@@ -1,7 +1,7 @@
 <template>
     <AppLayout title="Pantauan Pelanggan" subtitle="Monitoring pelanggan menunggak, janji bayar, dan isolir layanan">
         <!-- 4 Top KPI Stat Cards -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div class="ws-kpi-compact grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
             <!-- Card 1: Sering Menunggak -->
             <div 
                 @click="switchTab('menunggak')"
@@ -199,11 +199,15 @@
                 </button>
             </div>
 
-            <!-- Filters Bar -->
-            <div class="p-4 bg-slate-50/60 border-b border-gray-100 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-                <div class="flex flex-wrap items-center gap-3 flex-1">
-                    <!-- Search Input -->
-                    <div class="relative min-w-[240px] flex-1 sm:flex-initial">
+            <!-- Filters Bar (Collapsible) -->
+            <CollapsibleFilterPanel
+                container-class="rounded-none border-x-0 border-t-0 shadow-none"
+                :active-count="(localFilters.area_id ? 1 : 0) + (tab === 'menunggak' && localFilters.severity !== 'all' ? 1 : 0) + (tab === 'janji_bayar' && localFilters.promise_filter !== 'all' ? 1 : 0) + (tab === 'stop_sementara' && localFilters.stop_reason !== 'all' ? 1 : 0)"
+                :show-reset="hasActiveFilter"
+                @reset="resetFilters"
+            >
+                <template #toolbar>
+                    <div class="relative min-w-[220px] flex-1">
                         <svg class="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                         <input
                             v-model="localFilters.search"
@@ -211,7 +215,7 @@
                             @keyup.enter="applyFilters"
                             type="text"
                             placeholder="Cari nama, kode, HP, alamat..."
-                            class="w-full pl-9 pr-8 py-2 text-xs rounded-xl border border-gray-300 bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 shadow-sm"
+                            class="w-full pl-9 pr-8 py-2 text-xs rounded-xl border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 shadow-2xs"
                         />
                         <button
                             v-if="localFilters.search"
@@ -225,76 +229,60 @@
                             </svg>
                         </button>
                     </div>
+                </template>
 
-                    <!-- Area Filter -->
-                    <select
-                        v-model="localFilters.area_id"
-                        @change="applyFilters"
-                        class="text-xs rounded-xl border border-gray-300 bg-white py-2 px-3 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 shadow-sm cursor-pointer"
-                    >
-                        <option value="">Semua Area</option>
-                        <option v-for="a in areas" :key="a.id" :value="a.id">{{ a.name }}</option>
-                    </select>
+                <template #filters>
+                    <div class="flex flex-wrap items-center gap-2.5 w-full">
+                        <!-- Area Filter -->
+                        <select
+                            v-model="localFilters.area_id"
+                            @change="applyFilters"
+                            class="text-xs rounded-xl border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-white py-2 px-3 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 shadow-2xs cursor-pointer"
+                        >
+                            <option value="">Semua Area</option>
+                            <option v-for="a in areas" :key="a.id" :value="a.id">{{ a.name }}</option>
+                        </select>
 
-                    <!-- Contextual Filter Tab 1: Severity -->
-                    <select
-                        v-if="tab === 'menunggak'"
-                        v-model="localFilters.severity"
-                        @change="applyFilters"
-                        class="text-xs rounded-xl border border-gray-300 bg-white py-2 px-3 focus:ring-2 focus:ring-rose-500 focus:border-rose-500 shadow-sm cursor-pointer"
-                    >
-                        <option value="all">Semua Tunggakan</option>
-                        <option value="1_month">Menunggak 1 Bulan</option>
-                        <option value="2_months">Menunggak 2 Bulan</option>
-                        <option value="3_plus">Menunggak ≥ 3 Bulan (Kritis)</option>
-                    </select>
+                        <!-- Contextual Filter Tab 1: Severity -->
+                        <select
+                            v-if="tab === 'menunggak'"
+                            v-model="localFilters.severity"
+                            @change="applyFilters"
+                            class="text-xs rounded-xl border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-white py-2 px-3 focus:ring-2 focus:ring-rose-500 focus:border-rose-500 shadow-2xs cursor-pointer"
+                        >
+                            <option value="all">Semua Tunggakan</option>
+                            <option value="1_month">Menunggak 1 Bulan</option>
+                            <option value="2_months">Menunggak 2 Bulan</option>
+                            <option value="3_plus">Menunggak ≥ 3 Bulan (Kritis)</option>
+                        </select>
 
-                    <!-- Contextual Filter Tab 2: Promise Status -->
-                    <select
-                        v-if="tab === 'janji_bayar'"
-                        v-model="localFilters.promise_filter"
-                        @change="applyFilters"
-                        class="text-xs rounded-xl border border-gray-300 bg-white py-2 px-3 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 shadow-sm cursor-pointer"
-                    >
-                        <option value="all">Semua Status Janji</option>
-                        <option value="overdue">⚠️ Terlewat (Ingkar Janji)</option>
-                        <option value="today">🔔 Jatuh Tempo Hari Ini</option>
-                        <option value="upcoming">📅 Janji Mendatang</option>
-                    </select>
+                        <!-- Contextual Filter Tab 2: Promise Status -->
+                        <select
+                            v-if="tab === 'janji_bayar'"
+                            v-model="localFilters.promise_filter"
+                            @change="applyFilters"
+                            class="text-xs rounded-xl border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-white py-2 px-3 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 shadow-2xs cursor-pointer"
+                        >
+                            <option value="all">Semua Status Janji</option>
+                            <option value="overdue">⚠️ Terlewat (Ingkar Janji)</option>
+                            <option value="today">🔔 Jatuh Tempo Hari Ini</option>
+                            <option value="upcoming">📅 Janji Mendatang</option>
+                        </select>
 
-                    <!-- Contextual Filter Tab 3: Stop Reason -->
-                    <select
-                        v-if="tab === 'stop_sementara'"
-                        v-model="localFilters.stop_reason"
-                        @change="applyFilters"
-                        class="text-xs rounded-xl border border-gray-300 bg-white py-2 px-3 focus:ring-2 focus:ring-rose-500 focus:border-rose-500 shadow-sm cursor-pointer"
-                    >
-                        <option value="all">Semua Status (Terisolir & Cuti)</option>
-                        <option value="tunggakan">Terisolir Tunggakan ({{ stats.stop_karena_tunggakan_count }})</option>
-                        <option value="manual">Stop Sementara / Cuti ({{ stats.stop_sementara_cuti_count ?? stats.stop_manual_count ?? 0 }})</option>
-                    </select>
-
-                    <!-- Tombol Terapkan & Reset -->
-                    <button
-                        @click="applyFilters"
-                        type="button"
-                        class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
-                    >
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
-                        Filter
-                    </button>
-                    <button
-                        v-if="hasActiveFilter"
-                        @click="resetFilters"
-                        type="button"
-                        class="px-3 py-2 text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer"
-                        title="Reset semua filter ke default"
-                    >
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                        Reset
-                    </button>
-                </div>
-            </div>
+                        <!-- Contextual Filter Tab 3: Stop Reason -->
+                        <select
+                            v-if="tab === 'stop_sementara'"
+                            v-model="localFilters.stop_reason"
+                            @change="applyFilters"
+                            class="text-xs rounded-xl border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-white py-2 px-3 focus:ring-2 focus:ring-rose-500 focus:border-rose-500 shadow-2xs cursor-pointer"
+                        >
+                            <option value="all">Semua Status (Terisolir & Cuti)</option>
+                            <option value="tunggakan">Terisolir Tunggakan ({{ stats.stop_karena_tunggakan_count }})</option>
+                            <option value="manual">Stop Sementara / Cuti ({{ stats.stop_sementara_cuti_count ?? stats.stop_manual_count ?? 0 }})</option>
+                        </select>
+                    </div>
+                </template>
+            </CollapsibleFilterPanel>
 
             <!-- TABLE CONTENT -->
             <div class="overflow-x-auto">
@@ -910,6 +898,7 @@
 import { ref, reactive, computed, watch } from 'vue';
 import { router, useForm, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import Swal from 'sweetalert2';
 import { buildCompanyPortalUrl } from '@/Utils/companyPortalUrl';
 

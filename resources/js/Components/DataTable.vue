@@ -1,57 +1,98 @@
 <template>
     <div class="glass-card w-full min-w-0 overflow-hidden">
         <!-- Table Header: Search & Filters -->
-        <div class="p-4 sm:p-4.5 border-b-2 border-slate-200/90 dark:border-slate-800 space-y-3.5 bg-white dark:bg-slate-900">
-            <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-                <!-- Search -->
-                <div :class="['relative min-w-0 flex-1', $slots.actions ? 'max-w-full lg:max-w-md xl:max-w-lg' : 'w-full sm:max-w-md lg:max-w-xl']">
-                    <!-- Search Icon / Loading Spinner -->
-                    <div class="absolute left-3.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none z-10">
-                        <svg v-if="!isSearching" class="w-4 h-4 text-gray-400 transition-colors" :class="{ '!text-indigo-600': isFocused }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                        </svg>
-                        <svg v-else class="animate-spin w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                        </svg>
+        <div class="px-4 py-3 border-b border-slate-200/85 dark:border-slate-800 space-y-2.5 bg-white dark:bg-slate-900">
+            <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5">
+                <!-- Search + Filter Toggle -->
+                <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 flex-1 min-w-0">
+                    <div :class="['relative min-w-0 flex-1', $slots.actions ? 'max-w-full lg:max-w-md xl:max-w-lg' : 'w-full sm:max-w-md lg:max-w-xl']">
+                        <!-- Search Icon / Loading Spinner -->
+                        <div class="absolute left-3.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none z-10">
+                            <svg v-if="!isSearching" class="w-4 h-4 text-gray-400 transition-colors" :class="{ '!text-indigo-600': isFocused }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                            </svg>
+                            <svg v-else class="animate-spin w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                        </div>
+
+                        <input
+                            ref="searchInputRef"
+                            type="text"
+                            v-model="searchQuery"
+                            @input="onInput"
+                            @focus="onFocus"
+                            @blur="onBlur"
+                            @keydown="onKeydown"
+                            :placeholder="searchPlaceholder"
+                            autocomplete="off"
+                            spellcheck="false"
+                            class="form-input !pl-10 !pr-10 w-full rounded-xl border-gray-200 bg-white/95 text-sm text-gray-800 placeholder-gray-400 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-2xs transition-all"
+                        />
+
+                        <!-- Clear Button -->
+                        <button
+                            v-if="searchQuery"
+                            @click="clearSearch"
+                            type="button"
+                            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 p-1 rounded-full hover:bg-gray-100 transition-colors cursor-pointer z-10"
+                            title="Hapus pencarian (Esc)"
+                        >
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                            </svg>
+                        </button>
                     </div>
 
-                    <input
-                        ref="searchInputRef"
-                        type="text"
-                        v-model="searchQuery"
-                        @input="onInput"
-                        @focus="onFocus"
-                        @blur="onBlur"
-                        @keydown="onKeydown"
-                        :placeholder="searchPlaceholder"
-                        autocomplete="off"
-                        spellcheck="false"
-                        class="form-input !pl-10 !pr-10 w-full rounded-xl border-gray-200 bg-white/95 text-sm text-gray-800 placeholder-gray-400 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-2xs transition-all"
-                    />
-
-                    <!-- Clear Button -->
+                    <!-- Collapsible Filter Toggle Button -->
                     <button
-                        v-if="searchQuery"
-                        @click="clearSearch"
+                        v-if="collapsibleFilters && $slots.filters"
                         type="button"
-                        class="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 p-1 rounded-full hover:bg-gray-100 transition-colors cursor-pointer z-10"
-                        title="Hapus pencarian (Esc)"
+                        @click="filtersExpanded = !filtersExpanded"
+                        :aria-expanded="filtersExpanded"
+                        :class="[
+                            'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer select-none whitespace-nowrap shrink-0',
+                            filtersExpanded || computedFilterCount > 0
+                                ? 'bg-indigo-50/90 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/35 shadow-2xs'
+                                : 'bg-slate-50/90 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 border-slate-200/90 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        ]"
+                        :title="filtersExpanded ? 'Sembunyikan panel filter' : 'Tampilkan panel filter'"
                     >
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+                        </svg>
+                        <span>Filter</span>
+                        <span
+                            v-if="computedFilterCount > 0"
+                            class="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-indigo-600 text-white tabular-nums leading-tight"
+                        >
+                            {{ computedFilterCount }}
+                        </span>
+                        <svg
+                            class="w-3.5 h-3.5 transition-transform duration-200 opacity-75"
+                            :class="filtersExpanded ? 'rotate-180' : ''"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                        >
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
                         </svg>
                     </button>
                 </div>
 
                 <!-- Action Buttons Slot -->
-                <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2 sm:gap-3 w-full lg:w-auto">
+                <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto">
                     <slot name="actions" />
                 </div>
             </div>
 
             <!-- Filters Slot -->
-            <div v-if="$slots.filters" class="p-3 sm:px-4 sm:py-3 bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/90 dark:border-slate-700/80 rounded-xl flex flex-wrap items-center gap-2.5 sm:gap-3 w-full min-w-0 shadow-2xs">
+            <div
+                v-if="$slots.filters"
+                v-show="!collapsibleFilters || filtersExpanded"
+                class="p-2.5 sm:px-3.5 sm:py-2.5 bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/90 dark:border-slate-700/80 rounded-xl flex flex-wrap items-center gap-2.5 w-full min-w-0 shadow-2xs"
+            >
                 <slot name="filters" />
             </div>
         </div>
@@ -162,12 +203,28 @@ const props = defineProps({
     selectableFilter: { type: Function, default: null },
     selected: { type: Array, default: () => [] },
     filters: { type: Object, default: () => ({}) },
+    collapsibleFilters: { type: Boolean, default: false },
+    defaultFiltersOpen: { type: Boolean, default: false },
+    activeFiltersCount: { type: Number, default: null },
     emptyTitle: { type: String, default: 'Tidak ada data ditemukan' },
     emptySubtitle: { type: String, default: '' },
     rowClass: { type: Function, default: null },
 });
 
 const emit = defineEmits(['update:selected']);
+
+const filtersExpanded = ref(Boolean(props.defaultFiltersOpen));
+const computedFilterCount = computed(() => {
+    if (props.activeFiltersCount !== null && props.activeFiltersCount !== undefined) {
+        return Number(props.activeFiltersCount) || 0;
+    }
+    if (!props.filters || typeof props.filters !== 'object') return 0;
+    const ignored = new Set(['search', 'page', 'per_page', 'tab', 'sort', 'direction', 'sort_by', 'sort_dir', 'category']);
+    return Object.entries(props.filters).filter(([k, v]) => {
+        if (ignored.has(k)) return false;
+        return v !== undefined && v !== null && v !== '' && v !== 'all';
+    }).length;
+});
 
 
 

@@ -5,7 +5,7 @@
         <PipelineGuideCard stage="activation" />
         
         <!-- Statistik Cards -->
-        <div v-can="'customers_activation_card_stats'" class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        <div v-can="'customers_activation_card_stats'" class="ws-kpi-compact grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
             <StatCard 
                 title="Menunggu Aktivasi" 
                 :value="stats?.aktivasi || 0" 
@@ -33,7 +33,7 @@
         </div>
 
         <!-- Tabs Status Filter -->
-        <div class="flex space-x-1.5 bg-slate-100/80 p-1.5 rounded-xl mb-6 shadow-inner border border-slate-200/60 overflow-x-auto">
+        <div class="flex space-x-1.5 bg-slate-100/80 p-1 rounded-xl mb-4 shadow-inner border border-slate-200/60 overflow-x-auto">
             <button 
                 type="button"
                 @click="switchTab('menunggu')" 
@@ -99,6 +99,7 @@
             searchPlaceholder="Cari nama, ID, PPPoE, kode referral, affiliate..."
             searchRoute="/customers/activation"
             :filters="{ tab: currentTab, area: filterArea, date_from: filterDateFrom, date_to: filterDateTo, source: filterSource }"
+            :collapsibleFilters="true"
             selectable
             v-model:selected="selectedIds"
         >

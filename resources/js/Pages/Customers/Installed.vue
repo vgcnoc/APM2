@@ -13,7 +13,7 @@
         <PipelineGuideCard stage="installed" />
         
         <!-- Statistik Cards -->
-        <div v-can="'customers_installed_card_stats'" :class="['grid grid-cols-1 md:grid-cols-2 gap-4 mb-6', (isPsbSurveyRequired || (stats?.audit || 0) > 0) ? 'lg:grid-cols-4' : 'lg:grid-cols-3']">
+        <div v-can="'customers_installed_card_stats'" :class="['ws-kpi-compact grid grid-cols-1 md:grid-cols-2 gap-3 mb-4', (isPsbSurveyRequired || (stats?.audit || 0) > 0) ? 'lg:grid-cols-4' : 'lg:grid-cols-3']">
             <StatCard 
                 :title="isPsbSurveyRequired ? 'Jadwal Pasang' : '1. Pilih Teknisi'" 
                 :value="stats?.jadwal_pasang || 0" 
@@ -50,7 +50,7 @@
         </div>
 
         <!-- Tabs Menu -->
-        <div class="flex flex-wrap items-center gap-1.5 mb-6 bg-slate-100/80 p-1.5 rounded-2xl border border-slate-200/70 overflow-x-auto shadow-2xs">
+        <div class="flex flex-wrap items-center gap-1.5 mb-4 bg-slate-100/80 p-1 rounded-xl border border-slate-200/70 overflow-x-auto shadow-2xs">
             <button 
                 type="button"
                 @click="filterState.tab = ''; applyFilter()" 
@@ -160,6 +160,7 @@
             searchPlaceholder="Cari pelanggan instalasi..."
             searchRoute="/customers/installed"
             :filters="filterState"
+            :collapsibleFilters="true"
             selectable
             v-model:selected="selectedIds"
         >

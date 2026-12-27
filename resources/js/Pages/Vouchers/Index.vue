@@ -1,6 +1,6 @@
 <template>
     <component :is="layoutComponent" title="Data Voucher" subtitle="Kelola dan generate voucher hotspot">
-        <div v-if="layoutComponent === ClientAreaLayout" class="relative overflow-hidden rounded-2xl bg-white dark:bg-slate-900/85 border border-slate-200/80 dark:border-slate-700/70 px-5 py-4 sm:px-6 sm:py-5 mb-6 shadow-xs">
+        <div v-if="layoutComponent === ClientAreaLayout" class="ws-hero-compact relative overflow-hidden rounded-2xl bg-white dark:bg-slate-900/85 border border-slate-200/80 dark:border-slate-700/70 px-5 py-3.5 mb-4 shadow-xs">
             <div class="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-indigo-500 via-sky-500 to-emerald-500 opacity-85"></div>
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div class="min-w-0">
@@ -28,7 +28,7 @@
         />
 
         <!-- EXECUTIVE KPI CARDS -->
-        <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4 mb-6">
+        <div class="ws-kpi-compact grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
             <!-- Card 1: Total Voucher -->
             <div 
                 @click="filterByStatus('')" 
@@ -263,71 +263,34 @@
             </button>
         </div>
 
-        <!-- FILTER BAR & ACTIONS -->
-        <div class="mb-6 flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-3">
-            <div class="flex flex-wrap items-center gap-2 flex-1">
+        <!-- FILTER BAR & ACTIONS (Collapsible) -->
+        <CollapsibleFilterPanel
+            container-class="mb-4"
+            :active-count="(statusFilter ? 1 : 0) + (resellerFilter ? 1 : 0) + (areaFilter ? 1 : 0)"
+            :show-reset="Boolean(search || statusFilter || resellerFilter || areaFilter || categoryFilter)"
+            @reset="resetFilter"
+        >
+            <template #toolbar>
                 <!-- Search Input -->
                 <div class="relative flex-1 min-w-[200px]">
                     <input 
                         v-model="search" 
                         type="text" 
                         placeholder="Cari kode/username/nama pembeli/no hp/reseller..." 
-                        class="w-full pl-10 pr-4 py-2 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm shadow-2xs"
+                        class="w-full pl-10 pr-4 py-2 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-xs sm:text-sm shadow-2xs"
                         @keyup.enter="doFilter"
                     >
-                    <svg class="w-5 h-5 text-gray-400 dark:text-slate-500 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="w-4 h-4 text-gray-400 dark:text-slate-500 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                     </svg>
                 </div>
+            </template>
 
-                <!-- Status Filter -->
-                <select v-model="statusFilter" @change="doFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-sm shadow-2xs focus:ring-indigo-500 focus:border-indigo-500">
-                    <option value="">Semua Status</option>
-                    <option value="available">Tersedia</option>
-                    <option value="used">Digunakan</option>
-                    <option v-if="!isReseller && categoryFilter !== 'consignment'" value="kasbon">⏳ Kasbon / Belum Lunas</option>
-                    <option v-if="!isReseller && (categoryFilter === '' || categoryFilter === 'consignment')" value="consignment">🤝 Semua Konsinyasi</option>
-                    <option v-if="!isReseller && (categoryFilter === '' || categoryFilter === 'consignment')" value="consignment_unsettled">🤝 Konsinyasi Belum Disetor</option>
-                    <option v-if="!isReseller && (categoryFilter === '' || categoryFilter === 'consignment')" value="consignment_settled">✅ Konsinyasi Sudah Disetor</option>
-                    <option value="online">🟢 Sesi Online</option>
-                    <option value="offline">🔴 Sesi Offline</option>
-                    <option value="expired">Expired</option>
-                </select>
-
-                <!-- Reseller Filter -->
-                <select v-if="layoutComponent === AppLayout && categoryFilter !== 'office'" v-model="resellerFilter" @change="doFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-sm shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px]">
-                    <option value="">Semua Pemilik / Reseller</option>
-                    <option v-if="categoryFilter === ''" value="system">🏢 Kantor / System</option>
-                    <option v-for="res in resellers" :key="res.id" :value="res.id">
-                        👤 {{ res.customer?.name || ('Reseller #' + res.id) }}
-                    </option>
-                </select>
-
-                <!-- Area / Wilayah Filter -->
-                <select v-if="layoutComponent === AppLayout" v-model="areaFilter" @change="doFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-sm shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px]">
-                    <option value="">Semua Area / Wilayah</option>
-                    <option v-for="area in areas" :key="area.id" :value="area.id">
-                        📍 {{ area.name }}
-                    </option>
-                </select>
-
-                <!-- Reset Button -->
-                <button 
-                    v-if="search || statusFilter || resellerFilter || areaFilter || categoryFilter" 
-                    @click="resetFilter" 
-                    class="px-3 py-2 bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 text-gray-600 dark:text-slate-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-2xs"
-                    title="Reset Filter"
-                >
-                    <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                    <span>Reset</span>
-                </button>
-            </div>
-            
-            <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <template #actions>
                 <button
                     v-if="!isReseller && selectedKasbonVouchers.length > 0"
                     @click="bulkSettleKasbon"
-                    class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-sm font-semibold shadow-sm flex items-center gap-2 transition-colors cursor-pointer"
+                    class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer"
                     :title="`Lunasi ${selectedKasbonVouchers.length} voucher kasbon terpilih (Rp ${selectedKasbonTotal.toLocaleString('id-ID')})`"
                 >
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
@@ -335,32 +298,67 @@
                 </button>
                 <div
                     v-if="!isReseller && selectedMandatoryKasbonVouchers.length > 0"
-                    class="px-3.5 py-2 bg-rose-50 text-rose-800 border border-rose-200 rounded-xl text-xs font-bold shadow-2xs flex items-center gap-1.5 cursor-default select-none"
+                    class="px-3 py-1.5 bg-rose-50 text-rose-800 border border-rose-200 rounded-xl text-xs font-bold shadow-2xs flex items-center gap-1.5 cursor-default select-none"
                     title="Paket bertanda Wajib Kasbon wajib ditagih melalui Penagihan Kasbon & divalidasi Finance"
                 >
-                    <span>🔒 {{ selectedMandatoryKasbonVouchers.length }} Wajib Penagihan Kasbon & Validasi</span>
+                    <span>🔒 {{ selectedMandatoryKasbonVouchers.length }} Wajib Penagihan Kasbon</span>
                 </div>
-                <button v-if="selectedVouchers.length > 0" @click="printSelected" class="px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-semibold hover:bg-emerald-700 shadow-sm flex items-center gap-2 transition-colors cursor-pointer">
+                <button v-if="selectedVouchers.length > 0" @click="printSelected" class="px-3.5 py-1.5 bg-emerald-600 text-white rounded-xl text-xs font-semibold hover:bg-emerald-700 shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
                     Cetak ({{ selectedVouchers.length }})
                 </button>
-                <button v-else-if="vouchers.data && vouchers.data.length > 0" @click="printVisible" class="px-3.5 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 rounded-xl text-sm font-semibold shadow-2xs flex items-center gap-2 transition-colors cursor-pointer" title="Buka Studio Cetak 10 Template Voucher">
+                <button v-else-if="vouchers.data && vouchers.data.length > 0" @click="printVisible" class="px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 rounded-xl text-xs font-semibold shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer" title="Buka Studio Cetak 10 Template Voucher">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-                    Cetak Halaman Ini
+                    Cetak Halaman
                 </button>
-                <button v-if="Number(vouchers.total) > 0" @click="printAllFiltered" class="px-3.5 py-2 bg-emerald-600 text-white hover:bg-emerald-700 rounded-xl text-sm font-semibold shadow-sm transition-colors cursor-pointer" title="Cetak semua voucher sesuai filter dari seluruh halaman, bukan hanya yang dicentang">
-                    Cetak Semua Hasil Filter ({{ Number(vouchers.total).toLocaleString('id-ID') }})
+                <button v-if="Number(vouchers.total) > 0" @click="printAllFiltered" class="px-3 py-1.5 bg-emerald-600 text-white hover:bg-emerald-700 rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer" title="Cetak semua voucher sesuai filter dari seluruh halaman, bukan hanya yang dicentang">
+                    Cetak Semua ({{ Number(vouchers.total).toLocaleString('id-ID') }})
                 </button>
-                <button v-if="selectedVouchers.length > 0 && can('vouchers_delete')" @click="bulkDelete" class="px-4 py-2 bg-red-600 text-white rounded-xl text-sm font-semibold hover:bg-red-700 shadow-sm flex items-center gap-2 transition-colors">
+                <button v-if="selectedVouchers.length > 0 && can('vouchers_delete')" @click="bulkDelete" class="px-3.5 py-1.5 bg-red-600 text-white rounded-xl text-xs font-semibold hover:bg-red-700 shadow-sm flex items-center gap-1.5 transition-colors">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                     Hapus ({{ selectedVouchers.length }})
                 </button>
-                <button @click="openGenerateModal" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold shadow-sm flex items-center gap-2 transition-colors">
+                <button @click="openGenerateModal" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
                     Generate Voucher
                 </button>
-            </div>
-        </div>
+            </template>
+
+            <template #filters>
+                <div class="flex flex-wrap items-center gap-2.5 w-full">
+                    <!-- Status Filter -->
+                    <select v-model="statusFilter" @change="doFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-xs shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 py-2">
+                        <option value="">Semua Status</option>
+                        <option value="available">Tersedia</option>
+                        <option value="used">Digunakan</option>
+                        <option v-if="!isReseller && categoryFilter !== 'consignment'" value="kasbon">⏳ Kasbon / Belum Lunas</option>
+                        <option v-if="!isReseller && (categoryFilter === '' || categoryFilter === 'consignment')" value="consignment">🤝 Semua Konsinyasi</option>
+                        <option v-if="!isReseller && (categoryFilter === '' || categoryFilter === 'consignment')" value="consignment_unsettled">🤝 Konsinyasi Belum Disetor</option>
+                        <option v-if="!isReseller && (categoryFilter === '' || categoryFilter === 'consignment')" value="consignment_settled">✅ Konsinyasi Sudah Disetor</option>
+                        <option value="online">🟢 Sesi Online</option>
+                        <option value="offline">🔴 Sesi Offline</option>
+                        <option value="expired">Expired</option>
+                    </select>
+
+                    <!-- Reseller Filter -->
+                    <select v-if="layoutComponent === AppLayout && categoryFilter !== 'office'" v-model="resellerFilter" @change="doFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-xs shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px] py-2">
+                        <option value="">Semua Pemilik / Reseller</option>
+                        <option v-if="categoryFilter === ''" value="system">🏢 Kantor / System</option>
+                        <option v-for="res in resellers" :key="res.id" :value="res.id">
+                            👤 {{ res.customer?.name || ('Reseller #' + res.id) }}
+                        </option>
+                    </select>
+
+                    <!-- Area / Wilayah Filter -->
+                    <select v-if="layoutComponent === AppLayout" v-model="areaFilter" @change="doFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-xs shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px] py-2">
+                        <option value="">Semua Area / Wilayah</option>
+                        <option v-for="area in areas" :key="area.id" :value="area.id">
+                            📍 {{ area.name }}
+                        </option>
+                    </select>
+                </div>
+            </template>
+        </CollapsibleFilterPanel>
 
         <!-- VISUAL COLOR INDICATOR LEGEND -->
         <div v-if="can('voucher_free_color_indicator')" class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-gray-50/90 rounded-xl border border-gray-200 text-xs shadow-2xs mb-4">
@@ -1606,6 +1604,7 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import ClientAreaLayout from '@/Layouts/ClientAreaLayout.vue';
 import VoucherRenewModal from '@/Components/VoucherRenewModal.vue';
 import VoucherChannelTabs from '@/Components/VoucherChannelTabs.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import Swal from 'sweetalert2';
 import { usePermission } from '@/Composables/usePermission';
 import { filteredVoucherPrintParams } from '@/Utils/voucher-print.mjs';

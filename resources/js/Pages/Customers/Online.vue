@@ -91,7 +91,7 @@
         </div>
 
         <!-- 5 Interactive Top KPI Metric Cards -->
-        <div v-can="'customers_card_summary'" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 mb-6">
+        <div v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-4">
             <!-- Card 1: Status Online -->
             <div
                 @click="filterCardStatus('online')"
@@ -394,6 +394,7 @@
             searchPlaceholder="Cari nama, kode, phone, user, IP, MAC, SN, ODP..."
             :searchRoute="currentSearchRoute"
             :filters="tableFilters"
+            :collapsibleFilters="true"
             :selectable="canKick"
             :selectableFilter="isRowKickable"
             v-model:selected="selectedIds"

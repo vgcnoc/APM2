@@ -14,7 +14,7 @@
             </div>
 
             <!-- Header Banner Mewah & Informatif -->
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-blue-700 via-indigo-700 to-teal-700 p-6 rounded-3xl text-white shadow-xl relative overflow-hidden">
+            <div class="ws-hero-compact flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-blue-700 via-indigo-700 to-teal-700 p-5 rounded-2xl text-white shadow-lg relative overflow-hidden">
                 <div class="absolute -right-8 -bottom-8 w-52 h-52 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
                 <div class="relative z-10 space-y-1.5">
                     <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-xs font-bold uppercase tracking-wider text-blue-100 border border-white/20">
@@ -50,7 +50,7 @@
             </div>
 
             <!-- ── 6 CARD METRIK CERDAS RINGKASAN PEMBAYARAN ── -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5">
+            <div class="ws-kpi-compact grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                 
                 <!-- Card 1: Total Pelanggan Berbayar -->
                 <div class="bg-white dark:bg-slate-900/90 rounded-2xl p-4 border border-blue-100 dark:border-slate-800 shadow-xs hover:border-blue-300 dark:hover:border-blue-700 transition-all flex flex-col justify-between">
@@ -312,98 +312,94 @@
                     </button>
                 </div>
 
-                <!-- Filter Bar Kontrol 2 Baris Rapih & Elegan -->
-                <div class="bg-white dark:bg-slate-900/90 p-4 rounded-2xl border border-gray-200 dark:border-slate-800 shadow-2xs space-y-3">
-                    <!-- Baris 1: Search Utama + Tombol Terapkan & Reset -->
-                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                        <div class="relative flex-1">
+                <!-- Collapsible Filter Toolbar -->
+                <CollapsibleFilterPanel
+                    :active-count="(formFilters.area_id ? 1 : 0) + (formFilters.package_id ? 1 : 0) + (formFilters.connection_status ? 1 : 0)"
+                    :show-reset="hasActiveFilter"
+                    @reset="resetFilters"
+                >
+                    <template #toolbar>
+                        <div class="relative flex-1 min-w-[220px]">
                             <input 
                                 v-model="formFilters.search" 
                                 type="text" 
                                 placeholder="Cari nama pelanggan, ID pelanggan, no WA, alamat, user PPPoE, nomor invoice..." 
-                                class="w-full pl-9 pr-4 py-2.5 bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 text-gray-900 dark:text-white rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-xs sm:text-sm shadow-2xs placeholder-gray-400 dark:placeholder-gray-500"
+                                class="w-full pl-9 pr-4 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 text-gray-900 dark:text-white rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-xs sm:text-sm shadow-2xs placeholder-gray-400 dark:placeholder-gray-500"
                                 @keyup.enter="applyFilters"
                             >
-                            <svg class="w-4 h-4 text-gray-400 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="w-4 h-4 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                             </svg>
                         </div>
+                    </template>
 
-                        <div class="flex items-center gap-2 shrink-0">
-                            <button 
-                                @click="applyFilters" 
-                                class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
-                            >
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
-                                <span>Filter</span>
-                            </button>
-                            <button 
-                                v-if="hasActiveFilter" 
-                                @click="resetFilters" 
-                                class="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-gray-700 dark:text-gray-300 rounded-xl text-xs font-semibold shadow-2xs transition-colors flex items-center gap-1 cursor-pointer"
-                                title="Reset Seluruh Filter"
-                            >
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                                <span>Reset</span>
-                            </button>
-                        </div>
-                    </div>
+                    <template #actions>
+                        <button 
+                            type="button"
+                            @click="applyFilters" 
+                            class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        >
+                            <span>Terapkan</span>
+                        </button>
+                    </template>
 
-                    <!-- Baris 2: 5 Dropdown Filter Spesifik -->
-                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 pt-2 border-t border-gray-100 dark:border-slate-800/80">
-                        <!-- Dropdown Periode Bulan -->
-                        <div>
-                            <label class="block text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">Periode Bulan</label>
-                            <select v-model="formFilters.period_month" @change="applyFilters" class="w-full bg-gray-50 dark:bg-slate-800 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-white rounded-xl text-xs shadow-2xs focus:ring-blue-500 focus:border-blue-500 py-2">
-                                <option v-for="(mName, mIdx) in months" :key="mIdx" :value="mIdx + 1">
-                                    {{ mName }}
-                                </option>
-                            </select>
-                        </div>
+                    <template #filters>
+                        <!-- 5 Dropdown Filter Spesifik -->
+                        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 w-full">
+                            <!-- Dropdown Periode Bulan -->
+                            <div>
+                                <label class="block text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">Periode Bulan</label>
+                                <select v-model="formFilters.period_month" @change="applyFilters" class="w-full bg-gray-50 dark:bg-slate-800 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-white rounded-xl text-xs shadow-2xs focus:ring-blue-500 focus:border-blue-500 py-2">
+                                    <option v-for="(mName, mIdx) in months" :key="mIdx" :value="mIdx + 1">
+                                        {{ mName }}
+                                    </option>
+                                </select>
+                            </div>
 
-                        <!-- Dropdown Periode Tahun -->
-                        <div>
-                            <label class="block text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">Tahun</label>
-                            <select v-model="formFilters.period_year" @change="applyFilters" class="w-full bg-gray-50 dark:bg-slate-800 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-white rounded-xl text-xs shadow-2xs focus:ring-blue-500 focus:border-blue-500 py-2">
-                                <option v-for="yr in yearOptions" :key="yr" :value="yr">
-                                    {{ yr }}
-                                </option>
-                            </select>
-                        </div>
+                            <!-- Dropdown Periode Tahun -->
+                            <div>
+                                <label class="block text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">Tahun</label>
+                                <select v-model="formFilters.period_year" @change="applyFilters" class="w-full bg-gray-50 dark:bg-slate-800 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-white rounded-xl text-xs shadow-2xs focus:ring-blue-500 focus:border-blue-500 py-2">
+                                    <option v-for="yr in yearOptions" :key="yr" :value="yr">
+                                        {{ yr }}
+                                    </option>
+                                </select>
+                            </div>
 
-                        <!-- Dropdown Paket Internet -->
-                        <div>
-                            <label class="block text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">Paket Layanan</label>
-                            <select v-model="formFilters.package_id" @change="applyFilters" class="w-full bg-gray-50 dark:bg-slate-800 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-white rounded-xl text-xs shadow-2xs focus:ring-blue-500 focus:border-blue-500 py-2">
-                                <option value="">Semua Paket</option>
-                                <option v-for="pkg in packages" :key="pkg.id" :value="pkg.id">
-                                    {{ pkg.name }} ({{ pkg.speed_mbps }}M)
-                                </option>
-                            </select>
-                        </div>
+                            <!-- Dropdown Paket Internet -->
+                            <div>
+                                <label class="block text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">Paket Layanan</label>
+                                <select v-model="formFilters.package_id" @change="applyFilters" class="w-full bg-gray-50 dark:bg-slate-800 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-white rounded-xl text-xs shadow-2xs focus:ring-blue-500 focus:border-blue-500 py-2">
+                                    <option value="">Semua Paket</option>
+                                    <option v-for="pkg in packages" :key="pkg.id" :value="pkg.id">
+                                        {{ pkg.name }} ({{ pkg.speed_mbps }}M)
+                                    </option>
+                                </select>
+                            </div>
 
-                        <!-- Dropdown Area / Wilayah -->
-                        <div>
-                            <label class="block text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">Area / Wilayah</label>
-                            <select v-model="formFilters.area_id" @change="applyFilters" class="w-full bg-gray-50 dark:bg-slate-800 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-white rounded-xl text-xs shadow-2xs focus:ring-blue-500 focus:border-blue-500 py-2">
-                                <option value="">Semua Wilayah</option>
-                                <option v-for="ar in areas" :key="ar.id" :value="ar.id">
-                                    {{ ar.name }}
-                                </option>
-                            </select>
-                        </div>
+                            <!-- Dropdown Area / Wilayah -->
+                            <div>
+                                <label class="block text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">Area / Wilayah</label>
+                                <select v-model="formFilters.area_id" @change="applyFilters" class="w-full bg-gray-50 dark:bg-slate-800 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-white rounded-xl text-xs shadow-2xs focus:ring-blue-500 focus:border-blue-500 py-2">
+                                    <option value="">Semua Wilayah</option>
+                                    <option v-for="ar in areas" :key="ar.id" :value="ar.id">
+                                        {{ ar.name }}
+                                    </option>
+                                </select>
+                            </div>
 
-                        <!-- Dropdown Koneksi Online/Offline -->
-                        <div class="col-span-2 sm:col-span-1">
-                            <label class="block text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">Sesi Jaringan</label>
-                            <select v-model="formFilters.connection_status" @change="applyFilters" class="w-full bg-gray-50 dark:bg-slate-800 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-white rounded-xl text-xs shadow-2xs focus:ring-blue-500 focus:border-blue-500 py-2">
-                                <option value="">Semua Sesi</option>
-                                <option value="online">🟢 Online</option>
-                                <option value="offline">🔴 Offline</option>
-                            </select>
+                            <!-- Dropdown Koneksi Online/Offline -->
+                            <div class="col-span-2 sm:col-span-1">
+                                <label class="block text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">Sesi Jaringan</label>
+                                <select v-model="formFilters.connection_status" @change="applyFilters" class="w-full bg-gray-50 dark:bg-slate-800 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-white rounded-xl text-xs shadow-2xs focus:ring-blue-500 focus:border-blue-500 py-2">
+                                    <option value="">Semua Sesi</option>
+                                    <option value="online">🟢 Online</option>
+                                    <option value="offline">🔴 Offline</option>
+                                </select>
+                            </div>
                         </div>
-                    </div>
-                </div>
+                    </template>
+                </CollapsibleFilterPanel>
             </div>
 
             <!-- ── TABEL DATA PELANGGAN BERBAYAR ── -->
@@ -706,6 +702,7 @@ import { ref, computed } from 'vue';
 import { router, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import CustomerCategoryTabs from '@/Components/CustomerCategoryTabs.vue';
+import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import Swal from 'sweetalert2';
 import { buildCompanyPortalUrl } from '@/Utils/companyPortalUrl';
 
