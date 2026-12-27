@@ -23,7 +23,7 @@ import { affiliateSections, affiliateHref } from '@/Composables/affiliateNavigat
 defineProps({ section: String });
 defineEmits(['navigate']);
 const page = usePage();
-const { isDarkMode } = useTheme();
+const { isDarkMode, isDarkSidebar } = useTheme();
 const user = computed(() => page.props.auth?.user || {});
 const initials = computed(() => (user.value.name || 'Sales').trim().split(/\s+/).slice(0, 2).map(name => name[0]).join('').toUpperCase());
 const loginPortal = computed(() => String(page.props.auth?.user?.login_portal || '').toLowerCase());
@@ -75,7 +75,7 @@ const icons = {
 
 <template>
     <div class="sales-sidebar-content">
-        <div class="sales-brand"><AppLogo context="navbar" :white="isDarkMode" /><span>SALES &amp; AFFILIATE</span></div>
+        <div class="sales-brand"><AppLogo context="navbar" :white="isDarkMode || isDarkSidebar" /><span>SALES &amp; AFFILIATE</span></div>
         <div class="sales-workspace-label"><span class="workspace-dot"></span> Ruang kerja pribadi</div>
         <nav aria-label="Menu Sales Afiliasi" class="sales-navigation">
             <div v-for="group in [

@@ -57,8 +57,14 @@
                 var active = (saved && validThemes.indexOf(saved) !== -1) ? saved : serverDefault;
                 var isDark = darkThemes.indexOf(active) !== -1;
 
+                var validSidebarThemes = ['black', 'theme'];
+                var savedSidebar = localStorage.getItem('apm_sidebar_theme');
+                var activeSidebar = (savedSidebar && validSidebarThemes.indexOf(savedSidebar) !== -1) ? savedSidebar : 'black';
+                var isDarkSidebar = activeSidebar === 'black' || isDark || active === 'royal-violet';
+
                 var root = document.documentElement;
                 root.setAttribute('data-theme', active);
+                root.setAttribute('data-sidebar-theme', activeSidebar);
                 root.removeAttribute('data-bg-pattern');
                 if (isDark) {
                     root.classList.add('dark');
@@ -66,6 +72,11 @@
                 } else {
                     root.classList.remove('dark');
                     root.style.colorScheme = 'light';
+                }
+                if (isDarkSidebar) {
+                    root.classList.add('dark-sidebar');
+                } else {
+                    root.classList.remove('dark-sidebar');
                 }
             } catch (e) {}
         })();

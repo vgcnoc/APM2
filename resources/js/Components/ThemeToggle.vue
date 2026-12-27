@@ -8,10 +8,13 @@ const {
     themes,
     activeThemeId,
     activeTheme,
+    sidebarThemeId,
     companyDefaultThemeId,
     hasPersonalOverride,
     isDarkMode,
+    isBlackSidebar,
     setTheme,
+    setSidebarTheme,
     resetToCompanyDefault,
 } = useTheme();
 
@@ -69,6 +72,10 @@ function handleKeydown(e) {
 function selectTheme(id) {
     setTheme(id, { persist: true });
     isOpen.value = false;
+}
+
+function selectSidebarMode(mode) {
+    setSidebarTheme(mode, { persist: true });
 }
 
 function useCompanyDefault() {
@@ -163,7 +170,7 @@ onBeforeUnmount(() => {
                     </div>
 
                     <button
-                        v-if="hasPersonalOverride"
+                        v-if="hasPersonalOverride || !isBlackSidebar"
                         type="button"
                         @click="useCompanyDefault"
                         class="px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer shrink-0"
@@ -176,6 +183,58 @@ onBeforeUnmount(() => {
                     >
                         Reset Default
                     </button>
+                </div>
+
+                <!-- Sidebar Appearance Switcher -->
+                <div
+                    class="mb-2.5 p-2 rounded-xl border"
+                    :style="{
+                        backgroundColor: 'var(--ws-subtle)',
+                        borderColor: 'var(--ws-border)',
+                    }"
+                >
+                    <p class="text-[10px] font-extrabold uppercase tracking-wider mb-1.5 px-0.5 flex items-center justify-between" :style="{ color: 'var(--ws-muted)' }">
+                        <span>🧭 Gaya Sidebar</span>
+                        <span class="text-[9px] font-semibold normal-case tracking-normal opacity-80">Default: Hitam</span>
+                    </p>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button
+                            type="button"
+                            @click="selectSidebarMode('black')"
+                            class="flex items-center gap-2 px-2 py-1.5 rounded-lg text-left transition-all cursor-pointer border"
+                            :style="{
+                                backgroundColor: sidebarThemeId === 'black' ? 'var(--ws-accent-soft)' : 'var(--ws-surface)',
+                                borderColor: sidebarThemeId === 'black' ? 'var(--ws-accent)' : 'var(--ws-border)',
+                            }"
+                        >
+                            <span class="w-4 h-4 rounded-md bg-[#090b10] border border-white/25 shrink-0 shadow-xs"></span>
+                            <div class="min-w-0 flex-1">
+                                <span class="text-[10.5px] font-bold block truncate" :style="{ color: 'var(--ws-heading)' }">Hitam Eksekutif</span>
+                                <span v-if="sidebarThemeId === 'black'" class="text-[8.5px] font-bold block leading-none" :style="{ color: 'var(--ws-accent-text)' }">✓ Aktif</span>
+                            </div>
+                        </button>
+                        <button
+                            type="button"
+                            @click="selectSidebarMode('theme')"
+                            class="flex items-center gap-2 px-2 py-1.5 rounded-lg text-left transition-all cursor-pointer border"
+                            :style="{
+                                backgroundColor: sidebarThemeId === 'theme' ? 'var(--ws-accent-soft)' : 'var(--ws-surface)',
+                                borderColor: sidebarThemeId === 'theme' ? 'var(--ws-accent)' : 'var(--ws-border)',
+                            }"
+                        >
+                            <span
+                                class="w-4 h-4 rounded-md border shrink-0 shadow-xs"
+                                :style="{
+                                    backgroundColor: activeTheme?.preview?.canvas || '#ffffff',
+                                    borderColor: activeTheme?.preview?.border || '#cbd5e1',
+                                }"
+                            ></span>
+                            <div class="min-w-0 flex-1">
+                                <span class="text-[10.5px] font-bold block truncate" :style="{ color: 'var(--ws-heading)' }">Ikuti Tema</span>
+                                <span v-if="sidebarThemeId === 'theme'" class="text-[8.5px] font-bold block leading-none" :style="{ color: 'var(--ws-accent-text)' }">✓ Aktif</span>
+                            </div>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Scrollable Theme Groups -->

@@ -162,7 +162,9 @@
     .workspace-ui .workspace-brand img { max-height: 88px; filter: none; }
     .workspace-ui .workspace-brand svg > rect { fill: var(--ws-accent); }
     .workspace-ui .apm-topbar a svg[viewBox="0 0 200 48"] > rect { fill: var(--ws-accent); }
-    html.dark .workspace-ui .workspace-brand img { filter: brightness(0) invert(1); }
+    html.dark .workspace-ui .workspace-brand img,
+    html.dark-sidebar .workspace-ui .workspace-brand img,
+    html[data-sidebar-theme="black"] .workspace-ui .workspace-brand img { filter: brightness(0) invert(1) drop-shadow(0 1px 6px rgba(0, 0, 0, 0.45)); }
     .workspace-ui .apm-sidebar nav { padding: 8px 12px 20px; scrollbar-width: thin; }
     .workspace-ui .apm-sidebar nav :is(a, button) { font-size: 12px; line-height: 1.5; }
     /* Respons tap langsung pada tombol accordion submenu, khususnya perangkat sentuh. */
@@ -192,22 +194,22 @@
     .workspace-ui .apm-sidebar nav [class*="text-white"] > span.bg-white { background: #696cff; animation: none; }
 
     /* Tipografi Navigasi Sidebar Background Putih: Slate Lembut & Ikon Bersih */
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):not(.lux-group-btn) {
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):not(.lux-group-btn) {
         color: #566a7f !important;
         font-weight: 500;
     }
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):not(.lux-group-btn) > div,
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):not(.lux-group-btn) svg {
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):not(.lux-group-btn) > div,
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):not(.lux-group-btn) svg {
         color: #566a7f !important;
         stroke: #566a7f !important;
         stroke-width: 1.75px !important;
     }
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):not(.lux-group-btn):hover {
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):not(.lux-group-btn):hover {
         color: #384556 !important;
         background-color: rgba(105, 108, 255, 0.06) !important;
     }
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):not(.lux-group-btn):hover > div,
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):not(.lux-group-btn):hover svg {
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):not(.lux-group-btn):hover > div,
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):not(.lux-group-btn):hover svg {
         color: #696cff !important;
         stroke: #696cff !important;
     }
@@ -219,12 +221,12 @@
     }
 
     /* Submenu Tree Link Items di Sidebar */
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav a[class*="group/sub"]:not(.lux-sub-active):not([aria-current="page"]) {
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar nav a[class*="group/sub"]:not(.lux-sub-active):not([aria-current="page"]) {
         color: #697a8d !important;
         font-weight: 500 !important;
         font-size: 11.5px;
     }
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav a[class*="group/sub"]:not(.lux-sub-active):not([aria-current="page"]):hover {
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar nav a[class*="group/sub"]:not(.lux-sub-active):not([aria-current="page"]):hover {
         color: #384556 !important;
         background-color: rgba(105, 108, 255, 0.06) !important;
     }
@@ -236,8 +238,8 @@
     }
 
     /* Kategori / Accordion Group Headers di Sidebar */
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar .group-badge,
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar .lux-group-label {
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar .group-badge,
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar .lux-group-label {
         color: #475569 !important;
         font-weight: 700 !important;
     }
@@ -252,23 +254,23 @@
     }
 
     /* Panah & Indikator Kategori Accordion Sidebar */
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar .group\/grp .lux-group-chevron,
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav button svg[class*="transition-transform"],
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar button[title*="Ciutkan"] svg,
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar button[title*="Bentangkan"] svg {
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar .group\/grp .lux-group-chevron,
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar nav button svg[class*="transition-transform"],
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar button[title*="Ciutkan"] svg,
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar button[title*="Bentangkan"] svg {
         color: #566a7f !important;
         stroke: #566a7f !important;
         stroke-width: 1.85px !important;
         opacity: 1 !important;
     }
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar .group\/grp[aria-expanded="true"] .lux-group-chevron {
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar .group\/grp[aria-expanded="true"] .lux-group-chevron {
         color: #696cff !important;
         stroke: #696cff !important;
     }
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar .group\/grp:hover .lux-group-chevron,
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav button:hover svg[class*="transition-transform"],
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar button[title*="Ciutkan"]:hover svg,
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar button[title*="Bentangkan"]:hover svg {
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar .group\/grp:hover .lux-group-chevron,
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar nav button:hover svg[class*="transition-transform"],
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar button[title*="Ciutkan"]:hover svg,
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar button[title*="Bentangkan"]:hover svg {
         color: #696cff !important;
         stroke: #696cff !important;
     }
@@ -290,7 +292,7 @@
     }
 
     /* Counter Jumlah Menu Pada Kategori Accordion */
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar .group\/grp span[class*="text-[10px]"] {
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar .group\/grp span[class*="text-[10px]"] {
         color: #697a8d !important;
         font-weight: 600 !important;
         opacity: 1 !important;
@@ -302,7 +304,7 @@
     }
 
     /* Submenu Bullet Dot */
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav a[class*="group/sub"]:not(.lux-sub-active):not([aria-current="page"]) span[class*="rounded-full"] {
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar nav a[class*="group/sub"]:not(.lux-sub-active):not([aria-current="page"]) span[class*="rounded-full"] {
         background-color: #a1acb8 !important;
     }
     html.dark .workspace-ui .apm-sidebar nav a[class*="group/sub"] span[class*="rounded-full"]:not([class*="scale-125"]) {
@@ -343,34 +345,34 @@
         color: #94a3b8 !important;
         font-weight: 600 !important;
     }
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp[aria-expanded="true"] span.lux-group-count {
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp[aria-expanded="true"] span.lux-group-count {
         background: rgba(105, 108, 255, 0.12) !important;
         color: #696cff !important;
     }
     html.dark .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp[aria-expanded="true"] span.lux-group-count {
         color: #a5b4fc !important;
     }
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active,
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux nav :is(a, button).lux-nav-active,
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux nav [data-active="true"].lux-nav-active,
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux nav [aria-current="page"].lux-nav-active {
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active,
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar.apm-sidebar-lux nav :is(a, button).lux-nav-active,
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar.apm-sidebar-lux nav [data-active="true"].lux-nav-active,
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar.apm-sidebar-lux nav [aria-current="page"].lux-nav-active {
         background: rgba(105, 108, 255, 0.11) !important;
         color: #696cff !important;
         box-shadow: inset -3px 0 0 #696cff !important;
         border-radius: 10px !important;
         font-weight: 600 !important;
     }
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active > div,
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active svg {
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active > div,
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active svg {
         color: #696cff !important;
         stroke: #696cff !important;
         stroke-width: 1.9px !important;
         background: transparent !important;
     }
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active > span.rounded-full {
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active > span.rounded-full {
         background-color: #696cff !important;
     }
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active > span[class*="rounded-full"]:not(.w-1\.5) {
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active > span[class*="rounded-full"]:not(.w-1\.5) {
         background: rgba(105, 108, 255, 0.16) !important;
         color: #696cff !important;
     }
@@ -387,14 +389,14 @@
         color: var(--ws-accent-text) !important;
         stroke: var(--ws-accent-text) !important;
     }
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux nav a[aria-current="page"].lux-sub-active,
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sub-active {
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar.apm-sidebar-lux nav a[aria-current="page"].lux-sub-active,
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sub-active {
         background: rgba(105, 108, 255, 0.10) !important;
         color: #696cff !important;
         font-weight: 600 !important;
         box-shadow: none !important;
     }
-    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sub-active span.rounded-full {
+    html:not(.dark):not([data-theme="royal-violet"]):not(.dark-sidebar):not([data-sidebar-theme="black"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sub-active span.rounded-full {
         background-color: #696cff !important;
     }
     html.dark .workspace-ui .apm-sidebar.apm-sidebar-lux nav a[aria-current="page"].lux-sub-active,

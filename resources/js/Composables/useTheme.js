@@ -1,7 +1,10 @@
 import { computed, ref } from 'vue';
 
 export const THEME_STORAGE_KEY = 'apm_ui_theme';
+export const SIDEBAR_THEME_STORAGE_KEY = 'apm_sidebar_theme';
+export const DEFAULT_SIDEBAR_THEME = 'black';
 export const FALLBACK_THEME_ID = 'arctic-clean';
+export const VALID_SIDEBAR_THEMES = ['black', 'theme'];
 
 export const LEGACY_REMOVED_DARK_THEME_IDS = [
     'obsidian-cyber',
@@ -204,27 +207,44 @@ function readInitialActiveTheme() {
     return readInitialDefaultTheme();
 }
 
+function readInitialSidebarTheme() {
+    if (typeof window === 'undefined') return DEFAULT_SIDEBAR_THEME;
+    try {
+        const saved = localStorage.getItem(SIDEBAR_THEME_STORAGE_KEY);
+        if (saved && VALID_SIDEBAR_THEMES.includes(saved)) {
+            return saved;
+        }
+    } catch (_) {}
+    return DEFAULT_SIDEBAR_THEME;
+}
+
 const companyDefaultThemeId = ref(readInitialDefaultTheme());
 const activeThemeId = ref(readInitialActiveTheme());
+const sidebarThemeId = ref(readInitialSidebarTheme());
 const personalThemeOverride = ref(null);
 let initialized = false;
 
 const activeTheme = computed(() => getThemeById(activeThemeId.value));
 const isDarkMode = computed(() => activeTheme.value.mode === 'dark');
-const isDarkSidebar = computed(() => Boolean(activeTheme.value?.darkSidebar || activeTheme.value?.mode === 'dark'));
+const isBlackSidebar = computed(() => sidebarThemeId.value === 'black');
+const isDarkSidebar = computed(() => isBlackSidebar.value || Boolean(activeTheme.value?.darkSidebar || activeTheme.value?.mode === 'dark'));
 const hasPersonalOverride = computed(() => Boolean(personalThemeOverride.value));
 
-function renderThemeToDom(themeId) {
+function renderThemeToDom(themeId, sidebarMode = sidebarThemeId.value) {
     const resolved = getThemeById(themeId);
+    const resolvedSidebar = VALID_SIDEBAR_THEMES.includes(sidebarMode) ? sidebarMode : DEFAULT_SIDEBAR_THEME;
     activeThemeId.value = resolved.id;
+    sidebarThemeId.value = resolvedSidebar;
     const dark = resolved.mode === 'dark';
+    const darkSidebar = resolvedSidebar === 'black' || Boolean(resolved.darkSidebar || dark);
 
     if (typeof document !== 'undefined') {
         const root = document.documentElement;
         root.setAttribute('data-theme', resolved.id);
+        root.setAttribute('data-sidebar-theme', resolvedSidebar);
         root.removeAttribute('data-bg-pattern');
         root.classList.toggle('dark', dark);
-        root.classList.toggle('dark-sidebar', Boolean(resolved.darkSidebar || dark));
+        root.classList.toggle('dark-sidebar', darkSidebar);
         root.style.colorScheme = dark ? 'dark' : 'light';
     }
 }
@@ -270,12 +290,16 @@ export function initTheme(serverDefaultTheme = null) {
             if (event.key === THEME_STORAGE_KEY || event.key === null) {
                 const next = isValidThemeId(event.newValue) ? event.newValue : null;
                 personalThemeOverride.value = next;
-                renderThemeToDom(next || companyDefaultThemeId.value);
+                renderThemeToDom(next || companyDefaultThemeId.value, sidebarThemeId.value);
+            }
+            if (event.key === SIDEBAR_THEME_STORAGE_KEY || event.key === null) {
+                const nextSidebar = VALID_SIDEBAR_THEMES.includes(event.newValue) ? event.newValue : DEFAULT_SIDEBAR_THEME;
+                renderThemeToDom(personalThemeOverride.value || companyDefaultThemeId.value, nextSidebar);
             }
         });
     }
 
-    renderThemeToDom(personalThemeOverride.value || companyDefaultThemeId.value);
+    renderThemeToDom(personalThemeOverride.value || companyDefaultThemeId.value, sidebarThemeId.value);
 }
 
 export function applyTheme(serverDefaultTheme = null) {
@@ -323,16 +347,32 @@ export function commitCompanyDefaultTheme(themeId) {
     renderThemeToDom(themeId);
 }
 
+export function setSidebarTheme(mode, options = { persist: true }) {
+    const resolved = VALID_SIDEBAR_THEMES.includes(mode) ? mode : DEFAULT_SIDEBAR_THEME;
+    if (!initialized) initTheme();
+
+    const shouldPersist = options?.persist !== false;
+    if (shouldPersist && typeof window !== 'undefined') {
+        try {
+            window.localStorage.setItem(SIDEBAR_THEME_STORAGE_KEY, resolved);
+        } catch {
+            // Keep session choice
+        }
+    }
+    renderThemeToDom(activeThemeId.value, resolved);
+}
+
 export function resetToCompanyDefault() {
     personalThemeOverride.value = null;
     if (typeof window !== 'undefined') {
         try {
+            window.localStorage.removeItem(SIDEBAR_THEME_STORAGE_KEY);
             window.localStorage.removeItem(THEME_STORAGE_KEY);
         } catch {
             // Ignore storage error
         }
     }
-    renderThemeToDom(companyDefaultThemeId.value);
+    renderThemeToDom(companyDefaultThemeId.value, DEFAULT_SIDEBAR_THEME);
 }
 
 export function toggleTheme() {
@@ -345,13 +385,16 @@ export function useTheme() {
         themes: AVAILABLE_THEMES,
         activeThemeId,
         activeTheme,
+        sidebarThemeId,
         companyDefaultThemeId,
         hasPersonalOverride,
         isDarkMode,
+        isBlackSidebar,
         isDarkSidebar,
         initTheme,
         applyTheme,
         setTheme,
+        setSidebarTheme,
         commitCompanyDefaultTheme,
         resetToCompanyDefault,
         toggleTheme,

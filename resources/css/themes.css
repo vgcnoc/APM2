@@ -648,6 +648,237 @@
         background-color: var(--ws-accent-soft);
         color: var(--ws-accent-text);
     }
+
+    /* ── Executive Corporate Black Sidebar (Default Global Sidebar Theme) ─── */
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux {
+        background: linear-gradient(180deg, #0c0f16 0%, #090b10 48%, #06070b 100%) !important;
+        border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
+        box-shadow: 4px 0 28px rgba(2, 6, 23, 0.28) !important;
+        color: #e2e8f0 !important;
+    }
+
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux > div:first-child,
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sidebar-border {
+        border-color: rgba(255, 255, 255, 0.08) !important;
+    }
+
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux button[title*="Ciutkan"],
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux button[title*="Bentangkan"],
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux > div:first-child button {
+        background-color: rgba(255, 255, 255, 0.05) !important;
+        border-color: rgba(255, 255, 255, 0.11) !important;
+        color: #cbd5e1 !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux button[title*="Ciutkan"]:hover,
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux button[title*="Bentangkan"]:hover,
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux > div:first-child button:hover {
+        background-color: rgba(255, 255, 255, 0.11) !important;
+        color: #ffffff !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux button[title*="Ciutkan"] svg,
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux button[title*="Bentangkan"] svg {
+        color: currentColor !important;
+        stroke: currentColor !important;
+    }
+
+    /* Quick Search Box & Mobile Switchers */
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux input[type="text"] {
+        min-height: 36px !important;
+        background-color: rgba(255, 255, 255, 0.045) !important;
+        border: 1px solid rgba(255, 255, 255, 0.11) !important;
+        color: #f8fafc !important;
+        box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35) !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux input[type="text"]::placeholder {
+        color: #64748b !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux input[type="text"]:focus {
+        background-color: rgba(255, 255, 255, 0.075) !important;
+        border-color: var(--ws-accent, #818cf8) !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-search-kbd {
+        background-color: rgba(255, 255, 255, 0.07) !important;
+        border-color: rgba(255, 255, 255, 0.13) !important;
+        color: #94a3b8 !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux select {
+        background-color: #131722 !important;
+        border-color: rgba(255, 255, 255, 0.14) !important;
+        color: #f1f5f9 !important;
+    }
+
+    /* Scrollbar Executive Gelap Elegan */
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav {
+        scrollbar-color: rgba(255, 255, 255, 0.16) transparent !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav::-webkit-scrollbar {
+        width: 5px;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav::-webkit-scrollbar-track {
+        background: transparent;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav::-webkit-scrollbar-thumb {
+        background-color: rgba(255, 255, 255, 0.14);
+        border-radius: 9999px;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav::-webkit-scrollbar-thumb:hover {
+        background-color: rgba(255, 255, 255, 0.28);
+    }
+
+    /* Group Accordion Cards */
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav .lux-group-card {
+        background-color: rgba(255, 255, 255, 0.024) !important;
+        border-color: rgba(255, 255, 255, 0.07) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03) !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav .lux-group-card:has(.lux-group-btn[aria-expanded="true"]) {
+        background-color: rgba(255, 255, 255, 0.038) !important;
+        border-color: rgba(255, 255, 255, 0.12) !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-group-btn {
+        background: transparent !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-group-btn:hover {
+        background-color: rgba(255, 255, 255, 0.05) !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-group-label {
+        color: #f1f5f9 !important;
+        font-weight: 700 !important;
+        letter-spacing: 0.01em;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp span.lux-group-count {
+        background-color: rgba(255, 255, 255, 0.075) !important;
+        color: #cbd5e1 !important;
+        border: 1px solid rgba(255, 255, 255, 0.09) !important;
+        font-weight: 700 !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp[aria-expanded="true"] span.lux-group-count {
+        background: rgba(99, 102, 241, 0.22) !important;
+        background: color-mix(in srgb, var(--ws-accent, #6366f1) 24%, #0f172a) !important;
+        color: #f8fafc !important;
+        border-color: color-mix(in srgb, var(--ws-accent, #818cf8) 45%, transparent) !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp .lux-group-chevron {
+        color: #94a3b8 !important;
+        stroke: #94a3b8 !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp[aria-expanded="true"] .lux-group-chevron,
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp:hover .lux-group-chevron {
+        color: #ffffff !important;
+        stroke: #ffffff !important;
+    }
+
+    /* Direct Links & Dropdown Items */
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav :is(a, button):not(.lux-group-btn):not(.lux-nav-active):not(.lux-sub-active):not([aria-current="page"]):not([data-active="true"]) {
+        color: #cbd5e1 !important;
+        font-weight: 500 !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav :is(a, button):not(.lux-group-btn):not(.lux-nav-active):not(.lux-sub-active):not([aria-current="page"]):not([data-active="true"]) svg {
+        color: #94a3b8 !important;
+        stroke: #94a3b8 !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav :is(a, button):not(.lux-group-btn):not(.lux-nav-active):not(.lux-sub-active):not([aria-current="page"]):not([data-active="true"]):hover {
+        background-color: rgba(255, 255, 255, 0.065) !important;
+        color: #ffffff !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav :is(a, button):not(.lux-group-btn):not(.lux-nav-active):not(.lux-sub-active):not([aria-current="page"]):not([data-active="true"]):hover svg {
+        color: #ffffff !important;
+        stroke: #ffffff !important;
+    }
+
+    /* Executive Active Pill + Left Corporate Accent Bar */
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active,
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav :is(a, button).lux-nav-active,
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav [data-active="true"].lux-nav-active,
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav [aria-current="page"].lux-nav-active {
+        background: rgba(255, 255, 255, 0.095) !important;
+        background: linear-gradient(90deg, color-mix(in srgb, var(--ws-accent, #6366f1) 24%, rgba(255, 255, 255, 0.05)) 0%, rgba(255, 255, 255, 0.03) 100%) !important;
+        color: #ffffff !important;
+        box-shadow: inset 3px 0 0 var(--ws-accent, #818cf8), inset 0 0 0 1px rgba(255, 255, 255, 0.13) !important;
+        border-radius: 10px !important;
+        font-weight: 600 !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active > div,
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active svg {
+        color: #ffffff !important;
+        stroke: #ffffff !important;
+        background: transparent !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active > span.rounded-full {
+        background-color: var(--ws-accent, #818cf8) !important;
+    }
+
+    /* Submenu Tree Connector & Sub-Items */
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav [class*="border-l"] {
+        border-color: rgba(255, 255, 255, 0.10) !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav a[class*="group/sub"]:not(.lux-sub-active):not([aria-current="page"]) {
+        color: #94a3b8 !important;
+        font-weight: 500 !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav a[class*="group/sub"]:not(.lux-sub-active):not([aria-current="page"]) span[class*="rounded-full"] {
+        background-color: rgba(148, 163, 184, 0.55) !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav a[class*="group/sub"]:not(.lux-sub-active):not([aria-current="page"]):hover {
+        background-color: rgba(255, 255, 255, 0.055) !important;
+        color: #ffffff !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav a[aria-current="page"].lux-sub-active,
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sub-active {
+        background: rgba(255, 255, 255, 0.085) !important;
+        color: #ffffff !important;
+        font-weight: 600 !important;
+        box-shadow: inset 2px 0 0 var(--ws-accent, #818cf8) !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sub-active span.rounded-full {
+        background-color: var(--ws-accent, #818cf8) !important;
+    }
+
+    /* Bottom Profile Dock & Footer Wrapper */
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sidebar-footer {
+        border-top-color: rgba(255, 255, 255, 0.08) !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sidebar-dock {
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.022) 100%) !important;
+        border-color: rgba(255, 255, 255, 0.10) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sidebar-dock .lux-dock-name {
+        color: #f8fafc !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sidebar-dock .lux-dock-role {
+        background-color: rgba(255, 255, 255, 0.08) !important;
+        color: #cbd5e1 !important;
+        border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sidebar-dock button {
+        color: #94a3b8 !important;
+    }
+    html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sidebar-dock button:hover {
+        background-color: rgba(255, 255, 255, 0.10) !important;
+        color: #ffffff !important;
+    }
+
+    /* Sales / Affiliate Sidebar Harmonization */
+    html[data-sidebar-theme="black"] .sales-sidebar {
+        --sales-surface: #090b10;
+        --sales-subtle: rgba(255, 255, 255, 0.06);
+        --sales-text: #f8fafc;
+        --sales-muted: #94a3b8;
+        --sales-line: rgba(255, 255, 255, 0.09);
+        --sales-accent-soft: rgba(255, 255, 255, 0.10);
+        background: linear-gradient(180deg, #0c0f16 0%, #090b10 48%, #06070b 100%) !important;
+        border-right-color: rgba(255, 255, 255, 0.08) !important;
+        color: #f8fafc;
+    }
+    html[data-sidebar-theme="black"] .sales-sidebar .sales-brand img {
+        filter: brightness(0) invert(1) drop-shadow(0 1px 6px rgba(0, 0, 0, 0.45));
+    }
+    html[data-sidebar-theme="black"] .sales-sidebar .sales-nav-link.is-active {
+        color: #ffffff !important;
+        border-color: rgba(255, 255, 255, 0.13) !important;
+        box-shadow: inset 3px 0 0 var(--ws-accent, #818cf8);
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {

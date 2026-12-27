@@ -48,14 +48,14 @@
                         {{ comp.is_holding ? '⭐ ' + comp.name + ' (Pusat)' : '🏢 ' + comp.name }}
                     </option>
                 </select>
-                <div v-if="isEmployee" class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/70">
+                <div v-if="isEmployee" :class="['flex items-center justify-between gap-2 p-2 rounded-xl border', isDarkSidebar ? 'bg-white/[0.04] border-white/10' : 'bg-slate-50/90 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700/70']">
                     <button
                         type="button"
                         @click="openGpsModal"
                         class="flex-1 min-w-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition cursor-pointer"
                         :class="gpsActive
-                            ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                            : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800 animate-pulse'"
+                            ? (isDarkSidebar ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800')
+                            : (isDarkSidebar ? 'bg-rose-500/15 text-rose-300 border-rose-500/30 animate-pulse' : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800 animate-pulse')"
                     >
                         <span class="w-2 h-2 rounded-full shrink-0" :class="gpsActive ? 'bg-emerald-500' : 'bg-rose-500'"></span>
                         <span class="truncate">{{ gpsActive ? (gpsShortLocation || 'GPS Aktif') : 'Nyalakan GPS' }}</span>
@@ -67,8 +67,8 @@
                         @click="mobileMenuOpen = false"
                         class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold border transition shrink-0 cursor-pointer"
                         :class="$page.props.auth?.user?.is_on_duty
-                            ? 'bg-emerald-600 text-white border-emerald-600'
-                            : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'"
+                            ? 'bg-emerald-600 text-white border-emerald-500/60'
+                            : (isDarkSidebar ? 'bg-white/[0.08] text-slate-200 border-white/15 hover:bg-white/15' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700')"
                     >
                         {{ $page.props.auth?.user?.is_on_duty ? 'ON DUTY' : 'OFF DUTY' }}
                     </Link>
@@ -101,7 +101,7 @@
                     >
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                     </button>
-                    <kbd v-else class="absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-slate-400 dark:text-slate-400 bg-white dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-700/80 rounded-md shadow-2xs pointer-events-none leading-none">
+                    <kbd v-else class="lux-search-kbd absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-slate-400 dark:text-slate-400 bg-white dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-700/80 rounded-md shadow-2xs pointer-events-none leading-none">
                         /
                     </kbd>
                 </div>
@@ -168,7 +168,7 @@
                         v-for="(grp, gIdx) in structuredGroups"
                         :key="gIdx"
                         :class="[
-                            'rounded-xl transition-all duration-200',
+                            'lux-group-card rounded-xl transition-all duration-200 border border-transparent',
                             effectiveSidebarOpen && !isGroupCollapsed(grp) ? 'bg-slate-50/70 dark:bg-white/[0.025] pb-1.5 mb-1.5 ring-1 ring-slate-200/60 dark:ring-white/[0.05]' : 'mb-0.5'
                         ]"
                     >
@@ -194,7 +194,9 @@
                                             'lux-group-icon w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-all duration-200',
                                             (!isGroupCollapsed(grp) || isGroupActive(grp))
                                                 ? 'bg-gradient-to-br from-indigo-600 via-violet-600 to-purple-600 text-white shadow-sm shadow-indigo-500/25'
-                                                : 'bg-slate-100/90 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-slate-700/60 group-hover/grp:bg-indigo-50 dark:group-hover/grp:bg-indigo-500/15 group-hover/grp:text-indigo-600 dark:group-hover/grp:text-indigo-300 group-hover/grp:border-indigo-200/80 dark:group-hover/grp:border-indigo-400/30'
+                                                : (isDarkSidebar
+                                                    ? 'bg-white/[0.06] text-slate-300 border border-white/10 group-hover/grp:bg-white/[0.12] group-hover/grp:text-white group-hover/grp:border-white/20'
+                                                    : 'bg-slate-100/90 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-slate-700/60 group-hover/grp:bg-indigo-50 dark:group-hover/grp:bg-indigo-500/15 group-hover/grp:text-indigo-600 dark:group-hover/grp:text-indigo-300 group-hover/grp:border-indigo-200/80 dark:group-hover/grp:border-indigo-400/30')
                                         ]"
                                     >
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -368,24 +370,24 @@
             </nav>
 
             <!-- Bottom Executive Profile Dock -->
-            <div v-if="effectiveSidebarOpen" class="apm-sidebar-dock p-3 border-t border-slate-200/75 dark:border-slate-800/80 bg-white/80 dark:bg-[#0b101d]/90 backdrop-blur-sm shrink-0">
-                <div class="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60">
+            <div v-if="effectiveSidebarOpen" class="lux-sidebar-footer apm-sidebar-dock p-3 border-t border-slate-200/75 dark:border-slate-800/80 backdrop-blur-sm shrink-0" :class="isDarkSidebar ? 'bg-transparent' : 'bg-white/80 dark:bg-[#0b101d]/90'">
+                <div class="lux-sidebar-dock flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60">
                     <!-- User Avatar -->
                     <div class="relative shrink-0">
                         <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-600 via-violet-600 to-purple-700 text-white flex items-center justify-center font-bold text-xs shadow-sm shadow-indigo-500/25">
                             {{ $page.props.auth?.user?.name?.charAt(0) || 'A' }}
                         </div>
-                        <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-500 border-2 border-white dark:border-slate-900 rounded-full" title="Online"></span>
+                        <span :class="['absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-500 border-2 rounded-full', isDarkSidebar ? 'border-[#0c0f16]' : 'border-white dark:border-slate-900']" title="Online"></span>
                     </div>
 
                     <!-- User Meta -->
                     <div class="min-w-0 flex-1">
-                        <p class="text-xs font-bold text-slate-900 dark:text-white truncate leading-tight">{{ $page.props.auth?.user?.name || 'Administrator' }}</p>
+                        <p class="lux-dock-name text-xs font-bold text-slate-900 dark:text-white truncate leading-tight">{{ $page.props.auth?.user?.name || 'Administrator' }}</p>
                         <div class="flex items-center gap-1.5 mt-0.5">
-                            <span class="text-[9.5px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-indigo-500/10 dark:bg-indigo-400/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 truncate max-w-[90px] leading-none">
+                            <span class="lux-dock-role text-[9.5px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-indigo-500/10 dark:bg-indigo-400/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 truncate max-w-[90px] leading-none">
                                 {{ $page.props.auth?.user?.role || 'Admin' }}
                             </span>
-                            <span v-if="$page.props.auth?.user?.is_on_duty" class="text-[9px] font-bold text-emerald-600 dark:text-emerald-400">● ON</span>
+                            <span v-if="$page.props.auth?.user?.is_on_duty" class="text-[9px] font-bold text-emerald-500 dark:text-emerald-400">● ON</span>
                         </div>
                     </div>
 
@@ -413,26 +415,26 @@
             </div>
 
             <!-- Bottom Dock when Collapsed -->
-            <div v-else class="p-2.5 border-t border-slate-200/75 dark:border-slate-800/80 flex flex-col items-center gap-2 shrink-0 bg-white/80 dark:bg-[#0b101d]/90">
+            <div v-else :class="['lux-sidebar-footer p-2.5 border-t flex flex-col items-center gap-2 shrink-0', isDarkSidebar ? 'border-white/10 bg-transparent' : 'border-slate-200/75 dark:border-slate-800/80 bg-white/80 dark:bg-[#0b101d]/90']">
                 <div class="relative cursor-pointer" :title="$page.props.auth?.user?.name">
                     <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-600 via-violet-600 to-purple-700 text-white flex items-center justify-center font-bold text-xs shadow-sm shadow-indigo-500/25">
                         {{ $page.props.auth?.user?.name?.charAt(0) || 'A' }}
                     </div>
-                    <span class="absolute -bottom-0.5 -right-0.5 w-2 h-2 bg-emerald-500 border-2 border-white dark:border-slate-900 rounded-full"></span>
+                    <span :class="['absolute -bottom-0.5 -right-0.5 w-2 h-2 bg-emerald-500 border-2 rounded-full', isDarkSidebar ? 'border-[#090b10]' : 'border-white dark:border-slate-900']"></span>
                 </div>
                 <button
                     type="button"
                     @click="toggleTheme"
-                    class="w-8 h-8 flex items-center justify-center text-slate-500 hover:text-amber-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors focus:outline-none cursor-pointer"
+                    :class="['w-8 h-8 flex items-center justify-center rounded-lg transition-colors focus:outline-none cursor-pointer', isDarkSidebar ? 'text-slate-400 hover:text-amber-400 hover:bg-white/10' : 'text-slate-500 hover:text-amber-500 hover:bg-slate-100 dark:hover:bg-slate-800']"
                     :title="isDarkMode ? 'Mode Terang' : 'Mode Gelap'"
                 >
                     <svg v-if="isDarkMode" class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" /></svg>
-                    <svg v-else class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" /></svg>
+                    <svg v-else :class="['w-4 h-4', isDarkSidebar ? 'text-slate-300' : 'text-slate-600']" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" /></svg>
                 </button>
                 <button
                     type="button"
                     @click="setSidebarOpen(true)"
-                    class="hidden lg:flex w-8 h-8 items-center justify-center text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors focus:outline-none cursor-pointer"
+                    :class="['hidden lg:flex w-8 h-8 items-center justify-center rounded-lg transition-colors focus:outline-none cursor-pointer', isDarkSidebar ? 'text-slate-400 hover:text-white hover:bg-white/10' : 'text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-300 hover:bg-slate-100 dark:hover:bg-slate-800']"
                     title="Bentangkan Sidebar"
                 >
                     <svg class="w-4 h-4 rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7"/></svg>
@@ -444,20 +446,25 @@
         <Teleport to="body">
             <div
                 v-if="!sidebarOpen && hoveredFlyout"
-                class="workspace-flyout fixed z-[9999] w-64 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-3 animate-fade-in-up"
+                :class="[
+                    'workspace-flyout fixed z-[9999] w-64 backdrop-blur-xl border rounded-2xl shadow-2xl p-3 animate-fade-in-up',
+                    isDarkSidebar
+                        ? 'bg-[#0b0e15]/95 border-white/15 shadow-black/70 text-slate-100'
+                        : 'bg-white/95 dark:bg-slate-900/95 border-slate-200 dark:border-slate-800'
+                ]"
                 :style="{ top: hoveredFlyout.top + 'px', left: '84px' }"
                 @mouseenter="cancelFlyoutLeave"
                 @mouseleave="onFlyoutLeave"
             >
                 <!-- Flyout Header -->
-                <div class="flex items-center gap-2.5 pb-2.5 mb-2 border-b border-slate-100 dark:border-slate-800">
+                <div :class="['flex items-center gap-2.5 pb-2.5 mb-2 border-b', isDarkSidebar ? 'border-white/10' : 'border-slate-100 dark:border-slate-800']">
                     <div :class="['w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-white font-bold shadow-sm', themeMap[hoveredFlyout.theme || 'blue']?.activeBg || 'bg-blue-600']">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" :d="iconPaths[hoveredFlyout.item.icon] || iconPaths['dashboard']"/>
                         </svg>
                     </div>
                     <div class="min-w-0 flex-1">
-                        <p class="text-xs font-bold text-slate-900 dark:text-white truncate">{{ hoveredFlyout.item.label }}</p>
+                        <p :class="['text-xs font-bold truncate', isDarkSidebar ? 'text-white' : 'text-slate-900 dark:text-white']">{{ hoveredFlyout.item.label }}</p>
                         <span class="text-[10px] uppercase tracking-wider font-semibold text-slate-400">Pintasan Menu</span>
                     </div>
                 </div>
@@ -466,28 +473,33 @@
                 <Link 
                     v-if="hoveredFlyout.item.type === 'link'"
                     :href="hoveredFlyout.item.href"
-                    class="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
+                    :class="[
+                        'flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all',
+                        isDarkSidebar ? 'text-slate-200 hover:bg-white/10 hover:text-white' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ]"
                     @click="hoveredFlyout = null"
                 >
                     <span>Buka Halaman</span>
-                    <svg class="w-4 h-4 text-slate-700 dark:text-slate-200 stroke-[2.5]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
+                    <svg :class="['w-4 h-4 stroke-[2.5]', isDarkSidebar ? 'text-slate-300' : 'text-slate-700 dark:text-slate-200']" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
                 </Link>
 
                 <!-- If Dropdown with Submenus -->
-                <div v-else-if="hoveredFlyout.item.type === 'dropdown'" class="space-y-1 max-h-72 overflow-y-auto overscroll-contain pr-1">
+                <div v-else-if="hoveredFlyout.item.type === 'dropdown'" class="space-y-1 max-h-72 overflow-y-auto overscroll-contain pr-1" style="scrollbar-width: thin;">
                     <template v-for="(child, ci) in hoveredFlyout.item.children" :key="ci">
                         <Link
                             v-if="isChildVisible(child)"
                             :href="child.href"
                             class="flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all"
-                            :class="child.active($page.url) ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 font-bold' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white font-semibold'"
+                            :class="child.active($page.url)
+                                ? (isDarkSidebar ? 'bg-white/10 text-white font-bold shadow-[inset_2px_0_0_var(--ws-accent)]' : 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 font-bold')
+                                : (isDarkSidebar ? 'text-slate-300 hover:bg-white/[0.07] hover:text-white font-semibold' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white font-semibold')"
                             @click="hoveredFlyout = null"
                         >
                             <div class="flex items-center gap-2 truncate">
-                                <span class="w-1.5 h-1.5 rounded-full" :class="child.active($page.url) ? 'bg-blue-600 dark:bg-blue-400' : 'bg-slate-400 dark:bg-slate-500'"></span>
+                                <span class="w-1.5 h-1.5 rounded-full" :class="child.active($page.url) ? (isDarkSidebar ? 'bg-indigo-400' : 'bg-blue-600 dark:bg-blue-400') : (isDarkSidebar ? 'bg-slate-500' : 'bg-slate-400 dark:bg-slate-500')"></span>
                                 <span class="truncate">{{ child.label }}</span>
                             </div>
-                            <svg class="w-3.5 h-3.5 text-slate-700 dark:text-slate-200 shrink-0 stroke-[2.5]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
+                            <svg :class="['w-3.5 h-3.5 shrink-0 stroke-[2.5]', isDarkSidebar ? 'text-slate-400' : 'text-slate-700 dark:text-slate-200']" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
                         </Link>
                     </template>
                 </div>
