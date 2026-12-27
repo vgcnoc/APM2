@@ -41,6 +41,7 @@ class ResellerSettingController extends Controller
     private function buildUnifiedActiveResellers()
     {
         $activeResellers = Reseller::with([
+            'user' => fn ($query) => $query->forCurrentCompany(),
             'user.voucherProfiles',
             'user.roles',
             'user.customer.areaModel',
@@ -48,6 +49,7 @@ class ResellerSettingController extends Controller
             'customer.areaModel',
             'customer.package',
             'customer.user.voucherProfiles',
+            'customer.user' => fn ($query) => $query->forCurrentCompany(),
             'customer.user.roles',
             'customer.user.customer.areaModel',
             'customer.user.customer.package',
@@ -118,7 +120,7 @@ class ResellerSettingController extends Controller
         }
 
         // Sertakan pula akun User aktif yang berperan sebagai reseller / punya pembatasan voucher meski belum punya record Reseller
-        $extraResellerUsers = User::with([
+        $extraResellerUsers = User::forCurrentCompany()->with([
             'voucherProfiles',
             'reseller.customer.areaModel',
             'customer.areaModel',
@@ -204,7 +206,7 @@ class ResellerSettingController extends Controller
                 ]
             );
         } else {
-            $query = User::with([
+            $query = User::forCurrentCompany()->with([
                 'voucherProfiles',
                 'reseller.customer.areaModel',
                 'customer.areaModel',
@@ -240,7 +242,13 @@ class ResellerSettingController extends Controller
         $voucherProfiles = VoucherProfile::resellerSellable()->orderBy('price', 'asc')->get();
 
         // Ambil data calon mitra yang mendaftar mandiri & berstatus pending approval
-        $pendingResellers = Reseller::with(['customer.areaModel', 'user.area', 'master.customer', 'master.user'])
+        $pendingResellers = Reseller::with([
+            'customer.areaModel',
+            'user' => fn ($query) => $query->forCurrentCompany(),
+            'user.area',
+            'master.customer',
+            'master.user' => fn ($query) => $query->forCurrentCompany(),
+        ])
             ->where(function ($q) {
                 $q->where('status', 'pending')
                   ->orWhere(function ($sub) {
