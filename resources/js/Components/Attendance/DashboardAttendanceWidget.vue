@@ -1,7 +1,7 @@
 <template>
-    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden transition-all duration-200 hover:shadow-md">
-        <!-- TOP MODERN HEADER -->
-        <div class="px-4 py-2.5 bg-gradient-to-r from-slate-50/90 via-white to-indigo-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800/70 flex flex-col md:flex-row md:items-center justify-between gap-2.5 border-b border-slate-100 dark:border-slate-800">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/85 dark:border-slate-800 shadow-2xs overflow-hidden transition-all">
+        <!-- TOP EXECUTIVE HEADER -->
+        <div class="px-4 py-2 bg-slate-50/70 dark:bg-slate-900 flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800">
             <div class="flex flex-wrap items-center gap-2">
                 <!-- Mode Badge: Tim Khusus vs Reguler -->
                 <template v-if="isSpecialTeam">
@@ -92,17 +92,17 @@
             </div>
         </div>
 
-        <!-- MAIN CARD BODY (3 COLUMNS) -->
-        <div class="p-3.5 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-center">
+        <!-- MAIN CARD BODY (COMPACT 3 COLUMNS) -->
+        <div class="p-3 sm:p-3.5 grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
             <!-- COL 1: KARYAWAN & STATUS (5 COLS) -->
-            <div class="lg:col-span-5 space-y-2.5">
-                <div class="flex items-center gap-3">
+            <div class="lg:col-span-5 space-y-2">
+                <div class="flex items-center gap-2.5">
                     <div
                         :class="[
                             isSpecialTeam
-                                ? 'bg-gradient-to-tr from-violet-600 via-indigo-600 to-purple-700 text-white shadow-violet-500/20'
-                                : 'bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-indigo-500/20',
-                            'w-10 h-10 rounded-xl font-black text-base flex items-center justify-center shrink-0 shadow-sm ring-2 ring-white dark:ring-slate-900'
+                                ? 'bg-violet-600 text-white'
+                                : 'bg-slate-900 dark:bg-slate-800 text-white',
+                            'w-9 h-9 rounded-xl font-black text-sm flex items-center justify-center shrink-0'
                         ]"
                     >
                         {{ (currentEmployee?.name || 'K').charAt(0).toUpperCase() }}
@@ -273,27 +273,27 @@
             </div>
 
             <!-- COL 2: MINI STATS MASUK & PULANG (4 COLS) -->
-            <div class="lg:col-span-4 grid grid-cols-2 gap-3">
+            <div class="lg:col-span-4 grid grid-cols-2 gap-2.5">
                 <!-- Card Jam Masuk -->
                 <div
                     :class="[
                         todayAttendance?.clock_in
-                            ? (isSpecialTeam ? 'dash-pastel-tile dash-tile-violet' : 'dash-pastel-tile dash-tile-emerald')
-                            : 'bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 rounded-2xl p-3.5',
-                        'transition-all'
+                            ? (isSpecialTeam ? 'bg-violet-50/70 dark:bg-violet-500/10 border-violet-200/80 dark:border-violet-500/30' : 'bg-emerald-50/70 dark:bg-emerald-500/10 border-emerald-200/80 dark:border-emerald-500/30')
+                            : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200/80 dark:border-slate-700/70',
+                        'rounded-xl border px-3 py-2 transition-all'
                     ]"
                 >
                     <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center justify-between">
                         <span>Absen Masuk</span>
-                        <span v-if="todayAttendance?.clock_in" class="w-2 h-2 rounded-full" :class="isSpecialTeam ? 'bg-violet-500' : 'bg-emerald-500'"></span>
+                        <span v-if="todayAttendance?.clock_in" class="w-1.5 h-1.5 rounded-full" :class="isSpecialTeam ? 'bg-violet-500' : 'bg-emerald-500'"></span>
                     </div>
-                    <div class="text-2xl font-black mt-1.5 font-mono tracking-tight tabular-nums text-slate-900 dark:text-white">
+                    <div class="text-xl font-black mt-0.5 font-mono tracking-tight tabular-nums text-slate-900 dark:text-white">
                         {{ todayAttendance?.clock_in ? todayAttendance.clock_in.slice(0, 5) : '--:--' }}
                     </div>
-                    <div class="mt-2 flex items-center gap-1">
+                    <div class="mt-1 flex items-center gap-1">
                         <span
                             v-if="todayAttendance?.status === 'late'"
-                            class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300"
+                            class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300"
                         >
                             Telat {{ todayAttendance.late_minutes }}m
                         </span>
@@ -301,12 +301,12 @@
                             v-else-if="todayAttendance?.clock_in"
                             :class="[
                                 isSpecialTeam ? 'bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300',
-                                'px-2 py-0.5 rounded-md text-[10px] font-bold'
+                                'px-1.5 py-0.5 rounded-md text-[10px] font-bold'
                             ]"
                         >
                             Tepat Waktu
                         </span>
-                        <span v-else class="text-[11px] font-medium text-slate-400">
+                        <span v-else class="text-[10.5px] font-medium text-slate-400">
                             Belum Absen
                         </span>
                     </div>
@@ -316,29 +316,29 @@
                 <div
                     :class="[
                         todayAttendance?.clock_out
-                            ? 'dash-pastel-tile dash-tile-sky'
-                            : 'bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 rounded-2xl p-3.5',
-                        'transition-all'
+                            ? 'bg-sky-50/70 dark:bg-sky-500/10 border-sky-200/80 dark:border-sky-500/30'
+                            : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200/80 dark:border-slate-700/70',
+                        'rounded-xl border px-3 py-2 transition-all'
                     ]"
                 >
                     <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center justify-between">
                         <span>Absen Pulang</span>
-                        <span v-if="todayAttendance?.clock_out" class="w-2 h-2 rounded-full bg-sky-500"></span>
+                        <span v-if="todayAttendance?.clock_out" class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
                     </div>
-                    <div class="text-2xl font-black mt-1.5 font-mono tracking-tight tabular-nums text-slate-900 dark:text-white">
+                    <div class="text-xl font-black mt-0.5 font-mono tracking-tight tabular-nums text-slate-900 dark:text-white">
                         {{ todayAttendance?.clock_out ? todayAttendance.clock_out.slice(0, 5) : '--:--' }}
                     </div>
-                    <div class="mt-2 flex items-center gap-1">
+                    <div class="mt-1 flex items-center gap-1">
                         <span
                             v-if="todayAttendance?.clock_out"
-                            class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300"
+                            class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300"
                         >
                             Selesai Kerja
                         </span>
-                        <span v-else-if="todayAttendance?.clock_in" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100/80 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+                        <span v-else-if="todayAttendance?.clock_in" class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-100/80 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
                             Sedang Bertugas
                         </span>
-                        <span v-else class="text-[11px] font-medium text-slate-400">
+                        <span v-else class="text-[10.5px] font-medium text-slate-400">
                             Belum Pulang
                         </span>
                     </div>
@@ -373,11 +373,11 @@
                             isEarlyClockInRestricted
                                 ? 'bg-slate-200 dark:bg-slate-700 text-slate-500 cursor-not-allowed shadow-none'
                                 : (isSpecialTeam
-                                    ? 'bg-gradient-to-r from-violet-600 via-indigo-600 to-purple-600 hover:from-violet-700 hover:to-purple-700 shadow-indigo-500/20 cursor-pointer active:scale-[0.98]'
+                                    ? 'bg-violet-600 hover:bg-violet-700 cursor-pointer active:scale-[0.98]'
                                     : (isDayOff
-                                        ? 'bg-gradient-to-r from-slate-700 to-slate-900 hover:from-slate-800 hover:to-black shadow-slate-500/20 cursor-pointer active:scale-[0.98]'
-                                        : 'bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 shadow-indigo-500/20 cursor-pointer active:scale-[0.98]')),
-                            'w-full py-3 px-4 text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-sm hover:shadow-md transition-all'
+                                        ? 'bg-slate-800 hover:bg-slate-900 cursor-pointer active:scale-[0.98]'
+                                        : 'bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 cursor-pointer active:scale-[0.98]')),
+                            'w-full py-2.5 px-3.5 text-white rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-2xs transition-all'
                         ]"
                     >
                         <svg v-if="!isEarlyClockInRestricted" class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">

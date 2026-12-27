@@ -1,7 +1,7 @@
 <template>
-    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 overflow-hidden transition-all duration-200 hover:shadow-md">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xs border border-slate-200/85 dark:border-slate-800 overflow-hidden transition-all">
         <!-- ═══ Compact Widget Header + Search Bar ═══ -->
-        <div class="p-3.5 sm:p-4 bg-gradient-to-r from-slate-50/90 via-white to-indigo-50/35 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800/70">
+        <div class="px-3.5 py-2.5 bg-white dark:bg-slate-900">
             <div class="flex flex-col lg:flex-row lg:items-center gap-3">
                 <!-- Title & Status -->
                 <div class="flex items-center gap-2.5 shrink-0">

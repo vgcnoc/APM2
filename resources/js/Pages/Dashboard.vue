@@ -1,230 +1,220 @@
 <template>
     <AppLayout title="Dashboard" subtitle="Ringkasan statistik jaringan, voucher & pelanggan ISP">
-        <!-- ═══ ROW 0: MODERN NOC EXECUTIVE COMMAND STRIP ═══ -->
-        <div class="ws-hero-compact relative rounded-2xl overflow-hidden bg-slate-950 bg-gradient-to-r from-slate-900 via-[#170f38] to-indigo-950 text-white border border-violet-500/20 shadow-md mb-4">
-            <div class="pointer-events-none absolute inset-0 opacity-20" style="background-image: radial-gradient(circle at 12% 20%, rgba(16, 185, 129, 0.35), transparent 36%), radial-gradient(circle at 88% 15%, rgba(139, 92, 246, 0.45), transparent 40%), linear-gradient(to right, rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.04) 1px, transparent 1px); background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;"></div>
-            <div class="relative flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-                <div class="min-w-0">
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-[0.14em] bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
-                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
-                            NOC COMMAND CENTER
-                        </span>
-                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-violet-500/20 text-violet-200 border border-violet-400/30">
-                            {{ currentAreaName }}
-                        </span>
-                        <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-mono font-semibold bg-white/10 text-slate-200 border border-white/10">
-                            {{ currentPeriodLabel }}
-                        </span>
+        <!-- ═══ ROW 0: UNIFIED EXECUTIVE CORPORATE HEADER + COLLAPSIBLE FILTER ═══ -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/85 dark:border-slate-800 p-3.5 sm:p-4 shadow-2xs mb-3.5 space-y-3">
+            <!-- Top Row: Executive Identity + Live Telemetry Badges + Quick Actions -->
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-9 h-9 rounded-xl bg-slate-900 dark:bg-slate-800 text-white flex items-center justify-center shrink-0 shadow-xs">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/>
+                        </svg>
                     </div>
-                    <h1 class="text-base sm:text-lg font-black text-white tracking-tight mt-1">
-                        Dashboard Operasional &amp; Telemetri ISP
-                    </h1>
-                </div>
-
-                <!-- Live NOC Telemetry Mini Chips & Shortcuts -->
-                <div class="flex flex-wrap items-center gap-2">
-                    <div v-if="isDashModuleActive('customers')" class="px-2.5 py-1 rounded-xl bg-white/[0.07] border border-white/10 backdrop-blur-xs">
-                        <p class="text-[9px] uppercase tracking-wider font-bold text-slate-300">Pelanggan Aktif</p>
-                        <p class="text-xs sm:text-sm font-mono font-black text-emerald-300 tabular-nums">
-                            {{ customerStats?.total_active || 0 }} <span class="text-[10.5px] font-normal text-slate-400">/ {{ customerStats?.total_all || 0 }}</span>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h1 class="text-sm sm:text-base font-black text-slate-900 dark:text-white tracking-tight">
+                                Dashboard Operasional
+                            </h1>
+                            <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700">
+                                {{ currentAreaName }}
+                            </span>
+                            <span class="hidden sm:inline-flex px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-slate-700 tabular-nums">
+                                {{ currentPeriodLabel }}
+                            </span>
+                            <span v-if="realtimeStats?.real_online !== undefined" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 tabular-nums">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                {{ realtimeStats?.real_online || 0 }} Online
+                            </span>
+                        </div>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                            Ringkasan operasional pelanggan, penagihan, tiket layanan &amp; infrastruktur jaringan
                         </p>
                     </div>
-                    <div v-if="realtimeStats?.real_online !== undefined" class="px-2.5 py-1 rounded-xl bg-white/[0.07] border border-white/10 backdrop-blur-xs">
-                        <p class="text-[9px] uppercase tracking-wider font-bold text-slate-300">Live Online</p>
-                        <p class="text-xs sm:text-sm font-mono font-black text-cyan-300 tabular-nums">{{ realtimeStats?.real_online || 0 }}</p>
-                    </div>
-                    <div v-if="isDashModuleActive('tickets') && isDashFeatureActive('dashboard_tickets_enabled')" class="px-2.5 py-1 rounded-xl bg-white/[0.07] border border-white/10 backdrop-blur-xs">
-                        <p class="text-[9px] uppercase tracking-wider font-bold text-slate-300">Tiket Aktif</p>
-                        <p class="text-xs sm:text-sm font-mono font-black text-amber-300 tabular-nums">{{ (ticketStats?.open || 0) + (ticketStats?.in_progress || 0) }}</p>
-                    </div>
-                    <div v-if="isDashModuleActive(['network', 'network_data', 'radar_tikor']) && isDashFeatureActive('dashboard_ftth_enabled')" class="px-2.5 py-1 rounded-xl bg-white/[0.07] border border-white/10 backdrop-blur-xs">
-                        <p class="text-[9px] uppercase tracking-wider font-bold text-slate-300">Perangkat FTTH</p>
-                        <p class="text-xs sm:text-sm font-mono font-black text-violet-200 tabular-nums">{{ infraStats?.olt_total || 0 }} OLT · {{ infraStats?.odp_total || 0 }} ODP</p>
-                    </div>
+                </div>
+
+                <!-- Right: Compact Action Buttons -->
+                <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <a
+                        v-if="isDashModuleActive('network')"
+                        v-can="'menu_network_map'"
+                        href="/network-map"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 text-xs font-bold transition whitespace-nowrap"
+                    >
+                        <svg class="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+                        <span>Peta Jaringan</span>
+                    </a>
+                    <a
+                        v-else-if="isDashModuleActive('radar_tikor') && isDashFeatureActive('radar_tikor_enabled')"
+                        v-can="'menu_network_radar'"
+                        href="/network-radar"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 text-xs font-bold transition whitespace-nowrap"
+                    >
+                        <span>Radar Tikor</span>
+                    </a>
+                    <button
+                        type="button"
+                        @click="refreshDashboard"
+                        :disabled="isFiltering"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-xs font-bold transition cursor-pointer disabled:opacity-50 whitespace-nowrap shadow-2xs"
+                        title="Muat ulang data terbaru"
+                    >
+                        <svg class="w-3.5 h-3.5" :class="{ 'animate-spin': isFiltering }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                        </svg>
+                        <span>Refresh</span>
+                    </button>
                 </div>
             </div>
-        </div>
 
-        <!-- ═══ ROW 1: Compact Quick Lookup & Collapsible Wilayah Filter ═══ -->
-        <CollapsibleFilterPanel
-            :title="selectedAreaId !== 'all' ? `Wilayah: ${currentAreaName}` : 'Filter Wilayah'"
-            :active-count="selectedAreaId !== 'all' ? 1 : 0"
-            :default-open="false"
-            :dense="true"
-            container-class="mb-4"
-            @reset="changeArea('all')"
-        >
-            <template #toolbar>
-                <div class="flex flex-col sm:flex-row sm:items-center gap-2 w-full">
-                    <div class="inline-flex rounded-xl bg-slate-100/90 dark:bg-slate-800 p-0.5 border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold shrink-0 self-start sm:self-auto">
-                        <button
-                            type="button"
-                            @click="switchQuickLookupMode('customer')"
-                            class="px-2.5 py-1 rounded-lg transition cursor-pointer whitespace-nowrap"
-                            :class="quickLookupMode === 'customer' ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'"
-                        >
-                            Pelanggan / PPPoE
-                        </button>
-                        <button
-                            v-if="isDashModuleActive('vouchers') && isDashFeatureActive('dashboard_vouchers_enabled')"
-                            v-can="'menu_vouchers'"
-                            type="button"
-                            @click="switchQuickLookupMode('voucher')"
-                            class="px-2.5 py-1 rounded-lg transition cursor-pointer whitespace-nowrap"
-                            :class="quickLookupMode === 'voucher' ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'"
-                        >
-                            Voucher
-                        </button>
-                    </div>
-
-                    <form @submit.prevent="submitQuickLookup" class="flex items-center gap-1.5 flex-1 min-w-0">
-                        <div class="relative flex-1 min-w-0">
-                            <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                                </svg>
-                            </span>
-                            <input
-                                v-model="quickLookupQuery"
-                                type="text"
-                                :placeholder="quickLookupMode === 'voucher' ? 'Cek cepat kode voucher, username hotspot, atau nama pembeli...' : 'Cek cepat nama, ID pelanggan, WA, SN ONT, atau user PPPoE...'"
-                                class="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 focus:bg-white dark:focus:bg-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 outline-none transition"
-                            />
+            <!-- Integrated Quick Lookup + Collapsible Filter Wilayah -->
+            <CollapsibleFilterPanel
+                :title="`Filter Wilayah (${currentAreaName})`"
+                :active-count="selectedAreaId !== 'all' ? 1 : 0"
+                :default-open="false"
+                :dense="true"
+                container-class="border-slate-100 dark:border-slate-800 shadow-none bg-slate-50/50 dark:bg-slate-800/35"
+                @reset="changeArea('all')"
+            >
+                <template #toolbar>
+                    <div class="flex flex-col sm:flex-row sm:items-center gap-2 w-full">
+                        <div class="inline-flex rounded-xl bg-slate-100/90 dark:bg-slate-800 p-0.5 border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold shrink-0 self-start sm:self-auto">
                             <button
-                                v-if="quickLookupQuery"
                                 type="button"
-                                @click="clearQuickLookup"
-                                class="absolute inset-y-0 right-2 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer"
-                                title="Bersihkan pencarian"
+                                @click="switchQuickLookupMode('customer')"
+                                class="px-2.5 py-1 rounded-lg transition cursor-pointer whitespace-nowrap"
+                                :class="quickLookupMode === 'customer' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'"
                             >
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                Pelanggan / PPPoE
+                            </button>
+                            <button
+                                v-if="isDashModuleActive('vouchers') && isDashFeatureActive('dashboard_vouchers_enabled')"
+                                v-can="'menu_vouchers'"
+                                type="button"
+                                @click="switchQuickLookupMode('voucher')"
+                                class="px-2.5 py-1 rounded-lg transition cursor-pointer whitespace-nowrap"
+                                :class="quickLookupMode === 'voucher' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'"
+                            >
+                                Voucher
                             </button>
                         </div>
-                        <button
-                            type="submit"
-                            :disabled="quickLookupLoading"
-                            class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition shrink-0 cursor-pointer active:scale-95 disabled:opacity-60"
-                        >
-                            <svg v-if="quickLookupLoading" class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
-                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                            </svg>
-                            <span>{{ quickLookupLoading ? 'Cek...' : 'Cek' }}</span>
-                        </button>
-                    </form>
-                </div>
-                <p v-if="quickLookupError" class="w-full px-2.5 py-1 rounded-lg bg-rose-50/90 dark:bg-rose-500/10 border border-rose-200/70 dark:border-rose-500/20 text-[11px] font-semibold text-rose-600 dark:text-rose-300">
-                    {{ quickLookupError }}
-                </p>
-            </template>
 
-            <template #actions>
-                <a
-                    v-if="isDashModuleActive('network')"
-                    v-can="'menu_network_map'"
-                    href="/network-map"
-                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-200/70 dark:border-cyan-500/30 text-xs font-bold transition whitespace-nowrap"
-                >
-                    Peta Jaringan
-                </a>
-                <a
-                    v-else-if="isDashModuleActive('radar_tikor') && isDashFeatureActive('radar_tikor_enabled')"
-                    v-can="'menu_network_radar'"
-                    href="/network-radar"
-                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-200/70 dark:border-cyan-500/30 text-xs font-bold transition whitespace-nowrap"
-                >
-                    Radar Tikor
-                </a>
-                <button
-                    type="button"
-                    @click="refreshDashboard"
-                    :disabled="isFiltering"
-                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 text-xs font-bold transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                    title="Muat ulang data terbaru"
-                >
-                    <svg class="w-3.5 h-3.5" :class="{ 'animate-spin': isFiltering }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-                    </svg>
-                    <span>Refresh</span>
-                </button>
-            </template>
-
-            <template #filters>
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 items-center">
-                    <!-- Box 1: Periode / Tanggal Aktif -->
-                    <div class="rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-slate-50/60 dark:bg-slate-800/50 px-3 py-2 flex items-center justify-between gap-2">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Periode Operasional</span>
-                        <span class="text-xs font-extrabold text-slate-800 dark:text-white tabular-nums">{{ currentPeriodLabel }}</span>
-                    </div>
-
-                    <!-- Box 2: Area Selector Dropdown -->
-                    <div class="relative sm:col-span-1 lg:col-span-2" ref="dropdownRef">
-                        <button
-                            v-if="canFilterArea && availableAreas && availableAreas.length > 0"
-                            @click="isDropdownOpen = !isDropdownOpen"
-                            type="button"
-                            :disabled="isFiltering"
-                            class="w-full text-left rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-slate-50/60 dark:bg-slate-800/50 hover:bg-white dark:hover:bg-slate-800 px-3 py-2 transition cursor-pointer flex items-center justify-between gap-2"
-                        >
-                            <div class="flex items-center gap-2 min-w-0">
-                                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 shrink-0">Cakupan Wilayah:</span>
-                                <span class="text-xs font-extrabold text-indigo-700 dark:text-indigo-300 truncate">{{ currentAreaName }}</span>
+                        <form @submit.prevent="submitQuickLookup" class="flex items-center gap-1.5 flex-1 min-w-0">
+                            <div class="relative flex-1 min-w-0">
+                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                                    </svg>
+                                </span>
+                                <input
+                                    v-model="quickLookupQuery"
+                                    type="text"
+                                    :placeholder="quickLookupMode === 'voucher' ? 'Cek cepat kode voucher, username hotspot, atau nama pembeli...' : 'Cek cepat nama, ID pelanggan, WA, SN ONT, atau user PPPoE...'"
+                                    class="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:border-slate-900 dark:focus:border-slate-400 focus:ring-2 focus:ring-slate-900/10 outline-none transition"
+                                />
+                                <button
+                                    v-if="quickLookupQuery"
+                                    type="button"
+                                    @click="clearQuickLookup"
+                                    class="absolute inset-y-0 right-2 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer"
+                                    title="Bersihkan pencarian"
+                                >
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                </button>
                             </div>
-                            <svg class="w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform" :class="{ 'rotate-180': isDropdownOpen }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M19 9l-7 7-7-7"/>
-                            </svg>
-                        </button>
-                        <div v-else class="rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-slate-50/60 dark:bg-slate-800/50 px-3 py-2 flex items-center justify-between gap-2">
-                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Wilayah Aktif</span>
-                            <span class="text-xs font-extrabold text-slate-800 dark:text-white truncate">{{ currentAreaName }}</span>
+                            <button
+                                type="submit"
+                                :disabled="quickLookupLoading"
+                                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-bold shadow-2xs transition shrink-0 cursor-pointer active:scale-95 disabled:opacity-60"
+                            >
+                                <svg v-if="quickLookupLoading" class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                                <span>{{ quickLookupLoading ? 'Cek...' : 'Cek' }}</span>
+                            </button>
+                        </form>
+                    </div>
+                    <p v-if="quickLookupError" class="w-full px-2.5 py-1 rounded-lg bg-rose-50/90 dark:bg-rose-500/10 border border-rose-200/70 dark:border-rose-500/20 text-[11px] font-semibold text-rose-600 dark:text-rose-300">
+                        {{ quickLookupError }}
+                    </p>
+                </template>
+
+                <template #filters>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 items-center">
+                        <!-- Box 1: Periode / Tanggal Aktif -->
+                        <div class="rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 px-3 py-2 flex items-center justify-between gap-2">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Periode Operasional</span>
+                            <span class="text-xs font-extrabold text-slate-800 dark:text-white tabular-nums">{{ currentPeriodLabel }}</span>
                         </div>
 
-                        <!-- Area Dropdown Popover -->
-                        <div
-                            v-if="isDropdownOpen"
-                            class="absolute right-0 mt-1.5 w-72 bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 py-2 z-50"
-                        >
-                            <div v-if="availableAreas && availableAreas.length > 4" class="px-3 pb-2 pt-1 border-b border-slate-100 dark:border-slate-800">
-                                <input
-                                    v-model="searchQuery"
-                                    type="text"
-                                    placeholder="Cari nama wilayah..."
-                                    class="w-full text-xs rounded-lg border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 py-1.5 px-2.5"
-                                    @click.stop
-                                />
+                        <!-- Box 2: Area Selector Dropdown -->
+                        <div class="relative sm:col-span-1 lg:col-span-2" ref="dropdownRef">
+                            <button
+                                v-if="canFilterArea && availableAreas && availableAreas.length > 0"
+                                @click="isDropdownOpen = !isDropdownOpen"
+                                type="button"
+                                :disabled="isFiltering"
+                                class="w-full text-left rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-600 px-3 py-2 transition cursor-pointer flex items-center justify-between gap-2"
+                            >
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 shrink-0">Cakupan Wilayah:</span>
+                                    <span class="text-xs font-extrabold text-slate-900 dark:text-white truncate">{{ currentAreaName }}</span>
+                                </div>
+                                <svg class="w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform" :class="{ 'rotate-180': isDropdownOpen }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M19 9l-7 7-7-7"/>
+                                </svg>
+                            </button>
+                            <div v-else class="rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900 px-3 py-2 flex items-center justify-between gap-2">
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Wilayah Aktif</span>
+                                <span class="text-xs font-extrabold text-slate-800 dark:text-white truncate">{{ currentAreaName }}</span>
                             </div>
-                            <div class="max-h-60 overflow-y-auto px-1.5 py-1 space-y-0.5">
-                                <button
-                                    v-if="canViewAllAreas"
-                                    @click="selectAndClose('all')"
-                                    type="button"
-                                    class="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition cursor-pointer"
-                                    :class="selectedAreaId === 'all' ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-bold' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'"
-                                >
-                                    <span>Semua Wilayah</span>
-                                    <span v-if="selectedAreaId === 'all'">✓</span>
-                                </button>
-                                <button
-                                    v-for="area in filteredAreas"
-                                    :key="area.id"
-                                    @click="selectAndClose(area.id)"
-                                    type="button"
-                                    class="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition cursor-pointer"
-                                    :class="selectedAreaId == area.id ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-bold' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'"
-                                >
-                                    <span class="truncate">{{ area.name }}</span>
-                                    <span v-if="selectedAreaId == area.id">✓</span>
-                                </button>
-                                <div v-if="filteredAreas.length === 0" class="text-center py-4 text-xs text-slate-400">
-                                    Wilayah tidak ditemukan
+
+                            <!-- Area Dropdown Popover -->
+                            <div
+                                v-if="isDropdownOpen"
+                                class="absolute right-0 mt-1.5 w-72 bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 py-2 z-50"
+                            >
+                                <div v-if="availableAreas && availableAreas.length > 4" class="px-3 pb-2 pt-1 border-b border-slate-100 dark:border-slate-800">
+                                    <input
+                                        v-model="searchQuery"
+                                        type="text"
+                                        placeholder="Cari nama wilayah..."
+                                        class="w-full text-xs rounded-lg border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 py-1.5 px-2.5"
+                                        @click.stop
+                                    />
+                                </div>
+                                <div class="max-h-60 overflow-y-auto px-1.5 py-1 space-y-0.5">
+                                    <button
+                                        v-if="canViewAllAreas"
+                                        @click="selectAndClose('all')"
+                                        type="button"
+                                        class="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition cursor-pointer"
+                                        :class="selectedAreaId === 'all' ? 'bg-slate-900 text-white dark:bg-indigo-500/20 dark:text-indigo-300 font-bold' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'"
+                                    >
+                                        <span>Semua Wilayah</span>
+                                        <span v-if="selectedAreaId === 'all'">✓</span>
+                                    </button>
+                                    <button
+                                        v-for="area in filteredAreas"
+                                        :key="area.id"
+                                        @click="selectAndClose(area.id)"
+                                        type="button"
+                                        class="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition cursor-pointer"
+                                        :class="selectedAreaId == area.id ? 'bg-slate-900 text-white dark:bg-indigo-500/20 dark:text-indigo-300 font-bold' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'"
+                                    >
+                                        <span class="truncate">{{ area.name }}</span>
+                                        <span v-if="selectedAreaId == area.id">✓</span>
+                                    </button>
+                                    <div v-if="filteredAreas.length === 0" class="text-center py-4 text-xs text-slate-400">
+                                        Wilayah tidak ditemukan
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     </div>
-                </div>
-            </template>
-        </CollapsibleFilterPanel>
+                </template>
+            </CollapsibleFilterPanel>
+        </div>
 
         <!-- ═══ HASIL CEK CEPAT MANDIRI (INLINE — TANPA PINDAH HALAMAN) ═══ -->
         <transition
@@ -533,11 +523,157 @@
             </div>
         </transition>
 
+        <!-- ═══ ROW 1: EXECUTIVE COMPACT KPI STRIP (Langsung Terlihat di Atas) ═══ -->
+        <div :class="statCardsGridClass" class="grid grid-cols-2 md:grid-cols-3 gap-2.5 mb-3.5">
+            <!-- 1. Pelanggan Aktif -->
+            <a
+                v-if="isDashModuleActive('customers')"
+                v-can="'dashboard_card_stats'"
+                href="/customers"
+                class="group bg-white dark:bg-slate-900 rounded-xl border border-slate-200/85 dark:border-slate-800 px-3 py-2.5 shadow-2xs hover:border-blue-300 dark:hover:border-blue-500/40 hover:shadow-xs transition-all flex items-center gap-2.5 min-w-0"
+            >
+                <div class="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-lg font-black text-slate-900 dark:text-white leading-none tabular-nums">{{ customerStats?.total_active || 0 }}</span>
+                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shrink-0 tabular-nums">
+                            {{ (customerStats?.total_all || 0) > 0 ? Math.round((customerStats?.total_active || 0) / customerStats.total_all * 100) : 0 }}%
+                        </span>
+                    </div>
+                    <p class="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate mt-1">Pelanggan Aktif</p>
+                    <p class="text-[10px] text-slate-400 truncate">Total {{ customerStats?.total_all || 0 }} terdaftar</p>
+                </div>
+            </a>
+
+            <!-- 2. Jatuh Tempo -->
+            <a
+                v-if="isDashModuleActive('billing') && isDashFeatureActive('dashboard_finance_enabled')"
+                v-can="'dashboard_card_stats'"
+                href="/invoices?tab=jatuh_tempo"
+                class="group bg-white dark:bg-slate-900 rounded-xl border border-slate-200/85 dark:border-slate-800 px-3 py-2.5 shadow-2xs hover:border-amber-300 dark:hover:border-amber-500/40 hover:shadow-xs transition-all flex items-center gap-2.5 min-w-0"
+            >
+                <div class="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-lg font-black text-amber-600 dark:text-amber-400 leading-none tabular-nums">{{ customerStats?.total_overdue ?? (billingStats?.overdue_customers || 0) }}</span>
+                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 shrink-0">
+                            {{ (customerStats?.total_overdue ?? billingStats?.overdue_customers) > 0 ? 'Follow-Up' : 'Aman' }}
+                        </span>
+                    </div>
+                    <p class="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate mt-1">Jatuh Tempo</p>
+                    <p class="text-[10px] text-slate-400 truncate">{{ customerStats?.total_overdue_invoices ?? (billingStats?.overdue_invoices || 0) }} tagihan</p>
+                </div>
+            </a>
+
+            <!-- 3. Stop Permanen -->
+            <a
+                v-if="isDashModuleActive('customers')"
+                v-can="'dashboard_card_stats'"
+                href="/customers/terminated"
+                class="group bg-white dark:bg-slate-900 rounded-xl border border-slate-200/85 dark:border-slate-800 px-3 py-2.5 shadow-2xs hover:border-rose-300 dark:hover:border-rose-500/40 hover:shadow-xs transition-all flex items-center gap-2.5 min-w-0"
+            >
+                <div class="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-lg font-black text-rose-600 dark:text-rose-400 leading-none tabular-nums">{{ customerStats?.total_terminated || 0 }}</span>
+                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 shrink-0 tabular-nums">
+                            {{ (customerStats?.total_all || 0) > 0 ? Math.round((customerStats?.total_terminated || 0) / customerStats.total_all * 100) : 0 }}%
+                        </span>
+                    </div>
+                    <p class="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate mt-1">Stop Permanen</p>
+                    <p class="text-[10px] text-slate-400 truncate">Berhenti / cabut</p>
+                </div>
+            </a>
+
+            <!-- 4. Antrean PSB -->
+            <a
+                v-if="isDashModuleActive('customers') && (isDashFeatureActive('psb_survey_required') || isDashFeatureActive('psb_install_enabled'))"
+                v-can="'dashboard_card_stats'"
+                href="/customers/installed"
+                class="group bg-white dark:bg-slate-900 rounded-xl border border-slate-200/85 dark:border-slate-800 px-3 py-2.5 shadow-2xs hover:border-indigo-300 dark:hover:border-indigo-500/40 hover:shadow-xs transition-all flex items-center gap-2.5 min-w-0"
+            >
+                <div class="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-lg font-black text-slate-900 dark:text-white leading-none tabular-nums">
+                            {{ (customerStats?.total_booking || 0) + (isDashFeatureActive('psb_survey_required') ? (customerStats?.total_survey || 0) : 0) + (customerStats?.total_installing || 0) + (customerStats?.total_activation || 0) }}
+                        </span>
+                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 shrink-0">
+                            {{ (customerStats?.total_activation || 0) > 0 ? (customerStats.total_activation + ' Aktif') : 'PSB' }}
+                        </span>
+                    </div>
+                    <p class="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate mt-1">Antrean PSB</p>
+                    <p class="text-[10px] text-slate-400 truncate">
+                        <template v-if="isDashFeatureActive('psb_survey_required')">
+                            {{ customerStats?.total_installing || 0 }} Pasang · {{ customerStats?.total_survey || 0 }} Survey
+                        </template>
+                        <template v-else>
+                            {{ customerStats?.total_booking || 0 }} Booking · {{ customerStats?.total_installing || 0 }} Pasang
+                        </template>
+                    </p>
+                </div>
+            </a>
+
+            <!-- 5. Tiket Gangguan -->
+            <a
+                v-if="isDashModuleActive('tickets') && isDashFeatureActive('dashboard_tickets_enabled')"
+                v-can="'dashboard_card_tickets'"
+                href="/pgk"
+                class="group bg-white dark:bg-slate-900 rounded-xl border border-slate-200/85 dark:border-slate-800 px-3 py-2.5 shadow-2xs hover:border-orange-300 dark:hover:border-orange-500/40 hover:shadow-xs transition-all flex items-center gap-2.5 min-w-0"
+            >
+                <div class="w-9 h-9 rounded-xl bg-orange-50 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-lg font-black text-slate-900 dark:text-white leading-none tabular-nums">
+                            {{ (ticketStats?.open || 0) + (ticketStats?.in_progress || 0) }}
+                        </span>
+                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shrink-0 tabular-nums">
+                            {{ ticketStats?.resolved_today || 0 }} Selesai
+                        </span>
+                    </div>
+                    <p class="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate mt-1">Tiket Gangguan</p>
+                    <p class="text-[10px] text-slate-400 truncate">{{ ticketStats?.open || 0 }} Antre · {{ ticketStats?.in_progress || 0 }} Proses</p>
+                </div>
+            </a>
+
+            <!-- 6. Infrastruktur ODP & FTTH -->
+            <a
+                v-if="isDashModuleActive(['network', 'network_data', 'radar_tikor']) && isDashFeatureActive('dashboard_ftth_enabled')"
+                v-can="'dashboard_card_infra'"
+                href="/network/capacity-monitoring"
+                class="group bg-white dark:bg-slate-900 rounded-xl border border-slate-200/85 dark:border-slate-800 px-3 py-2.5 shadow-2xs hover:border-emerald-300 dark:hover:border-emerald-500/40 hover:shadow-xs transition-all flex items-center gap-2.5 min-w-0"
+            >
+                <div class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-lg font-black text-slate-900 dark:text-white leading-none tabular-nums">{{ infraStats?.odp_total || 0 }}</span>
+                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 shrink-0 tabular-nums">
+                            {{ infraStats?.olt_total || 0 }} OLT
+                        </span>
+                    </div>
+                    <p class="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate mt-1">Infrastruktur ODP</p>
+                    <p class="text-[10px] text-slate-400 truncate">{{ infraStats?.odp_active || 0 }} ODP · {{ infraStats?.ont_total || 0 }} ONT</p>
+                </div>
+            </a>
+        </div>
+
         <!-- ═══ Presensi Reguler Staf Widget (Fleksibel sesuai modul & setting mitra) ═══ -->
         <DashboardAttendanceWidget
             v-if="isDashModuleActive('attendance') && isDashFeatureActive('dashboard_attendance_enabled') && !['customer', 'reseller', 'toko', 'demo'].includes(String($page.props.auth?.user?.role || '').toLowerCase())"
             :attendance-data="attendanceData"
-            class="mb-4"
+            class="mb-3.5"
         />
 
         <!-- ═══ Evaluasi Pelanggaran Presensi, Absen Terburuk & Potongan Denda ═══ -->
@@ -547,252 +683,92 @@
             :worst-month="worstMonth"
             :selected-area-id="selectedAreaId"
             :available-areas="availableAreas"
-            class="mb-4"
+            class="mb-3.5"
         />
 
         <!-- ═══ Pencarian Cepat Pelanggan & Foto Rumah (Tetap Utuh) ═══ -->
-        <CustomerSearchWidget class="mb-4" :initial-area-id="selectedAreaId" :available-areas="availableAreas" />
+        <CustomerSearchWidget class="mb-3.5" :initial-area-id="selectedAreaId" :available-areas="availableAreas" />
 
-        <!-- ═══ Stat Cards Operasional (Responsif Otomatis sesuai Modul & Fitur Mitra) ═══ -->
-        <div :class="statCardsGridClass" class="ws-kpi-compact grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-4">
-            <!-- 1. Pelanggan Aktif -->
-            <div v-if="isDashModuleActive('customers')" v-can="'dashboard_card_stats'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
-                <div class="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-blue-500 to-indigo-600"></div>
-                <div class="flex items-start justify-between">
-                    <div class="min-w-0">
-                        <div class="flex items-center gap-2 mb-1">
-                            <div class="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-500/15 flex items-center justify-center shrink-0">
-                                <svg class="w-4 h-4 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
-                            </div>
-                            <p class="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Pelanggan Aktif</p>
-                        </div>
-                        <p class="text-2xl font-black font-mono text-slate-900 dark:text-white mt-2 tabular-nums">{{ customerStats?.total_active || 0 }}</p>
-                        <p class="text-[11px] text-slate-500 mt-1 truncate">Total {{ customerStats?.total_all || 0 }} terdaftar</p>
-                    </div>
-                    <span class="inline-flex items-center text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200/60 dark:border-emerald-500/20 px-2 py-0.5 rounded-lg shrink-0">
-                        {{ (customerStats?.total_all || 0) > 0 ? Math.round((customerStats?.total_active || 0) / customerStats.total_all * 100) : 0 }}%
-                    </span>
-                </div>
-                <div class="mt-3 flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-800 text-[11px]">
-                    <span class="text-slate-400 font-medium">Berlangganan</span>
-                    <a href="/customers" class="font-bold text-indigo-600 dark:text-indigo-400 hover:underline">Semua →</a>
-                </div>
-            </div>
-
-            <!-- 2. Jatuh Tempo -->
-            <div v-if="isDashModuleActive('billing') && isDashFeatureActive('dashboard_finance_enabled')" v-can="'dashboard_card_stats'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
-                <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-amber-400 to-orange-500"></div>
-                <div class="flex items-start justify-between">
-                    <div class="min-w-0">
-                        <div class="flex items-center gap-2 mb-1">
-                            <div class="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-500/15 flex items-center justify-center shrink-0">
-                                <svg class="w-4 h-4 text-amber-600 dark:text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                            </div>
-                            <p class="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Jatuh Tempo</p>
-                        </div>
-                        <p class="text-2xl font-black font-mono text-amber-600 dark:text-amber-400 mt-2 tabular-nums">{{ customerStats?.total_overdue ?? (billingStats?.overdue_customers || 0) }}</p>
-                        <p class="text-[11px] text-slate-500 mt-1 truncate">{{ customerStats?.total_overdue_invoices ?? (billingStats?.overdue_invoices || 0) }} Tagihan</p>
-                    </div>
-                    <span class="inline-flex items-center text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/15 border border-amber-200/60 dark:border-amber-500/20 px-2 py-0.5 rounded-lg shrink-0">
-                        {{ (customerStats?.total_overdue ?? billingStats?.overdue_customers) > 0 ? 'Follow-Up' : 'Aman' }}
-                    </span>
-                </div>
-                <div class="mt-3 flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-800 text-[11px]">
-                    <span class="text-slate-400 font-medium">Tertunda</span>
-                    <a href="/invoices?tab=jatuh_tempo" class="font-bold text-amber-600 dark:text-amber-400 hover:underline">Lihat →</a>
-                </div>
-            </div>
-
-            <!-- 3. Stop Permanen -->
-            <div v-if="isDashModuleActive('customers')" v-can="'dashboard_card_stats'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
-                <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-rose-500 to-pink-500"></div>
-                <div class="flex items-start justify-between">
-                    <div class="min-w-0">
-                        <div class="flex items-center gap-2 mb-1">
-                            <div class="w-8 h-8 rounded-xl bg-rose-50 dark:bg-rose-500/15 flex items-center justify-center shrink-0">
-                                <svg class="w-4 h-4 text-rose-600 dark:text-rose-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
-                            </div>
-                            <p class="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Stop Permanen</p>
-                        </div>
-                        <p class="text-2xl font-black font-mono text-rose-600 dark:text-rose-400 mt-2 tabular-nums">{{ customerStats?.total_terminated || 0 }}</p>
-                        <p class="text-[11px] text-slate-500 mt-1 truncate">Berhenti / Cabut</p>
-                    </div>
-                    <span class="inline-flex items-center text-[10px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 border border-rose-200/60 dark:border-rose-500/20 px-2 py-0.5 rounded-lg shrink-0">
-                        {{ (customerStats?.total_all || 0) > 0 ? Math.round((customerStats?.total_terminated || 0) / customerStats.total_all * 100) : 0 }}%
-                    </span>
-                </div>
-                <div class="mt-3 flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-800 text-[11px]">
-                    <span class="text-slate-400 font-medium">Berhenti</span>
-                    <a href="/customers/terminated" class="font-bold text-rose-600 dark:text-rose-400 hover:underline">Data →</a>
-                </div>
-            </div>
-
-            <!-- 4. Antrean PSB -->
-            <div v-if="isDashModuleActive('customers') && (isDashFeatureActive('psb_survey_required') || isDashFeatureActive('psb_install_enabled'))" v-can="'dashboard_card_stats'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
-                <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-indigo-500 to-violet-500"></div>
-                <div class="flex items-start justify-between">
-                    <div class="min-w-0">
-                        <div class="flex items-center gap-2 mb-1">
-                            <div class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 flex items-center justify-center shrink-0">
-                                <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                            </div>
-                            <p class="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Antrean PSB</p>
-                        </div>
-                        <p class="text-2xl font-black font-mono text-slate-900 dark:text-white mt-2 tabular-nums">
-                            {{ (customerStats?.total_booking || 0) + (isDashFeatureActive('psb_survey_required') ? (customerStats?.total_survey || 0) : 0) + (customerStats?.total_installing || 0) + (customerStats?.total_activation || 0) }}
-                        </p>
-                        <p class="text-[11px] text-slate-500 mt-1 truncate">
-                            <template v-if="isDashFeatureActive('psb_survey_required')">
-                                {{ customerStats?.total_installing || 0 }} Pasang · {{ customerStats?.total_survey || 0 }} Survey
-                            </template>
-                            <template v-else>
-                                {{ customerStats?.total_booking || 0 }} Booking · {{ customerStats?.total_installing || 0 }} Pasang Teknisi
-                            </template>
-                        </p>
-                    </div>
-                    <span class="inline-flex items-center text-[10px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/60 dark:border-indigo-500/20 px-2 py-0.5 rounded-lg shrink-0">
-                        {{ (customerStats?.total_activation || 0) > 0 ? (customerStats.total_activation + ' Aktif') : 'PSB' }}
-                    </span>
-                </div>
-                <div class="mt-3 flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-800 text-[11px]">
-                    <span class="text-slate-400 font-medium">{{ isDashFeatureActive('psb_survey_required') ? 'Instalasi' : 'Pasang Teknisi' }}</span>
-                    <a href="/customers/installed" class="font-bold text-indigo-600 dark:text-indigo-400 hover:underline">Antrean →</a>
-                </div>
-            </div>
-
-            <!-- 5. Tiket Gangguan -->
-            <div v-if="isDashModuleActive('tickets') && isDashFeatureActive('dashboard_tickets_enabled')" v-can="'dashboard_card_tickets'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
-                <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-orange-400 to-rose-500"></div>
-                <div class="flex items-start justify-between">
-                    <div class="min-w-0">
-                        <div class="flex items-center gap-2 mb-1">
-                            <div class="w-8 h-8 rounded-xl bg-orange-50 dark:bg-orange-500/15 flex items-center justify-center shrink-0">
-                                <svg class="w-4 h-4 text-orange-600 dark:text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-                            </div>
-                            <p class="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Tiket Gangguan</p>
-                        </div>
-                        <p class="text-2xl font-black font-mono text-slate-900 dark:text-white mt-2 tabular-nums">
-                            {{ (ticketStats?.open || 0) + (ticketStats?.in_progress || 0) }}
-                        </p>
-                        <p class="text-[11px] text-slate-500 mt-1 truncate">
-                            {{ ticketStats?.open || 0 }} Antre · {{ ticketStats?.in_progress || 0 }} Proses
-                        </p>
-                    </div>
-                    <span class="inline-flex items-center text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200/60 dark:border-emerald-500/20 px-2 py-0.5 rounded-lg shrink-0">
-                        {{ ticketStats?.resolved_today || 0 }} Selesai
-                    </span>
-                </div>
-                <div class="mt-3 flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-800 text-[11px]">
-                    <span class="text-slate-400 font-medium">Support</span>
-                    <a href="/pgk" class="font-bold text-orange-600 dark:text-orange-400 hover:underline">Kelola →</a>
-                </div>
-            </div>
-
-            <!-- 6. Infrastruktur ODP & FTTH -->
-            <div v-if="isDashModuleActive(['network', 'network_data', 'radar_tikor']) && isDashFeatureActive('dashboard_ftth_enabled')" v-can="'dashboard_card_infra'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
-                <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500"></div>
-                <div class="flex items-start justify-between">
-                    <div class="min-w-0">
-                        <div class="flex items-center gap-2 mb-1">
-                            <div class="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 flex items-center justify-center shrink-0">
-                                <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
-                            </div>
-                            <p class="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Infrastruktur ODP</p>
-                        </div>
-                        <p class="text-2xl font-black font-mono text-slate-900 dark:text-white mt-2 tabular-nums">{{ infraStats?.odp_total || 0 }}</p>
-                        <p class="text-[11px] text-slate-500 mt-1 truncate">
-                            {{ infraStats?.odp_active || 0 }} ODP · {{ infraStats?.ont_total || 0 }} ONT
-                        </p>
-                    </div>
-                    <span class="inline-flex items-center text-[10px] font-bold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-500/15 border border-sky-200/60 dark:border-sky-500/20 px-2 py-0.5 rounded-lg shrink-0">
-                        {{ infraStats?.olt_total || 0 }} OLT
-                    </span>
-                </div>
-                <div class="mt-3 flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-800 text-[11px]">
-                    <span class="text-slate-400 font-medium">Topologi</span>
-                    <a href="/network/capacity-monitoring" class="font-bold text-emerald-600 dark:text-emerald-400 hover:underline">Port →</a>
-                </div>
-            </div>
-        </div>
-
-        <!-- ═══ Pipeline Pelanggan (Tetap Utuh) ═══ -->
-        <div v-if="isDashModuleActive('customers')" v-can="'dashboard_view_stats'" class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 mb-4 hover:shadow-md transition-all duration-200">
-            <div class="flex items-center justify-between mb-3">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/30 flex items-center justify-center shrink-0">
+        <!-- ═══ Pipeline Pelanggan (Compact Executive) ═══ -->
+        <div v-if="isDashModuleActive('customers')" v-can="'dashboard_view_stats'" class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xs border border-slate-200/85 dark:border-slate-800 p-3.5 sm:p-4 mb-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2.5 mb-3">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
                     </div>
-                    <h3 class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight">
+                    <h3 class="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">
                         Pipeline Pelanggan
                     </h3>
                 </div>
-                <a href="/customers" class="px-3 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 text-xs text-indigo-600 dark:text-indigo-400 font-bold transition">
-                    Lihat Semua →
-                </a>
+
+                <div class="flex items-center gap-2 flex-wrap">
+                    <div class="inline-flex flex-wrap items-center gap-1 bg-slate-100/90 dark:bg-slate-800 p-0.5 rounded-xl border border-slate-200/70 dark:border-slate-700">
+                        <button @click="pipelineTab = 'terbaru'"
+                            :class="pipelineTab === 'terbaru' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'"
+                            class="px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer">
+                            Terbaru
+                        </button>
+                        <button v-can="'menu_customers_booking'" @click="pipelineTab = 'booking'"
+                            :class="pipelineTab === 'booking' ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-300 shadow-2xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'"
+                            class="px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer">
+                            Booking <span class="ml-1 px-1.5 py-0.2 rounded-md text-[10px] bg-slate-200/80 dark:bg-slate-700 tabular-nums">{{ customerStats?.total_booking || 0 }}</span>
+                        </button>
+                        <button v-if="isDashFeatureActive('psb_survey_required')" v-can="'menu_customers_survey'" @click="pipelineTab = 'survey'"
+                            :class="pipelineTab === 'survey' ? 'bg-white dark:bg-slate-900 text-cyan-700 dark:text-cyan-300 shadow-2xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'"
+                            class="px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer">
+                            Survey <span class="ml-1 px-1.5 py-0.2 rounded-md text-[10px] bg-slate-200/80 dark:bg-slate-700 tabular-nums">{{ customerStats?.total_survey || 0 }}</span>
+                        </button>
+                        <button v-if="isDashFeatureActive('psb_survey_required') || isDashFeatureActive('psb_install_enabled')" v-can="'menu_customers_installed'" @click="pipelineTab = 'instalasi'"
+                            :class="pipelineTab === 'instalasi' ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-2xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'"
+                            class="px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer">
+                            {{ isDashFeatureActive('psb_survey_required') ? 'Instalasi' : 'Pasang Teknisi' }} <span class="ml-1 px-1.5 py-0.2 rounded-md text-[10px] bg-slate-200/80 dark:bg-slate-700 tabular-nums">{{ customerStats?.total_installing || 0 }}</span>
+                        </button>
+                        <button v-can="'menu_customers_activation'" @click="pipelineTab = 'aktivasi'"
+                            :class="pipelineTab === 'aktivasi' ? 'bg-white dark:bg-slate-900 text-purple-700 dark:text-purple-300 shadow-2xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'"
+                            class="px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer">
+                            Aktivasi <span class="ml-1 px-1.5 py-0.2 rounded-md text-[10px] bg-slate-200/80 dark:bg-slate-700 tabular-nums">{{ customerStats?.total_activation || 0 }}</span>
+                        </button>
+                    </div>
+                    <a href="/customers" class="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-200 font-bold transition whitespace-nowrap">
+                        Semua →
+                    </a>
+                </div>
             </div>
 
-            <div class="flex flex-wrap gap-2 mb-4">
-                <button @click="pipelineTab = 'terbaru'"
-                    :class="pipelineTab === 'terbaru' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'"
-                    class="px-3 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer">
-                    Terbaru
-                </button>
-                <button v-can="'menu_customers_booking'" @click="pipelineTab = 'booking'"
-                    :class="pipelineTab === 'booking' ? 'bg-amber-500 text-white shadow-xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'"
-                    class="px-3 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer">
-                    Booking <span class="ml-1 px-1.5 py-0.5 rounded-md text-[10px]" :class="pipelineTab === 'booking' ? 'bg-white/20' : 'bg-slate-200 dark:bg-slate-700'">{{ customerStats?.total_booking || 0 }}</span>
-                </button>
-                <button v-if="isDashFeatureActive('psb_survey_required')" v-can="'menu_customers_survey'" @click="pipelineTab = 'survey'"
-                    :class="pipelineTab === 'survey' ? 'bg-cyan-500 text-white shadow-xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'"
-                    class="px-3 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer">
-                    Survey <span class="ml-1 px-1.5 py-0.5 rounded-md text-[10px]" :class="pipelineTab === 'survey' ? 'bg-white/20' : 'bg-slate-200 dark:bg-slate-700'">{{ customerStats?.total_survey || 0 }}</span>
-                </button>
-                <button v-if="isDashFeatureActive('psb_survey_required') || isDashFeatureActive('psb_install_enabled')" v-can="'menu_customers_installed'" @click="pipelineTab = 'instalasi'"
-                    :class="pipelineTab === 'instalasi' ? 'bg-indigo-500 text-white shadow-xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'"
-                    class="px-3 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer">
-                    {{ isDashFeatureActive('psb_survey_required') ? 'Instalasi' : 'Pasang Teknisi' }} <span class="ml-1 px-1.5 py-0.5 rounded-md text-[10px]" :class="pipelineTab === 'instalasi' ? 'bg-white/20' : 'bg-slate-200 dark:bg-slate-700'">{{ customerStats?.total_installing || 0 }}</span>
-                </button>
-                <button v-can="'menu_customers_activation'" @click="pipelineTab = 'aktivasi'"
-                    :class="pipelineTab === 'aktivasi' ? 'bg-purple-500 text-white shadow-xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'"
-                    class="px-3 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer">
-                    Aktivasi <span class="ml-1 px-1.5 py-0.5 rounded-md text-[10px]" :class="pipelineTab === 'aktivasi' ? 'bg-white/20' : 'bg-slate-200 dark:bg-slate-700'">{{ customerStats?.total_activation || 0 }}</span>
-                </button>
-            </div>
-
-            <div class="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
+            <div class="divide-y divide-slate-100 dark:divide-slate-800 max-h-[280px] overflow-y-auto border border-slate-100 dark:border-slate-800 rounded-xl">
                 <div v-for="cust in filteredPipeline" :key="cust.id"
-                    class="flex items-center justify-between p-3 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors border border-slate-100 dark:border-slate-800">
-                    <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold shrink-0"
+                    class="flex items-center justify-between px-3 py-2 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold shrink-0"
                             :class="getAvatarColor(cust.initial)">
                             {{ cust.initial }}
                         </div>
                         <div class="min-w-0">
-                            <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ cust.name }}</p>
+                            <p class="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">{{ cust.name }}</p>
                             <p class="text-[11px] text-slate-400 truncate flex items-center gap-1.5">
                                 <span>{{ typeof cust.package === 'object' ? (cust.package?.name || '-') : (cust.package || '-') }}</span>
-                                <span v-if="cust.area_name && cust.area_name !== '-'" class="inline-flex items-center text-[10px] font-semibold text-indigo-600 bg-indigo-50 dark:bg-indigo-500/15 px-1.5 rounded">
+                                <span v-if="cust.area_name && cust.area_name !== '-'" class="inline-flex items-center text-[10px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1.5 rounded">
                                     {{ cust.area_name }}
                                 </span>
                             </p>
                         </div>
                     </div>
-                    <div class="text-right shrink-0 ml-3">
-                        <p class="text-[10px] text-slate-400 mb-1">{{ cust.created_at }}</p>
+                    <div class="flex items-center gap-2.5 shrink-0 ml-3">
+                        <span class="hidden sm:inline text-[10.5px] text-slate-400 tabular-nums">{{ cust.created_at }}</span>
                         <span class="inline-block text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-md"
                             :class="getStatusColor(cust.status)">
                             {{ getStatusLabel(cust.status) }}
                         </span>
                     </div>
                 </div>
-                <div v-if="filteredPipeline.length === 0" class="text-center py-8 text-slate-400 text-sm">
+                <div v-if="filteredPipeline.length === 0" class="text-center py-6 text-slate-400 text-xs">
                     Tidak ada data untuk tab ini.
                 </div>
             </div>
         </div>
 
-        <!-- ═══ Bottom Row (Aktivitas, Distribusi Paket, Top 5 Area — Tetap Utuh) ═══ -->
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <!-- ═══ Bottom Row (Aktivitas, Distribusi Paket, Top 5 Area — Compact Executive) ═══ -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
             <!-- Aktivitas Terbaru -->
             <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 hover:shadow-md transition-all duration-200">
                 <div class="flex items-center justify-between mb-4">

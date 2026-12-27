@@ -1,7 +1,7 @@
 <template>
-    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden transition-all duration-200 hover:shadow-md">
-        <!-- TOP MODERN HEADER -->
-        <div class="px-4 py-2.5 bg-gradient-to-r from-rose-50/45 via-white to-slate-50/80 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800/70 flex flex-col md:flex-row md:items-center justify-between gap-2.5 border-b border-slate-100 dark:border-slate-800">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/85 dark:border-slate-800 shadow-2xs overflow-hidden transition-all">
+        <!-- TOP EXECUTIVE HEADER -->
+        <div class="px-4 py-2.5 bg-slate-50/70 dark:bg-slate-900 flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800">
             <div class="flex flex-wrap items-center gap-2.5">
                 <div class="w-8 h-8 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-500/30 flex items-center justify-center shrink-0">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -107,130 +107,138 @@
         </div>
 
         <!-- MAIN BODY -->
-        <div class="p-3.5 sm:p-4 space-y-4">
-            <!-- 1. STAT CARDS ROW (4 METRICS: CERDAS MENYESUAIKAN AKUN STAF VS MANAJEMEN/SUPER ADMIN) -->
-            <div class="ws-kpi-compact grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div class="p-3.5 sm:p-4 space-y-3.5">
+            <!-- 1. STAT CARDS ROW (4 COMPACT EXECUTIVE CARDS — MATCHING ABSEN TERBAIK) -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
                 <!-- Card 1: Total Potongan Denda -->
-                <div class="dash-pastel-tile dash-tile-rose group hover:shadow-sm transition-all">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-rose-700 dark:text-rose-300">
-                            {{ isPersonalView ? 'Potongan Denda Anda' : 'Total Potongan Denda' }}
-                        </span>
-                        <div class="w-8 h-8 rounded-xl bg-rose-100/90 dark:bg-rose-500/20 text-rose-600 dark:text-rose-300 flex items-center justify-center shrink-0">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
-                            </svg>
+                <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/85 dark:border-slate-800 px-3 py-2.5 shadow-2xs flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-base sm:text-lg font-black text-rose-700 dark:text-rose-300 leading-tight font-mono tabular-nums truncate">
+                            {{ formatRupiah(isPersonalView ? (myStat?.total_deduction || 0) : (data?.summary?.total_deductions_amount || 0)) }}
                         </div>
-                    </div>
-                    <div class="text-2xl font-black text-rose-900 dark:text-rose-100 mt-2 tracking-tight font-mono tabular-nums">
-                        {{ formatRupiah(isPersonalView ? (myStat?.total_deduction || 0) : (data?.summary?.total_deductions_amount || 0)) }}
-                    </div>
-                    <div class="text-xs text-rose-700/90 dark:text-rose-300 font-semibold mt-1.5 flex items-center justify-between gap-2">
-                        <span class="truncate max-w-[140px]">
-                            {{ isPersonalView ? (myStat?.name || currentUser?.name || 'Karyawan') : `${data?.summary?.total_employees_with_penalties || 0} / ${data?.summary?.total_monitored_employees || 0} Karyawan` }}
-                        </span>
-                        <span :class="(isPersonalView ? (myStat?.total_deduction || 0) : (data?.summary?.total_deductions_amount || 0)) > 0 ? 'text-rose-700 dark:text-rose-300 font-bold' : 'text-emerald-700 dark:text-emerald-400 font-bold'">
+                        <p class="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate mt-0.5">
+                            {{ isPersonalView ? 'Potongan Denda Anda' : 'Total Potongan Denda' }}
+                        </p>
+                        <p class="text-[10px] text-slate-400 truncate">
                             <template v-if="isPersonalView">
                                 {{ (myStat?.total_deduction > 0 || myStat?.infractions_count > 0) ? `${myStat.infractions_count} Penalti` : 'Bebas Denda' }}
                             </template>
                             <template v-else>
-                                {{ (data?.summary?.total_deductions_amount > 0 || data?.summary?.total_infractions_count > 0) ? `${data?.summary?.total_infractions_count || 0} Pelanggaran` : 'Bebas Denda' }}
+                                {{ `${data?.summary?.total_employees_with_penalties || 0}/${data?.summary?.total_monitored_employees || 0} Karyawan · ${data?.summary?.total_infractions_count || 0} Pelanggaran` }}
                             </template>
-                        </span>
+                        </p>
                     </div>
                 </div>
 
                 <!-- Card 2: Keterlambatan -->
-                <div class="dash-pastel-tile dash-tile-amber group hover:shadow-sm transition-all">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-                            {{ isPersonalView ? 'Keterlambatan Anda' : 'Total Keterlambatan' }}
-                        </span>
-                        <div class="w-8 h-8 rounded-xl bg-amber-100/90 dark:bg-amber-500/20 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
+                <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/85 dark:border-slate-800 px-3 py-2.5 shadow-2xs flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-baseline justify-between gap-1">
+                            <span class="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-tight tabular-nums">
+                                {{ isPersonalView ? (myStat?.lates || 0) : (data?.summary?.total_lates_count || 0) }} <span class="text-[11px] font-semibold text-slate-400">Kejadian</span>
+                            </span>
+                            <span class="text-[10px] font-bold text-amber-700 dark:text-amber-300 font-mono shrink-0">
+                                {{ formatRupiah(isPersonalView ? (myStat?.late_deduction || 0) : (data?.summary?.total_late_deductions || 0)) }}
+                            </span>
                         </div>
-                    </div>
-                    <div class="text-2xl font-black text-amber-900 dark:text-amber-100 mt-2 tracking-tight tabular-nums">
-                        {{ isPersonalView ? (myStat?.lates || 0) : (data?.summary?.total_lates_count || 0) }} <span class="text-sm font-bold text-amber-700 dark:text-amber-300">Kejadian</span>
-                    </div>
-                    <div class="text-xs text-amber-700 dark:text-amber-300 mt-1.5 flex items-center justify-between gap-2">
-                        <span>Akumulasi: <b>{{ isPersonalView ? (myStat?.late_minutes || 0) : (data?.summary?.total_late_minutes || 0) }} mnt</b></span>
-                        <span class="font-bold text-amber-800 dark:text-amber-200 font-mono">
-                            {{ formatRupiah(isPersonalView ? (myStat?.late_deduction || 0) : (data?.summary?.total_late_deductions || 0)) }}
-                        </span>
+                        <p class="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate mt-0.5">
+                            {{ isPersonalView ? 'Keterlambatan Anda' : 'Total Keterlambatan' }}
+                        </p>
+                        <p class="text-[10px] text-slate-400 truncate">
+                            Akumulasi {{ isPersonalView ? (myStat?.late_minutes || 0) : (data?.summary?.total_late_minutes || 0) }} menit
+                        </p>
                     </div>
                 </div>
 
                 <!-- Card 3: Lupa Absen Pulang & Cepat -->
-                <div class="dash-pastel-tile dash-tile-violet group hover:shadow-sm transition-all">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-violet-700 dark:text-violet-300">Tanpa Pulang / Cepat</span>
-                        <div class="w-8 h-8 rounded-xl bg-violet-100/90 dark:bg-violet-500/20 text-violet-600 dark:text-violet-300 flex items-center justify-center shrink-0">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                            </svg>
+                <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/85 dark:border-slate-800 px-3 py-2.5 shadow-2xs flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                        </svg>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-baseline justify-between gap-1">
+                            <span class="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-tight tabular-nums">
+                                {{ isPersonalView ? ((myStat?.missing_outs || 0) + (myStat?.early_leaves || 0)) : ((data?.summary?.total_missing_outs_count || 0) + (data?.summary?.total_early_leaves_count || 0)) }} <span class="text-[11px] font-semibold text-slate-400">Kejadian</span>
+                            </span>
+                            <span class="text-[10px] font-bold text-violet-700 dark:text-violet-300 font-mono shrink-0">
+                                {{ formatRupiah(isPersonalView ? ((myStat?.missing_out_deduction || 0) + (myStat?.early_leave_deduction || 0)) : ((data?.summary?.total_missing_out_deductions || 0) + (data?.summary?.total_early_leave_deductions || 0))) }}
+                            </span>
                         </div>
-                    </div>
-                    <div class="text-2xl font-black text-violet-900 dark:text-violet-100 mt-2 tracking-tight tabular-nums">
-                        {{ isPersonalView ? ((myStat?.missing_outs || 0) + (myStat?.early_leaves || 0)) : ((data?.summary?.total_missing_outs_count || 0) + (data?.summary?.total_early_leaves_count || 0)) }} <span class="text-sm font-bold text-violet-700 dark:text-violet-300">Kejadian</span>
-                    </div>
-                    <div class="text-xs text-violet-700 dark:text-violet-300 mt-1.5 flex items-center justify-between gap-2">
-                        <span>{{ isPersonalView ? (myStat?.missing_outs || 0) : (data?.summary?.total_missing_outs_count || 0) }} No-Out · {{ isPersonalView ? (myStat?.early_leaves || 0) : (data?.summary?.total_early_leaves_count || 0) }} Cepat</span>
-                        <span class="font-bold text-violet-800 dark:text-violet-200 font-mono">
-                            {{ formatRupiah(isPersonalView ? ((myStat?.missing_out_deduction || 0) + (myStat?.early_leave_deduction || 0)) : ((data?.summary?.total_missing_out_deductions || 0) + (data?.summary?.total_early_leave_deductions || 0))) }}
-                        </span>
+                        <p class="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate mt-0.5">Tanpa Pulang / Cepat</p>
+                        <p class="text-[10px] text-slate-400 truncate">
+                            {{ isPersonalView ? (myStat?.missing_outs || 0) : (data?.summary?.total_missing_outs_count || 0) }} No-Out · {{ isPersonalView ? (myStat?.early_leaves || 0) : (data?.summary?.total_early_leaves_count || 0) }} Cepat
+                        </p>
                     </div>
                 </div>
 
                 <!-- Card 4: Alpha / Sakit Tanpa Surat / Izin -->
-                <div class="dash-pastel-tile dash-tile-sky group hover:shadow-sm transition-all">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">Alpha / Sakit / Izin</span>
-                        <div class="w-8 h-8 rounded-xl bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
+                <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/85 dark:border-slate-800 px-3 py-2.5 shadow-2xs flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-baseline justify-between gap-1">
+                            <span class="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-tight tabular-nums">
+                                {{ isPersonalView ? ((myStat?.alphas || 0) + (myStat?.sick_no_cert || 0) + (myStat?.permits || 0)) : ((data?.summary?.total_alphas_count || 0) + (data?.summary?.total_sick_no_cert_count || 0) + (data?.summary?.total_permits_count || 0)) }} <span class="text-[11px] font-semibold text-slate-400">Hari</span>
+                            </span>
+                            <span class="text-[10px] font-bold text-rose-700 dark:text-rose-300 font-mono shrink-0">
+                                {{ formatRupiah(isPersonalView ? ((myStat?.alpha_deduction || 0) + (myStat?.sick_no_cert_deduction || 0) + (myStat?.permit_deduction || 0)) : ((data?.summary?.total_alpha_deductions || 0) + (data?.summary?.total_sick_no_cert_deductions || 0) + (data?.summary?.total_permit_deductions || 0))) }}
+                            </span>
                         </div>
-                    </div>
-                    <div class="text-2xl font-black text-slate-900 dark:text-white mt-2 tracking-tight tabular-nums">
-                        {{ isPersonalView ? ((myStat?.alphas || 0) + (myStat?.sick_no_cert || 0) + (myStat?.permits || 0)) : ((data?.summary?.total_alphas_count || 0) + (data?.summary?.total_sick_no_cert_count || 0) + (data?.summary?.total_permits_count || 0)) }} <span class="text-sm font-bold text-slate-500">Hari</span>
-                    </div>
-                    <div class="text-xs text-slate-600 dark:text-slate-300 mt-1.5 flex items-center justify-between gap-2">
-                        <span class="truncate">
+                        <p class="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate mt-0.5">Alpha / Sakit / Izin</p>
+                        <p class="text-[10px] text-slate-400 truncate">
                             {{ isPersonalView ? (myStat?.alphas || 0) : (data?.summary?.total_alphas_count || 0) }} Alpha ·
                             {{ isPersonalView ? (myStat?.sick_no_cert || 0) : (data?.summary?.total_sick_no_cert_count || 0) }} Sakit ·
                             {{ isPersonalView ? (myStat?.permits || 0) : (data?.summary?.total_permits_count || 0) }} Izin
-                        </span>
-                        <span class="font-bold text-rose-700 dark:text-rose-300 font-mono shrink-0">
-                            {{ formatRupiah(isPersonalView ? ((myStat?.alpha_deduction || 0) + (myStat?.sick_no_cert_deduction || 0) + (myStat?.permit_deduction || 0)) : ((data?.summary?.total_alpha_deductions || 0) + (data?.summary?.total_sick_no_cert_deductions || 0) + (data?.summary?.total_permit_deductions || 0))) }}
-                        </span>
+                        </p>
                     </div>
                 </div>
             </div>
 
-            <!-- 2. PAPAN PERINGKAT ABSEN TERBURUK (TABEL DAFTAR KARYAWAN) -->
-            <div class="space-y-3">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2">
-                        <div class="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <!-- 2. PAPAN PERINGKAT ABSEN TERBURUK (COLLAPSIBLE EXECUTIVE DRAWER) -->
+            <div class="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/20 overflow-hidden">
+                <button
+                    type="button"
+                    @click="showWorstRanking = !showWorstRanking"
+                    :aria-expanded="showWorstRanking"
+                    class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-100/60 dark:hover:bg-slate-800/50 transition cursor-pointer"
+                >
+                    <div class="flex items-center gap-2 min-w-0 flex-wrap">
+                        <div class="w-6 h-6 rounded-lg bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6" />
                             </svg>
                         </div>
-                        <h4 class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">
-                            Papan Peringkat Absen Terburuk (Pelanggaran Tertinggi)
+                        <h4 class="text-xs font-extrabold text-slate-900 dark:text-white tracking-tight">
+                            Papan Peringkat Absen Terburuk
                         </h4>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-500/30">
-                            Evaluasi Disiplin
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-500/30 tabular-nums">
+                            {{ worstEmployeesWithInfractions.length }} Karyawan
                         </span>
                     </div>
-                    <span class="text-[11px] text-slate-400 font-medium hidden sm:inline">
-                        Diurutkan dari total denda potongan &amp; pelanggaran tertinggi
-                    </span>
-                </div>
+                    <div class="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400 shrink-0">
+                        <span>{{ showWorstRanking ? 'Sembunyikan' : 'Tampilkan Rincian' }}</span>
+                        <svg class="w-3.5 h-3.5 transition-transform duration-200" :class="{ 'rotate-180': showWorstRanking }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </div>
+                </button>
 
+                <div v-show="showWorstRanking" class="p-3 border-t border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2.5">
                 <!-- List/Table -->
                 <div v-if="hasInfractions" class="space-y-2">
                     <div 
@@ -384,6 +392,7 @@
                         Tidak ditemukan pelanggaran keterlambatan, alpha, atau lupa absen pulang untuk periode {{ data?.summary?.month_name || 'ini' }}. Disiplin kerja berjalan dengan sangat baik.
                     </p>
                 </div>
+                </div>
             </div>
         </div>
     </div>
@@ -421,6 +430,7 @@ const props = defineProps({
 const page = usePage();
 const currentUser = computed(() => page.props.auth?.user || {});
 const showWorstFilters = ref(false);
+const showWorstRanking = ref(false);
 
 const currentMonthValue = computed(() => {
     return props.worstMonth || props.data?.summary?.month || props.data?.selectedMonth || (new Date()).toISOString().slice(0, 7);
