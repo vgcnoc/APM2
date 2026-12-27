@@ -334,409 +334,409 @@
             </div>
 
             <!-- ========================================================= -->
-            <!-- 5. PODIUM TOP 3 CARDS (DESAIN MEWAH PERSIS SCREENSHOT)   -->
+            <!-- 5. PODIUM TOP 3 CARDS (EXECUTIVE COMPACT CORPORATE)       -->
             <!-- ========================================================= -->
-            <div v-if="podium && podium.length > 0" class="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
-                <!-- JUARA #1 (EMAS / GOLD) -->
+            <div v-if="podium && podium.length > 0" class="grid grid-cols-1 lg:grid-cols-3 gap-3.5 items-stretch">
+                <!-- JUARA #1 (GOLD EXECUTIVE) -->
                 <div
                     v-if="podium[0]"
-                    class="bg-gradient-to-b from-amber-50/70 via-amber-50/30 to-white rounded-3xl border-2 border-amber-300 p-6 flex flex-col justify-between text-center relative shadow-md shadow-amber-500/10 hover:shadow-lg transition-all"
+                    class="group bg-white rounded-2xl border border-amber-200/90 hover:border-amber-300 shadow-2xs hover:shadow-md transition-all overflow-hidden flex flex-col justify-between"
                 >
-                    <!-- Background subtle trophy watermark -->
-                    <div class="absolute right-4 top-4 text-4xl opacity-10 select-none pointer-events-none">
-                        🥇
-                    </div>
-
                     <div>
-                        <!-- Badge Juara -->
-                        <div class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-200/80 text-xs font-black mx-auto">
-                            <span>🥇</span>
-                            <span>{{ podium[0].reward_title || 'Absen Terbaik #1' }}</span>
+                        <div class="h-1 w-full bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500"></div>
+
+                        <!-- Top Rank & Reward Strip -->
+                        <div class="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200/80 text-[11px] font-bold truncate">
+                                <span class="w-4 h-4 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 text-white text-[10px] font-black inline-flex items-center justify-center shrink-0">1</span>
+                                <span class="truncate">{{ podium[0].reward_title || 'Juara #1' }}</span>
+                            </span>
+                            <span class="shrink-0 inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[11px] font-bold tabular-nums">
+                                Rp {{ formatRupiah(podium[0].reward_amount) }}
+                            </span>
                         </div>
 
-                        <!-- Avatar Photo -->
-                        <div class="mt-5 relative inline-block">
+                        <!-- Profile & Score Row -->
+                        <div class="px-4 py-3 flex items-center gap-3">
                             <img
                                 v-if="podium[0].photo"
                                 :src="getPhotoUrl(podium[0].photo)"
                                 :alt="podium[0].name"
-                                class="w-20 h-20 rounded-full mx-auto object-cover border-4 border-amber-400 p-0.5 shadow-md"
+                                class="w-11 h-11 rounded-xl object-cover ring-2 ring-amber-300/80 shrink-0"
                             />
                             <div
                                 v-else
-                                class="w-20 h-20 rounded-full mx-auto bg-amber-200 border-4 border-amber-400 flex items-center justify-center text-amber-900 font-black text-2xl shadow-md"
+                                class="w-11 h-11 rounded-xl bg-amber-50 text-amber-800 border border-amber-200/90 flex items-center justify-center font-black text-sm shrink-0"
                             >
                                 {{ getInitials(podium[0].name) }}
                             </div>
+
+                            <div class="min-w-0 flex-1">
+                                <h2 class="text-sm font-extrabold text-slate-900 truncate leading-tight" :title="podium[0].name">
+                                    {{ podium[0].name }}
+                                </h2>
+                                <p class="text-[11px] font-semibold text-slate-500 truncate mt-0.5">
+                                    <span>{{ podium[0].position }}</span>
+                                    <span class="mx-1 text-slate-300">·</span>
+                                    <span class="text-slate-700 font-bold">{{ podium[0].branch }}</span>
+                                </p>
+                                <p v-if="podium[0].shift_name" class="text-[10px] font-medium text-slate-400 truncate mt-0.5 flex items-center gap-1" :title="podium[0].shift_name">
+                                    <svg class="w-3 h-3 shrink-0 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                    </svg>
+                                    <span class="truncate">{{ podium[0].shift_name }}</span>
+                                </p>
+                            </div>
+
+                            <div class="shrink-0 text-right pl-3 border-l border-slate-100">
+                                <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Skor</div>
+                                <div class="text-lg font-black text-emerald-600 tabular-nums leading-none mt-0.5">
+                                    {{ podium[0].score }}
+                                </div>
+                            </div>
                         </div>
 
-                        <!-- Name & Position -->
-                        <h2 class="text-lg font-black text-slate-900 mt-3 truncate px-2" :title="podium[0].name">
-                            {{ podium[0].name }}
-                        </h2>
-                        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wide truncate mt-0.5">
-                            {{ podium[0].position }}
-                        </p>
-
-                        <!-- Cabang & Shift Badge -->
-                        <div class="mt-2 flex flex-col items-center gap-1">
-                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-bold">
-                                🏢 {{ podium[0].branch }}
-                            </span>
-                            <span v-if="podium[0].shift_name" class="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full truncate max-w-[200px]" :title="podium[0].shift_name">
-                                🕒 {{ podium[0].shift_name }}
-                            </span>
+                        <!-- 4-Cell Attendance Micro-Grid -->
+                        <div class="mx-4 mb-2.5 rounded-xl bg-slate-50/90 border border-slate-100 grid grid-cols-4 divide-x divide-slate-200/70 py-1.5 text-center">
+                            <div class="px-1">
+                                <div class="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Hadir</div>
+                                <div class="text-xs font-extrabold text-slate-900 tabular-nums mt-0.5">{{ podium[0].presents }}/{{ podium[0].target_days }}</div>
+                            </div>
+                            <div class="px-1">
+                                <div class="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Telat</div>
+                                <div class="text-xs font-extrabold tabular-nums mt-0.5" :class="podium[0].lates > 0 ? 'text-amber-600' : 'text-slate-900'">{{ podium[0].lates }}</div>
+                            </div>
+                            <div class="px-1">
+                                <div class="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Alpha</div>
+                                <div class="text-xs font-extrabold tabular-nums mt-0.5" :class="podium[0].alphas > 0 ? 'text-rose-600' : 'text-slate-900'">{{ podium[0].alphas }}</div>
+                            </div>
+                            <div class="px-1">
+                                <div class="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Cepat</div>
+                                <div class="text-xs font-extrabold tabular-nums mt-0.5" :class="podium[0].early_leaves > 0 ? 'text-orange-600' : 'text-slate-900'">{{ podium[0].early_leaves }}</div>
+                            </div>
                         </div>
 
-                        <!-- Score Pill -->
-                        <div class="mt-4">
-                            <span class="inline-block bg-emerald-600 text-white font-black text-xl px-7 py-1.5 rounded-full shadow-sm">
-                                {{ podium[0].score }}
+                        <!-- Conditional Extra Flags -->
+                        <div v-if="(podium[0].missing_outs || 0) > 0 || ((podium[0].permits || 0) + (podium[0].sick_no_cert || 0)) > 0" class="px-4 pb-2.5 flex items-center gap-1.5 flex-wrap">
+                            <span v-if="(podium[0].missing_outs || 0) > 0" class="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200/70">
+                                No-Out {{ podium[0].missing_outs }}x
                             </span>
-                        </div>
-
-                        <!-- Reward Pill -->
-                        <div class="mt-2.5">
-                            <span class="inline-flex items-center gap-1.5 text-xs font-black text-emerald-800 bg-emerald-100/90 border border-emerald-300/80 px-3.5 py-1 rounded-full">
-                                <span>💵</span>
-                                <span>Rp {{ formatRupiah(podium[0].reward_amount) }}</span>
+                            <span v-if="((podium[0].permits || 0) + (podium[0].sick_no_cert || 0)) > 0" class="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200/70">
+                                Izin/Sakit {{ (podium[0].permits || 0) + (podium[0].sick_no_cert || 0) }}h
                             </span>
                         </div>
                     </div>
 
-                    <!-- Bottom Attendance Stats -->
-                    <div class="mt-6 pt-4 border-t border-amber-200/60 grid grid-cols-2 gap-2 text-xs text-slate-600 font-medium">
-                        <div class="text-left">
-                            Hadir: <strong class="text-slate-900 font-bold">{{ podium[0].presents }}/{{ podium[0].target_days }}</strong>
+                    <!-- Footer Strip: Avg Clock + Punctuality + Detail CTA -->
+                    <div class="px-4 py-2.5 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <div class="min-w-0 flex-1 space-y-0.5">
+                            <div class="text-[11px] text-slate-500 truncate">
+                                <span class="font-semibold text-slate-700">{{ podium[0].avg_clock_in_formatted || '-' }}</span>
+                                <span class="mx-1 text-slate-300">–</span>
+                                <span class="font-semibold text-slate-700">{{ podium[0].avg_clock_out_formatted || '-' }}</span>
+                            </div>
+                            <div v-if="(podium[0].punctuality_label && podium[0].punctuality_label !== '-') || podium[0].extra_off_day_presents > 0" class="flex items-center gap-1.5 flex-wrap">
+                                <span v-if="podium[0].punctuality_label && podium[0].punctuality_label !== '-'" class="text-[10px] font-semibold text-emerald-700 truncate">
+                                    {{ podium[0].punctuality_label }}
+                                </span>
+                                <span v-if="podium[0].extra_off_day_presents > 0" class="text-[10px] font-semibold text-amber-700 bg-amber-100/80 px-1.5 py-0.5 rounded">
+                                    +{{ podium[0].extra_off_day_presents }} Libur
+                                </span>
+                            </div>
                         </div>
-                        <div class="text-right">
-                            Terlambat: <strong class="text-slate-900 font-bold">{{ podium[0].lates }}</strong>
-                        </div>
-                        <div class="text-left">
-                            Alpha: <strong class="text-slate-900 font-bold">{{ podium[0].alphas }}</strong>
-                        </div>
-                        <div class="text-right">
-                            Pulang cepat: <strong class="text-slate-900 font-bold">{{ podium[0].early_leaves }}</strong>
-                        </div>
-                        <div v-if="(podium[0].missing_outs || 0) > 0" class="text-left text-purple-700">
-                            No-Out: <strong class="font-bold">{{ podium[0].missing_outs }}x</strong>
-                        </div>
-                        <div v-if="((podium[0].permits || 0) + (podium[0].sick_no_cert || 0)) > 0" class="text-right text-sky-700">
-                            Izin/Sakit: <strong class="font-bold">{{ (podium[0].permits || 0) + (podium[0].sick_no_cert || 0) }}h</strong>
-                        </div>
-                    </div>
 
-                    <!-- Jam Masuk & Jam Pulang -->
-                    <div class="mt-3.5 py-2 px-3 rounded-2xl bg-amber-100/70 border border-amber-300/80 flex items-center justify-around text-xs shadow-2xs">
-                        <div class="text-center">
-                            <span class="text-[10px] text-amber-900/80 font-bold uppercase tracking-wider block">Jam Masuk</span>
-                            <span class="font-black text-slate-900 text-xs">{{ podium[0].avg_clock_in_formatted || '-' }}</span>
-                        </div>
-                        <div class="w-px h-6 bg-amber-300"></div>
-                        <div class="text-center">
-                            <span class="text-[10px] text-amber-900/80 font-bold uppercase tracking-wider block">Jam Pulang</span>
-                            <span class="font-black text-slate-900 text-xs">{{ podium[0].avg_clock_out_formatted || '-' }}</span>
-                        </div>
+                        <button
+                            type="button"
+                            @click="openDetail(podium[0])"
+                            class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition inline-flex items-center gap-1 cursor-pointer"
+                        >
+                            <span>Detail</span>
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/>
+                            </svg>
+                        </button>
                     </div>
-
-                    <!-- Punctuality / Early Relative Badge -->
-                    <div v-if="(podium[0].punctuality_label && podium[0].punctuality_label !== '-') || podium[0].extra_off_day_presents > 0" class="mt-2 flex items-center justify-center gap-1.5 flex-wrap">
-                        <span v-if="podium[0].punctuality_label && podium[0].punctuality_label !== '-'" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
-                            ⚡ {{ podium[0].punctuality_label }}
-                        </span>
-                        <span v-if="podium[0].extra_off_day_presents > 0" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
-                            ⭐ +{{ podium[0].extra_off_day_presents }} Hari Libur
-                        </span>
-                    </div>
-
-                    <!-- Action Button -->
-                    <button
-                        type="button"
-                        @click="openDetail(podium[0])"
-                        class="mt-4 w-full py-2 bg-amber-400 hover:bg-amber-500 text-slate-950 font-bold text-xs rounded-xl transition flex items-center justify-center gap-1"
-                    >
-                        <span>👁️ Lihat Detail Presensi</span>
-                    </button>
                 </div>
 
                 <!-- Empty placeholder if no Juara 1 -->
-                <div v-else class="bg-white rounded-3xl border-2 border-dashed border-slate-200 p-8 text-center flex flex-col items-center justify-center text-slate-400">
-                    <span class="text-3xl mb-2">🥇</span>
-                    <span class="text-xs font-bold">Belum ada kandidat Juara #1 ({{ currentScopeShortLabel }})</span>
+                <div v-else class="bg-white rounded-2xl border border-dashed border-slate-200 p-5 text-center flex flex-col items-center justify-center text-slate-400">
+                    <span class="w-7 h-7 rounded-full bg-amber-50 text-amber-600 font-black text-xs inline-flex items-center justify-center mb-1.5">1</span>
+                    <span class="text-xs font-semibold">Belum ada kandidat Juara #1 ({{ currentScopeShortLabel }})</span>
                 </div>
 
-                <!-- JUARA #2 (PERAK / SILVER) -->
+                <!-- JUARA #2 (PLATINUM / SILVER EXECUTIVE) -->
                 <div
                     v-if="podium[1]"
-                    class="bg-gradient-to-b from-slate-50/80 via-slate-50/30 to-white rounded-3xl border-2 border-slate-300 p-6 flex flex-col justify-between text-center relative shadow-sm hover:shadow-md transition-all"
+                    class="group bg-white rounded-2xl border border-slate-200/90 hover:border-slate-300 shadow-2xs hover:shadow-md transition-all overflow-hidden flex flex-col justify-between"
                 >
-                    <div class="absolute right-4 top-4 text-4xl opacity-10 select-none pointer-events-none">
-                        🥈
-                    </div>
-
                     <div>
-                        <!-- Badge Juara -->
-                        <div class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-slate-200 text-slate-800 border border-slate-300 text-xs font-black mx-auto">
-                            <span>🥈</span>
-                            <span>{{ podium[1].reward_title || 'Absen Terbaik #2' }}</span>
+                        <div class="h-1 w-full bg-gradient-to-r from-slate-400 via-slate-300 to-slate-500"></div>
+
+                        <!-- Top Rank & Reward Strip -->
+                        <div class="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200/90 text-[11px] font-bold truncate">
+                                <span class="w-4 h-4 rounded-full bg-gradient-to-br from-slate-400 to-slate-600 text-white text-[10px] font-black inline-flex items-center justify-center shrink-0">2</span>
+                                <span class="truncate">{{ podium[1].reward_title || 'Juara #2' }}</span>
+                            </span>
+                            <span class="shrink-0 inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[11px] font-bold tabular-nums">
+                                Rp {{ formatRupiah(podium[1].reward_amount) }}
+                            </span>
                         </div>
 
-                        <!-- Avatar Photo -->
-                        <div class="mt-5 relative inline-block">
+                        <!-- Profile & Score Row -->
+                        <div class="px-4 py-3 flex items-center gap-3">
                             <img
                                 v-if="podium[1].photo"
                                 :src="getPhotoUrl(podium[1].photo)"
                                 :alt="podium[1].name"
-                                class="w-20 h-20 rounded-full mx-auto object-cover border-4 border-slate-300 p-0.5 shadow-md"
+                                class="w-11 h-11 rounded-xl object-cover ring-2 ring-slate-300/80 shrink-0"
                             />
                             <div
                                 v-else
-                                class="w-20 h-20 rounded-full mx-auto bg-slate-200 border-4 border-slate-300 flex items-center justify-center text-slate-800 font-black text-2xl shadow-md"
+                                class="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 border border-slate-200/90 flex items-center justify-center font-black text-sm shrink-0"
                             >
                                 {{ getInitials(podium[1].name) }}
                             </div>
+
+                            <div class="min-w-0 flex-1">
+                                <h2 class="text-sm font-extrabold text-slate-900 truncate leading-tight" :title="podium[1].name">
+                                    {{ podium[1].name }}
+                                </h2>
+                                <p class="text-[11px] font-semibold text-slate-500 truncate mt-0.5">
+                                    <span>{{ podium[1].position }}</span>
+                                    <span class="mx-1 text-slate-300">·</span>
+                                    <span class="text-slate-700 font-bold">{{ podium[1].branch }}</span>
+                                </p>
+                                <p v-if="podium[1].shift_name" class="text-[10px] font-medium text-slate-400 truncate mt-0.5 flex items-center gap-1" :title="podium[1].shift_name">
+                                    <svg class="w-3 h-3 shrink-0 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                    </svg>
+                                    <span class="truncate">{{ podium[1].shift_name }}</span>
+                                </p>
+                            </div>
+
+                            <div class="shrink-0 text-right pl-3 border-l border-slate-100">
+                                <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Skor</div>
+                                <div class="text-lg font-black text-emerald-600 tabular-nums leading-none mt-0.5">
+                                    {{ podium[1].score }}
+                                </div>
+                            </div>
                         </div>
 
-                        <!-- Name & Position -->
-                        <h2 class="text-lg font-black text-slate-900 mt-3 truncate px-2" :title="podium[1].name">
-                            {{ podium[1].name }}
-                        </h2>
-                        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wide truncate mt-0.5">
-                            {{ podium[1].position }}
-                        </p>
-
-                        <!-- Cabang & Shift Badge -->
-                        <div class="mt-2 flex flex-col items-center gap-1">
-                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-bold">
-                                🏢 {{ podium[1].branch }}
-                            </span>
-                            <span v-if="podium[1].shift_name" class="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full truncate max-w-[200px]" :title="podium[1].shift_name">
-                                🕒 {{ podium[1].shift_name }}
-                            </span>
+                        <!-- 4-Cell Attendance Micro-Grid -->
+                        <div class="mx-4 mb-2.5 rounded-xl bg-slate-50/90 border border-slate-100 grid grid-cols-4 divide-x divide-slate-200/70 py-1.5 text-center">
+                            <div class="px-1">
+                                <div class="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Hadir</div>
+                                <div class="text-xs font-extrabold text-slate-900 tabular-nums mt-0.5">{{ podium[1].presents }}/{{ podium[1].target_days }}</div>
+                            </div>
+                            <div class="px-1">
+                                <div class="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Telat</div>
+                                <div class="text-xs font-extrabold tabular-nums mt-0.5" :class="podium[1].lates > 0 ? 'text-amber-600' : 'text-slate-900'">{{ podium[1].lates }}</div>
+                            </div>
+                            <div class="px-1">
+                                <div class="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Alpha</div>
+                                <div class="text-xs font-extrabold tabular-nums mt-0.5" :class="podium[1].alphas > 0 ? 'text-rose-600' : 'text-slate-900'">{{ podium[1].alphas }}</div>
+                            </div>
+                            <div class="px-1">
+                                <div class="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Cepat</div>
+                                <div class="text-xs font-extrabold tabular-nums mt-0.5" :class="podium[1].early_leaves > 0 ? 'text-orange-600' : 'text-slate-900'">{{ podium[1].early_leaves }}</div>
+                            </div>
                         </div>
 
-                        <!-- Score Pill -->
-                        <div class="mt-4">
-                            <span class="inline-block bg-emerald-600 text-white font-black text-xl px-7 py-1.5 rounded-full shadow-sm">
-                                {{ podium[1].score }}
+                        <!-- Conditional Extra Flags -->
+                        <div v-if="(podium[1].missing_outs || 0) > 0 || ((podium[1].permits || 0) + (podium[1].sick_no_cert || 0)) > 0" class="px-4 pb-2.5 flex items-center gap-1.5 flex-wrap">
+                            <span v-if="(podium[1].missing_outs || 0) > 0" class="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200/70">
+                                No-Out {{ podium[1].missing_outs }}x
                             </span>
-                        </div>
-
-                        <!-- Reward Pill -->
-                        <div class="mt-2.5">
-                            <span class="inline-flex items-center gap-1.5 text-xs font-black text-emerald-800 bg-emerald-100/90 border border-emerald-300/80 px-3.5 py-1 rounded-full">
-                                <span>💵</span>
-                                <span>Rp {{ formatRupiah(podium[1].reward_amount) }}</span>
+                            <span v-if="((podium[1].permits || 0) + (podium[1].sick_no_cert || 0)) > 0" class="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200/70">
+                                Izin/Sakit {{ (podium[1].permits || 0) + (podium[1].sick_no_cert || 0) }}h
                             </span>
                         </div>
                     </div>
 
-                    <!-- Bottom Attendance Stats -->
-                    <div class="mt-6 pt-4 border-t border-slate-200 grid grid-cols-2 gap-2 text-xs text-slate-600 font-medium">
-                        <div class="text-left">
-                            Hadir: <strong class="text-slate-900 font-bold">{{ podium[1].presents }}/{{ podium[1].target_days }}</strong>
+                    <!-- Footer Strip: Avg Clock + Punctuality + Detail CTA -->
+                    <div class="px-4 py-2.5 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <div class="min-w-0 flex-1 space-y-0.5">
+                            <div class="text-[11px] text-slate-500 truncate">
+                                <span class="font-semibold text-slate-700">{{ podium[1].avg_clock_in_formatted || '-' }}</span>
+                                <span class="mx-1 text-slate-300">–</span>
+                                <span class="font-semibold text-slate-700">{{ podium[1].avg_clock_out_formatted || '-' }}</span>
+                            </div>
+                            <div v-if="(podium[1].punctuality_label && podium[1].punctuality_label !== '-') || podium[1].extra_off_day_presents > 0" class="flex items-center gap-1.5 flex-wrap">
+                                <span v-if="podium[1].punctuality_label && podium[1].punctuality_label !== '-'" class="text-[10px] font-semibold text-emerald-700 truncate">
+                                    {{ podium[1].punctuality_label }}
+                                </span>
+                                <span v-if="podium[1].extra_off_day_presents > 0" class="text-[10px] font-semibold text-amber-700 bg-amber-100/80 px-1.5 py-0.5 rounded">
+                                    +{{ podium[1].extra_off_day_presents }} Libur
+                                </span>
+                            </div>
                         </div>
-                        <div class="text-right">
-                            Terlambat: <strong class="text-slate-900 font-bold">{{ podium[1].lates }}</strong>
-                        </div>
-                        <div class="text-left">
-                            Alpha: <strong class="text-slate-900 font-bold">{{ podium[1].alphas }}</strong>
-                        </div>
-                        <div class="text-right">
-                            Pulang cepat: <strong class="text-slate-900 font-bold">{{ podium[1].early_leaves }}</strong>
-                        </div>
-                        <div v-if="(podium[1].missing_outs || 0) > 0" class="text-left text-purple-700">
-                            No-Out: <strong class="font-bold">{{ podium[1].missing_outs }}x</strong>
-                        </div>
-                        <div v-if="((podium[1].permits || 0) + (podium[1].sick_no_cert || 0)) > 0" class="text-right text-sky-700">
-                            Izin/Sakit: <strong class="font-bold">{{ (podium[1].permits || 0) + (podium[1].sick_no_cert || 0) }}h</strong>
-                        </div>
-                    </div>
 
-                    <!-- Jam Masuk & Jam Pulang -->
-                    <div class="mt-3.5 py-2 px-3 rounded-2xl bg-slate-100 border border-slate-300/80 flex items-center justify-around text-xs shadow-2xs">
-                        <div class="text-center">
-                            <span class="text-[10px] text-slate-600 font-bold uppercase tracking-wider block">Jam Masuk</span>
-                            <span class="font-black text-slate-900 text-xs">{{ podium[1].avg_clock_in_formatted || '-' }}</span>
-                        </div>
-                        <div class="w-px h-6 bg-slate-300"></div>
-                        <div class="text-center">
-                            <span class="text-[10px] text-slate-600 font-bold uppercase tracking-wider block">Jam Pulang</span>
-                            <span class="font-black text-slate-900 text-xs">{{ podium[1].avg_clock_out_formatted || '-' }}</span>
-                        </div>
+                        <button
+                            type="button"
+                            @click="openDetail(podium[1])"
+                            class="shrink-0 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold transition inline-flex items-center gap-1 cursor-pointer"
+                        >
+                            <span>Detail</span>
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/>
+                            </svg>
+                        </button>
                     </div>
-
-                    <!-- Punctuality / Early Relative Badge -->
-                    <div v-if="(podium[1].punctuality_label && podium[1].punctuality_label !== '-') || podium[1].extra_off_day_presents > 0" class="mt-2 flex items-center justify-center gap-1.5 flex-wrap">
-                        <span v-if="podium[1].punctuality_label && podium[1].punctuality_label !== '-'" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
-                            ⚡ {{ podium[1].punctuality_label }}
-                        </span>
-                        <span v-if="podium[1].extra_off_day_presents > 0" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
-                            ⭐ +{{ podium[1].extra_off_day_presents }} Hari Libur
-                        </span>
-                    </div>
-
-                    <!-- Action Button -->
-                    <button
-                        type="button"
-                        @click="openDetail(podium[1])"
-                        class="mt-4 w-full py-2 bg-slate-200 hover:bg-slate-300 text-slate-900 font-bold text-xs rounded-xl transition flex items-center justify-center gap-1"
-                    >
-                        <span>👁️ Lihat Detail Presensi</span>
-                    </button>
                 </div>
 
                 <!-- Empty placeholder if no Juara 2 -->
-                <div v-else class="bg-white rounded-3xl border-2 border-dashed border-slate-200 p-8 text-center flex flex-col items-center justify-center text-slate-400">
-                    <span class="text-3xl mb-2">🥈</span>
-                    <span class="text-xs font-bold">Belum ada kandidat Juara #2 ({{ currentScopeShortLabel }})</span>
+                <div v-else class="bg-white rounded-2xl border border-dashed border-slate-200 p-5 text-center flex flex-col items-center justify-center text-slate-400">
+                    <span class="w-7 h-7 rounded-full bg-slate-100 text-slate-600 font-black text-xs inline-flex items-center justify-center mb-1.5">2</span>
+                    <span class="text-xs font-semibold">Belum ada kandidat Juara #2 ({{ currentScopeShortLabel }})</span>
                 </div>
 
-                <!-- JUARA #3 (PERUNGGU / BRONZE) -->
+                <!-- JUARA #3 (BRONZE EXECUTIVE) -->
                 <div
                     v-if="podium[2]"
-                    class="bg-gradient-to-b from-amber-100/40 via-orange-50/20 to-white rounded-3xl border-2 border-amber-400/80 p-6 flex flex-col justify-between text-center relative shadow-sm hover:shadow-md transition-all"
+                    class="group bg-white rounded-2xl border border-orange-200/80 hover:border-orange-300 shadow-2xs hover:shadow-md transition-all overflow-hidden flex flex-col justify-between"
                 >
-                    <div class="absolute right-4 top-4 text-4xl opacity-10 select-none pointer-events-none">
-                        🥉
-                    </div>
-
                     <div>
-                        <!-- Badge Juara -->
-                        <div class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-xs font-black mx-auto">
-                            <span>🥉</span>
-                            <span>{{ podium[2].reward_title || 'Absen Terbaik #3' }}</span>
+                        <div class="h-1 w-full bg-gradient-to-r from-orange-400 via-amber-500 to-orange-500"></div>
+
+                        <!-- Top Rank & Reward Strip -->
+                        <div class="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-900 border border-orange-200/80 text-[11px] font-bold truncate">
+                                <span class="w-4 h-4 rounded-full bg-gradient-to-br from-orange-400 to-amber-600 text-white text-[10px] font-black inline-flex items-center justify-center shrink-0">3</span>
+                                <span class="truncate">{{ podium[2].reward_title || 'Juara #3' }}</span>
+                            </span>
+                            <span class="shrink-0 inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[11px] font-bold tabular-nums">
+                                Rp {{ formatRupiah(podium[2].reward_amount) }}
+                            </span>
                         </div>
 
-                        <!-- Avatar Photo -->
-                        <div class="mt-5 relative inline-block">
+                        <!-- Profile & Score Row -->
+                        <div class="px-4 py-3 flex items-center gap-3">
                             <img
                                 v-if="podium[2].photo"
                                 :src="getPhotoUrl(podium[2].photo)"
                                 :alt="podium[2].name"
-                                class="w-20 h-20 rounded-full mx-auto object-cover border-4 border-amber-500/80 p-0.5 shadow-md"
+                                class="w-11 h-11 rounded-xl object-cover ring-2 ring-orange-300/80 shrink-0"
                             />
                             <div
                                 v-else
-                                class="w-20 h-20 rounded-full mx-auto bg-amber-100 border-4 border-amber-400 flex items-center justify-center text-amber-900 font-black text-2xl shadow-md"
+                                class="w-11 h-11 rounded-xl bg-orange-50 text-orange-800 border border-orange-200/90 flex items-center justify-center font-black text-sm shrink-0"
                             >
                                 {{ getInitials(podium[2].name) }}
                             </div>
+
+                            <div class="min-w-0 flex-1">
+                                <h2 class="text-sm font-extrabold text-slate-900 truncate leading-tight" :title="podium[2].name">
+                                    {{ podium[2].name }}
+                                </h2>
+                                <p class="text-[11px] font-semibold text-slate-500 truncate mt-0.5">
+                                    <span>{{ podium[2].position }}</span>
+                                    <span class="mx-1 text-slate-300">·</span>
+                                    <span class="text-slate-700 font-bold">{{ podium[2].branch }}</span>
+                                </p>
+                                <p v-if="podium[2].shift_name" class="text-[10px] font-medium text-slate-400 truncate mt-0.5 flex items-center gap-1" :title="podium[2].shift_name">
+                                    <svg class="w-3 h-3 shrink-0 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                    </svg>
+                                    <span class="truncate">{{ podium[2].shift_name }}</span>
+                                </p>
+                            </div>
+
+                            <div class="shrink-0 text-right pl-3 border-l border-slate-100">
+                                <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Skor</div>
+                                <div class="text-lg font-black text-emerald-600 tabular-nums leading-none mt-0.5">
+                                    {{ podium[2].score }}
+                                </div>
+                            </div>
                         </div>
 
-                        <!-- Name & Position -->
-                        <h2 class="text-lg font-black text-slate-900 mt-3 truncate px-2" :title="podium[2].name">
-                            {{ podium[2].name }}
-                        </h2>
-                        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wide truncate mt-0.5">
-                            {{ podium[2].position }}
-                        </p>
-
-                        <!-- Cabang & Shift Badge -->
-                        <div class="mt-2 flex flex-col items-center gap-1">
-                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-bold">
-                                🏢 {{ podium[2].branch }}
-                            </span>
-                            <span v-if="podium[2].shift_name" class="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full truncate max-w-[200px]" :title="podium[2].shift_name">
-                                🕒 {{ podium[2].shift_name }}
-                            </span>
+                        <!-- 4-Cell Attendance Micro-Grid -->
+                        <div class="mx-4 mb-2.5 rounded-xl bg-slate-50/90 border border-slate-100 grid grid-cols-4 divide-x divide-slate-200/70 py-1.5 text-center">
+                            <div class="px-1">
+                                <div class="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Hadir</div>
+                                <div class="text-xs font-extrabold text-slate-900 tabular-nums mt-0.5">{{ podium[2].presents }}/{{ podium[2].target_days }}</div>
+                            </div>
+                            <div class="px-1">
+                                <div class="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Telat</div>
+                                <div class="text-xs font-extrabold tabular-nums mt-0.5" :class="podium[2].lates > 0 ? 'text-amber-600' : 'text-slate-900'">{{ podium[2].lates }}</div>
+                            </div>
+                            <div class="px-1">
+                                <div class="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Alpha</div>
+                                <div class="text-xs font-extrabold tabular-nums mt-0.5" :class="podium[2].alphas > 0 ? 'text-rose-600' : 'text-slate-900'">{{ podium[2].alphas }}</div>
+                            </div>
+                            <div class="px-1">
+                                <div class="text-[9px] font-semibold uppercase tracking-wide text-slate-400">Cepat</div>
+                                <div class="text-xs font-extrabold tabular-nums mt-0.5" :class="podium[2].early_leaves > 0 ? 'text-orange-600' : 'text-slate-900'">{{ podium[2].early_leaves }}</div>
+                            </div>
                         </div>
 
-                        <!-- Score Pill -->
-                        <div class="mt-4">
-                            <span class="inline-block bg-emerald-600 text-white font-black text-xl px-7 py-1.5 rounded-full shadow-sm">
-                                {{ podium[2].score }}
+                        <!-- Conditional Extra Flags -->
+                        <div v-if="(podium[2].missing_outs || 0) > 0 || ((podium[2].permits || 0) + (podium[2].sick_no_cert || 0)) > 0" class="px-4 pb-2.5 flex items-center gap-1.5 flex-wrap">
+                            <span v-if="(podium[2].missing_outs || 0) > 0" class="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200/70">
+                                No-Out {{ podium[2].missing_outs }}x
                             </span>
-                        </div>
-
-                        <!-- Reward Pill -->
-                        <div class="mt-2.5">
-                            <span class="inline-flex items-center gap-1.5 text-xs font-black text-emerald-800 bg-emerald-100/90 border border-emerald-300/80 px-3.5 py-1 rounded-full">
-                                <span>💵</span>
-                                <span>Rp {{ formatRupiah(podium[2].reward_amount) }}</span>
+                            <span v-if="((podium[2].permits || 0) + (podium[2].sick_no_cert || 0)) > 0" class="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200/70">
+                                Izin/Sakit {{ (podium[2].permits || 0) + (podium[2].sick_no_cert || 0) }}h
                             </span>
                         </div>
                     </div>
 
-                    <!-- Bottom Attendance Stats -->
-                    <div class="mt-6 pt-4 border-t border-amber-200/60 grid grid-cols-2 gap-2 text-xs text-slate-600 font-medium">
-                        <div class="text-left">
-                            Hadir: <strong class="text-slate-900 font-bold">{{ podium[2].presents }}/{{ podium[2].target_days }}</strong>
+                    <!-- Footer Strip: Avg Clock + Punctuality + Detail CTA -->
+                    <div class="px-4 py-2.5 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <div class="min-w-0 flex-1 space-y-0.5">
+                            <div class="text-[11px] text-slate-500 truncate">
+                                <span class="font-semibold text-slate-700">{{ podium[2].avg_clock_in_formatted || '-' }}</span>
+                                <span class="mx-1 text-slate-300">–</span>
+                                <span class="font-semibold text-slate-700">{{ podium[2].avg_clock_out_formatted || '-' }}</span>
+                            </div>
+                            <div v-if="(podium[2].punctuality_label && podium[2].punctuality_label !== '-') || podium[2].extra_off_day_presents > 0" class="flex items-center gap-1.5 flex-wrap">
+                                <span v-if="podium[2].punctuality_label && podium[2].punctuality_label !== '-'" class="text-[10px] font-semibold text-emerald-700 truncate">
+                                    {{ podium[2].punctuality_label }}
+                                </span>
+                                <span v-if="podium[2].extra_off_day_presents > 0" class="text-[10px] font-semibold text-amber-700 bg-amber-100/80 px-1.5 py-0.5 rounded">
+                                    +{{ podium[2].extra_off_day_presents }} Libur
+                                </span>
+                            </div>
                         </div>
-                        <div class="text-right">
-                            Terlambat: <strong class="text-slate-900 font-bold">{{ podium[2].lates }}</strong>
-                        </div>
-                        <div class="text-left">
-                            Alpha: <strong class="text-slate-900 font-bold">{{ podium[2].alphas }}</strong>
-                        </div>
-                        <div class="text-right">
-                            Pulang cepat: <strong class="text-slate-900 font-bold">{{ podium[2].early_leaves }}</strong>
-                        </div>
-                        <div v-if="(podium[2].missing_outs || 0) > 0" class="text-left text-purple-700">
-                            No-Out: <strong class="font-bold">{{ podium[2].missing_outs }}x</strong>
-                        </div>
-                        <div v-if="((podium[2].permits || 0) + (podium[2].sick_no_cert || 0)) > 0" class="text-right text-sky-700">
-                            Izin/Sakit: <strong class="font-bold">{{ (podium[2].permits || 0) + (podium[2].sick_no_cert || 0) }}h</strong>
-                        </div>
-                    </div>
 
-                    <!-- Jam Masuk & Jam Pulang -->
-                    <div class="mt-3.5 py-2 px-3 rounded-2xl bg-orange-100/70 border border-orange-300/80 flex items-center justify-around text-xs shadow-2xs">
-                        <div class="text-center">
-                            <span class="text-[10px] text-orange-900/80 font-bold uppercase tracking-wider block">Jam Masuk</span>
-                            <span class="font-black text-slate-900 text-xs">{{ podium[2].avg_clock_in_formatted || '-' }}</span>
-                        </div>
-                        <div class="w-px h-6 bg-orange-300"></div>
-                        <div class="text-center">
-                            <span class="text-[10px] text-orange-900/80 font-bold uppercase tracking-wider block">Jam Pulang</span>
-                            <span class="font-black text-slate-900 text-xs">{{ podium[2].avg_clock_out_formatted || '-' }}</span>
-                        </div>
+                        <button
+                            type="button"
+                            @click="openDetail(podium[2])"
+                            class="shrink-0 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold transition inline-flex items-center gap-1 cursor-pointer"
+                        >
+                            <span>Detail</span>
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/>
+                            </svg>
+                        </button>
                     </div>
-
-                    <!-- Punctuality / Early Relative Badge -->
-                    <div v-if="(podium[2].punctuality_label && podium[2].punctuality_label !== '-') || podium[2].extra_off_day_presents > 0" class="mt-2 flex items-center justify-center gap-1.5 flex-wrap">
-                        <span v-if="podium[2].punctuality_label && podium[2].punctuality_label !== '-'" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
-                            ⚡ {{ podium[2].punctuality_label }}
-                        </span>
-                        <span v-if="podium[2].extra_off_day_presents > 0" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
-                            ⭐ +{{ podium[2].extra_off_day_presents }} Hari Libur
-                        </span>
-                    </div>
-
-                    <!-- Action Button -->
-                    <button
-                        type="button"
-                        @click="openDetail(podium[2])"
-                        class="mt-4 w-full py-2 bg-amber-200 hover:bg-amber-300 text-slate-900 font-bold text-xs rounded-xl transition flex items-center justify-center gap-1"
-                    >
-                        <span>👁️ Lihat Detail Presensi</span>
-                    </button>
                 </div>
 
                 <!-- Empty placeholder if no Juara 3 -->
-                <div v-else class="bg-white rounded-3xl border-2 border-dashed border-slate-200 p-8 text-center flex flex-col items-center justify-center text-slate-400">
-                    <span class="text-3xl mb-2">🥉</span>
-                    <span class="text-xs font-bold">Belum ada kandidat Juara #3 ({{ currentScopeShortLabel }})</span>
+                <div v-else class="bg-white rounded-2xl border border-dashed border-slate-200 p-5 text-center flex flex-col items-center justify-center text-slate-400">
+                    <span class="w-7 h-7 rounded-full bg-orange-50 text-orange-600 font-black text-xs inline-flex items-center justify-center mb-1.5">3</span>
+                    <span class="text-xs font-semibold">Belum ada kandidat Juara #3 ({{ currentScopeShortLabel }})</span>
                 </div>
             </div>
 
             <!-- EMPTY PODIUM STATE JIKA BELUM ADA DATA PRESENSI -->
-            <div v-else class="bg-white rounded-3xl border border-slate-200/80 p-8 sm:p-12 text-center shadow-xs">
-                <div class="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto text-3xl shadow-xs">
-                    🏆
+            <div v-else class="bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-8 text-center shadow-2xs">
+                <div class="w-12 h-12 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-600 flex items-center justify-center mx-auto">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"/>
+                    </svg>
                 </div>
-                <h3 class="text-base sm:text-lg font-black text-slate-800 mt-4">
+                <h3 class="text-sm sm:text-base font-extrabold text-slate-800 mt-3">
                     Belum Ada Nominasi Juara Periode {{ monthNames[selectedMonth - 1] }} {{ selectedYear }}
                 </h3>
-                <p class="text-xs sm:text-sm text-slate-500 max-w-lg mx-auto mt-1.5 leading-relaxed">
-                    Peringkat podium dan bonus reward akan otomatis dihitung dan ditampilkan setelah staf memiliki catatan presensi masuk terverifikasi pada periode ini.
+                <p class="text-xs text-slate-500 max-w-md mx-auto mt-1 leading-relaxed">
+                    Peringkat podium dan bonus reward akan otomatis dihitung setelah staf memiliki catatan presensi masuk terverifikasi pada periode ini.
                 </p>
-                <div class="mt-5 flex items-center justify-center gap-2">
+                <div class="mt-4 flex items-center justify-center">
                     <Link
                         href="/attendances"
-                        class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition inline-flex items-center gap-1.5"
+                        class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-2xs transition inline-flex items-center gap-1.5"
                     >
-                        <span>📸</span>
                         <span>Buka Menu Presensi & Absensi</span>
                     </Link>
                 </div>
@@ -745,16 +745,16 @@
             <!-- ========================================================= -->
             <!-- 6. LEADERBOARD LENGKAP (TABEL SELURUH KARYAWAN)            -->
             <!-- ========================================================= -->
-            <div class="bg-white rounded-2xl border border-gray-200/80 shadow-sm overflow-hidden">
+            <div class="bg-white rounded-2xl border border-slate-200/85 shadow-2xs overflow-hidden">
                 <!-- Table Header & Search -->
-                <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="px-4 py-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                        <h3 class="text-base font-black text-slate-900 flex items-center gap-2">
-                            <span>📊</span>
+                        <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
                             <span>Klasemen Seluruh Karyawan</span>
+                            <span class="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md tabular-nums">{{ filteredLeaderboard.length }}</span>
                         </h3>
-                        <p class="text-xs text-slate-500 mt-0.5">
-                            Menampilkan seluruh peringkat kedisiplinan periode {{ monthNames[selectedMonth - 1] }} {{ selectedYear }}
+                        <p class="text-[11px] text-slate-500 mt-0.5">
+                            Peringkat kedisiplinan periode {{ monthNames[selectedMonth - 1] }} {{ selectedYear }}
                         </p>
                     </div>
 
@@ -764,7 +764,7 @@
                             type="text"
                             v-model="searchQuery"
                             placeholder="Cari nama, jabatan..."
-                            class="w-full text-xs pl-9 pr-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition"
+                            class="w-full text-xs pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400 focus:bg-white transition"
                         />
                         <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
@@ -775,17 +775,17 @@
                 <!-- Table Content -->
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs">
-                        <thead class="bg-slate-50/80 text-slate-600 font-bold uppercase tracking-wider border-b border-slate-200/80">
+                        <thead class="bg-slate-50/80 text-slate-500 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200/80">
                             <tr>
-                                <th class="px-5 py-3.5 w-16 text-center">Rank</th>
-                                <th class="px-5 py-3.5">Karyawan</th>
-                                <th class="px-5 py-3.5">Cabang / Divisi</th>
-                                <th class="px-5 py-3.5 text-center">Kehadiran</th>
-                                <th class="px-5 py-3.5 text-center">Jam Kerja (Masuk / Pulang)</th>
-                                <th class="px-5 py-3.5 text-center">Kedisiplinan</th>
-                                <th class="px-5 py-3.5 text-center">Skor Akhir</th>
-                                <th class="px-5 py-3.5 text-center">Status Reward</th>
-                                <th class="px-5 py-3.5 text-center w-24">Aksi</th>
+                                <th class="px-4 py-2.5 w-14 text-center">Rank</th>
+                                <th class="px-4 py-2.5">Karyawan</th>
+                                <th class="px-4 py-2.5">Cabang / Divisi</th>
+                                <th class="px-4 py-2.5 text-center">Kehadiran</th>
+                                <th class="px-4 py-2.5 text-center">Jam Kerja</th>
+                                <th class="px-4 py-2.5 text-center">Kedisiplinan</th>
+                                <th class="px-4 py-2.5 text-center">Skor</th>
+                                <th class="px-4 py-2.5 text-center">Reward</th>
+                                <th class="px-4 py-2.5 text-center w-20">Aksi</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 font-medium">
