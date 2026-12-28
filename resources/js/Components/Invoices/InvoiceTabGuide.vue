@@ -662,7 +662,7 @@ const tabDefinitions = computed(() => [
         summary: 'Pelanggan resmi berhenti berlangganan.',
         networkBrief: 'Akun login RADIUS dihapus, port ODP dilepas, dan modem ONT ditarik kembali.',
         goal: 'Arsip tagihan sisa bagi pelanggan yang sudah di-dismantle dan validasi penarikan aset perangkat ke gudang.',
-        systemCriteria: 'customer.status = "terminated" AND issued_date BETWEEN cycleStart AND cycleEnd.',
+        systemCriteria: 'Pelanggan berstatus Stop Permanen (Terminated) / dalam proses CBP sesuai Periode Bulan Tagihan aktif.',
         networkStatus: 'Putus Permanen / Akun Dihapus',
         networkDotClass: 'bg-stone-700',
         networkDescription: 'Akun pelanggan dihapus permanen dari server VizBillRadius/Mikrotik. Port ODP otomatis dibebaskan kembali.',
@@ -672,7 +672,7 @@ const tabDefinitions = computed(() => [
             'Konfirmasi pengembalian material ke gudang logistik.'
         ],
         calculationNote: 'Total sisa tagihan dari pelanggan yang berhenti.',
-        liveAmountText: `${getLiveCount('stop_permanen')} Pelanggan`,
+        liveAmountText: `${getLiveCount('stop_permanen')} Tagihan (Periode Aktif)`,
         amountLabel: null
     }
 ]);

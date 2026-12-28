@@ -268,16 +268,34 @@ class PencabutanMenuVisibilityTest extends TestCase
             $this->assertNotContains($this->openCbpCust->id, $customerIds, "Open CBP leaked on tab {$tab}");
             $this->assertSame(1, $props['stats']['belum_lunas']);
             $this->assertSame(1, $props['stats']['terisolir']);
-            $this->assertSame(5, $props['stats']['stop_permanen']);
+            $this->assertSame(3, $props['stats']['stop_permanen']);
         }
 
-        // Tab stop_permanen harus tetap menampilkan keduanya
+        // Tab stop_permanen mengikuti periode aktif (2026-12 = 3 invoice, 2026-11 = 2 invoice)
         $stopReq = Request::create('/invoices', 'GET', ['tab' => 'stop_permanen', 'period' => '2026-12']);
         $stopReq->setUserResolver(fn () => $this->admin);
         $stopProps = $this->extractInertiaProps($controller->index($stopReq));
+        $stopNumbersDec = collect($stopProps['invoices']['data'] ?? [])->pluck('invoice_number')->all();
         $stopCustIds = collect($stopProps['invoices']['data'] ?? [])->pluck('customer.id')->unique()->values()->all();
+        $this->assertSame(3, $stopProps['stats']['stop_permanen']);
+        $this->assertCount(3, $stopNumbersDec);
+        $this->assertContains('INV-202612-0002', $stopNumbersDec);
+        $this->assertContains('INV-202612-0099', $stopNumbersDec);
+        $this->assertContains('INV-202612-0003', $stopNumbersDec);
+        $this->assertNotContains('INV-202611-0002', $stopNumbersDec);
+        $this->assertNotContains('INV-202611-0003', $stopNumbersDec);
         $this->assertContains($this->terminatedCust->id, $stopCustIds);
         $this->assertContains($this->openCbpCust->id, $stopCustIds);
+
+        $stopNovReq = Request::create('/invoices', 'GET', ['tab' => 'stop_permanen', 'period' => '2026-11']);
+        $stopNovReq->setUserResolver(fn () => $this->admin);
+        $stopNovProps = $this->extractInertiaProps($controller->index($stopNovReq));
+        $stopNumbersNov = collect($stopNovProps['invoices']['data'] ?? [])->pluck('invoice_number')->all();
+        $this->assertSame(2, $stopNovProps['stats']['stop_permanen']);
+        $this->assertCount(2, $stopNumbersNov);
+        $this->assertContains('INV-202611-0002', $stopNumbersNov);
+        $this->assertContains('INV-202611-0003', $stopNumbersNov);
+        $this->assertNotContains('INV-202612-0002', $stopNumbersNov);
 
         // Tab lunas tetap menjaga riwayat pembayaran pelanggan berhenti
         $paidReq = Request::create('/invoices', 'GET', ['tab' => 'lunas', 'period' => '2026-12']);
