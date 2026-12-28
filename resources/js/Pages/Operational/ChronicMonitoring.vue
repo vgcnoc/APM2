@@ -797,148 +797,126 @@ const formatWaUrl = (phone, customText = '') => {
         title="Monitoring Pelanggan & Jalur Rawan Gangguan"
         subtitle="Deteksi dini pelanggan & jalur ODP/ODC sering gangguan beserta penugasan petugas sosialisasi ke rumah pelanggan"
     >
-        <div class="space-y-6">
-            <!-- 1. KPI CARDS -->
-            <div v-if="canViewStats" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="space-y-3.5">
+            <!-- 1. KPI CARDS (HORIZONTAL SPLIT-RAIL TELEMETRY) -->
+            <div v-if="canViewStats" class="grid grid-cols-2 lg:grid-cols-4 gap-2">
                 <!-- Card 1: Pelanggan Sering Gangguan -->
                 <div
                     @click="canTabCustomers && (activeTab = 'customers')"
-                    class="cursor-pointer bg-white dark:bg-slate-900 rounded-2xl p-4 border border-rose-200/80 dark:border-rose-900/50 shadow-sm hover:shadow-md transition"
+                    class="cursor-pointer bg-white dark:bg-slate-900 rounded-xl px-3 py-2 border shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2.5 min-w-0"
+                    :class="activeTab === 'customers' ? 'border-rose-400/90 ring-1 ring-rose-200/70 dark:ring-rose-900/60' : 'border-slate-200/85 dark:border-slate-800 hover:border-rose-300'"
                 >
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
-                                Pelanggan Rawan / Kronis
-                            </p>
-                            <div class="flex items-baseline gap-2 mt-1">
-                                <span class="text-2xl font-extrabold text-slate-900 dark:text-white">
-                                    {{ kpiSummary.chronic_customers_critical + kpiSummary.chronic_customers_warning }}
-                                </span>
-                                <span class="text-xs text-slate-500 dark:text-slate-400">
-                                    dari {{ kpiSummary.total_customers_with_issues }} pelanggan
-                                </span>
-                            </div>
-                        </div>
-                        <div class="w-11 h-11 rounded-xl bg-rose-100 dark:bg-rose-950/80 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold">
-                            ⚠️
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-rose-400 to-red-600 shrink-0 transition-all"></span>
+                    <div class="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 text-sm">
+                        ⚠️
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">
+                            Pelanggan Rawan / Kronis
+                        </p>
+                        <div class="flex items-baseline gap-1.5 mt-1 flex-wrap">
+                            <span class="text-base sm:text-[17px] font-black tabular-nums leading-none text-rose-600 dark:text-rose-400">
+                                {{ kpiSummary.chronic_customers_critical + kpiSummary.chronic_customers_warning }}
+                            </span>
+                            <span class="text-[10px] text-slate-400 truncate">
+                                / {{ kpiSummary.total_customers_with_issues }} · 🔴{{ kpiSummary.chronic_customers_critical }} 🟠{{ kpiSummary.chronic_customers_warning }}
+                            </span>
                         </div>
                     </div>
-                    <div class="mt-3 flex items-center gap-2 text-[11px] font-semibold">
-                        <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">
-                            🔴 {{ kpiSummary.chronic_customers_critical }} Kronis (≥3x)
-                        </span>
-                        <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">
-                            🟠 {{ kpiSummary.chronic_customers_warning }} Rawan (2x)
-                        </span>
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-rose-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
                 <!-- Card 2: Wajib Dikunjungi Sosialisasi -->
                 <div
                     @click="activeTab = 'customers'"
-                    class="cursor-pointer bg-white dark:bg-slate-900 rounded-2xl p-4 border border-amber-200/80 dark:border-amber-900/50 shadow-sm hover:shadow-md transition"
+                    class="cursor-pointer bg-white dark:bg-slate-900 rounded-xl px-3 py-2 border border-slate-200/85 dark:border-slate-800 hover:border-amber-300 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2.5 min-w-0"
                 >
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                                Belum Dikunjungi Sosialisasi
-                            </p>
-                            <div class="flex items-baseline gap-2 mt-1">
-                                <span class="text-2xl font-extrabold text-slate-900 dark:text-white">
-                                    {{ kpiSummary.unvisited_repeat_customers }}
-                                </span>
-                                <span class="text-xs text-slate-500 dark:text-slate-400">
-                                    pelanggan berulang (≥2x)
-                                </span>
-                            </div>
-                        </div>
-                        <div class="w-11 h-11 rounded-xl bg-amber-100 dark:bg-amber-950/80 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold">
-                            🏠
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 shrink-0 transition-all"></span>
+                    <div class="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 text-sm">
+                        🏠
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">
+                            Belum Sosialisasi
+                        </p>
+                        <div class="flex items-baseline gap-1.5 mt-1 flex-wrap">
+                            <span class="text-base sm:text-[17px] font-black tabular-nums leading-none text-amber-600 dark:text-amber-400">
+                                {{ kpiSummary.unvisited_repeat_customers }}
+                            </span>
+                            <span class="text-[10px] text-slate-400 truncate">
+                                berulang (≥2x) belum dikunjungi
+                            </span>
                         </div>
                     </div>
-                    <p class="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
-                        Pelanggan gangguan berulang yang perlu didatangi petugas untuk sosialisasi & edukasi.
-                    </p>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-amber-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
                 <!-- Card 3: Jalur / ODP / ODC Rawan -->
                 <div
                     @click="activeTab = 'paths'"
-                    class="cursor-pointer bg-white dark:bg-slate-900 rounded-2xl p-4 border border-purple-200/80 dark:border-purple-900/50 shadow-sm hover:shadow-md transition"
+                    class="cursor-pointer bg-white dark:bg-slate-900 rounded-xl px-3 py-2 border shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2.5 min-w-0"
+                    :class="activeTab === 'paths' ? 'border-purple-400/90 ring-1 ring-purple-200/70 dark:ring-purple-900/60' : 'border-slate-200/85 dark:border-slate-800 hover:border-purple-300'"
                 >
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
-                                Jalur / ODP / ODC Rawan
-                            </p>
-                            <div class="flex items-baseline gap-2 mt-1">
-                                <span class="text-2xl font-extrabold text-slate-900 dark:text-white">
-                                    {{ kpiSummary.total_paths_with_issues }}
-                                </span>
-                                <span class="text-xs text-slate-500 dark:text-slate-400">
-                                    titik distribusi
-                                </span>
-                            </div>
-                        </div>
-                        <div class="w-11 h-11 rounded-xl bg-purple-100 dark:bg-purple-950/80 text-purple-600 dark:text-purple-400 flex items-center justify-center font-bold">
-                            🔌
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-purple-400 to-violet-600 shrink-0 transition-all"></span>
+                    <div class="w-8 h-8 rounded-lg bg-purple-50 dark:bg-purple-950/70 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 text-sm">
+                        🔌
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">
+                            Jalur / ODP / ODC Rawan
+                        </p>
+                        <div class="flex items-baseline gap-1.5 mt-1 flex-wrap">
+                            <span class="text-base sm:text-[17px] font-black tabular-nums leading-none text-purple-600 dark:text-purple-400">
+                                {{ kpiSummary.total_paths_with_issues }}
+                            </span>
+                            <span class="text-[10px] text-slate-400 truncate">
+                                titik · 🔴{{ kpiSummary.chronic_paths_critical }} Kritis
+                            </span>
                         </div>
                     </div>
-                    <div class="mt-3 flex items-center gap-2 text-[11px] font-semibold">
-                        <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">
-                            🔴 {{ kpiSummary.chronic_paths_critical }} ODP/ODC Kritis
-                        </span>
-                        <span class="text-slate-500 dark:text-slate-400">Perlu peremajaan jalur</span>
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-purple-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
                 <!-- Card 4: Kunjungan Sosialisasi Rumah -->
                 <div
                     @click="activeTab = 'visits'"
-                    class="cursor-pointer bg-white dark:bg-slate-900 rounded-2xl p-4 border border-emerald-200/80 dark:border-emerald-900/50 shadow-sm hover:shadow-md transition"
+                    class="cursor-pointer bg-white dark:bg-slate-900 rounded-xl px-3 py-2 border shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2.5 min-w-0"
+                    :class="activeTab === 'visits' ? 'border-emerald-400/90 ring-1 ring-emerald-200/70 dark:ring-emerald-900/60' : 'border-slate-200/85 dark:border-slate-800 hover:border-emerald-300'"
                 >
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                                Kunjungan Sosialisasi Rumah
-                            </p>
-                            <div class="flex items-baseline gap-2 mt-1">
-                                <span class="text-2xl font-extrabold text-slate-900 dark:text-white">
-                                    {{ kpiSummary.visits_completed }}
-                                </span>
-                                <span class="text-xs text-slate-500 dark:text-slate-400">
-                                    selesai dikunjungi
-                                </span>
-                            </div>
-                        </div>
-                        <div class="w-11 h-11 rounded-xl bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
-                            🤝
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-emerald-400 to-teal-600 shrink-0 transition-all"></span>
+                    <div class="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 text-sm">
+                        🤝
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">
+                            Kunjungan Sosialisasi
+                        </p>
+                        <div class="flex items-baseline gap-1.5 mt-1 flex-wrap">
+                            <span class="text-base sm:text-[17px] font-black tabular-nums leading-none text-emerald-600 dark:text-emerald-400">
+                                {{ kpiSummary.visits_completed }}
+                            </span>
+                            <span class="text-[10px] text-slate-400 truncate">
+                                selesai · 📅{{ kpiSummary.visits_pending }} antre<template v-if="visitSummary.my_tasks > 0"> · 👤{{ visitSummary.my_tasks }}</template>
+                            </span>
                         </div>
                     </div>
-                    <div class="mt-3 flex items-center gap-2 text-[11px] font-semibold">
-                        <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300">
-                            📅 {{ kpiSummary.visits_pending }} Menunggu Kunjungan
-                        </span>
-                        <span v-if="visitSummary.my_tasks > 0" class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-                            👤 {{ visitSummary.my_tasks }} Tugas Saya
-                        </span>
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-emerald-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
             </div>
 
             <!-- 2. FILTER BAR & QUICK ACTION -->
-            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm">
-                <div v-if="canFilter || canManageVisit" class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                    <div v-if="canFilter" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 flex-1">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl px-3.5 py-2.5 border border-slate-200/85 dark:border-slate-800 shadow-2xs">
+                <div v-if="canFilter || canManageVisit" class="flex flex-col lg:flex-row lg:items-end justify-between gap-2.5">
+                    <div v-if="canFilter" class="grid grid-cols-2 md:grid-cols-4 gap-2 flex-1">
                         <!-- Periode -->
                         <div>
-                            <label class="block text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">
-                                Periode Pantauan
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                                Periode
                             </label>
                             <select
                                 v-model="period"
                                 @change="applyFilters"
-                                class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs font-semibold py-2 px-3"
+                                class="w-full rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 dark:text-white text-[11px] font-semibold py-1.5 px-2.5"
                             >
                                 <option value="7_days">7 Hari Terakhir</option>
                                 <option value="30_days">30 Hari Terakhir</option>
@@ -950,13 +928,13 @@ const formatWaUrl = (phone, customText = '') => {
 
                         <!-- Area -->
                         <div>
-                            <label class="block text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
                                 Wilayah / Area
                             </label>
                             <select
                                 v-model="areaId"
                                 @change="applyFilters"
-                                class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs font-semibold py-2 px-3"
+                                class="w-full rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 dark:text-white text-[11px] font-semibold py-1.5 px-2.5"
                             >
                                 <option value="">Semua Wilayah</option>
                                 <option v-for="a in areas" :key="a.id" :value="a.id">
@@ -967,13 +945,13 @@ const formatWaUrl = (phone, customText = '') => {
 
                         <!-- Minimum Frekuensi -->
                         <div>
-                            <label class="block text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">
-                                Frekuensi Gangguan
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                                Frekuensi
                             </label>
                             <select
                                 v-model="minTickets"
                                 @change="applyFilters"
-                                class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs font-semibold py-2 px-3"
+                                class="w-full rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 dark:text-white text-[11px] font-semibold py-1.5 px-2.5"
                             >
                                 <option :value="1">Semua Pernah Gangguan (≥ 1x)</option>
                                 <option :value="2">Sering / Berulang (≥ 2x)</option>
@@ -983,21 +961,21 @@ const formatWaUrl = (phone, customText = '') => {
 
                         <!-- Pencarian -->
                         <div>
-                            <label class="block text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">
-                                Cari Pelanggan / ODP / Petugas
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                                Cari Pelanggan / ODP
                             </label>
-                            <div class="flex gap-1.5">
+                            <div class="flex gap-1">
                                 <input
                                     v-model="search"
                                     @keyup.enter="applyFilters"
                                     type="text"
-                                    placeholder="Nama, ID, ODP, Keluhan..."
-                                    class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2 px-3"
+                                    placeholder="Nama, ID, ODP..."
+                                    class="w-full rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 dark:text-white text-[11px] py-1.5 px-2.5"
                                 />
                                 <button
                                     type="button"
                                     @click="applyFilters"
-                                    class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold shrink-0 cursor-pointer"
+                                    class="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold shrink-0 cursor-pointer"
                                 >
                                     Cari
                                 </button>
@@ -1006,7 +984,7 @@ const formatWaUrl = (phone, customText = '') => {
                     </div>
 
                     <!-- Tombol Print, PDF & Utus Petugas Sosialisasi Manual -->
-                    <div class="flex flex-wrap items-center gap-2 shrink-0 pt-2 lg:pt-4">
+                    <div class="flex flex-wrap items-center gap-1.5 shrink-0">
                         <div
                             v-if="canExport"
                             class="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700"

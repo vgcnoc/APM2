@@ -1,89 +1,96 @@
 <template>
     <AppLayout title="Laporan CBP" subtitle="Pelaporan Pencabutan Perangkat oleh Teknisi">
-        <div class="space-y-5">
-            <!-- Stats Overview Cards (Laporan CBP) -->
-            <div v-if="can('cbp_card_stats')" class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+        <div class="space-y-3.5">
+            <!-- Stats Overview Cards (Horizontal Split-Rail Telemetry) -->
+            <div v-if="can('cbp_card_stats')" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <!-- Card 1: Total Laporan -->
                 <div 
                     @click="filterByStatus('all')" 
-                    class="bg-white p-4 rounded-2xl border transition-all duration-200 cursor-pointer hover:shadow-md relative overflow-hidden group select-none" 
-                    :class="(!filterStatus || filterStatus === 'all') ? 'border-slate-800 ring-2 ring-slate-200/80 shadow-sm bg-gradient-to-br from-white to-slate-50' : 'border-gray-100 hover:border-slate-300'"
+                    class="bg-white dark:bg-slate-900 px-3 py-2 rounded-xl border transition-all cursor-pointer shadow-2xs hover:shadow-sm relative overflow-hidden group flex items-center gap-2.5 min-w-0 select-none" 
+                    :class="(!filterStatus || filterStatus === 'all') ? 'border-slate-800 dark:border-slate-500 ring-1 ring-slate-300/60' : 'border-slate-200/85 dark:border-slate-800 hover:border-slate-400'"
                 >
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-black text-slate-500 uppercase tracking-wider">Total Laporan</span>
-                        <div class="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center text-slate-600 group-hover:scale-110 transition-transform">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                    <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-slate-500 to-slate-800 shrink-0 transition-all"></span>
+                    <div class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider leading-none truncate">Total Laporan</div>
+                        <div class="flex items-baseline gap-1.5 mt-1">
+                            <span class="text-base sm:text-[17px] font-black text-slate-900 dark:text-white tabular-nums leading-none">{{ counts?.all || 0 }}</span>
+                            <span class="text-[10px] text-slate-400 truncate">semua laporan</span>
                         </div>
                     </div>
-                    <div class="text-2xl font-black text-slate-900 mt-2 tracking-tight">{{ counts?.all || 0 }}</div>
-                    <div class="text-[10px] text-slate-400 mt-0.5 truncate">Semua data laporan</div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-slate-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
                 <!-- Card 2: Perlu Dilaporkan (Ditugaskan) -->
                 <div 
                     @click="filterByStatus('assigned')" 
-                    class="bg-white p-4 rounded-2xl border transition-all duration-200 cursor-pointer hover:shadow-md relative overflow-hidden group select-none" 
-                    :class="filterStatus === 'assigned' ? 'border-blue-500 ring-2 ring-blue-100 shadow-sm bg-gradient-to-br from-white to-blue-50/30' : 'border-gray-100 hover:border-blue-300'"
+                    class="bg-white dark:bg-slate-900 px-3 py-2 rounded-xl border transition-all cursor-pointer shadow-2xs hover:shadow-sm relative overflow-hidden group flex items-center gap-2.5 min-w-0 select-none" 
+                    :class="filterStatus === 'assigned' ? 'border-blue-500 ring-1 ring-blue-200' : 'border-slate-200/85 dark:border-slate-800 hover:border-blue-300'"
                 >
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-black text-blue-700 uppercase tracking-wider flex items-center gap-1.5">
-                            <span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
-                            Perlu Dilaporkan
-                        </span>
-                        <div class="w-7 h-7 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600 group-hover:scale-110 transition-transform">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                    <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-blue-400 to-indigo-600 shrink-0 transition-all"></span>
+                    <div class="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/70 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0 relative">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                        <span class="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse"></span>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider leading-none truncate">Perlu Dilaporkan</div>
+                        <div class="flex items-baseline gap-1.5 mt-1">
+                            <span class="text-base sm:text-[17px] font-black text-blue-600 dark:text-blue-400 tabular-nums leading-none">{{ counts?.assigned || 0 }}</span>
+                            <span class="text-[10px] text-slate-400 truncate">menunggu input hasil</span>
                         </div>
                     </div>
-                    <div class="text-2xl font-black text-blue-600 mt-2 tracking-tight">{{ counts?.assigned || 0 }}</div>
-                    <div class="text-[10px] text-blue-600/70 mt-0.5 truncate">Menunggu input hasil pencabutan</div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-blue-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
                 <!-- Card 3: Selesai Dilaporkan -->
                 <div 
                     @click="filterByStatus('completed')" 
-                    class="bg-white p-4 rounded-2xl border transition-all duration-200 cursor-pointer hover:shadow-md relative overflow-hidden group select-none" 
-                    :class="filterStatus === 'completed' ? 'border-emerald-500 ring-2 ring-emerald-100 shadow-sm bg-gradient-to-br from-white to-emerald-50/30' : 'border-gray-100 hover:border-emerald-300'"
+                    class="bg-white dark:bg-slate-900 px-3 py-2 rounded-xl border transition-all cursor-pointer shadow-2xs hover:shadow-sm relative overflow-hidden group flex items-center gap-2.5 min-w-0 select-none" 
+                    :class="filterStatus === 'completed' ? 'border-emerald-500 ring-1 ring-emerald-200' : 'border-slate-200/85 dark:border-slate-800 hover:border-emerald-300'"
                 >
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-black text-emerald-700 uppercase tracking-wider flex items-center gap-1.5">
-                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                            Selesai Dilaporkan
-                        </span>
-                        <div class="w-7 h-7 rounded-lg bg-emerald-50 flex items-center justify-center text-emerald-600 group-hover:scale-110 transition-transform">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-emerald-400 to-teal-600 shrink-0 transition-all"></span>
+                    <div class="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/70 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider leading-none truncate">Selesai Dilaporkan</div>
+                        <div class="flex items-baseline gap-1.5 mt-1">
+                            <span class="text-base sm:text-[17px] font-black text-emerald-600 dark:text-emerald-400 tabular-nums leading-none">{{ counts?.completed || 0 }}</span>
+                            <span class="text-[10px] text-slate-400 truncate">perangkat ditarik</span>
                         </div>
                     </div>
-                    <div class="text-2xl font-black text-emerald-600 mt-2 tracking-tight">{{ counts?.completed || 0 }}</div>
-                    <div class="text-[10px] text-emerald-600/70 mt-0.5 truncate">Perangkat berhasil ditarik</div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-emerald-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
             </div>
 
             <!-- Header Actions & Filters -->
-            <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3">
-                <div v-if="can('cbp_filter')" class="flex flex-wrap items-center gap-2.5 flex-1">
-                    <div class="relative flex-1 min-w-[240px] sm:max-w-xs">
+            <div class="bg-white dark:bg-slate-900 px-3.5 py-2.5 rounded-2xl shadow-2xs border border-slate-200/85 dark:border-slate-800 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-2">
+                <div v-if="can('cbp_filter')" class="flex flex-wrap items-center gap-1.5 flex-1">
+                    <div class="relative flex-1 min-w-[200px] sm:max-w-xs">
                         <input 
                             type="text" 
                             v-model="search" 
                             placeholder="Cari ID CBP, pelanggan, HP..." 
-                            class="w-full pl-9 pr-8 py-2 rounded-xl border border-gray-200 focus:border-red-500 focus:ring-2 focus:ring-red-100 text-xs transition-all font-medium"
+                            class="w-full pl-8 pr-7 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 focus:bg-white focus:border-slate-400 text-xs transition-all font-medium"
                             @keyup.enter="performSearch"
                         >
-                        <svg class="w-4 h-4 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                         </svg>
-                        <button v-if="search" @click="search = ''; performSearch()" class="absolute right-2.5 top-2.5 text-gray-400 hover:text-gray-600">
+                        <button v-if="search" @click="search = ''; performSearch()" class="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                         </button>
                     </div>
 
-                    <select v-model="filterStatus" @change="performSearch" class="px-3 py-2 rounded-xl border border-gray-200 focus:border-red-500 focus:ring-2 focus:ring-red-100 text-xs bg-gray-50/60 font-semibold text-slate-700 cursor-pointer">
+                    <select v-model="filterStatus" @change="performSearch" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-[11px] bg-slate-50/70 dark:bg-slate-800 font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
                         <option value="">Semua Status Laporan</option>
                         <option value="assigned">🔵 Perlu Dilaporkan (Ditugaskan)</option>
                         <option value="completed">🟢 Selesai Dilaporkan</option>
                     </select>
 
-                    <select v-model="filterArea" @change="performSearch" class="px-3 py-2 rounded-xl border border-gray-200 focus:border-red-500 focus:ring-2 focus:ring-red-100 text-xs bg-gray-50/60 font-semibold text-slate-700 cursor-pointer">
+                    <select v-model="filterArea" @change="performSearch" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-[11px] bg-slate-50/70 dark:bg-slate-800 font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
                         <option value="">Semua Wilayah / Area</option>
                         <option v-for="area in areas" :key="area.id" :value="area.id">📍 {{ area.name }}</option>
                     </select>
@@ -92,36 +99,36 @@
                         v-if="hasActiveFilters" 
                         @click="resetFilters" 
                         type="button" 
-                        class="px-3 py-2 rounded-xl text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors flex items-center gap-1.5"
+                        class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors flex items-center gap-1"
                         title="Reset Semua Filter"
                     >
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                        <span>Reset Filter</span>
+                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                        <span>Reset</span>
                     </button>
                 </div>
             </div>
 
             <!-- Flash Messages -->
-            <div v-if="$page.props.flash?.success" class="mb-4 flex items-center gap-3 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 animate-fade-in-up">
-                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div v-if="$page.props.flash?.success" class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                 </svg>
-                <span class="text-sm font-medium">{{ $page.props.flash.success }}</span>
+                <span class="text-xs font-semibold">{{ $page.props.flash.success }}</span>
             </div>
 
             <!-- Data Table -->
-            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xs border border-slate-200/85 dark:border-slate-800 overflow-hidden">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead>
-                            <tr class="bg-gray-50/50 border-b border-gray-100 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                                <th class="p-4 w-36">Nomor CBP</th>
-                                <th class="p-4">Pelanggan</th>
-                                <th class="p-4 w-40">Tgl Cabut</th>
-                                <th class="p-4">Alasan Cabut</th>
-                                <th class="p-4">Status</th>
-                                <th class="p-4">Teknisi</th>
-                                <th class="p-4 w-52 text-center whitespace-nowrap">Aksi</th>
+                            <tr class="bg-slate-50/90 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 text-[10.5px] font-bold text-slate-500 uppercase tracking-wider">
+                                <th class="px-4 py-2.5 w-36">Nomor CBP</th>
+                                <th class="px-4 py-2.5">Pelanggan</th>
+                                <th class="px-4 py-2.5 w-40">Tgl Cabut</th>
+                                <th class="px-4 py-2.5">Alasan Cabut</th>
+                                <th class="px-4 py-2.5">Status</th>
+                                <th class="px-4 py-2.5">Teknisi</th>
+                                <th class="px-4 py-2.5 w-52 text-center whitespace-nowrap">Aksi</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-100 text-sm">

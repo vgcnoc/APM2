@@ -1,43 +1,42 @@
 <template>
     <AppLayout title="Progress Harian Operasional" subtitle="Laporan Terpadu Gangguan PGS/PGK, Gangguan Jalur PGJ, Instalasi, Survey, CBP, Pemeliharaan Jalur & Shift Teknisi">
-        <div class="space-y-6 max-w-7xl mx-auto pb-12">
+        <div class="space-y-3.5 max-w-7xl mx-auto pb-8">
             
-            <!-- TOP BAR: FILTER & ACTION CONTROLS -->
-            <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm transition-all">
-                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <!-- TOP BAR: COMPACT EXECUTIVE CONTROLS -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl px-4 py-2.5 border border-slate-200/85 dark:border-slate-800 shadow-2xs transition-all">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
                     
                     <!-- Title & Date Context -->
-                    <div class="flex items-center gap-3">
-                        <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-rose-500 to-rose-600 text-white flex items-center justify-center shadow-md shadow-rose-500/20 shrink-0">
-                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-9 h-9 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 flex items-center justify-center shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
                             </svg>
                         </div>
-                        <div>
+                        <div class="min-w-0">
                             <div class="flex items-center gap-2">
-                                <h1 class="text-lg font-black text-slate-900 dark:text-white tracking-tight">Progress Operasional Lapangan</h1>
-                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/50 flex items-center gap-1.5">
+                                <h1 class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight truncate">Progress Operasional Lapangan</h1>
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400 border border-rose-200/80 dark:border-rose-900/50 flex items-center gap-1 shrink-0">
                                     <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping"></span>
-                                    Live Data
+                                    Live
                                 </span>
                             </div>
-                            <p class="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+                            <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
                                 {{ indonesianDate }} · <strong class="text-slate-700 dark:text-slate-200 font-semibold">{{ areaLabel }}</strong>
                             </p>
                         </div>
                     </div>
 
                     <!-- Filters & Form -->
-                    <div class="flex flex-wrap items-center gap-2.5">
-                        
+                    <div class="flex flex-wrap items-center gap-2">
                         <!-- Quick Date Buttons -->
-                        <div class="inline-flex rounded-xl p-1 bg-slate-100 dark:bg-slate-800 text-xs font-semibold">
+                        <div class="inline-flex rounded-xl p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 text-xs font-semibold">
                             <button
                                 type="button"
                                 @click="setQuickDate(-1)"
-                                class="px-2.5 py-1 rounded-lg transition-all"
+                                class="px-2.5 py-1 rounded-lg transition-all cursor-pointer"
                                 :class="filterDate === getLocalDateString(-1) 
-                                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-bold' 
+                                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs font-bold' 
                                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
                                 title="Kemarin"
                             >
@@ -46,9 +45,9 @@
                             <button
                                 type="button"
                                 @click="setQuickDate(0)"
-                                class="px-2.5 py-1 rounded-lg transition-all"
+                                class="px-2.5 py-1 rounded-lg transition-all cursor-pointer"
                                 :class="filterDate === getLocalDateString(0) 
-                                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-bold' 
+                                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs font-bold' 
                                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
                                 title="Hari Ini"
                             >
@@ -57,9 +56,9 @@
                             <button
                                 type="button"
                                 @click="setQuickDate(1)"
-                                class="px-2.5 py-1 rounded-lg transition-all"
+                                class="px-2.5 py-1 rounded-lg transition-all cursor-pointer"
                                 :class="filterDate === getLocalDateString(1) 
-                                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs font-bold' 
+                                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs font-bold' 
                                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
                                 title="Besok"
                             >
@@ -73,9 +72,9 @@
                                 type="date"
                                 v-model="filterDate"
                                 @change="applyFilter"
-                                class="pl-9 pr-3 py-2 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-rose-500 focus:outline-none transition-all cursor-pointer"
+                                class="pl-8 pr-2.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400 focus:outline-none transition-all cursor-pointer"
                             />
-                            <svg class="w-4 h-4 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
                             </svg>
                         </div>
@@ -85,15 +84,15 @@
                             <select
                                 v-model="filterArea"
                                 @change="applyFilter"
-                                class="pl-8 pr-8 py-2 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-rose-500 focus:outline-none appearance-none transition-all cursor-pointer"
+                                class="pl-7 pr-7 py-1.5 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400 focus:outline-none appearance-none transition-all cursor-pointer"
                             >
-                                <option v-if="canViewAllAreas !== false" value="">🌐 Semua Wilayah / Area</option>
+                                <option v-if="canViewAllAreas !== false" value="">Semua Wilayah</option>
                                 <option v-for="a in areas" :key="a.id" :value="a.id">{{ a.name }}</option>
                             </select>
-                            <svg class="w-4 h-4 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
                             </svg>
-                            <svg class="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-3 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="w-3 h-3 text-slate-400 absolute right-2 top-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
                             </svg>
                         </div>
@@ -102,12 +101,12 @@
                         <button
                             type="button"
                             @click="openCreateModal"
-                            class="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-md shadow-amber-500/20 transition-all cursor-pointer active:scale-98"
+                            class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 shadow-2xs transition-all cursor-pointer"
                             title="Tambah Kegiatan Perapihan atau Pengecekan Jalur ODP, ODC, Jalur Utama"
                         >
-                            <span>🛠️</span>
-                            <span class="hidden sm:inline">+ Jadwal Pemeliharaan Jalur</span>
-                            <span class="sm:hidden">+ Jalur</span>
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                            <span class="hidden sm:inline">Jadwal Jalur</span>
+                            <span class="sm:hidden">Jalur</span>
                         </button>
 
                         <!-- Refresh Button -->
@@ -115,7 +114,7 @@
                             type="button"
                             @click="applyFilter"
                             :disabled="isLoading"
-                            class="p-2 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 rounded-xl transition-all disabled:opacity-50"
+                            class="p-1.5 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 rounded-xl transition-all disabled:opacity-50 cursor-pointer"
                             title="Segarkan Data"
                         >
                             <svg class="w-4 h-4" :class="isLoading ? 'animate-spin' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -123,177 +122,176 @@
                             </svg>
                         </button>
                     </div>
-
                 </div>
             </div>
 
-            <!-- STATS KPI SUMMARY CARDS (7 KOLOM DEDIKASI PGJ MANDIRI) -->
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3">
+            <!-- COMPACT HORIZONTAL SPLIT-RAIL TELEMETRY KPI TILES (7 KOLOM) -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2">
                 
-                <!-- 1. Gangguan Pelanggan (PGS / PGK) Card -->
+                <!-- 1. Gangguan Pelanggan (PGS / PGK) -->
                 <div 
                     @click="activeTab = 'gangguan'"
-                    class="p-4 rounded-2xl border transition-all cursor-pointer group hover:shadow-md"
+                    class="px-2.5 py-2 rounded-xl border transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2 min-w-0 shadow-2xs hover:shadow-sm"
                     :class="activeTab === 'gangguan' 
-                        ? 'bg-rose-50/70 dark:bg-rose-950/40 border-rose-400 dark:border-rose-700 ring-2 ring-rose-200 dark:ring-rose-900' 
-                        : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-rose-300'"
+                        ? 'bg-rose-50/50 dark:bg-rose-950/30 border-rose-400 ring-1 ring-rose-500/30' 
+                        : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 hover:border-rose-300'"
                 >
-                    <div class="flex items-center justify-between text-rose-600 dark:text-rose-400">
-                        <span class="text-[11px] font-black uppercase tracking-wider">🆘 PGS / PGK</span>
-                        <span class="text-xs font-bold px-1.5 py-0.5 rounded-md bg-rose-100 dark:bg-rose-900/60">{{ summary.gangguan || 0 }}</span>
+                    <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-rose-400 to-red-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 truncate">PGS / PGK</span>
+                            <span class="text-sm font-black text-rose-600 dark:text-rose-400 tabular-nums leading-none">{{ summary.gangguan || 0 }}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 text-[10px] text-slate-500 mt-1 tabular-nums truncate">
+                            <span class="text-emerald-600 font-bold">✓{{ summary.gangguan_done || 0 }}</span>
+                            <span v-if="summary.gangguan_in_progress > 0" class="text-sky-600 font-bold">· {{ summary.gangguan_in_progress }}p</span>
+                            <span class="text-amber-600 font-bold">· {{ summary.gangguan_pending || 0 }}⏳</span>
+                        </div>
                     </div>
-                    <div class="mt-2 text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                        {{ summary.gangguan || 0 }}
-                    </div>
-                    <div class="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400 mt-1 flex-wrap">
-                        <span class="text-emerald-600 font-bold">✓ {{ summary.gangguan_done || 0 }}</span>
-                        <span v-if="summary.gangguan_in_progress > 0" class="text-blue-600 font-bold">· 🛠️ {{ summary.gangguan_in_progress }}</span>
-                        <span>·</span>
-                        <span class="text-amber-600 font-bold">⏳ {{ summary.gangguan_pending || 0 }}</span>
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-rose-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
-                <!-- 2. Gangguan Jalur (PGJ - MANDIRI) Card -->
+                <!-- 2. Gangguan Jalur (PGJ) -->
                 <div 
                     @click="activeTab = 'pgj'"
-                    class="p-4 rounded-2xl border transition-all cursor-pointer group hover:shadow-md"
+                    class="px-2.5 py-2 rounded-xl border transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2 min-w-0 shadow-2xs hover:shadow-sm"
                     :class="activeTab === 'pgj' 
-                        ? 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-400 dark:border-amber-700 ring-2 ring-amber-200 dark:ring-amber-900' 
-                        : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-amber-300'"
+                        ? 'bg-amber-50/50 dark:bg-amber-950/30 border-amber-400 ring-1 ring-amber-500/30' 
+                        : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 hover:border-amber-300'"
                 >
-                    <div class="flex items-center justify-between text-amber-600 dark:text-amber-400">
-                        <span class="text-[11px] font-black uppercase tracking-wider">⚡ Jalur (PGJ)</span>
-                        <span class="text-xs font-bold px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/60">{{ summary.pgj || 0 }}</span>
+                    <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 truncate">Jalur (PGJ)</span>
+                            <span class="text-sm font-black text-amber-600 dark:text-amber-400 tabular-nums leading-none">{{ summary.pgj || 0 }}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 text-[10px] text-slate-500 mt-1 tabular-nums truncate">
+                            <span class="text-emerald-600 font-bold">✓{{ summary.pgj_done || 0 }}</span>
+                            <span v-if="summary.pgj_in_progress > 0" class="text-sky-600 font-bold">· {{ summary.pgj_in_progress }}p</span>
+                            <span class="text-amber-600 font-bold">· {{ summary.pgj_pending || 0 }}⏳</span>
+                        </div>
                     </div>
-                    <div class="mt-2 text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                        {{ summary.pgj || 0 }}
-                    </div>
-                    <div class="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400 mt-1 flex-wrap">
-                        <span class="text-emerald-600 font-bold">✓ {{ summary.pgj_done || 0 }}</span>
-                        <span v-if="summary.pgj_in_progress > 0" class="text-blue-600 font-bold">· 🛠️ {{ summary.pgj_in_progress }}</span>
-                        <span>·</span>
-                        <span class="text-amber-600 font-bold">⏳ {{ summary.pgj_pending || 0 }}</span>
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-amber-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
-                <!-- 2. Pemasangan Card -->
+                <!-- 3. Pemasangan -->
                 <div 
                     @click="activeTab = 'pemasangan'"
-                    class="p-4 rounded-2xl border transition-all cursor-pointer group hover:shadow-md"
+                    class="px-2.5 py-2 rounded-xl border transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2 min-w-0 shadow-2xs hover:shadow-sm"
                     :class="activeTab === 'pemasangan' 
-                        ? 'bg-blue-50/70 dark:bg-blue-950/40 border-blue-400 dark:border-blue-700 ring-2 ring-blue-200 dark:ring-blue-900' 
-                        : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-blue-300'"
+                        ? 'bg-sky-50/50 dark:bg-sky-950/30 border-sky-400 ring-1 ring-sky-500/30' 
+                        : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 hover:border-sky-300'"
                 >
-                    <div class="flex items-center justify-between text-blue-600 dark:text-blue-400">
-                        <span class="text-[11px] font-black uppercase tracking-wider">🛜 Pemasangan</span>
-                        <span class="text-xs font-bold px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/60">{{ summary.pemasangan || 0 }}</span>
+                    <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-sky-400 to-blue-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 truncate">Pemasangan</span>
+                            <span class="text-sm font-black text-sky-600 dark:text-sky-400 tabular-nums leading-none">{{ summary.pemasangan || 0 }}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 text-[10px] text-slate-500 mt-1 tabular-nums truncate">
+                            <span class="text-emerald-600 font-bold">✓{{ summary.pemasangan_done || 0 }}</span>
+                            <span v-if="summary.pemasangan_in_progress > 0" class="text-sky-600 font-bold">· {{ summary.pemasangan_in_progress }}p</span>
+                            <span class="text-amber-600 font-bold">· {{ summary.pemasangan_pending || 0 }}⏳</span>
+                        </div>
                     </div>
-                    <div class="mt-2 text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                        {{ summary.pemasangan || 0 }}
-                    </div>
-                    <div class="flex items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400 mt-1 flex-wrap">
-                        <span class="text-emerald-600 font-bold">✓ {{ summary.pemasangan_done || 0 }} Selesai</span>
-                        <span v-if="summary.pemasangan_in_progress > 0" class="text-blue-600 font-bold">· 🛠️ {{ summary.pemasangan_in_progress }}</span>
-                        <span>·</span>
-                        <span class="text-amber-600 font-bold">⏳ {{ summary.pemasangan_pending || 0 }} Pending</span>
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-sky-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
-                <!-- 3. Survey Card -->
+                <!-- 4. Survey PSB -->
                 <div 
                     @click="activeTab = 'survey'"
-                    class="p-4 rounded-2xl border transition-all cursor-pointer group hover:shadow-md"
+                    class="px-2.5 py-2 rounded-xl border transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2 min-w-0 shadow-2xs hover:shadow-sm"
                     :class="activeTab === 'survey' 
-                        ? 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-400 dark:border-amber-700 ring-2 ring-amber-200 dark:ring-amber-900' 
-                        : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-amber-300'"
+                        ? 'bg-orange-50/50 dark:bg-orange-950/30 border-orange-400 ring-1 ring-orange-500/30' 
+                        : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 hover:border-orange-300'"
                 >
-                    <div class="flex items-center justify-between text-amber-600 dark:text-amber-400">
-                        <span class="text-[11px] font-black uppercase tracking-wider">🔎 Survey PSB</span>
-                        <span class="text-xs font-bold px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/60">{{ summary.survey || 0 }}</span>
+                    <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-orange-400 to-amber-500 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 truncate">Survey PSB</span>
+                            <span class="text-sm font-black text-orange-600 dark:text-orange-400 tabular-nums leading-none">{{ summary.survey || 0 }}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 text-[10px] text-slate-500 mt-1 tabular-nums truncate">
+                            <span class="text-emerald-600 font-bold">✓{{ summary.survey_feasible || 0 }}</span>
+                            <span class="text-amber-600 font-bold">· {{ summary.survey_pending || 0 }}⏳</span>
+                        </div>
                     </div>
-                    <div class="mt-2 text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                        {{ summary.survey || 0 }}
-                    </div>
-                    <div class="flex items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400 mt-1 flex-wrap">
-                        <span class="text-emerald-600 font-bold">✓ {{ summary.survey_feasible || 0 }} Selesai</span>
-                        <span>·</span>
-                        <span class="text-amber-600 font-bold">⏳ {{ summary.survey_pending || 0 }} Tunggu</span>
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-orange-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
-                <!-- 4. Cabut CBP Card -->
+                <!-- 5. Pencabutan (CBP) -->
                 <div 
                     @click="activeTab = 'cbp'"
-                    class="p-4 rounded-2xl border transition-all cursor-pointer group hover:shadow-md"
+                    class="px-2.5 py-2 rounded-xl border transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2 min-w-0 shadow-2xs hover:shadow-sm"
                     :class="activeTab === 'cbp' 
-                        ? 'bg-purple-50/70 dark:bg-purple-950/40 border-purple-400 dark:border-purple-700 ring-2 ring-purple-200 dark:ring-purple-900' 
-                        : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-purple-300'"
+                        ? 'bg-violet-50/50 dark:bg-violet-950/30 border-violet-400 ring-1 ring-violet-500/30' 
+                        : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 hover:border-violet-300'"
                 >
-                    <div class="flex items-center justify-between text-purple-600 dark:text-purple-400">
-                        <span class="text-[11px] font-black uppercase tracking-wider">🔌 Pencabutan</span>
-                        <span class="text-xs font-bold px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-900/60">{{ summary.cbp || 0 }}</span>
+                    <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-violet-500 to-purple-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 truncate">Pencabutan</span>
+                            <span class="text-sm font-black text-violet-600 dark:text-violet-400 tabular-nums leading-none">{{ summary.cbp || 0 }}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 text-[10px] text-slate-500 mt-1 tabular-nums truncate">
+                            <span class="text-emerald-600 font-bold">✓{{ summary.cbp_done || 0 }}</span>
+                            <span v-if="summary.cbp_assigned" class="text-indigo-600 font-bold">· {{ summary.cbp_assigned }}j</span>
+                            <span class="text-amber-600 font-bold">· {{ summary.cbp_pending || 0 }}⏳</span>
+                        </div>
                     </div>
-                    <div class="mt-2 text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                        {{ summary.cbp || 0 }}
-                    </div>
-                    <div class="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400 mt-1 flex-wrap">
-                        <span class="text-emerald-600 font-bold">✓ {{ summary.cbp_done || 0 }} Selesai</span>
-                        <span>·</span>
-                        <span v-if="summary.cbp_assigned" class="text-indigo-600 font-bold">🔧 {{ summary.cbp_assigned }} Terjadwal</span>
-                        <span v-if="summary.cbp_assigned">·</span>
-                        <span class="text-amber-600 font-bold">⏳ {{ summary.cbp_pending || 0 }} Pending</span>
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-violet-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
-                <!-- 5. PERAPIHAN & PEMELIHARAAN JALUR CARD -->
+                <!-- 6. Pemeliharaan Jalur -->
                 <div 
                     @click="activeTab = 'maintenance'"
-                    class="p-4 rounded-2xl border transition-all cursor-pointer group hover:shadow-md"
+                    class="px-2.5 py-2 rounded-xl border transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2 min-w-0 shadow-2xs hover:shadow-sm"
                     :class="activeTab === 'maintenance' 
-                        ? 'bg-teal-50/70 dark:bg-teal-950/40 border-teal-400 dark:border-teal-700 ring-2 ring-teal-200 dark:ring-teal-900' 
-                        : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-teal-300'"
+                        ? 'bg-teal-50/50 dark:bg-teal-950/30 border-teal-400 ring-1 ring-teal-500/30' 
+                        : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 hover:border-teal-300'"
                 >
-                    <div class="flex items-center justify-between text-teal-600 dark:text-teal-400">
-                        <span class="text-[11px] font-black uppercase tracking-wider">🛠️ Pemeliharaan Jalur</span>
-                        <span class="text-xs font-bold px-1.5 py-0.5 rounded-md bg-teal-100 dark:bg-teal-900/60">{{ summary.maintenance || 0 }}</span>
+                    <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-teal-400 to-cyan-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 truncate">Pemeliharaan</span>
+                            <span class="text-sm font-black text-teal-600 dark:text-teal-400 tabular-nums leading-none">{{ summary.maintenance || 0 }}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 text-[10px] text-slate-500 mt-1 tabular-nums truncate">
+                            <span class="text-emerald-600 font-bold">✓{{ summary.maintenance_done || 0 }}</span>
+                            <span v-if="summary.maintenance_in_progress > 0" class="text-sky-600 font-bold">· {{ summary.maintenance_in_progress }}p</span>
+                            <span class="text-amber-600 font-bold">· {{ summary.maintenance_pending || 0 }}⏳</span>
+                        </div>
                     </div>
-                    <div class="mt-2 text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                        {{ summary.maintenance || 0 }}
-                    </div>
-                    <div class="flex items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400 mt-1 flex-wrap">
-                        <span class="text-emerald-600 font-bold">✓ {{ summary.maintenance_done || 0 }} Selesai</span>
-                        <span v-if="summary.maintenance_in_progress > 0" class="text-blue-600 font-bold">· 🛠️ {{ summary.maintenance_in_progress }}</span>
-                        <span>·</span>
-                        <span class="text-amber-600 font-bold">⏳ {{ summary.maintenance_pending || 0 }} Tunggu</span>
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-teal-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
-                <!-- 6. Status Petugas & Shift Card -->
+                <!-- 7. Shift Petugas -->
                 <div 
                     @click="activeTab = 'teknisi'"
-                    class="p-4 rounded-2xl border transition-all cursor-pointer group hover:shadow-md col-span-2 sm:col-span-1"
+                    class="px-2.5 py-2 rounded-xl border transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2 min-w-0 shadow-2xs hover:shadow-sm col-span-2 sm:col-span-2 xl:col-span-1"
                     :class="activeTab === 'teknisi' 
-                        ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-700 ring-2 ring-emerald-200 dark:ring-emerald-900' 
-                        : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-emerald-300'"
+                        ? 'bg-emerald-50/50 dark:bg-emerald-950/30 border-emerald-400 ring-1 ring-emerald-500/30' 
+                        : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 hover:border-emerald-300'"
                 >
-                    <div class="flex items-center justify-between text-emerald-600 dark:text-emerald-400">
-                        <span class="text-[11px] font-black uppercase tracking-wider">👷 Shift Petugas</span>
-                        <span class="text-xs font-bold px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/60">{{ totalStaffDutyCount }}</span>
+                    <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-emerald-400 to-green-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 truncate">Shift Petugas</span>
+                            <span class="text-sm font-black text-emerald-600 dark:text-emerald-400 tabular-nums leading-none">{{ totalStaffDutyCount }}</span>
+                        </div>
+                        <div class="flex items-center gap-1 text-[10px] text-slate-500 mt-1 tabular-nums truncate">
+                            <span class="text-emerald-600 font-bold">T:{{ tekStatus?.on_duty?.length || 0 }}</span>
+                            <span>·</span>
+                            <span class="text-teal-600 font-bold">M:{{ maintStatus?.on_duty?.length || 0 }}</span>
+                            <span class="text-slate-400">({{ (tekStatus?.off?.length || 0) + (maintStatus?.off?.length || 0) }} off)</span>
+                        </div>
                     </div>
-                    <div class="mt-2 text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                        {{ totalStaffDutyCount }} Orang
-                    </div>
-                    <div class="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400 mt-1 truncate">
-                        <span class="text-emerald-600 dark:text-emerald-400 font-bold">Tek: {{ tekStatus?.on_duty?.length || 0 }} (Off: {{ tekStatus?.off?.length || 0 }})</span>
-                        <span>·</span>
-                        <span class="text-teal-600 dark:text-teal-400 font-bold">Mnt: {{ maintStatus?.on_duty?.length || 0 }} (Off: {{ maintStatus?.off?.length || 0 }})</span>
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-emerald-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
-
             </div>
 
             <!-- MAIN TWO COLUMNS LAYOUT -->
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
                 
                 <!-- LEFT COLUMN: DETAIL DATA TABS (7 COLS) -->
                 <div class="lg:col-span-7 space-y-4">

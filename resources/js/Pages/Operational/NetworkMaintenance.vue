@@ -747,55 +747,55 @@ function getCategoryBadgeClass(category) {
         title="Pemeliharaan Jalur (ODP/ODC)" 
         subtitle="Pusat Pengerjaan & Laporan Perapihan Jalur, ODP, ODC & Kabel FO Lapangan"
     >
-        <div class="space-y-6 max-w-7xl mx-auto pb-12">
+        <div class="space-y-3.5 max-w-7xl mx-auto pb-10">
             
             <!-- ═══════════════════════════════════════════════════════════ -->
             <!-- 1. TOP HEADER & PENGATUR TANGGAL / WILAYAH                 -->
             <!-- ═══════════════════════════════════════════════════════════ -->
-            <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-xs transition-all">
-                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl px-4 py-2.5 border border-slate-200/85 dark:border-slate-800 shadow-2xs transition-all">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
                     
                     <!-- Header Info -->
-                    <div class="flex items-center gap-3">
-                        <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-teal-500 to-emerald-600 text-white flex items-center justify-center shadow-md shadow-teal-500/20 shrink-0 text-2xl font-black">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-slate-800 to-slate-950 dark:from-slate-800 dark:to-slate-900 text-teal-400 flex items-center justify-center shadow-xs ring-1 ring-slate-200/60 dark:ring-slate-700 shrink-0 text-base">
                             🔧
                         </div>
-                        <div>
+                        <div class="min-w-0">
                             <div class="flex items-center gap-2 flex-wrap">
-                                <h1 class="text-lg font-black text-slate-900 dark:text-white tracking-tight">
+                                <h1 class="text-sm sm:text-[15px] font-black text-slate-900 dark:text-white tracking-tight truncate">
                                     Pemeliharaan & Perapihan Jalur
                                 </h1>
-                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-400 border border-teal-200 dark:border-teal-900/50 flex items-center gap-1.5">
+                                <span class="px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wider bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-400 border border-teal-200/80 dark:border-teal-900/50 flex items-center gap-1">
                                     <span class="w-1.5 h-1.5 rounded-full bg-teal-500 animate-ping"></span>
                                     Teknisi Lapangan
                                 </span>
                             </div>
-                            <p class="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+                            <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
                                 {{ indonesianDate }} · <strong class="text-slate-700 dark:text-slate-200 font-semibold">{{ areas.find(a => a.id === filterArea)?.name || 'Semua Wilayah' }}</strong>
                             </p>
                         </div>
                     </div>
 
                     <!-- Date & Area Controls -->
-                    <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5">
                         <!-- Quick Dates -->
-                        <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold text-slate-600 dark:text-slate-300">
+                        <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
                             <button 
                                 @click="setQuickDate(-1)"
-                                class="px-2.5 py-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 transition-all cursor-pointer"
+                                class="px-2.5 py-1 rounded-lg hover:bg-white dark:hover:bg-slate-700 transition-all cursor-pointer"
                             >
                                 Kemarin
                             </button>
                             <button 
                                 @click="setQuickDate(0)"
-                                class="px-2.5 py-1.5 rounded-lg transition-all cursor-pointer"
-                                :class="filterDate === getLocalDateString(0) ? 'bg-white dark:bg-slate-700 text-teal-700 dark:text-teal-400 shadow-xs' : 'hover:bg-white dark:hover:bg-slate-700'"
+                                class="px-2.5 py-1 rounded-lg transition-all cursor-pointer"
+                                :class="filterDate === getLocalDateString(0) ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs' : 'hover:bg-white dark:hover:bg-slate-700'"
                             >
                                 Hari Ini
                             </button>
                             <button 
                                 @click="setQuickDate(1)"
-                                class="px-2.5 py-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 transition-all cursor-pointer"
+                                class="px-2.5 py-1 rounded-lg hover:bg-white dark:hover:bg-slate-700 transition-all cursor-pointer"
                             >
                                 Besok
                             </button>
@@ -806,14 +806,14 @@ function getCategoryBadgeClass(category) {
                             type="date" 
                             v-model="filterDate"
                             @change="applyFilters"
-                            class="px-3 py-1.5 text-xs font-medium rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                            class="px-2.5 py-1.5 text-[11px] font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-teal-500 focus:outline-none"
                         />
 
                         <!-- Area Selector -->
                         <select 
                             v-model="filterArea"
                             @change="applyFilters"
-                            class="px-3 py-1.5 text-xs font-medium rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                            class="px-2.5 py-1.5 text-[11px] font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-teal-500 focus:outline-none"
                         >
                             <option v-if="canViewAllAreas !== false" value="">🌐 Semua Wilayah / Area</option>
                             <option v-for="area in areas" :key="area.id" :value="area.id">
@@ -826,7 +826,7 @@ function getCategoryBadgeClass(category) {
                             v-if="canCreate"
                             type="button"
                             @click="openCreateModal"
-                            class="px-4 py-2 text-xs font-bold rounded-xl bg-teal-600 hover:bg-teal-700 text-white shadow-md shadow-teal-600/20 transition-all cursor-pointer inline-flex items-center gap-1.5 shrink-0"
+                            class="px-3 py-1.5 text-[11px] font-bold rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white shadow-xs transition-all cursor-pointer inline-flex items-center gap-1.5 shrink-0"
                         >
                             <span>+</span>
                             <span>Jadwal Jalur Baru</span>
@@ -836,93 +836,111 @@ function getCategoryBadgeClass(category) {
             </div>
 
             <!-- ═══════════════════════════════════════════════════════════ -->
-            <!-- 2. STATISTIK CARDS (RINGKASAN TUGAS HARI INI)              -->
+            <!-- 2. STATISTIK CARDS (HORIZONTAL SPLIT-RAIL TELEMETRY)       -->
             <!-- ═══════════════════════════════════════════════════════════ -->
-            <div class="grid grid-cols-2 md:grid-cols-5 gap-3.5">
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
                 
                 <!-- Card 1: Total Tugas -->
                 <div 
                     @click="filterByStatusCard('all')"
-                    class="p-4 rounded-2xl border transition-all cursor-pointer group hover:shadow-md"
+                    class="rounded-xl px-2.5 py-2 border shadow-2xs hover:shadow-sm transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2 min-w-0"
                     :class="filterStatus === 'all' 
-                        ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 ring-2 ring-slate-400' 
-                        : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-slate-400'"
+                        ? 'bg-slate-900 dark:bg-slate-800 text-white border-slate-800 dark:border-slate-600 ring-1 ring-slate-400/50' 
+                        : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-800 hover:border-slate-400'"
                 >
-                    <div class="flex items-center justify-between text-xs font-bold opacity-80 mb-1">
-                        <span>📦 Total Tugas</span>
-                        <span class="text-sm">➔</span>
+                    <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-slate-500 to-slate-800 dark:from-slate-300 dark:to-slate-500 shrink-0 transition-all"></span>
+                    <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-sm" :class="filterStatus === 'all' ? 'bg-white/10 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'">📦</div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider leading-none truncate" :class="filterStatus === 'all' ? 'text-slate-300' : 'text-slate-400'">Total Tugas</div>
+                        <div class="flex items-baseline gap-1.5 mt-1">
+                            <span class="text-base sm:text-[17px] font-black tabular-nums leading-none" :class="filterStatus === 'all' ? 'text-white' : 'text-slate-900 dark:text-white'">{{ summary.total || 0 }}</span>
+                            <span class="text-[10px] truncate" :class="filterStatus === 'all' ? 'text-slate-300' : 'text-slate-400'">target hari ini</span>
+                        </div>
                     </div>
-                    <div class="text-2xl font-black">{{ summary.total || 0 }}</div>
-                    <div class="text-[11px] opacity-70 mt-1">Jadwal target hari ini</div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-slate-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
                 <!-- Card 2: Sedang Dikerjakan -->
                 <div 
                     @click="filterByStatusCard('in_progress')"
-                    class="p-4 rounded-2xl border transition-all cursor-pointer group hover:shadow-md"
+                    class="rounded-xl px-2.5 py-2 border shadow-2xs hover:shadow-sm transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2 min-w-0"
                     :class="filterStatus === 'in_progress' 
-                        ? 'bg-blue-50/90 dark:bg-blue-950/60 border-blue-500 ring-2 ring-blue-300 text-blue-900 dark:text-blue-100' 
-                        : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-blue-400 text-slate-800 dark:text-white'"
+                        ? 'bg-blue-50/90 dark:bg-blue-950/60 border-blue-500 ring-1 ring-blue-300 text-blue-900 dark:text-blue-100' 
+                        : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-800 hover:border-blue-400 text-slate-800 dark:text-white'"
                 >
-                    <div class="flex items-center justify-between text-xs font-bold text-blue-600 dark:text-blue-400 mb-1">
-                        <span class="flex items-center gap-1">
-                            <span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
-                            Sedang Dikerjakan
-                        </span>
-                        <span class="text-sm">➔</span>
+                    <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-blue-400 to-indigo-600 shrink-0 transition-all"></span>
+                    <div class="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 text-sm relative">
+                        🛠️
+                        <span class="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse"></span>
                     </div>
-                    <div class="text-2xl font-black text-blue-600 dark:text-blue-400">{{ summary.in_progress || 0 }}</div>
-                    <div class="text-[11px] text-slate-400 mt-1">Petugas di lapangan</div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">Dikerjakan</div>
+                        <div class="flex items-baseline gap-1.5 mt-1">
+                            <span class="text-base sm:text-[17px] font-black tabular-nums leading-none text-blue-600 dark:text-blue-400">{{ summary.in_progress || 0 }}</span>
+                            <span class="text-[10px] text-slate-400 truncate">di lapangan</span>
+                        </div>
+                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-blue-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
                 <!-- Card 3: Selesai -->
                 <div 
                     @click="filterByStatusCard('completed')"
-                    class="p-4 rounded-2xl border transition-all cursor-pointer group hover:shadow-md"
+                    class="rounded-xl px-2.5 py-2 border shadow-2xs hover:shadow-sm transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2 min-w-0"
                     :class="filterStatus === 'completed' 
-                        ? 'bg-emerald-50/90 dark:bg-emerald-950/60 border-emerald-500 ring-2 ring-emerald-300 text-emerald-900 dark:text-emerald-100' 
-                        : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-emerald-400 text-slate-800 dark:text-white'"
+                        ? 'bg-emerald-50/90 dark:bg-emerald-950/60 border-emerald-500 ring-1 ring-emerald-300 text-emerald-900 dark:text-emerald-100' 
+                        : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-800 hover:border-emerald-400 text-slate-800 dark:text-white'"
                 >
-                    <div class="flex items-center justify-between text-xs font-bold text-emerald-600 dark:text-emerald-400 mb-1">
-                        <span>✅ Selesai Dikerjakan</span>
-                        <span class="text-sm">➔</span>
+                    <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-emerald-400 to-teal-600 shrink-0 transition-all"></span>
+                    <div class="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 text-sm">✅</div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">Selesai</div>
+                        <div class="flex items-baseline gap-1.5 mt-1">
+                            <span class="text-base sm:text-[17px] font-black tabular-nums leading-none text-emerald-600 dark:text-emerald-400">{{ summary.done || 0 }}</span>
+                            <span class="text-[10px] text-slate-400 truncate">redaman OK</span>
+                        </div>
                     </div>
-                    <div class="text-2xl font-black text-emerald-600 dark:text-emerald-400">{{ summary.done || 0 }}</div>
-                    <div class="text-[11px] text-slate-400 mt-1">Laporan & redaman OK</div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-emerald-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
                 <!-- Card 4: Pending / Jadwal -->
                 <div 
                     @click="filterByStatusCard('scheduled')"
-                    class="p-4 rounded-2xl border transition-all cursor-pointer group hover:shadow-md"
+                    class="rounded-xl px-2.5 py-2 border shadow-2xs hover:shadow-sm transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2 min-w-0"
                     :class="filterStatus === 'scheduled' 
-                        ? 'bg-amber-50/90 dark:bg-amber-950/60 border-amber-500 ring-2 ring-amber-300 text-amber-900 dark:text-amber-100' 
-                        : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-amber-400 text-slate-800 dark:text-white'"
+                        ? 'bg-amber-50/90 dark:bg-amber-950/60 border-amber-500 ring-1 ring-amber-300 text-amber-900 dark:text-amber-100' 
+                        : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-800 hover:border-amber-400 text-slate-800 dark:text-white'"
                 >
-                    <div class="flex items-center justify-between text-xs font-bold text-amber-600 dark:text-amber-400 mb-1">
-                        <span>⏳ Pending / Jadwal</span>
-                        <span class="text-sm">➔</span>
+                    <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 shrink-0 transition-all"></span>
+                    <div class="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 text-sm">⏳</div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">Pending / Jadwal</div>
+                        <div class="flex items-baseline gap-1.5 mt-1">
+                            <span class="text-base sm:text-[17px] font-black tabular-nums leading-none text-amber-600 dark:text-amber-400">{{ summary.pending || 0 }}</span>
+                            <span class="text-[10px] text-slate-400 truncate">menunggu</span>
+                        </div>
                     </div>
-                    <div class="text-2xl font-black text-amber-600 dark:text-amber-400">{{ summary.pending || 0 }}</div>
-                    <div class="text-[11px] text-slate-400 mt-1">Menunggu penanganan</div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-amber-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
                 <!-- Card 5: Tugas Saya -->
                 <div 
                     @click="toggleMyTasks(!filterOnlyMyTasks)"
-                    class="p-4 rounded-2xl border transition-all cursor-pointer group hover:shadow-md col-span-2 md:col-span-1"
+                    class="rounded-xl px-2.5 py-2 border shadow-2xs hover:shadow-sm transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2 min-w-0 col-span-2 sm:col-span-1"
                     :class="filterOnlyMyTasks 
-                        ? 'bg-teal-600 text-white border-teal-600 ring-2 ring-teal-300' 
-                        : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-teal-400 text-slate-800 dark:text-white'"
+                        ? 'bg-teal-600 text-white border-teal-600 ring-1 ring-teal-300' 
+                        : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-800 hover:border-teal-400 text-slate-800 dark:text-white'"
                 >
-                    <div class="flex items-center justify-between text-xs font-bold mb-1" :class="filterOnlyMyTasks ? 'text-teal-100' : 'text-teal-600 dark:text-teal-400'">
-                        <span>👤 Tugas Saya</span>
-                        <span class="text-sm">➔</span>
+                    <span class="w-1 h-7 group-hover:h-9 rounded-full shrink-0 transition-all" :class="filterOnlyMyTasks ? 'bg-white' : 'bg-gradient-to-b from-teal-400 to-cyan-600'"></span>
+                    <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-sm" :class="filterOnlyMyTasks ? 'bg-white/15 text-white' : 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400'">👤</div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider leading-none truncate" :class="filterOnlyMyTasks ? 'text-teal-100' : 'text-slate-400'">Tugas Saya</div>
+                        <div class="flex items-baseline gap-1.5 mt-1">
+                            <span class="text-base sm:text-[17px] font-black tabular-nums leading-none" :class="filterOnlyMyTasks ? 'text-white' : 'text-teal-600 dark:text-teal-400'">{{ summary.my_tasks || 0 }}</span>
+                            <span class="text-[10px] truncate" :class="filterOnlyMyTasks ? 'text-teal-100' : 'text-slate-400'">{{ filterOnlyMyTasks ? 'difilter' : 'klik filter' }}</span>
+                        </div>
                     </div>
-                    <div class="text-2xl font-black" :class="filterOnlyMyTasks ? 'text-white' : 'text-teal-600 dark:text-teal-400'">{{ summary.my_tasks || 0 }}</div>
-                    <div class="text-[11px] mt-1" :class="filterOnlyMyTasks ? 'text-teal-100' : 'text-slate-400'">
-                        {{ filterOnlyMyTasks ? 'Sedang difilter' : 'Klik untuk filter saya' }}
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-teal-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
             </div>
@@ -930,41 +948,41 @@ function getCategoryBadgeClass(category) {
             <!-- ═══════════════════════════════════════════════════════════ -->
             <!-- 3. BAR FILTER & PENCARIAN TUGAS                           -->
             <!-- ═══════════════════════════════════════════════════════════ -->
-            <div class="bg-white dark:bg-slate-900 rounded-3xl p-4 border border-slate-200/80 dark:border-slate-800 flex flex-col md:flex-row items-center justify-between gap-3">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl px-3 py-2 border border-slate-200/85 dark:border-slate-800 shadow-2xs flex flex-col md:flex-row items-center justify-between gap-2">
                 
                 <!-- Tab Mode: Semua vs Tugas Saya -->
-                <div class="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl text-xs font-bold w-full md:w-auto">
+                <div class="flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-xl text-[11px] font-bold w-full md:w-auto">
                     <button
                         type="button"
                         @click="toggleMyTasks(false)"
-                        class="flex-1 md:flex-none px-4 py-2 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5"
-                        :class="!filterOnlyMyTasks ? 'bg-white dark:bg-slate-900 text-teal-800 dark:text-teal-400 shadow-xs' : 'text-slate-500 hover:text-slate-800 dark:hover:text-white'"
+                        class="flex-1 md:flex-none px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                        :class="!filterOnlyMyTasks ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs' : 'text-slate-500 hover:text-slate-800 dark:hover:text-white'"
                     >
                         <span>👥 Semua Tugas</span>
-                        <span class="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-200 dark:bg-slate-700">
+                        <span class="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-200 dark:bg-slate-700 tabular-nums">
                             {{ summary.total || 0 }}
                         </span>
                     </button>
                     <button
                         type="button"
                         @click="toggleMyTasks(true)"
-                        class="flex-1 md:flex-none px-4 py-2 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5"
-                        :class="filterOnlyMyTasks ? 'bg-teal-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-800 dark:hover:text-white'"
+                        class="flex-1 md:flex-none px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                        :class="filterOnlyMyTasks ? 'bg-slate-900 dark:bg-teal-600 text-white shadow-2xs' : 'text-slate-500 hover:text-slate-800 dark:hover:text-white'"
                     >
                         <span>👤 Tugas Saya</span>
-                        <span class="px-1.5 py-0.5 rounded-full text-[10px]" :class="filterOnlyMyTasks ? 'bg-white/20' : 'bg-slate-200 dark:bg-slate-700'">
+                        <span class="px-1.5 py-0.5 rounded-full text-[10px] tabular-nums" :class="filterOnlyMyTasks ? 'bg-white/20' : 'bg-slate-200 dark:bg-slate-700'">
                             {{ summary.my_tasks || 0 }}
                         </span>
                     </button>
                 </div>
 
                 <!-- Dropdown Filters & Search Input -->
-                <div class="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
+                <div class="flex flex-wrap items-center gap-1.5 w-full md:w-auto justify-end">
                     <!-- Filter Status -->
                     <select
                         v-model="filterStatus"
                         @change="applyFilters"
-                        class="px-3 py-2 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+                        class="px-2.5 py-1.5 text-[11px] font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
                     >
                         <option value="all">Status: Semua</option>
                         <option value="active">⚡ Belum Selesai (Aktif)</option>
@@ -978,7 +996,7 @@ function getCategoryBadgeClass(category) {
                     <select
                         v-model="filterCategory"
                         @change="applyFilters"
-                        class="px-3 py-2 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+                        class="px-2.5 py-1.5 text-[11px] font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
                     >
                         <option value="all">Kategori: Semua</option>
                         <option value="perapihan_jalur">🧹 Perapihan Jalur & Kabel</option>
@@ -989,7 +1007,7 @@ function getCategoryBadgeClass(category) {
                     </select>
 
                     <!-- Search Input -->
-                    <div class="relative flex-1 md:w-64">
+                    <div class="relative flex-1 md:w-56">
                         <input
                             type="text"
                             v-model="searchQuery"

@@ -1,53 +1,51 @@
 <template>
     <AppLayout title="Monitor Kinerja Teknisi" subtitle="Sistem Cerdas Pemantauan Penanganan Gangguan & Instalasi Pemasangan Teknisi">
-        <!-- TOP CONTROL & FILTER BAR -->
-        <div class="bg-white rounded-2xl border border-gray-200/80 p-4 sm:p-5 shadow-sm mb-6">
-            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <!-- TOP CONTROL & FILTER BAR (COMPACT EXECUTIVE) -->
+        <div class="bg-white rounded-2xl border border-slate-200/85 px-4 py-3 shadow-2xs mb-3">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
                 <!-- Title & Live Status Indicator -->
-                <div class="flex items-center gap-3">
-                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white flex items-center justify-center shadow-md shadow-indigo-100 shrink-0">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"/>
                         </svg>
                     </div>
-                    <div>
+                    <div class="min-w-0">
                         <div class="flex items-center gap-2">
-                            <h1 class="text-lg sm:text-xl font-black text-gray-900 tracking-tight">Monitoring Produktivitas Teknisi</h1>
-                            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
+                            <h1 class="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight truncate">Monitoring Produktivitas Teknisi</h1>
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/70 shrink-0">
                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                                Live Sync
+                                Live
                             </span>
                         </div>
-                        <p class="text-xs text-gray-500 mt-0.5">
-                            Periode: <span class="font-bold text-gray-700">{{ filters.period_label }}</span> • Total <span class="font-bold text-indigo-600">{{ technicianStats.length }}</span> Personel Lapangan
+                        <p class="text-[11px] text-slate-500 truncate">
+                            Periode <span class="font-bold text-slate-700">{{ filters.period_label }}</span> · <span class="font-bold text-slate-900">{{ technicianStats.length }}</span> Personel
                         </p>
                     </div>
                 </div>
 
                 <!-- Quick Actions & Auto-refresh -->
-                <div class="flex flex-wrap items-center gap-2">
-                    <!-- Auto-refresh interval toggle -->
+                <div class="flex flex-wrap items-center gap-1.5 shrink-0">
                     <button 
                         @click="toggleAutoRefresh" 
                         :class="[
-                            'px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all border',
+                            'px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition border cursor-pointer',
                             autoRefresh 
-                                ? 'bg-indigo-50 text-indigo-700 border-indigo-200 shadow-sm' 
-                                : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
+                                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                         ]"
                         title="Auto-refresh data otomatis setiap 30 detik"
                     >
                         <svg class="w-3.5 h-3.5" :class="{ 'animate-spin': isRefreshing }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
                         </svg>
-                        <span>{{ autoRefresh ? 'Auto 30s' : 'Refresh' }}</span>
+                        <span>{{ autoRefresh ? '30s' : 'Refresh' }}</span>
                     </button>
 
-                    <!-- Export CSV Button -->
                     <button 
                         v-if="can('monitoring_teknisi_btn_export')"
                         @click="exportToCsv" 
-                        class="px-3.5 py-2 rounded-xl text-xs font-bold bg-gray-900 hover:bg-gray-800 text-white flex items-center gap-1.5 transition-all shadow-sm"
+                        class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white flex items-center gap-1.5 transition cursor-pointer"
                         title="Unduh Rekap Kinerja Format CSV/Excel"
                     >
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -58,237 +56,190 @@
                 </div>
             </div>
 
-            <!-- Filter Controls Grid -->
-            <div class="mt-4 pt-4 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <!-- 1. Quick Period Select -->
-                <div>
-                    <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Rentang Waktu</label>
-                    <select 
-                        v-model="selectedPeriod" 
-                        @change="handlePeriodChange"
-                        class="w-full text-xs font-medium rounded-xl border-gray-200 focus:border-indigo-500 focus:ring-indigo-500 bg-gray-50/50 py-2"
-                    >
-                        <option value="today">Hari Ini</option>
-                        <option value="yesterday">Kemarin</option>
-                        <option value="this_week">Minggu Ini</option>
-                        <option value="this_month">Bulan Ini</option>
-                        <option value="last_month">Bulan Lalu</option>
-                        <option value="custom">Kustom Tanggal...</option>
-                    </select>
-                </div>
+            <!-- Compact Inline Filter Controls -->
+            <div class="mt-2.5 pt-2.5 border-t border-slate-100 grid grid-cols-2 lg:grid-cols-4 gap-2">
+                <select 
+                    v-model="selectedPeriod" 
+                    @change="handlePeriodChange"
+                    class="w-full text-xs font-semibold rounded-xl border-slate-200 focus:border-slate-400 focus:ring-slate-900/10 bg-slate-50 focus:bg-white py-1.5"
+                >
+                    <option value="today">Hari Ini</option>
+                    <option value="yesterday">Kemarin</option>
+                    <option value="this_week">Minggu Ini</option>
+                    <option value="this_month">Bulan Ini</option>
+                    <option value="last_month">Bulan Lalu</option>
+                    <option value="custom">Kustom Tanggal...</option>
+                </select>
 
-                <!-- 2. Area Filter -->
-                <div>
-                    <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Wilayah / Area</label>
-                    <select 
-                        v-model="selectedArea" 
-                        @change="applyFilters"
-                        class="w-full text-xs font-medium rounded-xl border-gray-200 focus:border-indigo-500 focus:ring-indigo-500 bg-gray-50/50 py-2"
-                    >
-                        <option value="">Semua Wilayah</option>
-                        <option v-for="area in areas" :key="area.id" :value="area.id">
-                            {{ area.name }}
-                        </option>
-                    </select>
-                </div>
+                <select 
+                    v-model="selectedArea" 
+                    @change="applyFilters"
+                    class="w-full text-xs font-semibold rounded-xl border-slate-200 focus:border-slate-400 focus:ring-slate-900/10 bg-slate-50 focus:bg-white py-1.5"
+                >
+                    <option value="">Semua Wilayah</option>
+                    <option v-for="area in areas" :key="area.id" :value="area.id">{{ area.name }}</option>
+                </select>
 
-                <!-- 3. Technician Specific Scope Filter -->
-                <div>
-                    <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Spesifik Teknisi</label>
-                    <select 
-                        v-model="selectedTechnician" 
-                        @change="applyFilters"
-                        class="w-full text-xs font-medium rounded-xl border-gray-200 focus:border-indigo-500 focus:ring-indigo-500 bg-gray-50/50 py-2"
-                    >
-                        <option value="">Semua Teknisi</option>
-                        <option v-for="tech in technicians" :key="tech.id" :value="tech.id">
-                            {{ tech.name }}
-                        </option>
-                    </select>
-                </div>
+                <select 
+                    v-model="selectedTechnician" 
+                    @change="applyFilters"
+                    class="w-full text-xs font-semibold rounded-xl border-slate-200 focus:border-slate-400 focus:ring-slate-900/10 bg-slate-50 focus:bg-white py-1.5"
+                >
+                    <option value="">Semua Teknisi</option>
+                    <option v-for="tech in technicians" :key="tech.id" :value="tech.id">{{ tech.name }}</option>
+                </select>
 
-                <!-- 4. Search Filter by Name -->
-                <div>
-                    <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Cari Cepat</label>
-                    <div class="relative">
-                        <input 
-                            v-model="searchQuery" 
-                            type="text" 
-                            placeholder="Cari nama teknisi..." 
-                            class="w-full text-xs font-medium rounded-xl border-gray-200 focus:border-indigo-500 focus:ring-indigo-500 bg-gray-50/50 py-2 pl-8"
-                        />
-                        <svg class="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                        </svg>
-                    </div>
+                <div class="relative">
+                    <input 
+                        v-model="searchQuery" 
+                        type="text" 
+                        placeholder="Cari nama teknisi..." 
+                        class="w-full text-xs font-medium rounded-xl border-slate-200 focus:border-slate-400 focus:ring-slate-900/10 bg-slate-50 focus:bg-white py-1.5 pl-8"
+                    />
+                    <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                    </svg>
                 </div>
             </div>
 
-            <!-- Custom Date Range Picker (shown when custom selected) -->
-            <div v-if="selectedPeriod === 'custom'" class="mt-3 pt-3 border-t border-gray-100 flex flex-wrap items-center gap-3 animate-fade-in">
-                <span class="text-xs font-bold text-gray-600">Dari:</span>
-                <input type="date" v-model="customStartDate" class="text-xs rounded-xl border-gray-200 py-1.5 px-3 focus:ring-indigo-500" />
-                <span class="text-xs font-bold text-gray-600">Sampai:</span>
-                <input type="date" v-model="customEndDate" class="text-xs rounded-xl border-gray-200 py-1.5 px-3 focus:ring-indigo-500" />
-                <button 
-                    @click="applyFilters" 
-                    class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all"
-                >
-                    Terapkan Rentang
+            <!-- Custom Date Range Picker -->
+            <div v-if="selectedPeriod === 'custom'" class="mt-2.5 pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-2">
+                <span class="text-xs font-bold text-slate-500">Dari:</span>
+                <input type="date" v-model="customStartDate" class="text-xs rounded-xl border-slate-200 py-1 px-2.5" />
+                <span class="text-xs font-bold text-slate-500">Sampai:</span>
+                <input type="date" v-model="customEndDate" class="text-xs rounded-xl border-slate-200 py-1 px-2.5" />
+                <button @click="applyFilters" class="px-3 py-1 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold cursor-pointer">
+                    Terapkan
                 </button>
             </div>
         </div>
 
-        <!-- 6 EXECUTIVE KPI STAT CARDS -->
-        <div v-if="can('monitoring_teknisi_card_stats')" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5 mb-6">
-            <!-- 1. Total Gangguan Ditangani -->
+        <!-- 6 COMPACT HORIZONTAL SPLIT-RAIL TELEMETRY KPI TILES -->
+        <div v-if="can('monitoring_teknisi_card_stats')" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2 mb-3">
+            <!-- 1. Total Gangguan -->
             <div 
                 @click="switchTab('gangguan')"
-                :class="[
-                    'bg-white rounded-2xl p-4 border shadow-sm relative overflow-hidden group hover:shadow-md transition-all cursor-pointer',
-                    activeTab === 'gangguan' ? 'border-rose-400 ring-2 ring-rose-200/70 shadow-rose-50' : 'border-gray-200/80 hover:border-rose-200'
-                ]"
+                :class="activeTab === 'gangguan' ? 'border-rose-400 ring-1 ring-rose-500/30 bg-rose-50/20' : 'border-slate-200/90 bg-white hover:border-rose-300'"
+                class="rounded-xl px-2.5 py-2 border shadow-2xs hover:shadow-sm relative overflow-hidden group transition-all cursor-pointer flex items-center gap-2 min-w-0"
                 title="Klik untuk membuka tab Penanganan Gangguan"
             >
-                <div class="flex items-center justify-between mb-2">
-                    <span class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Total Gangguan</span>
-                    <div class="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-100 group-hover:scale-105 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-rose-400 to-red-600 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider truncate">Gangguan</span>
+                        <span class="text-[10px] font-bold text-emerald-600 tabular-nums shrink-0">{{ globalTrouble.completion_rate }}%</span>
+                    </div>
+                    <div class="flex items-baseline gap-1 mt-1">
+                        <span class="text-base font-black text-rose-600 tabular-nums leading-none">{{ globalTrouble.total }}</span>
+                        <span class="text-[10px] font-medium text-slate-400 truncate">Kasus</span>
                     </div>
                 </div>
-                <div class="flex items-baseline gap-1.5">
-                    <span class="text-2xl font-black text-rose-600">{{ globalTrouble.total }}</span>
-                    <span class="text-xs font-semibold text-gray-400">Kasus</span>
-                </div>
-                <div class="mt-2 text-[11px] font-medium text-gray-500 flex items-center justify-between pt-2 border-t border-gray-50">
-                    <span>Selesai:</span>
-                    <span class="font-bold text-emerald-600">{{ globalTrouble.completion_rate }}%</span>
-                </div>
+                <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-rose-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
             </div>
 
-            <!-- 2. Gangguan Terselesaikan -->
+            <!-- 2. Gangguan Selesai -->
             <div 
                 @click="switchTab('gangguan')"
-                :class="[
-                    'bg-white rounded-2xl p-4 border shadow-sm relative overflow-hidden group hover:shadow-md transition-all cursor-pointer',
-                    activeTab === 'gangguan' ? 'border-emerald-400 ring-2 ring-emerald-200/70 shadow-emerald-50' : 'border-gray-200/80 hover:border-emerald-200'
-                ]"
+                :class="activeTab === 'gangguan' ? 'border-emerald-400 ring-1 ring-emerald-500/30 bg-emerald-50/20' : 'border-slate-200/90 bg-white hover:border-emerald-300'"
+                class="rounded-xl px-2.5 py-2 border shadow-2xs hover:shadow-sm relative overflow-hidden group transition-all cursor-pointer flex items-center gap-2 min-w-0"
                 title="Klik untuk membuka tab Penanganan Gangguan"
             >
-                <div class="flex items-center justify-between mb-2">
-                    <span class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Gangguan Selesai</span>
-                    <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100 group-hover:scale-105 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-emerald-400 to-teal-600 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider truncate">Selesai</span>
+                        <span class="text-[10px] font-bold text-slate-600 tabular-nums shrink-0">{{ globalTrouble.avg_resolution_hours }}j</span>
+                    </div>
+                    <div class="flex items-baseline gap-1 mt-1">
+                        <span class="text-base font-black text-emerald-600 tabular-nums leading-none">{{ globalTrouble.completed }}</span>
+                        <span class="text-[10px] font-medium text-slate-400 truncate">SLA avg</span>
                     </div>
                 </div>
-                <div class="flex items-baseline gap-1.5">
-                    <span class="text-2xl font-black text-emerald-600">{{ globalTrouble.completed }}</span>
-                    <span class="text-xs font-semibold text-gray-400">Tiket</span>
-                </div>
-                <div class="mt-2 text-[11px] font-medium text-gray-500 flex items-center justify-between pt-2 border-t border-gray-50">
-                    <span>Rata2 SLA:</span>
-                    <span class="font-bold text-gray-800">{{ globalTrouble.avg_resolution_hours }} Jam</span>
-                </div>
+                <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-emerald-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
             </div>
 
-            <!-- 3. Gangguan Dalam Proses / Pending -->
+            <!-- 3. Pending Gangguan -->
             <div 
                 @click="switchTab('gangguan')"
-                :class="[
-                    'bg-white rounded-2xl p-4 border shadow-sm relative overflow-hidden group hover:shadow-md transition-all cursor-pointer',
-                    activeTab === 'gangguan' ? 'border-amber-400 ring-2 ring-amber-200/70 shadow-amber-50' : 'border-gray-200/80 hover:border-amber-200'
-                ]"
+                :class="activeTab === 'gangguan' ? 'border-amber-400 ring-1 ring-amber-500/30 bg-amber-50/20' : 'border-slate-200/90 bg-white hover:border-amber-300'"
+                class="rounded-xl px-2.5 py-2 border shadow-2xs hover:shadow-sm relative overflow-hidden group transition-all cursor-pointer flex items-center gap-2 min-w-0"
                 title="Klik untuk membuka tab Penanganan Gangguan"
             >
-                <div class="flex items-center justify-between mb-2">
-                    <span class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Pending Gangguan</span>
-                    <div class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100 group-hover:scale-105 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider truncate">Pending</span>
+                        <span class="text-[10px] font-semibold text-slate-500 tabular-nums shrink-0">{{ globalTrouble.in_progress }}p·{{ globalTrouble.pending }}a</span>
+                    </div>
+                    <div class="flex items-baseline gap-1 mt-1">
+                        <span class="text-base font-black text-amber-600 tabular-nums leading-none">{{ globalTrouble.pending + globalTrouble.in_progress }}</span>
+                        <span class="text-[10px] font-medium text-slate-400 truncate">Tiket</span>
                     </div>
                 </div>
-                <div class="flex items-baseline gap-1.5">
-                    <span class="text-2xl font-black text-amber-600">{{ globalTrouble.pending + globalTrouble.in_progress }}</span>
-                    <span class="text-xs font-semibold text-gray-400">Tiket</span>
-                </div>
-                <div class="mt-2 text-[11px] font-medium text-gray-500 flex items-center justify-between pt-2 border-t border-gray-50">
-                    <span>Proses: {{ globalTrouble.in_progress }}</span>
-                    <span>Antri: {{ globalTrouble.pending }}</span>
-                </div>
+                <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-amber-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
             </div>
 
-            <!-- 4. Total Instalasi PSB -->
+            <!-- 4. Total Pasang (PSB) -->
             <div 
                 @click="switchTab('instalasi')"
-                :class="[
-                    'bg-white rounded-2xl p-4 border shadow-sm relative overflow-hidden group hover:shadow-md transition-all cursor-pointer',
-                    activeTab === 'instalasi' ? 'border-blue-400 ring-2 ring-blue-200/70 shadow-blue-50' : 'border-gray-200/80 hover:border-blue-200'
-                ]"
+                :class="activeTab === 'instalasi' ? 'border-sky-400 ring-1 ring-sky-500/30 bg-sky-50/20' : 'border-slate-200/90 bg-white hover:border-sky-300'"
+                class="rounded-xl px-2.5 py-2 border shadow-2xs hover:shadow-sm relative overflow-hidden group transition-all cursor-pointer flex items-center gap-2 min-w-0"
                 title="Klik untuk membuka tab Instalasi Pemasangan"
             >
-                <div class="flex items-center justify-between mb-2">
-                    <span class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Total Pasang (PSB)</span>
-                    <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 group-hover:scale-105 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-sky-400 to-blue-600 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider truncate">Pasang PSB</span>
+                        <span class="text-[10px] font-bold text-sky-600 tabular-nums shrink-0">{{ globalInstall.completion_rate }}%</span>
+                    </div>
+                    <div class="flex items-baseline gap-1 mt-1">
+                        <span class="text-base font-black text-sky-600 tabular-nums leading-none">{{ globalInstall.total }}</span>
+                        <span class="text-[10px] font-medium text-slate-400 truncate">Jadwal</span>
                     </div>
                 </div>
-                <div class="flex items-baseline gap-1.5">
-                    <span class="text-2xl font-black text-blue-600">{{ globalInstall.total }}</span>
-                    <span class="text-xs font-semibold text-gray-400">Jadwal</span>
-                </div>
-                <div class="mt-2 text-[11px] font-medium text-gray-500 flex items-center justify-between pt-2 border-t border-gray-50">
-                    <span>Selesai:</span>
-                    <span class="font-bold text-blue-600">{{ globalInstall.completion_rate }}%</span>
-                </div>
+                <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-sky-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
             </div>
 
-            <!-- 5. Instalasi Selesai -->
+            <!-- 5. Pasang Selesai -->
             <div 
                 @click="switchTab('instalasi')"
-                :class="[
-                    'bg-white rounded-2xl p-4 border shadow-sm relative overflow-hidden group hover:shadow-md transition-all cursor-pointer',
-                    activeTab === 'instalasi' ? 'border-teal-400 ring-2 ring-teal-200/70 shadow-teal-50' : 'border-gray-200/80 hover:border-teal-200'
-                ]"
+                :class="activeTab === 'instalasi' ? 'border-teal-400 ring-1 ring-teal-500/30 bg-teal-50/20' : 'border-slate-200/90 bg-white hover:border-teal-300'"
+                class="rounded-xl px-2.5 py-2 border shadow-2xs hover:shadow-sm relative overflow-hidden group transition-all cursor-pointer flex items-center gap-2 min-w-0"
                 title="Klik untuk membuka tab Instalasi Pemasangan"
             >
-                <div class="flex items-center justify-between mb-2">
-                    <span class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Pasang Selesai</span>
-                    <div class="w-8 h-8 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center border border-teal-100 group-hover:scale-105 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-teal-400 to-cyan-600 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider truncate">Terpasang</span>
+                        <span class="text-[10px] font-bold text-teal-600 tabular-nums shrink-0">Srv {{ globalInstall.surveys_feasible }}</span>
+                    </div>
+                    <div class="flex items-baseline gap-1 mt-1">
+                        <span class="text-base font-black text-teal-600 tabular-nums leading-none">{{ globalInstall.completed }}</span>
+                        <span class="text-[10px] font-medium text-slate-400 truncate">Pelanggan</span>
                     </div>
                 </div>
-                <div class="flex items-baseline gap-1.5">
-                    <span class="text-2xl font-black text-teal-600">{{ globalInstall.completed }}</span>
-                    <span class="text-xs font-semibold text-gray-400">Pelanggan</span>
-                </div>
-                <div class="mt-2 text-[11px] font-medium text-gray-500 flex items-center justify-between pt-2 border-t border-gray-50">
-                    <span>Survey Layak:</span>
-                    <span class="font-bold text-teal-700">{{ globalInstall.surveys_feasible }}</span>
-                </div>
+                <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-teal-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
             </div>
 
-            <!-- 6. Instalasi Pending / Terjadwal -->
+            <!-- 6. Pasang Pending -->
             <div 
                 @click="switchTab('instalasi')"
-                :class="[
-                    'bg-white rounded-2xl p-4 border shadow-sm relative overflow-hidden group hover:shadow-md transition-all cursor-pointer',
-                    activeTab === 'instalasi' ? 'border-violet-400 ring-2 ring-violet-200/70 shadow-violet-50' : 'border-gray-200/80 hover:border-violet-200'
-                ]"
+                :class="activeTab === 'instalasi' ? 'border-violet-400 ring-1 ring-violet-500/30 bg-violet-50/20' : 'border-slate-200/90 bg-white hover:border-violet-300'"
+                class="rounded-xl px-2.5 py-2 border shadow-2xs hover:shadow-sm relative overflow-hidden group transition-all cursor-pointer flex items-center gap-2 min-w-0"
                 title="Klik untuk membuka tab Instalasi Pemasangan"
             >
-                <div class="flex items-center justify-between mb-2">
-                    <span class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Pasang Pending</span>
-                    <div class="w-8 h-8 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center border border-violet-100 group-hover:scale-105 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-violet-500 to-purple-600 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider truncate">Antrian PSB</span>
+                        <span class="text-[10px] font-bold text-violet-600 tabular-nums shrink-0">{{ globalInstall.rollout_completed }}/{{ globalInstall.rollout_total }}</span>
+                    </div>
+                    <div class="flex items-baseline gap-1 mt-1">
+                        <span class="text-base font-black text-violet-600 tabular-nums leading-none">{{ globalInstall.pending + globalInstall.in_progress }}</span>
+                        <span class="text-[10px] font-medium text-slate-400 truncate">Antrian</span>
                     </div>
                 </div>
-                <div class="flex items-baseline gap-1.5">
-                    <span class="text-2xl font-black text-violet-600">{{ globalInstall.pending + globalInstall.in_progress }}</span>
-                    <span class="text-xs font-semibold text-gray-400">Antrian</span>
-                </div>
-                <div class="mt-2 text-[11px] font-medium text-gray-500 flex items-center justify-between pt-2 border-t border-gray-50">
-                    <span>Rollout ODC/ODP:</span>
-                    <span class="font-bold text-violet-700">{{ globalInstall.rollout_completed }}/{{ globalInstall.rollout_total }}</span>
-                </div>
+                <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-violet-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
             </div>
         </div>
 

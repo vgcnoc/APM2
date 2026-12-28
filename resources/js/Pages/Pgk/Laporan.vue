@@ -1,125 +1,124 @@
 <template>
     <AppLayout title="Laporan Penanganan PGK" subtitle="Pelaporan Hasil Pengerjaan Lapangan & Material Terpakai oleh Teknisi">
-        <div class="space-y-6">
+        <div class="space-y-3.5">
 
-
-            <!-- ════════════ STATS SUMMARY CARDS ════════════ -->
-            <div v-if="can('pgk_card_stats')" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+            <!-- ════════════ STATS SUMMARY CARDS (HORIZONTAL SPLIT-RAIL TELEMETRY) ════════════ -->
+            <div v-if="can('pgk_card_stats')" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
                 <!-- Card 1: Total Laporan -->
                 <div 
                     @click="filterByCard('all')"
-                    class="bg-white p-4 rounded-2xl border transition-all duration-200 cursor-pointer shadow-2xs hover:shadow-md hover:-translate-y-0.5 group"
-                    :class="(!filterStatus && !filterReplacement) ? 'border-slate-800 ring-2 ring-slate-400/30 bg-slate-50/50' : 'border-gray-200/80 hover:border-slate-300'"
+                    class="bg-white dark:bg-slate-900 px-2.5 py-2 rounded-xl border transition-all cursor-pointer shadow-2xs hover:shadow-sm relative overflow-hidden group flex items-center gap-2 min-w-0"
+                    :class="(!filterStatus && !filterReplacement) ? 'border-slate-800 dark:border-slate-500 ring-1 ring-slate-300/60' : 'border-slate-200/85 dark:border-slate-800 hover:border-slate-400'"
                 >
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Total Laporan</span>
-                        <div class="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center text-sm font-black group-hover:scale-110 transition-transform">
-                            📋
+                    <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-slate-500 to-slate-800 shrink-0 transition-all"></span>
+                    <div class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0 text-sm">📋</div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider leading-none truncate">Total Laporan</div>
+                        <div class="flex items-baseline gap-1.5 mt-1">
+                            <span class="text-base sm:text-[17px] font-black text-slate-900 dark:text-white tabular-nums leading-none">{{ counts.total || 0 }}</span>
+                            <span class="text-[10px] text-slate-400 truncate">pengaduan</span>
                         </div>
                     </div>
-                    <div class="mt-2 text-2xl font-black text-gray-900 tracking-tight">{{ counts.total || 0 }}</div>
-                    <div class="mt-1 text-[11px] text-gray-500 font-medium flex items-center gap-1">
-                        <span>Semua Pengaduan Komplain</span>
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-slate-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
                 <!-- Card 2: Siap Ditangani -->
                 <div 
                     @click="filterByCard('scheduled')"
-                    class="bg-white p-4 rounded-2xl border transition-all duration-200 cursor-pointer shadow-2xs hover:shadow-md hover:-translate-y-0.5 group"
-                    :class="filterStatus === 'scheduled' ? 'border-indigo-600 ring-2 ring-indigo-500/30 bg-indigo-50/30' : 'border-gray-200/80 hover:border-indigo-300'"
+                    class="bg-white dark:bg-slate-900 px-2.5 py-2 rounded-xl border transition-all cursor-pointer shadow-2xs hover:shadow-sm relative overflow-hidden group flex items-center gap-2 min-w-0"
+                    :class="filterStatus === 'scheduled' ? 'border-indigo-500 ring-1 ring-indigo-200' : 'border-slate-200/85 dark:border-slate-800 hover:border-indigo-300'"
                 >
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold text-indigo-700 uppercase tracking-wider">Siap Ditangani</span>
-                        <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center text-sm font-black group-hover:scale-110 transition-transform">
-                            ⏳
+                    <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-indigo-400 to-violet-600 shrink-0 transition-all"></span>
+                    <div class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0 text-sm relative">
+                        ⏳
+                        <span class="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider leading-none truncate">Siap Ditangani</div>
+                        <div class="flex items-baseline gap-1.5 mt-1">
+                            <span class="text-base sm:text-[17px] font-black text-indigo-600 dark:text-indigo-400 tabular-nums leading-none">{{ counts.scheduled || 0 }}</span>
+                            <span class="text-[10px] text-slate-400 truncate">tunggu teknisi</span>
                         </div>
                     </div>
-                    <div class="mt-2 text-2xl font-black text-indigo-900 tracking-tight">{{ counts.scheduled || 0 }}</div>
-                    <div class="mt-1 text-[11px] text-indigo-600 font-medium flex items-center gap-1">
-                        <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span>
-                        <span>Menunggu Teknisi</span>
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-indigo-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
                 <!-- Card 3: Sedang Dikerjakan -->
                 <div 
                     @click="filterByCard('in_progress')"
-                    class="bg-white p-4 rounded-2xl border transition-all duration-200 cursor-pointer shadow-2xs hover:shadow-md hover:-translate-y-0.5 group"
-                    :class="filterStatus === 'in_progress' ? 'border-sky-600 ring-2 ring-sky-500/30 bg-sky-50/30' : 'border-gray-200/80 hover:border-sky-300'"
+                    class="bg-white dark:bg-slate-900 px-2.5 py-2 rounded-xl border transition-all cursor-pointer shadow-2xs hover:shadow-sm relative overflow-hidden group flex items-center gap-2 min-w-0"
+                    :class="filterStatus === 'in_progress' ? 'border-sky-500 ring-1 ring-sky-200' : 'border-slate-200/85 dark:border-slate-800 hover:border-sky-300'"
                 >
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold text-sky-700 uppercase tracking-wider">Sedang Proses</span>
-                        <div class="w-8 h-8 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center text-sm font-black group-hover:scale-110 transition-transform">
-                            ⚙️
+                    <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-sky-400 to-blue-600 shrink-0 transition-all"></span>
+                    <div class="w-8 h-8 rounded-lg bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 text-sm">⚙️</div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider leading-none truncate">Sedang Proses</div>
+                        <div class="flex items-baseline gap-1.5 mt-1">
+                            <span class="text-base sm:text-[17px] font-black text-sky-600 dark:text-sky-400 tabular-nums leading-none">{{ counts.in_progress || 0 }}</span>
+                            <span class="text-[10px] text-slate-400 truncate">ditangani</span>
                         </div>
                     </div>
-                    <div class="mt-2 text-2xl font-black text-sky-900 tracking-tight">{{ counts.in_progress || 0 }}</div>
-                    <div class="mt-1 text-[11px] text-sky-600 font-medium flex items-center gap-1">
-                        <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
-                        <span>Sedang Ditangani</span>
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-sky-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
                 <!-- Card 4: Selesai Dikerjakan -->
                 <div 
                     @click="filterByCard('completed')"
-                    class="bg-white p-4 rounded-2xl border transition-all duration-200 cursor-pointer shadow-2xs hover:shadow-md hover:-translate-y-0.5 group"
-                    :class="filterStatus === 'completed' ? 'border-emerald-600 ring-2 ring-emerald-500/30 bg-emerald-50/30' : 'border-gray-200/80 hover:border-emerald-300'"
+                    class="bg-white dark:bg-slate-900 px-2.5 py-2 rounded-xl border transition-all cursor-pointer shadow-2xs hover:shadow-sm relative overflow-hidden group flex items-center gap-2 min-w-0"
+                    :class="filterStatus === 'completed' ? 'border-emerald-500 ring-1 ring-emerald-200' : 'border-slate-200/85 dark:border-slate-800 hover:border-emerald-300'"
                 >
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold text-emerald-700 uppercase tracking-wider">Selesai Dikerjakan</span>
-                        <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-sm font-black group-hover:scale-110 transition-transform">
-                            ✅
+                    <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-emerald-400 to-teal-600 shrink-0 transition-all"></span>
+                    <div class="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 text-sm">✅</div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider leading-none truncate">Selesai</div>
+                        <div class="flex items-baseline gap-1.5 mt-1">
+                            <span class="text-base sm:text-[17px] font-black text-emerald-600 dark:text-emerald-400 tabular-nums leading-none">{{ counts.completed || 0 }}</span>
+                            <span class="text-[10px] text-slate-400 truncate">laporan OK</span>
                         </div>
                     </div>
-                    <div class="mt-2 text-2xl font-black text-emerald-900 tracking-tight">{{ counts.completed || 0 }}</div>
-                    <div class="mt-1 text-[11px] text-emerald-600 font-medium flex items-center gap-1">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                        <span>Laporan Lengkap</span>
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-emerald-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
                 <!-- Card 5: Ada Pergantian Material / ONT -->
                 <div 
                     @click="filterByCard('replacement')"
-                    class="bg-white p-4 rounded-2xl border transition-all duration-200 cursor-pointer shadow-2xs hover:shadow-md hover:-translate-y-0.5 group col-span-2 sm:col-span-1"
-                    :class="filterReplacement === 'yes' ? 'border-amber-600 ring-2 ring-amber-500/30 bg-amber-50/30' : 'border-gray-200/80 hover:border-amber-300'"
+                    class="bg-white dark:bg-slate-900 px-2.5 py-2 rounded-xl border transition-all cursor-pointer shadow-2xs hover:shadow-sm relative overflow-hidden group flex items-center gap-2 min-w-0 col-span-2 sm:col-span-1"
+                    :class="filterReplacement === 'yes' ? 'border-amber-500 ring-1 ring-amber-200' : 'border-slate-200/85 dark:border-slate-800 hover:border-amber-300'"
                 >
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold text-amber-700 uppercase tracking-wider">Ganti Material / ONT</span>
-                        <div class="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center text-sm font-black group-hover:scale-110 transition-transform">
-                            🔄
+                    <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 shrink-0 transition-all"></span>
+                    <div class="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 text-sm">🔄</div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider leading-none truncate">Ganti Material/ONT</div>
+                        <div class="flex items-baseline gap-1.5 mt-1">
+                            <span class="text-base sm:text-[17px] font-black text-amber-600 dark:text-amber-400 tabular-nums leading-none">{{ counts.with_replacement || 0 }}</span>
+                            <span class="text-[10px] text-slate-400 truncate">ganti unit</span>
                         </div>
                     </div>
-                    <div class="mt-2 text-2xl font-black text-amber-900 tracking-tight">{{ counts.with_replacement || 0 }}</div>
-                    <div class="mt-1 text-[11px] text-amber-600 font-medium flex items-center gap-1">
-                        <span>Bongkaran / Ganti Unit</span>
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-amber-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
             </div>
 
             <!-- ════════════ SMART FILTER BAR ════════════ -->
-            <div v-if="can('pgk_filter')" class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 space-y-3">
-                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            <div v-if="can('pgk_filter')" class="bg-white dark:bg-slate-900 px-3.5 py-2.5 rounded-2xl shadow-2xs border border-slate-200/85 dark:border-slate-800 space-y-2">
+                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2">
                     <!-- Search input -->
                     <div class="relative lg:col-span-2">
                         <input 
                             type="text" 
                             v-model="search" 
                             placeholder="Cari No. PGK, pelanggan, ODP, tindakan..." 
-                            class="w-full pl-9 pr-8 py-2 rounded-xl border border-gray-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 text-xs transition-all"
+                            class="w-full pl-8 pr-7 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 focus:bg-white focus:border-slate-400 text-xs transition-all"
                             @keyup.enter="applyFilters()"
                         >
-                        <svg class="w-4 h-4 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                         </svg>
-                        <button v-if="search" @click="search = ''; applyFilters({ search: '' })" class="absolute right-2.5 top-2.5 text-gray-400 hover:text-gray-600 text-xs font-bold cursor-pointer">✕</button>
+                        <button v-if="search" @click="search = ''; applyFilters({ search: '' })" class="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 text-xs font-bold cursor-pointer">✕</button>
                     </div>
 
                     <!-- Filter Status -->
                     <div>
-                        <select v-model="filterStatus" @change="applyFilters()" class="w-full px-3 py-2 rounded-xl border border-gray-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 text-xs bg-gray-50/50 cursor-pointer">
+                        <select v-model="filterStatus" @change="applyFilters()" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs bg-slate-50/70 dark:bg-slate-800 font-semibold cursor-pointer">
                             <option value="">Semua Status</option>
                             <option value="scheduled">⏳ Siap Ditangani</option>
                             <option value="in_progress">⚙️ Sedang Dikerjakan</option>
@@ -129,7 +128,7 @@
 
                     <!-- Filter Prioritas -->
                     <div>
-                        <select v-model="filterPriority" @change="applyFilters()" class="w-full px-3 py-2 rounded-xl border border-gray-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 text-xs bg-gray-50/50 cursor-pointer">
+                        <select v-model="filterPriority" @change="applyFilters()" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs bg-slate-50/70 dark:bg-slate-800 font-semibold cursor-pointer">
                             <option value="">Semua Prioritas</option>
                             <option value="low">Low</option>
                             <option value="medium">Medium</option>
@@ -140,7 +139,7 @@
 
                     <!-- Filter Area -->
                     <div>
-                        <select v-model="filterArea" @change="applyFilters()" class="w-full px-3 py-2 rounded-xl border border-gray-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 text-xs bg-gray-50/50 cursor-pointer">
+                        <select v-model="filterArea" @change="applyFilters()" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs bg-slate-50/70 dark:bg-slate-800 font-semibold cursor-pointer">
                             <option value="">Semua Area</option>
                             <option v-for="a in areas" :key="a.id" :value="a.id">{{ a.name }}</option>
                         </select>
@@ -148,7 +147,7 @@
 
                     <!-- Filter Periode -->
                     <div>
-                        <select v-model="filterPeriod" @change="applyFilters()" class="w-full px-3 py-2 rounded-xl border border-gray-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 text-xs bg-gray-50/50 cursor-pointer">
+                        <select v-model="filterPeriod" @change="applyFilters()" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs bg-slate-50/70 dark:bg-slate-800 font-semibold cursor-pointer">
                             <option value="">Semua Waktu</option>
                             <option value="today">Hari Ini</option>
                             <option value="this_week">Minggu Ini</option>
@@ -159,31 +158,31 @@
                 </div>
 
                 <!-- Secondary Filter Row: Custom Dates + Pergantian + Action Buttons -->
-                <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-gray-100">
-                    <div class="flex flex-wrap items-center gap-2">
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div class="flex flex-wrap items-center gap-1.5">
                         <!-- Custom Date Range -->
-                        <div v-if="filterPeriod === 'custom'" class="flex items-center gap-1.5 bg-gray-50 p-1.5 rounded-xl border border-gray-200">
-                            <input type="date" v-model="filterStartDate" class="text-xs px-2 py-1 border border-gray-300 rounded-lg" />
-                            <span class="text-xs text-gray-500">s/d</span>
-                            <input type="date" v-model="filterEndDate" class="text-xs px-2 py-1 border border-gray-300 rounded-lg" />
-                            <button @click="applyFilters()" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold cursor-pointer">Cari</button>
+                        <div v-if="filterPeriod === 'custom'" class="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+                            <input type="date" v-model="filterStartDate" class="text-[11px] px-2 py-0.5 border border-slate-300 rounded-lg" />
+                            <span class="text-[11px] text-slate-500">s/d</span>
+                            <input type="date" v-model="filterEndDate" class="text-[11px] px-2 py-0.5 border border-slate-300 rounded-lg" />
+                            <button @click="applyFilters()" class="px-2.5 py-0.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-[11px] font-bold cursor-pointer">Cari</button>
                         </div>
 
                         <!-- Filter Pergantian Material -->
-                        <select v-model="filterReplacement" @change="applyFilters()" class="px-3 py-1.5 rounded-xl border border-gray-200 focus:border-emerald-500 text-xs bg-gray-50/50 cursor-pointer">
+                        <select v-model="filterReplacement" @change="applyFilters()" class="px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 text-[11px] bg-slate-50/70 dark:bg-slate-800 font-semibold cursor-pointer">
                             <option value="">Semua Pergantian Material</option>
                             <option value="yes">🔄 Ada Pergantian (ONT/Material)</option>
                             <option value="no">➖ Tanpa Pergantian</option>
                         </select>
 
                         <!-- Tombol Terapkan Search -->
-                        <button @click="applyFilters()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer flex items-center gap-1">
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
+                        <button @click="applyFilters()" class="px-3 py-1 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-[11px] font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1">
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
                             <span>Filter</span>
                         </button>
 
                         <!-- Reset Filter -->
-                        <button @click="resetFilters" class="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1">
+                        <button @click="resetFilters" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1">
                             <span>↺ Reset</span>
                         </button>
                     </div>
@@ -192,7 +191,7 @@
                     <div v-if="can('pgk_btn_delete_all')" class="flex items-center gap-2">
                         <button 
                             @click="bulkDeleteAllFiltered"
-                            class="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+                            class="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1"
                             title="Hapus SEMUA data sesuai filter yang sedang aktif"
                         >
                             <svg class="w-3.5 h-3.5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
@@ -203,22 +202,22 @@
             </div>
 
             <!-- Flash Alert -->
-            <div v-if="$page.props.flash?.success" class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center gap-3">
-                <svg class="w-5 h-5 shrink-0 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                <span class="text-sm font-semibold">{{ $page.props.flash.success }}</span>
+            <div v-if="$page.props.flash?.success" class="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center gap-2.5">
+                <svg class="w-4 h-4 shrink-0 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span class="text-xs font-semibold">{{ $page.props.flash.success }}</span>
             </div>
-            <div v-if="$page.props.flash?.error" class="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 flex items-center gap-3">
-                <svg class="w-5 h-5 shrink-0 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                <span class="text-sm font-semibold">{{ $page.props.flash.error }}</span>
+            <div v-if="$page.props.flash?.error" class="px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 flex items-center gap-2.5">
+                <svg class="w-4 h-4 shrink-0 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span class="text-xs font-semibold">{{ $page.props.flash.error }}</span>
             </div>
 
             <!-- Table Card -->
-            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xs border border-slate-200/85 dark:border-slate-800 overflow-hidden">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead>
-                            <tr class="bg-gray-50/70 border-b border-gray-100 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
-                                <th class="p-4 w-10 text-center">
+                            <tr class="bg-slate-50/90 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 text-[10.5px] font-bold text-slate-500 uppercase tracking-wider">
+                                <th class="px-3 py-2.5 w-10 text-center">
                                     <input 
                                         type="checkbox" 
                                         :checked="isAllSelected" 
@@ -227,11 +226,11 @@
                                         title="Pilih Semua di Halaman Ini"
                                     />
                                 </th>
-                                <th class="p-4">No. Tiket & Pelanggan</th>
-                                <th class="p-4">Instruksi & Material Disiapkan</th>
-                                <th class="p-4">Status & Waktu Pengerjaan</th>
-                                <th class="p-4">Hasil Tindakan & Redaman</th>
-                                <th class="p-4 text-center">Aksi Teknisi</th>
+                                <th class="px-4 py-2.5">No. Tiket & Pelanggan</th>
+                                <th class="px-4 py-2.5">Instruksi & Material Disiapkan</th>
+                                <th class="px-4 py-2.5">Status & Waktu Pengerjaan</th>
+                                <th class="px-4 py-2.5">Hasil Tindakan & Redaman</th>
+                                <th class="px-4 py-2.5 text-center">Aksi Teknisi</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-100 text-sm">
