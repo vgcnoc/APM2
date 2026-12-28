@@ -38,6 +38,16 @@ let isStarting = false;
 let lastDisconnectCode = null;
 let sessionWritable = true;
 let sessionError = null;
+const groupMetadataCache = new Map();
+const GROUP_CACHE_TTL_MS = 5 * 60 * 1000;
+
+async function getCachedGroupMetadata(jid) {
+    const cached = groupMetadataCache.get(jid);
+    if (cached && cached.expiresAt > Date.now()) {
+        return cached.data;
+    }
+    return undefined;
+}
 
 /**
  * Pastikan folder sesi dapat dibuat dan ditulis oleh user proses saat ini.
@@ -153,15 +163,24 @@ async function startWASocket() {
         const currentSock = makeWASocket({
             version,
             logger,
-            printQRInTerminal: false,
             auth: state,
             browser: Browsers.macOS('Desktop'),
             syncFullHistory: false,
             generateHighQualityLinkPreview: false,
             connectTimeoutMs: 60000,
             defaultQueryTimeoutMs: 60000,
+            cachedGroupMetadata: getCachedGroupMetadata,
         });
         sock = currentSock;
+
+        currentSock.ev.on('groups.update', (updates) => {
+            for (const u of updates || []) {
+                if (u?.id) groupMetadataCache.delete(u.id);
+            }
+        });
+        currentSock.ev.on('group-participants.update', (ev) => {
+            if (ev?.id) groupMetadataCache.delete(ev.id);
+        });
 
         // Simpan pembaruan kredensial sesi secara aman (anti unhandled rejection)
         currentSock.ev.on('creds.update', async () => {
@@ -304,6 +323,10 @@ app.get('/api/groups', async (req, res) => {
 
     try {
         const participating = await sock.groupFetchAllParticipating();
+        const nowTs = Date.now();
+        for (const [gid, meta] of Object.entries(participating || {})) {
+            groupMetadataCache.set(gid, { data: meta, expiresAt: nowTs + GROUP_CACHE_TTL_MS });
+        }
         const groups = Object.values(participating || {})
             .map((g) => ({
                 id: g.id,
@@ -375,10 +398,10 @@ app.post('/api/send-message', async (req, res) => {
             recipient: jid,
         });
     } catch (error) {
-        console.error(`[WA-Gateway] Gagal mengirim pesan ke ${jid}:`, error.message);
+        console.error(`[WA-Gateway] Gagal mengirim pesan ke ${jid}:`, error?.message, error?.data || '');
         return res.status(500).json({
             success: false,
-            message: 'Gagal mengirim pesan: ' + error.message,
+            message: 'Gagal mengirim pesan: ' + (error?.message || 'unknown error'),
         });
     }
 });
