@@ -28,123 +28,105 @@
             @select="selectCategory"
         />
 
-        <!-- EXECUTIVE KPI STATS CARDS (COMPACT CORPORATE) -->
-        <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 mb-3">
-            <!-- Card 1: Voucher Online -->
+        <!-- EXECUTIVE COMPACT HORIZONTAL TELEMETRY KPI TILES -->
+        <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-2 mb-2.5">
+            <!-- Tile 1: Voucher Online -->
             <div 
                 @click="switchTab('online')" 
-                :class="activeTab === 'online' ? 'ring-2 ring-emerald-500/30 border-emerald-400 dark:border-emerald-400' : 'border-slate-200/85 dark:border-slate-800 hover:border-slate-300 hover:shadow-sm'"
-                class="bg-white dark:bg-slate-900 border rounded-2xl p-3 shadow-2xs transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between"
+                :class="activeTab === 'online' ? 'ring-1 ring-emerald-500/40 border-emerald-400 bg-emerald-50/20 dark:bg-emerald-950/20' : 'border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-300'"
+                class="border rounded-xl px-2.5 py-2 shadow-2xs hover:shadow-sm transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2.5 min-w-0"
             >
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500"></div>
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Voucher Online</span>
-                    <div class="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                        </svg>
-                    </div>
+                <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-emerald-400 to-teal-600 shrink-0 transition-all"></span>
+                <div class="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-100/80 dark:border-emerald-500/20 flex items-center justify-center shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                    </svg>
                 </div>
-                <div class="mt-1.5">
-                    <div class="text-lg sm:text-xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight tabular-nums leading-tight flex items-center gap-2">
-                        <span>{{ Number(stats?.online_count || 0).toLocaleString('id-ID') }}</span>
-                        <span class="relative flex h-2 w-2">
+                <div class="min-w-0 flex-1">
+                    <div class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider leading-none truncate">Online</div>
+                    <div class="flex items-center gap-1.5 mt-1">
+                        <span class="text-base sm:text-[17px] font-black text-emerald-600 dark:text-emerald-400 tracking-tight tabular-nums leading-none">{{ Number(stats?.online_count || 0).toLocaleString('id-ID') }}</span>
+                        <span class="relative flex h-2 w-2 shrink-0">
                             <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                             <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                         </span>
                     </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
-                        Sesi aktif terhubung
-                    </div>
                 </div>
+                <div class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-emerald-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
             </div>
 
-            <!-- Card 2: Voucher Offline -->
+            <!-- Tile 2: Voucher Offline -->
             <div 
                 @click="switchTab('offline')" 
-                :class="activeTab === 'offline' ? 'ring-2 ring-indigo-500/30 border-indigo-400 dark:border-indigo-400' : 'border-slate-200/85 dark:border-slate-800 hover:border-slate-300 hover:shadow-sm'"
-                class="bg-white dark:bg-slate-900 border rounded-2xl p-3 shadow-2xs transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between"
+                :class="activeTab === 'offline' ? 'ring-1 ring-indigo-500/40 border-indigo-400 bg-indigo-50/20 dark:bg-indigo-950/20' : 'border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-300'"
+                class="border rounded-xl px-2.5 py-2 shadow-2xs hover:shadow-sm transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2.5 min-w-0"
             >
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 to-violet-500"></div>
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Voucher Offline</span>
-                    <div class="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                        </svg>
+                <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-indigo-500 to-violet-600 shrink-0 transition-all"></span>
+                <div class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-100/80 dark:border-indigo-500/20 flex items-center justify-center shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider leading-none truncate">Offline</div>
+                    <div class="flex items-baseline gap-1.5 mt-1 min-w-0">
+                        <span class="text-base sm:text-[17px] font-black text-indigo-600 dark:text-indigo-400 tracking-tight tabular-nums leading-none">{{ Number(stats?.offline_count || 0).toLocaleString('id-ID') }}</span>
+                        <span class="text-[10px] text-slate-400 font-medium truncate">Terputus</span>
                     </div>
                 </div>
-                <div class="mt-1.5">
-                    <div class="text-lg sm:text-xl font-black text-indigo-600 dark:text-indigo-400 tracking-tight tabular-nums leading-tight">
-                        {{ Number(stats?.offline_count || 0).toLocaleString('id-ID') }}
-                    </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
-                        Riwayat sesi terputus
-                    </div>
-                </div>
+                <div class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-indigo-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
             </div>
 
-            <!-- Card 3: Total Sesi Tercatat -->
-            <div class="relative overflow-hidden border border-slate-200/85 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-2xs flex flex-col justify-between">
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-slate-500 to-slate-700"></div>
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Total Sesi</span>
-                    <div class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z"/>
-                        </svg>
+            <!-- Tile 3: Total Sesi -->
+            <div class="relative overflow-hidden group border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 rounded-xl px-2.5 py-2 shadow-2xs flex items-center gap-2.5 min-w-0">
+                <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-slate-500 to-slate-700 shrink-0 transition-all"></span>
+                <div class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700 flex items-center justify-center shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z"/>
+                    </svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider leading-none truncate">Total Sesi</div>
+                    <div class="flex items-baseline gap-1.5 mt-1 min-w-0">
+                        <span class="text-base sm:text-[17px] font-black text-slate-900 dark:text-white tracking-tight tabular-nums leading-none">{{ Number(stats?.total_count || 0).toLocaleString('id-ID') }}</span>
+                        <span class="text-[10px] text-slate-400 font-medium truncate">Tercatat</span>
                     </div>
                 </div>
-                <div class="mt-1.5">
-                    <div class="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight tabular-nums leading-tight">
-                        {{ Number(stats?.total_count || 0).toLocaleString('id-ID') }}
-                    </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
-                        Sesi online &amp; riwayat
-                    </div>
-                </div>
+                <div class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-slate-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
             </div>
 
-            <!-- Card 4: Total Download -->
-            <div class="relative overflow-hidden border border-slate-200/85 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-2xs flex flex-col justify-between">
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-sky-500 to-blue-600"></div>
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Total Unduhan</span>
-                    <div class="w-7 h-7 rounded-lg bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"/>
-                        </svg>
-                    </div>
+            <!-- Tile 4: Total Unduhan -->
+            <div class="relative overflow-hidden group border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-sky-300 rounded-xl px-2.5 py-2 shadow-2xs flex items-center gap-2.5 min-w-0">
+                <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-sky-400 to-blue-600 shrink-0 transition-all"></span>
+                <div class="w-8 h-8 rounded-lg bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-100/80 dark:border-sky-500/20 flex items-center justify-center shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"/>
+                    </svg>
                 </div>
-                <div class="mt-1.5">
-                    <div class="text-base sm:text-lg font-black text-sky-600 dark:text-sky-400 tracking-tight tabular-nums leading-tight">
+                <div class="min-w-0 flex-1">
+                    <div class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider leading-none truncate">Total Unduhan</div>
+                    <div class="text-sm sm:text-[15px] font-black text-sky-600 dark:text-sky-400 tracking-tight tabular-nums leading-none mt-1 truncate">
                         ↓ {{ formatBytes(stats?.total_download || 0) }}
                     </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
-                        Akumulasi download
-                    </div>
                 </div>
+                <div class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-sky-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
             </div>
 
-            <!-- Card 5: Total Upload -->
-            <div class="relative overflow-hidden border border-slate-200/85 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-2xs flex flex-col justify-between col-span-2 sm:col-span-1 lg:col-span-1">
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-amber-400 to-orange-500"></div>
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Total Unggahan</span>
-                    <div class="w-7 h-7 rounded-lg bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 10l7-7m0 0l7 7m-7-7v18"/>
-                        </svg>
-                    </div>
+            <!-- Tile 5: Total Unggahan -->
+            <div class="relative overflow-hidden group border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-300 rounded-xl px-2.5 py-2 shadow-2xs flex items-center gap-2.5 min-w-0 col-span-2 sm:col-span-1 lg:col-span-1">
+                <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 shrink-0 transition-all"></span>
+                <div class="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-100/80 dark:border-amber-500/20 flex items-center justify-center shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 10l7-7m0 0l7 7m-7-7v18"/>
+                    </svg>
                 </div>
-                <div class="mt-1.5">
-                    <div class="text-base sm:text-lg font-black text-amber-600 dark:text-amber-400 tracking-tight tabular-nums leading-tight">
+                <div class="min-w-0 flex-1">
+                    <div class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider leading-none truncate">Total Unggahan</div>
+                    <div class="text-sm sm:text-[15px] font-black text-amber-600 dark:text-amber-400 tracking-tight tabular-nums leading-none mt-1 truncate">
                         ↑ {{ formatBytes(stats?.total_upload || 0) }}
                     </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
-                        Akumulasi upload
-                    </div>
                 </div>
+                <div class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-amber-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
             </div>
         </div>
 

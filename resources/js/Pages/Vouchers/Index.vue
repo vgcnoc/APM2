@@ -27,148 +27,136 @@
             @select="selectCategory"
         />
 
-        <!-- EXECUTIVE KPI CARDS (COMPACT CORPORATE) -->
-        <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 mb-3">
-            <!-- Card 1: Total Voucher -->
+        <!-- EXECUTIVE COMPACT HORIZONTAL TELEMETRY KPI TILES -->
+        <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-2 mb-2.5">
+            <!-- Tile 1: Total Voucher -->
             <div 
                 @click="filterByStatus('')" 
-                :class="statusFilter === '' && !search && !resellerFilter && !areaFilter && !categoryFilter ? 'ring-2 ring-indigo-500/30 border-indigo-400 dark:border-indigo-400' : 'border-slate-200/85 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm'"
-                class="bg-white dark:bg-slate-900 border rounded-2xl p-3 shadow-2xs transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between"
+                :class="statusFilter === '' && !search && !resellerFilter && !areaFilter && !categoryFilter ? 'ring-1 ring-indigo-500/40 border-indigo-400 bg-indigo-50/20 dark:bg-indigo-950/20' : 'border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-300'"
+                class="border rounded-xl px-2.5 py-2 shadow-2xs hover:shadow-sm transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2.5 min-w-0"
             >
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 to-violet-500"></div>
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Total Voucher</span>
-                    <div class="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z"/>
-                        </svg>
+                <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-indigo-500 to-violet-500 shrink-0 transition-all"></span>
+                <div class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-100/80 dark:border-indigo-500/20 flex items-center justify-center shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z"/>
+                    </svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="text-[9.5px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider leading-none truncate">Total Voucher</div>
+                    <div class="flex items-baseline gap-1.5 mt-1 min-w-0">
+                        <span class="text-base sm:text-[17px] font-black text-slate-900 dark:text-white tracking-tight tabular-nums leading-none">{{ Number(stats?.total || 0).toLocaleString('id-ID') }}</span>
+                        <span class="text-[10px] text-slate-400 font-medium truncate">{{ activeCategorySubtitle }}</span>
                     </div>
                 </div>
-                <div class="mt-1.5">
-                    <div class="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight tabular-nums leading-tight">
-                        {{ Number(stats?.total || 0).toLocaleString('id-ID') }}
-                    </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate font-medium">
-                        {{ activeCategorySubtitle }}
-                    </div>
-                </div>
+                <div class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-indigo-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
             </div>
 
-            <!-- Card 2: Voucher Tersedia -->
+            <!-- Tile 2: Tersedia -->
             <div 
                 @click="filterByStatus('available')" 
-                :class="statusFilter === 'available' ? 'ring-2 ring-sky-500/30 border-sky-400 dark:border-sky-400' : 'border-slate-200/85 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm'"
-                class="bg-white dark:bg-slate-900 border rounded-2xl p-3 shadow-2xs transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between"
+                :class="statusFilter === 'available' ? 'ring-1 ring-sky-500/40 border-sky-400 bg-sky-50/20 dark:bg-sky-950/20' : 'border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-sky-300'"
+                class="border rounded-xl px-2.5 py-2 shadow-2xs hover:shadow-sm transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2.5 min-w-0"
             >
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-sky-500 to-blue-600"></div>
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Tersedia</span>
-                    <div class="w-7 h-7 rounded-lg bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                        </svg>
+                <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-sky-400 to-blue-600 shrink-0 transition-all"></span>
+                <div class="w-8 h-8 rounded-lg bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-100/80 dark:border-sky-500/20 flex items-center justify-center shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="text-[9.5px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider leading-none truncate">Tersedia</div>
+                    <div class="flex items-baseline gap-1.5 mt-1 min-w-0">
+                        <span class="text-base sm:text-[17px] font-black text-sky-600 dark:text-sky-400 tracking-tight tabular-nums leading-none">{{ Number(stats?.available || 0).toLocaleString('id-ID') }}</span>
+                        <span class="text-[10px] text-slate-500 dark:text-slate-400 font-semibold truncate tabular-nums" :title="'Potensi Rp ' + Number(stats?.nominal_available || 0).toLocaleString('id-ID')">Rp {{ Number(stats?.nominal_available || 0).toLocaleString('id-ID') }}</span>
                     </div>
                 </div>
-                <div class="mt-1.5">
-                    <div class="text-lg sm:text-xl font-black text-sky-600 dark:text-sky-400 tracking-tight tabular-nums leading-tight">
-                        {{ Number(stats?.available || 0).toLocaleString('id-ID') }}
-                    </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5 truncate tabular-nums" :title="'Potensi Rp ' + Number(stats?.nominal_available || 0).toLocaleString('id-ID')">
-                        Potensi Rp {{ Number(stats?.nominal_available || 0).toLocaleString('id-ID') }}
-                    </div>
-                </div>
+                <div class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-sky-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
             </div>
 
-            <!-- Card 3: Voucher Digunakan -->
+            <!-- Tile 3: Digunakan -->
             <div 
                 @click="filterByStatus('used')" 
-                :class="statusFilter === 'used' ? 'ring-2 ring-emerald-500/30 border-emerald-400 dark:border-emerald-400' : 'border-slate-200/85 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm'"
-                class="bg-white dark:bg-slate-900 border rounded-2xl p-3 shadow-2xs transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between"
+                :class="statusFilter === 'used' ? 'ring-1 ring-emerald-500/40 border-emerald-400 bg-emerald-50/20 dark:bg-emerald-950/20' : 'border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-300'"
+                class="border rounded-xl px-2.5 py-2 shadow-2xs hover:shadow-sm transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2.5 min-w-0"
             >
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500"></div>
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Digunakan</span>
-                    <div class="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/>
-                        </svg>
-                    </div>
+                <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-emerald-400 to-teal-600 shrink-0 transition-all"></span>
+                <div class="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-100/80 dark:border-emerald-500/20 flex items-center justify-center shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/>
+                    </svg>
                 </div>
-                <div class="mt-1.5">
-                    <div class="text-lg sm:text-xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight tabular-nums leading-tight">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider leading-none truncate">Digunakan</span>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button 
+                                type="button"
+                                @click.stop="filterByStatus('online')"
+                                :class="statusFilter === 'online' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'"
+                                class="px-1.5 py-0.5 rounded text-[9px] font-bold flex items-center gap-1 transition cursor-pointer tabular-nums leading-none"
+                                title="Filter Hanya Voucher Online"
+                            >
+                                <span class="w-1.5 h-1.5 rounded-full" :class="statusFilter === 'online' ? 'bg-white' : 'bg-emerald-500 animate-pulse'"></span>
+                                {{ Number(stats?.online || 0) }}
+                            </button>
+                            <button 
+                                type="button"
+                                @click.stop="filterByStatus('offline')"
+                                :class="statusFilter === 'offline' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-700 hover:bg-rose-100'"
+                                class="px-1.5 py-0.5 rounded text-[9px] font-bold flex items-center gap-1 transition cursor-pointer tabular-nums leading-none"
+                                title="Filter Hanya Voucher Offline"
+                            >
+                                <span class="w-1.5 h-1.5 rounded-full" :class="statusFilter === 'offline' ? 'bg-white' : 'bg-rose-500'"></span>
+                                {{ Number(stats?.offline || 0) }}
+                            </button>
+                        </div>
+                    </div>
+                    <div class="text-base sm:text-[17px] font-black text-emerald-600 dark:text-emerald-400 tracking-tight tabular-nums leading-none mt-1">
                         {{ Number(stats?.used || 0).toLocaleString('id-ID') }}
                     </div>
-                    <div class="mt-1 flex items-center gap-1 flex-wrap">
-                        <button 
-                            type="button"
-                            @click.stop="filterByStatus('online')"
-                            :class="statusFilter === 'online' ? 'bg-emerald-600 text-white font-bold' : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/30 hover:bg-emerald-100'"
-                            class="px-1.5 py-0.5 rounded-md flex items-center gap-1 text-[10px] font-semibold transition-all cursor-pointer tabular-nums"
-                            title="Filter Hanya Voucher Online"
-                        >
-                            <span class="w-1.5 h-1.5 rounded-full" :class="statusFilter === 'online' ? 'bg-white' : 'bg-emerald-500 animate-pulse'"></span>
-                            {{ Number(stats?.online || 0) }} On
-                        </button>
-                        <button 
-                            type="button"
-                            @click.stop="filterByStatus('offline')"
-                            :class="statusFilter === 'offline' ? 'bg-rose-600 text-white font-bold' : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-500/30 hover:bg-rose-100'"
-                            class="px-1.5 py-0.5 rounded-md flex items-center gap-1 text-[10px] font-semibold transition-all cursor-pointer tabular-nums"
-                            title="Filter Hanya Voucher Offline"
-                        >
-                            <span class="w-1.5 h-1.5 rounded-full" :class="statusFilter === 'offline' ? 'bg-white' : 'bg-rose-500'"></span>
-                            {{ Number(stats?.offline || 0) }} Off
-                        </button>
-                    </div>
                 </div>
+                <div class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-emerald-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
             </div>
 
-            <!-- Card 4: Voucher Expired -->
+            <!-- Tile 4: Expired -->
             <div 
                 @click="filterByStatus('expired')" 
-                :class="statusFilter === 'expired' ? 'ring-2 ring-rose-500/30 border-rose-400 dark:border-rose-400' : 'border-slate-200/85 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm'"
-                class="bg-white dark:bg-slate-900 border rounded-2xl p-3 shadow-2xs transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between"
+                :class="statusFilter === 'expired' ? 'ring-1 ring-rose-500/40 border-rose-400 bg-rose-50/20 dark:bg-rose-950/20' : 'border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-rose-300'"
+                class="border rounded-xl px-2.5 py-2 shadow-2xs hover:shadow-sm transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2.5 min-w-0"
             >
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-rose-500 to-red-500"></div>
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Expired</span>
-                    <div class="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                        </svg>
+                <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-rose-400 to-red-600 shrink-0 transition-all"></span>
+                <div class="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-100/80 dark:border-rose-500/20 flex items-center justify-center shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="text-[9.5px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider leading-none truncate">Expired</div>
+                    <div class="flex items-baseline gap-1.5 mt-1 min-w-0">
+                        <span class="text-base sm:text-[17px] font-black text-rose-600 dark:text-rose-400 tracking-tight tabular-nums leading-none">{{ Number(stats?.expired || 0).toLocaleString('id-ID') }}</span>
+                        <span class="text-[10px] text-slate-400 font-medium truncate">Habis</span>
                     </div>
                 </div>
-                <div class="mt-1.5">
-                    <div class="text-lg sm:text-xl font-black text-rose-600 dark:text-rose-400 tracking-tight tabular-nums leading-tight">
-                        {{ Number(stats?.expired || 0).toLocaleString('id-ID') }}
-                    </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
-                        Masa aktif habis
-                    </div>
-                </div>
+                <div class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-rose-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
             </div>
 
-            <!-- Card 5: Omset Terpakai -->
+            <!-- Tile 5: Omset Terpakai -->
             <div 
-                class="bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 rounded-2xl p-3 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden flex flex-col justify-between col-span-2 sm:col-span-1 lg:col-span-1"
+                class="border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-violet-300 rounded-xl px-2.5 py-2 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2.5 min-w-0 col-span-2 sm:col-span-1 lg:col-span-1"
             >
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-violet-500 to-purple-500"></div>
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Omset Terpakai</span>
-                    <div class="w-7 h-7 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                        </svg>
-                    </div>
+                <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-violet-500 to-purple-600 shrink-0 transition-all"></span>
+                <div class="w-8 h-8 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400 border border-violet-100/80 dark:border-violet-500/20 flex items-center justify-center shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
                 </div>
-                <div class="mt-1.5">
-                    <div class="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight truncate tabular-nums leading-tight" :title="'Rp ' + Number(stats?.nominal_used || 0).toLocaleString('id-ID')">
+                <div class="min-w-0 flex-1">
+                    <div class="text-[9.5px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider leading-none truncate">Omset Terpakai</div>
+                    <div class="text-sm sm:text-[15px] font-black text-slate-900 dark:text-white tracking-tight truncate tabular-nums leading-none mt-1" :title="'Rp ' + Number(stats?.nominal_used || 0).toLocaleString('id-ID')">
                         Rp {{ Number(stats?.nominal_used || 0).toLocaleString('id-ID') }}
                     </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
-                        Voucher berbayar terjual
-                    </div>
                 </div>
+                <div class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-violet-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
             </div>
         </div>
 

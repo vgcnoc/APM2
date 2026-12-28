@@ -28,91 +28,76 @@
             @select="selectCategory"
         />
 
-        <!-- EXECUTIVE KPI STATS CARDS (COMPACT CORPORATE) -->
-        <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 mb-3">
-            <!-- Card 1: Total Expired -->
-            <div class="relative overflow-hidden border border-slate-200/85 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-2xs hover:shadow-sm transition-all flex flex-col justify-between">
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-rose-500 to-red-500"></div>
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Total Expired</span>
-                    <div class="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
+        <!-- EXECUTIVE COMPACT HORIZONTAL TELEMETRY KPI TILES -->
+        <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2 mb-2.5">
+            <!-- Tile 1: Total Expired -->
+            <div class="relative overflow-hidden group border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-rose-300 rounded-xl px-2.5 py-2 shadow-2xs hover:shadow-sm transition-all flex items-center gap-2.5 min-w-0">
+                <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-rose-400 to-red-600 shrink-0 transition-all"></span>
+                <div class="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-100/80 dark:border-rose-500/20 flex items-center justify-center shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider leading-none truncate">Total Expired</div>
+                    <div class="flex items-baseline gap-1.5 mt-1 min-w-0">
+                        <span class="text-base sm:text-[17px] font-black text-rose-600 dark:text-rose-400 tracking-tight tabular-nums leading-none">{{ Number(filteredData.length || 0).toLocaleString('id-ID') }}</span>
+                        <span class="text-[10px] font-medium text-slate-400 truncate">Voucher</span>
                     </div>
                 </div>
-                <div class="mt-1.5">
-                    <div class="text-lg sm:text-xl font-black text-rose-600 dark:text-rose-400 tracking-tight tabular-nums leading-tight flex items-baseline gap-1.5">
-                        <span>{{ Number(filteredData.length || 0).toLocaleString('id-ID') }}</span>
-                        <span class="text-[11px] font-semibold text-slate-400">Voucher</span>
-                    </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
-                        Masa aktif telah habis
-                    </div>
-                </div>
+                <div class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-rose-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
             </div>
 
-            <!-- Card 2: Total Durasi Terpakai -->
-            <div class="relative overflow-hidden border border-slate-200/85 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-2xs hover:shadow-sm transition-all flex flex-col justify-between">
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 to-violet-500"></div>
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Total Durasi Online</span>
-                    <div class="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                        </svg>
-                    </div>
+            <!-- Tile 2: Total Durasi Terpakai -->
+            <div class="relative overflow-hidden group border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-300 rounded-xl px-2.5 py-2 shadow-2xs hover:shadow-sm transition-all flex items-center gap-2.5 min-w-0">
+                <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-indigo-500 to-violet-600 shrink-0 transition-all"></span>
+                <div class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-100/80 dark:border-indigo-500/20 flex items-center justify-center shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
                 </div>
-                <div class="mt-1.5">
-                    <div class="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight tabular-nums leading-tight">
+                <div class="min-w-0 flex-1">
+                    <div class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider leading-none truncate">Durasi Online</div>
+                    <div class="text-sm sm:text-[15px] font-black text-slate-900 dark:text-white tracking-tight tabular-nums leading-none mt-1 truncate">
                         {{ formatSecondsFull(filteredTotalDuration) }}
                     </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
-                        Akumulasi waktu pemakaian
-                    </div>
                 </div>
+                <div class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-indigo-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
             </div>
 
-            <!-- Card 3: Total Traffic Terpakai -->
-            <div class="relative overflow-hidden border border-slate-200/85 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-2xs hover:shadow-sm transition-all flex flex-col justify-between">
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-sky-500 to-blue-600"></div>
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Kuota Terpakai</span>
-                    <div class="w-7 h-7 rounded-lg bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
-                        </svg>
+            <!-- Tile 3: Kuota Terpakai -->
+            <div class="relative overflow-hidden group border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-sky-300 rounded-xl px-2.5 py-2 shadow-2xs hover:shadow-sm transition-all flex items-center gap-2.5 min-w-0">
+                <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-sky-400 to-blue-600 shrink-0 transition-all"></span>
+                <div class="w-8 h-8 rounded-lg bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-100/80 dark:border-sky-500/20 flex items-center justify-center shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                    </svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider leading-none truncate">Kuota Terpakai</div>
+                    <div class="flex items-baseline gap-1.5 mt-1 min-w-0">
+                        <span class="text-sm sm:text-[15px] font-black text-sky-600 dark:text-sky-400 tracking-tight tabular-nums leading-none shrink-0">{{ formatBytes(filteredTotalTraffic) }}</span>
+                        <span class="text-[9.5px] text-slate-400 font-medium truncate tabular-nums">↓{{ formatBytes(filteredTotalDownload) }} ↑{{ formatBytes(filteredTotalUpload) }}</span>
                     </div>
                 </div>
-                <div class="mt-1.5">
-                    <div class="text-base sm:text-lg font-black text-sky-600 dark:text-sky-400 tracking-tight tabular-nums leading-tight">
-                        {{ formatBytes(filteredTotalTraffic) }}
-                    </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 tabular-nums truncate">
-                        ↓ {{ formatBytes(filteredTotalDownload) }} · ↑ {{ formatBytes(filteredTotalUpload) }}
-                    </div>
-                </div>
+                <div class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-sky-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
             </div>
 
-            <!-- Card 4: Total Nilai Tarif -->
-            <div class="relative overflow-hidden border border-slate-200/85 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-2xs hover:shadow-sm transition-all flex flex-col justify-between col-span-2 sm:col-span-1 lg:col-span-1">
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500"></div>
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Omset Selesai</span>
-                    <div class="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                        </svg>
-                    </div>
+            <!-- Tile 4: Omset Selesai -->
+            <div class="relative overflow-hidden group border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-300 rounded-xl px-2.5 py-2 shadow-2xs hover:shadow-sm transition-all flex items-center gap-2.5 min-w-0">
+                <span class="w-1 h-7 group-hover:h-9 rounded-full bg-gradient-to-b from-emerald-400 to-teal-600 shrink-0 transition-all"></span>
+                <div class="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-100/80 dark:border-emerald-500/20 flex items-center justify-center shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
                 </div>
-                <div class="mt-1.5">
-                    <div class="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400 tracking-tight tabular-nums leading-tight">
+                <div class="min-w-0 flex-1">
+                    <div class="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider leading-none truncate">Omset Selesai</div>
+                    <div class="text-sm sm:text-[15px] font-black text-emerald-600 dark:text-emerald-400 tracking-tight tabular-nums leading-none mt-1 truncate">
                         Rp {{ Number(filteredTotalValue || 0).toLocaleString('id-ID') }}
                     </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
-                        Nilai omset voucher habis
-                    </div>
                 </div>
+                <div class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-emerald-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
             </div>
         </div>
 
