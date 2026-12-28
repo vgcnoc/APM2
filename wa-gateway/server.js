@@ -40,6 +40,8 @@ let sessionWritable = true;
 let sessionError = null;
 const groupMetadataCache = new Map();
 const GROUP_CACHE_TTL_MS = 5 * 60 * 1000;
+const inviteJidCache = new Map();
+const INVITE_CACHE_TTL_MS = 30 * 60 * 1000;
 
 async function getCachedGroupMetadata(jid) {
     const cached = groupMetadataCache.get(jid);
@@ -47,6 +49,30 @@ async function getCachedGroupMetadata(jid) {
         return cached.data;
     }
     return undefined;
+}
+
+/**
+ * Ekstrak kode undangan grup WhatsApp dari tautan https://chat.whatsapp.com/XXXX
+ */
+function extractGroupInviteCode(raw) {
+    if (!raw) return null;
+    const match = String(raw).trim().match(/chat\.whatsapp\.com\/(?:invite\/)?([A-Za-z0-9]{10,40})/i);
+    return match ? match[1] : null;
+}
+
+/**
+ * Jalankan promise dengan batas waktu agar endpoint tidak menggantung sampai timeout cURL
+ */
+function withTimeout(promise, ms, timeoutMsg = 'Operasi WhatsApp melebihi batas waktu.') {
+    let timer = null;
+    return Promise.race([
+        promise.finally(() => {
+            if (timer) clearTimeout(timer);
+        }),
+        new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error(timeoutMsg)), ms);
+        }),
+    ]);
 }
 
 /**
@@ -104,7 +130,7 @@ function scheduleReconnect(delayMs, reason = '') {
 }
 
 /**
- * Format nomor HP atau JID Grup ke format WhatsApp JID
+ * Format nomor HP atau JID Grup ke format WhatsApp JID dengan validasi ketat
  * contoh:
  *   08123456789       -> 628123456789@s.whatsapp.net
  *   120363xxxx@g.us   -> 120363xxxx@g.us (Grup WhatsApp)
@@ -120,6 +146,11 @@ function formatToJid(number) {
         return safeJid.length > 6 ? safeJid : null;
     }
 
+    // Tolak URL (tautan undangan grup harus melalui resolveTargetJid, bukan dipaksa jadi nomor HP)
+    if (/^https?:\/\//i.test(raw) || raw.includes('whatsapp.com')) {
+        return null;
+    }
+
     let clean = raw.replace(/[^0-9]/g, '');
     if (!clean) return null;
     if (clean.startsWith('0')) {
@@ -127,7 +158,88 @@ function formatToJid(number) {
     } else if (clean.startsWith('8')) {
         clean = '62' + clean;
     }
+    // Nomor telepon internasional valid: 9-16 digit
+    if (clean.length < 9 || clean.length > 16) {
+        return null;
+    }
     return clean + '@s.whatsapp.net';
+}
+
+/**
+ * Resolve target tujuan WA: mendukung nomor HP, JID Grup (@g.us), maupun tautan undangan grup (https://chat.whatsapp.com/...)
+ */
+async function resolveTargetJid(rawInput) {
+    const raw = String(rawInput || '').trim();
+    if (!raw) {
+        return { ok: false, error: 'Nomor atau ID grup WhatsApp tujuan tidak boleh kosong.' };
+    }
+
+    const inviteCode = extractGroupInviteCode(raw);
+    if (inviteCode) {
+        const cached = inviteJidCache.get(inviteCode);
+        if (cached && cached.expiresAt > Date.now()) {
+            return { ok: true, jid: cached.jid, groupSubject: cached.subject, resolvedFromInvite: true };
+        }
+
+        try {
+            const info = await withTimeout(
+                sock.groupGetInviteInfo(inviteCode),
+                12000,
+                'Gagal membaca info tautan undangan grup WhatsApp (timeout).'
+            );
+            const groupJid = info?.id;
+            const groupSubject = info?.subject || groupJid;
+            if (!groupJid) {
+                return { ok: false, error: 'Tautan undangan grup WhatsApp tidak valid atau sudah kadaluarsa.' };
+            }
+
+            // Cek apakah akun WA Gateway sudah tergabung di grup tersebut; jika belum, coba gabung otomatis
+            let isJoined = false;
+            try {
+                await withTimeout(sock.groupMetadata(groupJid), 8000, 'Timeout cek keanggotaan grup.');
+                isJoined = true;
+            } catch (_) {
+                isJoined = false;
+            }
+
+            if (!isJoined) {
+                try {
+                    await withTimeout(sock.groupAcceptInvite(inviteCode), 10000, 'Timeout bergabung ke grup.');
+                    isJoined = true;
+                } catch (joinErr) {
+                    const joinMsg = String(joinErr?.message || '');
+                    if (!/already|participant|conflict|409/i.test(joinMsg)) {
+                        return {
+                            ok: false,
+                            error: `Akun WA Gateway (+${connectedUser?.phone || 'bot'}) belum masuk ke grup "${groupSubject}" dan tidak bisa bergabung otomatis (${joinMsg || 'perlu persetujuan admin grup'}). Tambahkan nomor WA Gateway ke grup tersebut atau klik "Ambil Daftar Grup WA".`,
+                        };
+                    }
+                }
+            }
+
+            inviteJidCache.set(inviteCode, {
+                jid: groupJid,
+                subject: groupSubject,
+                expiresAt: Date.now() + INVITE_CACHE_TTL_MS,
+            });
+            return { ok: true, jid: groupJid, groupSubject, resolvedFromInvite: true };
+        } catch (err) {
+            return {
+                ok: false,
+                error: `Tautan undangan grup WhatsApp tidak dapat dibaca (${err?.message || 'link tidak valid/dicabut'}). Gunakan tombol "Ambil Daftar Grup WA" untuk memilih ID grup (@g.us).`,
+            };
+        }
+    }
+
+    const jid = formatToJid(raw);
+    if (!jid) {
+        return {
+            ok: false,
+            error: `Format tujuan WhatsApp '${raw}' tidak valid. Gunakan nomor HP (08xxx / 628xxx), ID Grup (...@g.us), atau tautan grup https://chat.whatsapp.com/...`,
+        };
+    }
+
+    return { ok: true, jid };
 }
 
 /**
@@ -349,6 +461,32 @@ app.get('/api/groups', async (req, res) => {
     }
 });
 
+// 2c. Resolve tautan undangan grup (https://chat.whatsapp.com/...) menjadi JID Grup (@g.us)
+app.post('/api/resolve-invite', async (req, res) => {
+    if (connectionState !== 'connected' || !sock) {
+        return res.status(503).json({
+            success: false,
+            message: 'WhatsApp Gateway belum terhubung.',
+        });
+    }
+
+    const { target } = req.body || {};
+    const resolved = await resolveTargetJid(target);
+    if (!resolved.ok) {
+        return res.status(400).json({
+            success: false,
+            message: resolved.error,
+        });
+    }
+
+    return res.json({
+        success: true,
+        jid: resolved.jid,
+        subject: resolved.groupSubject || null,
+        resolved_from_invite: Boolean(resolved.resolvedFromInvite),
+    });
+});
+
 // 3. Kirim Pesan (Teks & Gambar)
 app.post('/api/send-message', async (req, res) => {
     if (connectionState !== 'connected' || !sock) {
@@ -367,28 +505,37 @@ app.post('/api/send-message', async (req, res) => {
         });
     }
 
-    const jid = formatToJid(phone);
-    if (!jid) {
+    const resolved = await resolveTargetJid(phone);
+    if (!resolved.ok) {
         return res.status(400).json({
             success: false,
-            message: 'Format nomor telepon tidak valid.',
+            message: resolved.error,
         });
     }
+    const jid = resolved.jid;
 
     try {
         let sentMessage = null;
 
         // Jika ada lampiran gambar
         if (media_url && typeof media_url === 'string' && media_url.trim() !== '') {
-            sentMessage = await sock.sendMessage(jid, {
-                image: { url: media_url.trim() },
-                caption: message,
-            });
+            sentMessage = await withTimeout(
+                sock.sendMessage(jid, {
+                    image: { url: media_url.trim() },
+                    caption: message,
+                }),
+                18000,
+                `Pengiriman media ke ${jid} melebihi batas waktu.`
+            );
         } else {
             // Teks saja
-            sentMessage = await sock.sendMessage(jid, {
-                text: message,
-            });
+            sentMessage = await withTimeout(
+                sock.sendMessage(jid, {
+                    text: message,
+                }),
+                15000,
+                `Pengiriman pesan ke ${jid} melebihi batas waktu.`
+            );
         }
 
         return res.json({
@@ -396,6 +543,7 @@ app.post('/api/send-message', async (req, res) => {
             messageId: sentMessage?.key?.id,
             timestamp: new Date().toISOString(),
             recipient: jid,
+            groupSubject: resolved.groupSubject || null,
         });
     } catch (error) {
         console.error(`[WA-Gateway] Gagal mengirim pesan ke ${jid}:`, error?.message, error?.data || '');

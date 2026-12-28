@@ -165,6 +165,39 @@ class MitraMonitoringController extends Controller
             'muted_nas_ids.*' => 'integer|min:1',
         ]);
 
+        // Validasi format Bot Token Telegram bila diisi (mencegah autofill password browser tersimpan sebagai token)
+        $tgTokenInput = trim((string) ($validated['tg_bot_token'] ?? ''));
+        if ($tgTokenInput !== '' && !NocAlertService::isValidTelegramBotToken($tgTokenInput)) {
+            if (!empty($validated['tg_enabled'])) {
+                return response()->json([
+                    'message' => 'Format Bot Token Telegram tidak valid. Token dari @BotFather harus berbentuk angka:kode (contoh: 1234567890:AAHxxxxxxx...).',
+                ], 422);
+            }
+            // Bila Telegram nonaktif dan field terisi autofill browser, abaikan field token agar tidak merusak konfigurasi
+            unset($validated['tg_bot_token']);
+        }
+
+        // Auto-konversi tautan undangan grup WA (https://chat.whatsapp.com/...) menjadi ID Grup (@g.us) bila WA Gateway terhubung
+        $rawWaTargets = NocAlertService::parseTargetList((string) ($validated['wa_targets_raw'] ?? ''));
+        if (!empty($rawWaTargets)) {
+            $waGateway = app(WhatsAppGatewayService::class);
+            $normalizedWaTargets = [];
+            foreach ($rawWaTargets as $t) {
+                if (preg_match('/chat\.whatsapp\.com\/(?:invite\/)?[A-Za-z0-9]{10,40}/i', $t)) {
+                    $resolved = $waGateway->resolveInviteTarget($t);
+                    if (!empty($resolved['success']) && !empty($resolved['jid'])) {
+                        $normalizedWaTargets[] = $resolved['jid'];
+                        continue;
+                    }
+                    return response()->json([
+                        'message' => $resolved['message'] ?? "Tautan grup WhatsApp '{$t}' gagal dibaca. Gunakan tombol 'Ambil Daftar Grup WA'.",
+                    ], 422);
+                }
+                $normalizedWaTargets[] = $t;
+            }
+            $validated['wa_targets_raw'] = implode("\n", array_values(array_unique($normalizedWaTargets)));
+        }
+
         // Validasi format Chat ID Telegram bila diisi
         $tgChats = NocAlertService::parseTargetList((string) ($validated['tg_chat_ids_raw'] ?? ''));
         foreach ($tgChats as $cid) {

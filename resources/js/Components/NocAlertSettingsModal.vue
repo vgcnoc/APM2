@@ -159,11 +159,11 @@
                                     <textarea
                                         v-model="form.wa_targets_raw"
                                         rows="4"
-                                        placeholder="081234567890&#10;120363123456789012@g.us"
+                                        placeholder="081234567890&#10;120363123456789012@g.us&#10;https://chat.whatsapp.com/..."
                                         class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/60 text-xs font-mono text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                                     ></textarea>
                                     <p class="text-[10.5px] text-slate-500 mt-1">
-                                        Mendukung banyak nomor pribadi (<code>08xxx</code> / <code>628xxx</code>) dan Grup WhatsApp (<code>...@g.us</code>).
+                                        Mendukung nomor pribadi (<code>08xxx</code>/<code>628xxx</code>), ID Grup (<code>...@g.us</code>), &amp; link grup (<code>chat.whatsapp.com/...</code> — otomatis dikonversi).
                                     </p>
                                 </div>
 
@@ -237,7 +237,15 @@
                                     <div class="flex gap-1.5">
                                         <input
                                             v-model="form.tg_bot_token"
-                                            :type="showTgToken ? 'text' : 'password'"
+                                            type="text"
+                                            name="noc_telegram_bot_api_key"
+                                            autocomplete="off"
+                                            autocorrect="off"
+                                            autocapitalize="off"
+                                            spellcheck="false"
+                                            data-lpignore="true"
+                                            data-1p-ignore="true"
+                                            :style="!showTgToken ? { WebkitTextSecurity: 'disc' } : {}"
                                             :placeholder="tgTokenConfigured ? `Tersimpan (${tgTokenMasked}) — kosongkan jika tetap` : '1234567890:AAHxxxxxxx...'"
                                             class="flex-1 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/60 text-xs font-mono text-slate-800 dark:text-slate-100"
                                         />

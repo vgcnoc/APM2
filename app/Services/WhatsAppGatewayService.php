@@ -153,6 +153,38 @@ class WhatsAppGatewayService
     }
 
     /**
+     * Konversi tautan undangan grup WhatsApp (https://chat.whatsapp.com/...) menjadi ID Grup (@g.us).
+     */
+    public function resolveInviteTarget(string $target): array
+    {
+        $url = $this->getGatewayUrl();
+        try {
+            $response = Http::connectTimeout(4)->timeout(18)->post("{$url}/api/resolve-invite", [
+                'target' => $target,
+            ]);
+            $data = $response->json();
+            if ($response->successful() && !empty($data['success']) && !empty($data['jid'])) {
+                return [
+                    'success' => true,
+                    'jid' => (string) $data['jid'],
+                    'subject' => $data['subject'] ?? null,
+                    'resolved_from_invite' => !empty($data['resolved_from_invite']),
+                ];
+            }
+
+            return [
+                'success' => false,
+                'message' => (string) ($data['message'] ?? 'Gagal mengonversi tautan undangan grup WhatsApp.'),
+            ];
+        } catch (\Throwable $e) {
+            return [
+                'success' => false,
+                'message' => 'Tidak dapat menghubungi WA Gateway untuk membaca tautan grup: ' . $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
      * Smart Salam Waktu Indonesia (Pagi / Siang / Sore / Malam)
      */
     public static function getTimeGreeting(): string

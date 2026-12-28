@@ -101,7 +101,11 @@ class NocAlertService
         if (!empty($input['clear_tg_bot_token'])) {
             Setting::set('noc_alert_tg_bot_token', '');
         } elseif (isset($input['tg_bot_token']) && trim((string) $input['tg_bot_token']) !== '') {
-            Setting::set('noc_alert_tg_bot_token', trim((string) $input['tg_bot_token']));
+            $tokenCandidate = trim((string) $input['tg_bot_token']);
+            // Hanya simpan bila format valid Telegram Bot Token (mencegah browser password autofill tersimpan)
+            if (self::isValidTelegramBotToken($tokenCandidate)) {
+                Setting::set('noc_alert_tg_bot_token', $tokenCandidate);
+            }
         }
 
         Setting::clearCache();
@@ -705,6 +709,11 @@ class NocAlertService
             }
         }
         return array_values(array_unique($clean));
+    }
+
+    public static function isValidTelegramBotToken(string $token): bool
+    {
+        return (bool) preg_match('/^\d{5,}:[A-Za-z0-9_-]{20,}$/', trim($token));
     }
 
     public static function maskToken(string $token): string

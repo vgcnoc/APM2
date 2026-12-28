@@ -94,7 +94,7 @@ class NocAlertServiceTest extends TestCase
             'wa_enabled' => true,
             'wa_targets_raw' => "08123456789\n120363999@g.us",
             'tg_enabled' => true,
-            'tg_bot_token' => '123456:ABC-DEF-TEST-TOKEN',
+            'tg_bot_token' => '123456789:AAH_TEST_TOKEN_1234567890',
             'tg_chat_ids_raw' => '-1001234567890:42',
             'confirm_seconds' => 60,
             'reminder_minutes' => 0,
@@ -136,7 +136,7 @@ class NocAlertServiceTest extends TestCase
             'wa_enabled' => true,
             'wa_targets_raw' => "08123456789\n120363999@g.us",
             'tg_enabled' => true,
-            'tg_bot_token' => '123456:ABC-DEF-TEST-TOKEN',
+            'tg_bot_token' => '123456789:AAH_TEST_TOKEN_1234567890',
             'tg_chat_ids_raw' => '-1001234567890:42',
             'confirm_seconds' => 60,
             'reminder_minutes' => 30,
@@ -163,7 +163,7 @@ class NocAlertServiceTest extends TestCase
 
         Http::assertSentCount(4);
         Http::assertSent(function ($req) {
-            return str_contains($req->url(), 'api.telegram.org/bot123456:ABC-DEF-TEST-TOKEN/sendMessage')
+            return str_contains($req->url(), 'api.telegram.org/bot123456789:AAH_TEST_TOKEN_1234567890/sendMessage')
                 && $req['chat_id'] === '-1001234567890'
                 && $req['message_thread_id'] === 42
                 && str_contains($req['text'], 'Dania &amp; Net &lt;Mitra&gt;')
@@ -207,7 +207,7 @@ class NocAlertServiceTest extends TestCase
             'wa_enabled' => true,
             'wa_targets_raw' => '08123456789',
             'tg_enabled' => true,
-            'tg_bot_token' => '999:TOKEN-OK',
+            'tg_bot_token' => '999888777:AAH_TOKEN_OK_123456789012',
             'tg_chat_ids_raw' => '-100555666',
             'confirm_seconds' => 0,
             'reminder_minutes' => 0,
@@ -250,5 +250,9 @@ class NocAlertServiceTest extends TestCase
         $this->assertStringStartsWith('12345678', $masked);
         $this->assertStringEndsWith('abcdef', $masked);
         $this->assertStringContainsString('•', $masked);
+
+        $this->assertTrue(NocAlertService::isValidTelegramBotToken('1234567890:AAH1234567890abcdefghijk'));
+        $this->assertFalse(NocAlertService::isValidTelegramBotToken('myPass123'));
+        $this->assertFalse(NocAlertService::isValidTelegramBotToken(''));
     }
 }
