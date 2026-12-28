@@ -11,67 +11,92 @@
                 <span>{{ $page.props.flash.error }}</span>
             </div>
 
-            <!-- Header Banner -->
-            <div class="ws-hero-compact rounded-2xl bg-gradient-to-br from-slate-900 via-indigo-950 to-blue-950 text-white border border-slate-800 shadow-lg relative overflow-hidden">
-                <div class="absolute -right-10 -bottom-10 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
-                
-                <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                    <div class="space-y-1">
-                        <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
-                            <span>🤝</span>
-                            <span>SISTEM PROFIT SHARING & REVENUE SHARING</span>
-                        </div>
-                        <h2 class="text-xl sm:text-2xl font-black tracking-tight text-white">
-                            Kerjasama & Bagi Hasil Mitra
+            <!-- Executive Compact Header Bar -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/85 dark:border-slate-800 shadow-2xs px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h2 class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight">
+                            Kerjasama &amp; Bagi Hasil Mitra
                         </h2>
-                        <p class="text-xs text-indigo-200 max-w-2xl leading-relaxed">
-                            Otomatisasi pembagian hasil omset pelanggan antara ISP dan Mitra Jaringan (Investor Area, Reseller, Tokoh Wilayah).
-                        </p>
+                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 uppercase tracking-wider">
+                            {{ period.label }}
+                        </span>
                     </div>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                        Otomatisasi pembagian omset pelanggan antara ISP dan Mitra Jaringan (Investor Area, Reseller, Tokoh Wilayah).
+                    </p>
+                </div>
 
-                    <!-- Action Buttons -->
-                    <div class="flex flex-wrap items-center gap-2">
-                        <button 
-                            type="button" 
-                            @click="openPartnershipModal()" 
-                            class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md shadow-indigo-900/40 transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer">
-                            <span>➕</span>
-                            <span>Hubungkan Kemitraan</span>
-                        </button>
-                        <button 
-                            type="button" 
-                            @click="openSchemeModal()" 
-                            class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-bold transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer">
-                            <span>📋</span>
-                            <span>Tambah Skema</span>
-                        </button>
+                <!-- Action Buttons -->
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <button 
+                        type="button" 
+                        @click="openSchemeModal()" 
+                        class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+                        <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                        <span>Tambah Skema</span>
+                    </button>
+                    <button 
+                        type="button" 
+                        @click="openPartnershipModal()" 
+                        class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold shadow-2xs transition flex items-center gap-1.5 cursor-pointer">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                        <span>Hubungkan Kemitraan</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- KPI Metric Cards (Executive Corporate Clean) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/85 dark:border-slate-800 shadow-2xs hover:shadow-md transition-all overflow-hidden flex flex-col justify-between min-w-0">
+                    <div>
+                        <div class="h-1 w-full bg-gradient-to-r from-indigo-500 to-violet-500"></div>
+                        <div class="p-3.5 pb-2.5">
+                            <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider truncate">Total Omset Kemitraan</p>
+                            <p class="text-lg sm:text-xl font-black text-slate-900 dark:text-white tabular-nums mt-1 leading-tight">{{ formatCurrency(summary.total_gross_revenue) }}</p>
+                        </div>
+                    </div>
+                    <div class="px-3.5 py-2 bg-slate-50/50 dark:bg-slate-800/40 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500">
+                        Tagihan Lunas {{ period.label }}
                     </div>
                 </div>
 
-                <!-- KPI Metric Cards -->
-                <div class="ws-kpi-compact grid grid-cols-2 lg:grid-cols-4 gap-3 mt-4 pt-4 border-t border-white/10">
-                    <div class="p-4 rounded-2xl bg-white/5 border border-white/10">
-                        <p class="text-[10px] font-bold text-indigo-300 uppercase tracking-wider">Total Omset Kemitraan</p>
-                        <p class="text-xl sm:text-2xl font-black text-white font-mono mt-1">{{ formatCurrency(summary.total_gross_revenue) }}</p>
-                        <p class="text-[10px] text-indigo-300/70 mt-0.5">Tagihan Lunas {{ period.label }}</p>
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/85 dark:border-slate-800 shadow-2xs hover:shadow-md transition-all overflow-hidden flex flex-col justify-between min-w-0">
+                    <div>
+                        <div class="h-1 w-full bg-gradient-to-r from-amber-400 to-orange-500"></div>
+                        <div class="p-3.5 pb-2.5">
+                            <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider truncate">Hak Bagi Hasil Mitra</p>
+                            <p class="text-lg sm:text-xl font-black text-amber-600 dark:text-amber-400 tabular-nums mt-1 leading-tight">{{ formatCurrency(summary.total_partner_share) }}</p>
+                        </div>
                     </div>
-
-                    <div class="p-4 rounded-2xl bg-white/5 border border-white/10">
-                        <p class="text-[10px] font-bold text-amber-300 uppercase tracking-wider">Hak Bagi Hasil Mitra</p>
-                        <p class="text-xl sm:text-2xl font-black text-amber-400 font-mono mt-1">{{ formatCurrency(summary.total_partner_share) }}</p>
-                        <p class="text-[10px] text-amber-300/70 mt-0.5">Kewajiban Penyaluran</p>
+                    <div class="px-3.5 py-2 bg-slate-50/50 dark:bg-slate-800/40 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500">
+                        Kewajiban Penyaluran
                     </div>
+                </div>
 
-                    <div class="p-4 rounded-2xl bg-white/5 border border-white/10">
-                        <p class="text-[10px] font-bold text-emerald-300 uppercase tracking-wider">Pendapatan Bersih ISP</p>
-                        <p class="text-xl sm:text-2xl font-black text-emerald-400 font-mono mt-1">{{ formatCurrency(summary.total_isp_share) }}</p>
-                        <p class="text-[10px] text-emerald-300/70 mt-0.5">Setelah Bagi Hasil</p>
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/85 dark:border-slate-800 shadow-2xs hover:shadow-md transition-all overflow-hidden flex flex-col justify-between min-w-0">
+                    <div>
+                        <div class="h-1 w-full bg-gradient-to-r from-emerald-500 to-teal-500"></div>
+                        <div class="p-3.5 pb-2.5">
+                            <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider truncate">Pendapatan Bersih ISP</p>
+                            <p class="text-lg sm:text-xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums mt-1 leading-tight">{{ formatCurrency(summary.total_isp_share) }}</p>
+                        </div>
                     </div>
+                    <div class="px-3.5 py-2 bg-slate-50/50 dark:bg-slate-800/40 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500">
+                        Setelah Bagi Hasil
+                    </div>
+                </div>
 
-                    <div class="p-4 rounded-2xl bg-white/5 border border-white/10">
-                        <p class="text-[10px] font-bold text-blue-300 uppercase tracking-wider">Total Pelanggan Kemitraan</p>
-                        <p class="text-xl sm:text-2xl font-black text-blue-400 font-mono mt-1">{{ summary.total_customers }} <span class="text-xs font-sans text-blue-300/70">Orang</span></p>
-                        <p class="text-[10px] text-blue-300/70 mt-0.5">{{ summary.active_partnerships }} Kemitraan Aktif</p>
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/85 dark:border-slate-800 shadow-2xs hover:shadow-md transition-all overflow-hidden flex flex-col justify-between min-w-0">
+                    <div>
+                        <div class="h-1 w-full bg-gradient-to-r from-sky-500 to-blue-600"></div>
+                        <div class="p-3.5 pb-2.5">
+                            <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider truncate">Pelanggan Kemitraan</p>
+                            <p class="text-lg sm:text-xl font-black text-slate-900 dark:text-white tabular-nums mt-1 leading-tight">{{ summary.total_customers }} <span class="text-xs font-semibold text-slate-400">Orang</span></p>
+                        </div>
+                    </div>
+                    <div class="px-3.5 py-2 bg-slate-50/50 dark:bg-slate-800/40 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500">
+                        {{ summary.active_partnerships }} Kemitraan Aktif
                     </div>
                 </div>
             </div>
@@ -84,50 +109,45 @@
                 :show-reset="false"
             >
                 <template #toolbar>
-                    <div class="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 scrollbar-none w-full">
+                    <div class="flex items-center gap-1 overflow-x-auto pb-1 lg:pb-0 scrollbar-none w-full">
                         <button 
                             type="button" 
                             @click="activeTab = 'live'" 
-                            class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer"
-                            :class="activeTab === 'live' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
-                            <span>📊</span>
-                            <span>Rekap Bulanan (Live)</span>
-                            <span class="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-normal" :class="activeTab === 'live' ? 'bg-white/20 text-white' : 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200'">{{ live_calculations.length }}</span>
+                            class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+                            :class="activeTab === 'live' ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-2xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'">
+                            <span>Rekap Bulanan</span>
+                            <span class="px-1.5 py-0.5 rounded-md text-[10px] tabular-nums" :class="activeTab === 'live' ? 'bg-white/20 text-white dark:bg-slate-900/15 dark:text-slate-900' : 'bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200'">{{ live_calculations.length }}</span>
                         </button>
 
                         <button 
                             type="button" 
                             @click="activeTab = 'calculator'" 
-                            class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer"
-                            :class="activeTab === 'calculator' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
-                            <span>⚡</span>
+                            class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+                            :class="activeTab === 'calculator' ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-2xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'">
                             <span>Kalkulator Cepat</span>
                         </button>
 
                         <button 
                             type="button" 
                             @click="activeTab = 'schemes'" 
-                            class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer"
-                            :class="activeTab === 'schemes' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
-                            <span>📋</span>
+                            class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+                            :class="activeTab === 'schemes' ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-2xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'">
                             <span>Master Skema ({{ schemes.length }})</span>
                         </button>
 
                         <button 
                             type="button" 
                             @click="activeTab = 'partnerships'" 
-                            class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer"
-                            :class="activeTab === 'partnerships' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
-                            <span>🤝</span>
+                            class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+                            :class="activeTab === 'partnerships' ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-2xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'">
                             <span>Daftar Kemitraan ({{ partnerships.length }})</span>
                         </button>
 
                         <button 
                             type="button" 
                             @click="activeTab = 'settlements'" 
-                            class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer"
-                            :class="activeTab === 'settlements' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
-                            <span>📜</span>
+                            class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+                            :class="activeTab === 'settlements' ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-2xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'">
                             <span>Riwayat Payout</span>
                         </button>
                     </div>
@@ -135,25 +155,25 @@
 
                 <template #filters>
                     <div class="flex flex-wrap items-center gap-2">
-                        <span class="text-xs font-bold text-gray-500 uppercase tracking-wider mr-1">Periode Rekap:</span>
+                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider mr-1">Periode Rekap:</span>
                         <select 
                             v-model="selectedMonth" 
                             @change="changePeriod" 
-                            class="px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-xs font-bold text-gray-800 dark:text-gray-200 focus:ring-indigo-500 cursor-pointer">
+                            class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-200 focus:border-slate-400 cursor-pointer">
                             <option v-for="(mName, mIdx) in monthNames" :key="mIdx" :value="mIdx + 1">{{ mName }}</option>
                         </select>
 
                         <select 
                             v-model="selectedYear" 
                             @change="changePeriod" 
-                            class="px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-xs font-bold text-gray-800 dark:text-gray-200 focus:ring-indigo-500 cursor-pointer">
+                            class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-200 focus:border-slate-400 cursor-pointer">
                             <option v-for="y in yearOptions" :key="y" :value="y">{{ y }}</option>
                         </select>
 
                         <button 
                             type="button" 
                             @click="setThisMonth" 
-                            class="px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700 text-xs font-bold text-gray-700 dark:text-gray-300 transition-colors cursor-pointer">
+                            class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 transition-colors cursor-pointer">
                             Bulan Ini
                         </button>
                     </div>
@@ -161,53 +181,51 @@
             </CollapsibleFilterPanel>
 
             <!-- TAB 1: REKAP BULANAN LIVE -->
-            <div v-if="activeTab === 'live'" class="space-y-4">
-                <div v-if="live_calculations.length === 0" class="p-12 text-center bg-white dark:bg-gray-800 rounded-3xl border border-gray-100 dark:border-gray-700 space-y-4">
-                    <span class="text-4xl">🤝</span>
-                    <h3 class="text-base font-bold text-gray-900 dark:text-white">Belum Ada Kemitraan yang Terhubung</h3>
-                    <p class="text-xs text-gray-500 max-w-md mx-auto">
+            <div v-if="activeTab === 'live'" class="space-y-3">
+                <div v-if="live_calculations.length === 0" class="p-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/85 dark:border-slate-800 space-y-3">
+                    <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">Belum Ada Kemitraan yang Terhubung</h3>
+                    <p class="text-xs text-slate-500 max-w-md mx-auto">
                         Hubungkan wilayah cabang (Area) atau akun mitra ke skema profit sharing untuk mulai menghitung otomatis.
                     </p>
                     <button 
                         type="button" 
                         @click="openPartnershipModal()" 
-                        class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">
+                        class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
                         + Tambah Kemitraan Sekarang
                     </button>
                 </div>
 
-                <div v-else class="grid grid-cols-1 gap-4">
+                <div v-else class="grid grid-cols-1 gap-3">
                     <div 
                         v-for="calc in live_calculations" 
                         :key="calc.partnership_id" 
-                        class="bg-white dark:bg-gray-800 rounded-3xl p-6 border border-gray-200/80 dark:border-gray-700 shadow-sm space-y-5 hover:border-indigo-300 dark:hover:border-indigo-600 transition-all">
+                        class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/85 dark:border-slate-800 shadow-2xs space-y-3.5 hover:border-slate-300 dark:hover:border-slate-700 transition-all">
                         
                         <!-- Top Row: Mitra Name & Status -->
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100 dark:border-gray-700/60">
-                            <div class="space-y-1">
-                                <div class="flex items-center gap-2">
-                                    <span class="text-base">🤝</span>
-                                    <h3 class="text-base font-bold text-gray-900 dark:text-white">{{ calc.partner_name }}</h3>
-                                    <span class="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase"
-                                        :class="calc.partner_type === 'area' ? 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300' : 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                            <div class="space-y-0.5 min-w-0">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <h3 class="text-sm font-extrabold text-slate-900 dark:text-white truncate">{{ calc.partner_name }}</h3>
+                                    <span class="text-[10px] px-2 py-0.5 rounded-md font-bold uppercase border"
+                                        :class="calc.partner_type === 'area' ? 'bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-950 dark:text-sky-300' : 'bg-purple-50 text-purple-700 border-purple-200/80 dark:bg-purple-950 dark:text-purple-300'">
                                         {{ calc.target_display }}
                                     </span>
                                 </div>
-                                <p class="text-xs text-gray-500 flex items-center gap-2">
-                                    <span>Skema: <strong class="text-indigo-600 dark:text-indigo-400">{{ calc.scheme_name }}</strong></span>
-                                    <span>•</span>
-                                    <span>Model: {{ calc.scheme_model_label }}</span>
+                                <p class="text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap">
+                                    <span>Skema: <strong class="text-slate-800 dark:text-slate-200">{{ calc.scheme_name }}</strong></span>
+                                    <span class="text-slate-300">·</span>
+                                    <span>{{ calc.scheme_model_label }}</span>
                                 </p>
                             </div>
 
                             <!-- Settlement Status Badge & Action -->
-                            <div class="flex items-center gap-2">
-                                <span class="px-3 py-1 rounded-full text-xs font-bold"
+                            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                                <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold border"
                                     :class="{
-                                        'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300': calc.status === 'unsettled',
-                                        'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300': calc.status === 'draft',
-                                        'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300': calc.status === 'approved',
-                                        'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300': calc.status === 'paid',
+                                        'bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300': calc.status === 'unsettled',
+                                        'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-950 dark:text-amber-300': calc.status === 'draft',
+                                        'bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-950 dark:text-sky-300': calc.status === 'approved',
+                                        'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950 dark:text-emerald-300': calc.status === 'paid',
                                     }">
                                     {{ calc.status === 'unsettled' ? 'Belum Dikunci' : (calc.status === 'draft' ? 'Draft Dikunci' : (calc.status === 'approved' ? 'Disetujui' : 'Lunas Disalurkan')) }}
                                 </span>
@@ -216,68 +234,67 @@
                                     v-if="calc.status === 'unsettled'" 
                                     type="button" 
                                     @click="lockSettlement(calc)" 
-                                    class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs">
-                                    🔒 Kunci Rekap
+                                    class="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition cursor-pointer">
+                                    Kunci Rekap
                                 </button>
 
                                 <button 
                                     v-if="calc.settlement_id" 
                                     type="button" 
                                     @click="printSettlement(calc.settlement_id)" 
-                                    class="px-3.5 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 text-xs font-bold text-gray-700 dark:text-gray-300">
-                                    🖨️ Cetak Slip
+                                    class="px-3 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 text-[11px] font-bold text-slate-700 dark:text-slate-300 transition cursor-pointer">
+                                    Cetak Slip
                                 </button>
 
                                 <button 
                                     type="button" 
                                     @click="shareWhatsApp(calc)" 
-                                    class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shadow-xs">
-                                    <span>📲</span>
-                                    <span>WhatsApp</span>
+                                    class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition cursor-pointer">
+                                    WhatsApp
                                 </button>
                             </div>
                         </div>
 
                         <!-- Mid Row: Metrics Grid -->
-                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                            <div class="p-3 rounded-2xl bg-gray-50 dark:bg-gray-900 border border-gray-100 dark:border-gray-800">
-                                <span class="text-gray-400 font-bold block text-[10px] uppercase">Pelanggan Lunas</span>
-                                <span class="text-base font-black text-gray-800 dark:text-gray-100 font-mono mt-0.5 block">
-                                    {{ calc.total_customers }} <span class="text-[10px] font-normal text-gray-500">({{ calc.total_paid_invoices }} Inv)</span>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                            <div class="px-3 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
+                                <span class="text-slate-400 font-bold block text-[10px] uppercase tracking-wide">Pelanggan Lunas</span>
+                                <span class="text-sm font-black text-slate-900 dark:text-slate-100 tabular-nums mt-0.5 block">
+                                    {{ calc.total_customers }} <span class="text-[10px] font-semibold text-slate-400">({{ calc.total_paid_invoices }} Inv)</span>
                                 </span>
                             </div>
 
-                            <div class="p-3 rounded-2xl bg-gray-50 dark:bg-gray-900 border border-gray-100 dark:border-gray-800">
-                                <span class="text-gray-400 font-bold block text-[10px] uppercase">Total Omset Wilayah</span>
-                                <span class="text-base font-black text-gray-900 dark:text-white font-mono mt-0.5 block">
+                            <div class="px-3 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
+                                <span class="text-slate-400 font-bold block text-[10px] uppercase tracking-wide">Omset Wilayah</span>
+                                <span class="text-sm font-black text-slate-900 dark:text-white tabular-nums mt-0.5 block">
                                     {{ formatCurrency(calc.total_gross_revenue) }}
                                 </span>
                             </div>
 
-                            <div class="p-3 rounded-2xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/50 dark:border-amber-800/40">
-                                <span class="text-amber-700 dark:text-amber-400 font-bold block text-[10px] uppercase">Hak Bagi Hasil Mitra</span>
-                                <span class="text-base font-black text-amber-600 dark:text-amber-400 font-mono mt-0.5 block">
+                            <div class="px-3 py-2 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-800/40">
+                                <span class="text-amber-700 dark:text-amber-400 font-bold block text-[10px] uppercase tracking-wide">Hak Mitra</span>
+                                <span class="text-sm font-black text-amber-600 dark:text-amber-400 tabular-nums mt-0.5 block">
                                     {{ formatCurrency(calc.partner_share_amount) }}
                                 </span>
                             </div>
 
-                            <div class="p-3 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/50 dark:border-emerald-800/40">
-                                <span class="text-emerald-700 dark:text-emerald-400 font-bold block text-[10px] uppercase">Bagian Bersih ISP</span>
-                                <span class="text-base font-black text-emerald-600 dark:text-emerald-400 font-mono mt-0.5 block">
+                            <div class="px-3 py-2 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-800/40">
+                                <span class="text-emerald-700 dark:text-emerald-400 font-bold block text-[10px] uppercase tracking-wide">Bagian ISP</span>
+                                <span class="text-sm font-black text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5 block">
                                     {{ formatCurrency(calc.isp_share_amount) }}
                                 </span>
                             </div>
                         </div>
 
                         <!-- Bottom Detail: Rumus & Rekening Bank -->
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between text-xs text-gray-500 pt-2 gap-2">
-                            <div class="flex items-center gap-1.5 font-mono text-[11px] bg-slate-100 dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800">
-                                <span class="text-indigo-600 dark:text-indigo-400 font-bold">Rumus:</span>
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between text-[11px] text-slate-500 pt-1 gap-2">
+                            <div class="flex items-center gap-1.5 font-mono bg-slate-50 dark:bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-200/80 dark:border-slate-700">
+                                <span class="text-slate-700 dark:text-slate-300 font-bold">Rumus:</span>
                                 <span>{{ calc.formula_detail }}</span>
                             </div>
 
-                            <div v-if="calc.bank_info?.bank_account_number" class="text-[11px] font-mono text-gray-600 dark:text-gray-400">
-                                <span>Tujuan: {{ calc.bank_info.bank_name }} - {{ calc.bank_info.bank_account_number }} a/n {{ calc.bank_info.bank_account_name }}</span>
+                            <div v-if="calc.bank_info?.bank_account_number" class="font-mono text-slate-600 dark:text-slate-400">
+                                <span>{{ calc.bank_info.bank_name }} · {{ calc.bank_info.bank_account_number }} ({{ calc.bank_info.bank_account_name }})</span>
                             </div>
                         </div>
                     </div>
@@ -285,58 +302,52 @@
             </div>
 
             <!-- TAB 2: KALKULATOR CEPAT (INSTANT SIMULATOR) -->
-            <div v-if="activeTab === 'calculator'" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                <div class="lg:col-span-7 bg-white dark:bg-gray-800 rounded-3xl p-6 sm:p-8 border border-gray-200/80 dark:border-gray-700 shadow-sm space-y-6">
-                    <div class="space-y-1">
-                        <div class="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950 px-2.5 py-0.5 rounded-full">
-                            <span>⚡</span>
-                            <span>Simulasi Langsung</span>
-                        </div>
-                        <h3 class="text-lg font-bold text-gray-900 dark:text-white">Kalkulator Pembagian Omset Instan</h3>
-                        <p class="text-xs text-gray-500">Cukup masukkan total omset dan persentase yang disepakati untuk menghitung bagian mitra dan ISP.</p>
+            <div v-if="activeTab === 'calculator'" class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/85 dark:border-slate-800 shadow-2xs space-y-4">
+                    <div>
+                        <h3 class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">Kalkulator Pembagian Omset Instan</h3>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Masukkan total omset dan persentase yang disepakati untuk menghitung bagian mitra dan ISP.</p>
                     </div>
 
-                    <div class="space-y-4">
+                    <div class="space-y-3.5">
                         <!-- Model Kerjasama -->
                         <div>
-                            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">Pilih Model Kerjasama:</label>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Model Kerjasama</label>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                 <label 
                                     v-for="(label, key) in model_labels" 
                                     :key="key" 
-                                    class="p-3 rounded-2xl border text-xs cursor-pointer transition-all flex items-start gap-2.5"
-                                    :class="calcForm.model === key ? 'border-indigo-600 bg-indigo-50/40 dark:bg-indigo-950/30 text-indigo-900 dark:text-indigo-200 font-bold' : 'border-gray-200 dark:border-gray-700 hover:border-gray-300'">
-                                    <input type="radio" :value="key" v-model="calcForm.model" @change="runQuickCalc" class="text-indigo-600 mt-0.5">
-                                    <div>
-                                        <p class="text-xs leading-snug">{{ label }}</p>
-                                    </div>
+                                    class="px-3 py-2 rounded-xl border text-xs cursor-pointer transition-all flex items-center gap-2"
+                                    :class="calcForm.model === key ? 'border-slate-900 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 text-slate-600 dark:text-slate-300'">
+                                    <input type="radio" :value="key" v-model="calcForm.model" @change="runQuickCalc" class="text-slate-900 focus:ring-slate-500">
+                                    <span class="leading-snug">{{ label }}</span>
                                 </label>
                             </div>
                         </div>
 
                         <!-- Total Omset -->
                         <div>
-                            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">Total Omset Tagihan (Rp):</label>
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Total Omset Tagihan (Rp)</label>
                             <div class="relative">
-                                <span class="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-gray-400">Rp</span>
+                                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">Rp</span>
                                 <input 
                                     type="text" 
                                     :value="calcFormattedOmset" 
                                     @input="onCalcOmsetInput" 
-                                    class="w-full pl-12 pr-4 py-3 rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-base font-black font-mono text-gray-900 dark:text-white focus:ring-indigo-500" 
+                                    class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-black tabular-nums text-slate-900 dark:text-white focus:bg-white focus:border-slate-400" 
                                     placeholder="Contoh: 30.000.000">
                             </div>
-                            <div class="flex items-center gap-1.5 mt-2">
-                                <button type="button" v-for="amt in [10000000, 25000000, 50000000, 100000000]" :key="amt" @click="calcForm.omset = amt; runQuickCalc()" class="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-[10px] font-bold text-gray-600 dark:text-gray-400 hover:bg-gray-100">
+                            <div class="flex items-center gap-1.5 mt-1.5">
+                                <button type="button" v-for="amt in [10000000, 25000000, 50000000, 100000000]" :key="amt" @click="calcForm.omset = amt; runQuickCalc()" class="px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 cursor-pointer">
                                     {{ amt / 1000000 }} Jt
                                 </button>
                             </div>
                         </div>
 
                         <!-- Persentase / Flat Amount -->
-                        <div v-if="calcForm.model !== 'flat_per_customer'" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div v-if="calcForm.model !== 'flat_per_customer'" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                                <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">Persen Mitra (%):</label>
+                                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Persen Mitra (%)</label>
                                 <div class="relative">
                                     <input 
                                         type="number" 
@@ -345,169 +356,167 @@
                                         min="0" 
                                         max="100" 
                                         step="0.5" 
-                                        class="w-full px-4 py-2.5 rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-sm font-bold font-mono text-gray-900 dark:text-white focus:ring-indigo-500">
-                                    <span class="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">%</span>
+                                        class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold tabular-nums text-slate-900 dark:text-white">
+                                    <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">%</span>
                                 </div>
-                                <div class="flex items-center gap-1.5 mt-2">
-                                    <button type="button" v-for="pct in [10, 20, 30, 40, 50]" :key="pct" @click="calcForm.percentage = pct; runQuickCalc()" class="px-2 py-0.5 rounded-lg border border-gray-200 dark:border-gray-700 text-[10px] font-bold text-gray-600 dark:text-gray-400 hover:bg-gray-100">
+                                <div class="flex items-center gap-1 mt-1.5">
+                                    <button type="button" v-for="pct in [10, 20, 30, 40, 50]" :key="pct" @click="calcForm.percentage = pct; runQuickCalc()" class="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 cursor-pointer">
                                         {{ pct }}%
                                     </button>
                                 </div>
                             </div>
 
                             <div>
-                                <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">Estimasi Pelanggan:</label>
+                                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Estimasi Pelanggan</label>
                                 <input 
                                     type="number" 
                                     v-model="calcForm.customer_count" 
                                     @input="runQuickCalc" 
                                     min="1" 
-                                    class="w-full px-4 py-2.5 rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-sm font-bold font-mono text-gray-900 dark:text-white focus:ring-indigo-500">
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold tabular-nums text-slate-900 dark:text-white">
                             </div>
                         </div>
 
-                        <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                                <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">Nominal Flat per User (Rp):</label>
+                                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Nominal Flat per User (Rp)</label>
                                 <input 
                                     type="number" 
                                     v-model="calcForm.flat_amount" 
                                     @input="runQuickCalc" 
                                     min="0" 
                                     step="1000" 
-                                    class="w-full px-4 py-2.5 rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-sm font-bold font-mono text-gray-900 dark:text-white focus:ring-indigo-500">
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold tabular-nums text-slate-900 dark:text-white">
                             </div>
                             <div>
-                                <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1.5">Jumlah Pelanggan Aktif:</label>
+                                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Jumlah Pelanggan Aktif</label>
                                 <input 
                                     type="number" 
                                     v-model="calcForm.customer_count" 
                                     @input="runQuickCalc" 
                                     min="1" 
-                                    class="w-full px-4 py-2.5 rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-sm font-bold font-mono text-gray-900 dark:text-white focus:ring-indigo-500">
+                                    class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold tabular-nums text-slate-900 dark:text-white">
                             </div>
                         </div>
 
                         <!-- Opsi Potongan Pajak & Operasional -->
-                        <div v-if="calcForm.model === 'net_percentage'" class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+                        <div v-if="calcForm.model === 'net_percentage'" class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700 space-y-2.5">
                             <label class="flex items-center gap-2 cursor-pointer text-xs">
-                                <input type="checkbox" v-model="calcForm.deduct_tax" @change="runQuickCalc" class="rounded text-indigo-600">
-                                <span class="font-bold text-gray-800 dark:text-gray-200">Potong Pajak Resmi (PPN 11% & BHP/USO ~1.75%) sebelum bagi hasil</span>
+                                <input type="checkbox" v-model="calcForm.deduct_tax" @change="runQuickCalc" class="rounded text-slate-900">
+                                <span class="font-semibold text-slate-800 dark:text-slate-200">Potong Pajak Resmi (PPN 11% &amp; BHP/USO ~1.75%) sebelum bagi hasil</span>
                             </label>
                             <div>
-                                <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Potongan Operasional / Bandwidth Flat (Rp):</label>
+                                <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Potongan Operasional / Bandwidth Flat (Rp)</label>
                                 <input 
                                     type="number" 
                                     v-model="calcForm.operational_deduction" 
                                     @input="runQuickCalc" 
-                                    class="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-bold font-mono text-gray-900 dark:text-white">
+                                    class="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums text-slate-900 dark:text-white">
                             </div>
                         </div>
                     </div>
                 </div>
 
                 <!-- Right Card: Live Result -->
-                <div class="lg:col-span-5 bg-gradient-to-br from-indigo-900 via-indigo-950 to-slate-900 text-white rounded-3xl p-6 sm:p-8 border border-indigo-700/50 shadow-xl space-y-6">
-                    <div class="space-y-1">
-                        <span class="text-xs font-bold text-indigo-300 uppercase tracking-wider">Hasil Perhitungan Detik Ini</span>
-                        <h4 class="text-xl font-black">Ringkasan Pembagian</h4>
+                <div class="lg:col-span-5 bg-slate-900 text-white rounded-2xl p-5 border border-slate-800 shadow-sm space-y-4">
+                    <div>
+                        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Simulasi Real-Time</span>
+                        <h4 class="text-base font-extrabold mt-0.5">Ringkasan Pembagian</h4>
                     </div>
 
-                    <div class="space-y-3">
-                        <div class="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-1">
-                            <span class="text-[10px] font-bold text-indigo-300 uppercase">Total Omset</span>
-                            <p class="text-2xl font-black text-white font-mono">{{ formatCurrency(quickResult.omset || 0) }}</p>
+                    <div class="space-y-2.5">
+                        <div class="px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10">
+                            <span class="text-[10px] font-bold text-slate-400 uppercase">Total Omset</span>
+                            <p class="text-lg font-black text-white tabular-nums mt-0.5">{{ formatCurrency(quickResult.omset || 0) }}</p>
                         </div>
 
-                        <div class="p-4 rounded-2xl bg-amber-500/20 border border-amber-400/30 space-y-1">
+                        <div class="px-3.5 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/25">
                             <div class="flex items-center justify-between">
                                 <span class="text-[10px] font-bold text-amber-300 uppercase">Hak Bagian Mitra</span>
-                                <span class="text-xs font-bold text-amber-300 font-mono">{{ quickResult.effective_percentage || 0 }}%</span>
+                                <span class="text-[11px] font-bold text-amber-300 tabular-nums">{{ quickResult.effective_percentage || 0 }}%</span>
                             </div>
-                            <p class="text-3xl font-black text-amber-400 font-mono">{{ formatCurrency(quickResult.partner_share || 0) }}</p>
+                            <p class="text-xl font-black text-amber-400 tabular-nums mt-0.5">{{ formatCurrency(quickResult.partner_share || 0) }}</p>
                         </div>
 
-                        <div class="p-4 rounded-2xl bg-emerald-500/20 border border-emerald-400/30 space-y-1">
+                        <div class="px-3.5 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/25">
                             <div class="flex items-center justify-between">
                                 <span class="text-[10px] font-bold text-emerald-300 uppercase">Hak Pendapatan ISP</span>
-                                <span class="text-xs font-bold text-emerald-300 font-mono">{{ 100 - (quickResult.effective_percentage || 0) }}%</span>
+                                <span class="text-[11px] font-bold text-emerald-300 tabular-nums">{{ 100 - (quickResult.effective_percentage || 0) }}%</span>
                             </div>
-                            <p class="text-3xl font-black text-emerald-400 font-mono">{{ formatCurrency(quickResult.isp_share || 0) }}</p>
+                            <p class="text-xl font-black text-emerald-400 tabular-nums mt-0.5">{{ formatCurrency(quickResult.isp_share || 0) }}</p>
                         </div>
                     </div>
 
-                    <div class="p-3.5 bg-black/20 rounded-2xl border border-white/10 text-xs font-mono space-y-1">
-                        <p class="text-indigo-300 text-[10px] font-bold uppercase">Rincian Formula:</p>
-                        <p class="text-white">{{ quickResult.formula_detail || '-' }}</p>
+                    <div class="px-3 py-2.5 bg-black/25 rounded-xl border border-white/10 text-[11px] font-mono space-y-0.5">
+                        <p class="text-slate-400 text-[10px] font-bold uppercase font-sans">Rincian Formula</p>
+                        <p class="text-slate-100">{{ quickResult.formula_detail || '-' }}</p>
                     </div>
 
                     <button 
                         type="button" 
                         @click="copyWhatsAppSimulator" 
-                        class="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 transition-all active:scale-95 shadow-md">
-                        <span>📲</span>
+                        class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer">
                         <span>{{ copiedWA ? 'Teks WhatsApp Tersalin!' : 'Salin Format Pesan WhatsApp' }}</span>
                     </button>
                 </div>
             </div>
 
             <!-- TAB 3: MASTER SKEMA KERJASAMA -->
-            <div v-if="activeTab === 'schemes'" class="space-y-4">
-                <div class="flex items-center justify-between">
+            <div v-if="activeTab === 'schemes'" class="space-y-3">
+                <div class="flex items-center justify-between gap-2">
                     <div>
-                        <h3 class="text-base font-bold text-gray-900 dark:text-white">Daftar Skema Kerjasama</h3>
-                        <p class="text-xs text-gray-500">Buat beragam aturan bagi hasil sesuai kesepakatan masing-masing mitra.</p>
+                        <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">Daftar Skema Kerjasama</h3>
+                        <p class="text-[11px] text-slate-500">Buat aturan bagi hasil sesuai kesepakatan masing-masing mitra.</p>
                     </div>
                     <button 
                         type="button" 
                         @click="openSchemeModal()" 
-                        class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs">
-                        <span>➕</span>
-                        <span>Tambah Skema</span>
+                        class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+                        <span>+ Tambah Skema</span>
                     </button>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                     <div 
                         v-for="s in schemes" 
                         :key="s.id" 
-                        class="bg-white dark:bg-gray-800 rounded-3xl p-5 border border-gray-200/80 dark:border-gray-700 shadow-sm space-y-4 flex flex-col justify-between">
-                        <div class="space-y-2.5">
+                        class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/85 dark:border-slate-800 shadow-2xs space-y-3 flex flex-col justify-between">
+                        <div class="space-y-2">
                             <div class="flex items-center justify-between gap-2">
-                                <span class="text-[10px] font-mono px-2 py-0.5 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 font-bold">{{ s.code }}</span>
-                                <span class="text-[10px] px-2 py-0.5 rounded-full font-bold"
-                                    :class="s.is_active ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-gray-100 text-gray-500'">
+                                <span class="text-[10px] font-mono px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold">{{ s.code }}</span>
+                                <span class="text-[10px] px-2 py-0.5 rounded-md font-bold border"
+                                    :class="s.is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-slate-100 text-slate-500 border-slate-200'">
                                     {{ s.is_active ? 'Aktif' : 'Nonaktif' }}
                                 </span>
                             </div>
 
-                            <h4 class="text-sm font-bold text-gray-900 dark:text-white leading-snug">{{ s.name }}</h4>
-                            <p class="text-xs text-indigo-600 dark:text-indigo-400 font-medium">{{ s.model_label }}</p>
-                            <p class="text-[11px] text-gray-500 leading-relaxed">{{ s.description || 'Tidak ada keterangan khusus.' }}</p>
+                            <h4 class="text-sm font-extrabold text-slate-900 dark:text-white leading-snug">{{ s.name }}</h4>
+                            <p class="text-xs text-indigo-600 dark:text-indigo-400 font-semibold">{{ s.model_label }}</p>
+                            <p class="text-[11px] text-slate-500 leading-relaxed">{{ s.description || 'Tidak ada keterangan khusus.' }}</p>
 
                             <!-- Key Specs -->
-                            <div class="pt-2 border-t border-gray-100 dark:border-gray-700/60 text-xs space-y-1">
+                            <div class="pt-2 border-t border-slate-100 dark:border-slate-800 text-xs space-y-1">
                                 <div v-if="s.model === 'flat_per_customer'" class="flex justify-between">
-                                    <span class="text-gray-400">Nominal Flat:</span>
-                                    <span class="font-bold text-gray-800 dark:text-gray-200">{{ formatCurrency(s.flat_per_customer_amount) }} / user</span>
+                                    <span class="text-slate-400">Nominal Flat</span>
+                                    <span class="font-bold text-slate-800 dark:text-slate-200 tabular-nums">{{ formatCurrency(s.flat_per_customer_amount) }} / user</span>
                                 </div>
                                 <div v-else class="flex justify-between">
-                                    <span class="text-gray-400">Bagi Hasil:</span>
-                                    <span class="font-bold text-amber-600">{{ s.partner_percentage }}% Mitra</span>
+                                    <span class="text-slate-400">Bagi Hasil</span>
+                                    <span class="font-bold text-amber-600 tabular-nums">{{ s.partner_percentage }}% Mitra</span>
                                 </div>
                                 <div v-if="s.registration_bonus > 0" class="flex justify-between">
-                                    <span class="text-gray-400">Bonus PSB:</span>
-                                    <span class="font-bold text-emerald-600">+ {{ formatCurrency(s.registration_bonus) }}</span>
+                                    <span class="text-slate-400">Bonus PSB</span>
+                                    <span class="font-bold text-emerald-600 tabular-nums">+ {{ formatCurrency(s.registration_bonus) }}</span>
                                 </div>
                             </div>
                         </div>
 
                         <!-- Footer Actions -->
-                        <div class="pt-3 border-t border-gray-100 dark:border-gray-700 flex items-center justify-between text-xs">
-                            <span class="text-[10px] text-gray-400">{{ s.partnerships_count || 0 }} Kemitraan Memakai</span>
+                        <div class="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+                            <span class="text-[10px] text-slate-400">{{ s.partnerships_count || 0 }} Kemitraan</span>
                             <div class="flex items-center gap-1.5">
-                                <button type="button" @click="editScheme(s)" class="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-bold text-[11px]">Edit</button>
-                                <button v-if="!s.partnerships_count" type="button" @click="deleteScheme(s)" class="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 font-bold text-[11px]">Hapus</button>
+                                <button type="button" @click="editScheme(s)" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 text-slate-700 dark:text-slate-300 font-bold text-[11px] cursor-pointer">Edit</button>
+                                <button v-if="!s.partnerships_count" type="button" @click="deleteScheme(s)" class="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 font-bold text-[11px] cursor-pointer">Hapus</button>
                             </div>
                         </div>
                     </div>
@@ -515,62 +524,61 @@
             </div>
 
             <!-- TAB 4: DATA KEMITRAAN (PARTNERSHIPS) -->
-            <div v-if="activeTab === 'partnerships'" class="space-y-4">
-                <div class="flex items-center justify-between">
+            <div v-if="activeTab === 'partnerships'" class="space-y-3">
+                <div class="flex items-center justify-between gap-2">
                     <div>
-                        <h3 class="text-base font-bold text-gray-900 dark:text-white">Daftar Kemitraan Aktif</h3>
-                        <p class="text-xs text-gray-500">Hubungkan wilayah (Area) atau akun mitra perorangan ke skema bagi hasil.</p>
+                        <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">Daftar Kemitraan Aktif</h3>
+                        <p class="text-[11px] text-slate-500">Hubungkan wilayah (Area) atau akun mitra perorangan ke skema bagi hasil.</p>
                     </div>
                     <button 
                         type="button" 
                         @click="openPartnershipModal()" 
-                        class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs">
-                        <span>➕</span>
-                        <span>Hubungkan Kemitraan Baru</span>
+                        class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+                        <span>+ Hubungkan Kemitraan</span>
                     </button>
                 </div>
 
-                <div class="bg-white dark:bg-gray-800 rounded-3xl border border-gray-200/80 dark:border-gray-700 overflow-hidden shadow-sm">
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/85 dark:border-slate-800 overflow-hidden shadow-2xs">
                     <div class="overflow-x-auto">
                         <table class="w-full text-left text-xs">
-                            <thead class="bg-gray-50 dark:bg-gray-900 border-b border-gray-100 dark:border-gray-700 text-gray-500 font-bold uppercase tracking-wider">
+                            <thead class="bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-700 text-slate-500 text-[11px] font-bold uppercase tracking-wider">
                                 <tr>
-                                    <th class="py-3.5 px-4">Nama Mitra</th>
-                                    <th class="py-3.5 px-4">Tipe Kemitraan</th>
-                                    <th class="py-3.5 px-4">Skema Kerjasama</th>
-                                    <th class="py-3.5 px-4">Kontak / Bank</th>
-                                    <th class="py-3.5 px-4 text-center">Status</th>
-                                    <th class="py-3.5 px-4 text-right">Aksi</th>
+                                    <th class="py-2.5 px-4">Nama Mitra</th>
+                                    <th class="py-2.5 px-4">Tipe Kemitraan</th>
+                                    <th class="py-2.5 px-4">Skema Kerjasama</th>
+                                    <th class="py-2.5 px-4">Kontak / Bank</th>
+                                    <th class="py-2.5 px-4 text-center">Status</th>
+                                    <th class="py-2.5 px-4 text-right">Aksi</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-gray-100 dark:divide-gray-700/60 text-gray-700 dark:text-gray-300">
-                                <tr v-for="p in partnerships" :key="p.id" class="hover:bg-gray-50/50 dark:hover:bg-gray-700/30 transition-colors">
-                                    <td class="py-3 px-4 font-bold text-gray-900 dark:text-white">
+                            <tbody class="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+                                <tr v-for="p in partnerships" :key="p.id" class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                                    <td class="py-2.5 px-4 font-bold text-slate-900 dark:text-white">
                                         {{ p.partner_name }}
                                     </td>
-                                    <td class="py-3 px-4">
-                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
-                                            :class="p.partner_type === 'area' ? 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300' : 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'">
+                                    <td class="py-2.5 px-4">
+                                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold border"
+                                            :class="p.partner_type === 'area' ? 'bg-sky-50 text-sky-700 border-sky-200/80' : 'bg-purple-50 text-purple-700 border-purple-200/80'">
                                             {{ p.target_display_name }}
                                         </span>
                                     </td>
-                                    <td class="py-3 px-4">
-                                        <span class="font-bold text-indigo-600 dark:text-indigo-400">{{ p.scheme?.name || '-' }}</span>
+                                    <td class="py-2.5 px-4">
+                                        <span class="font-bold text-slate-800 dark:text-slate-200">{{ p.scheme?.name || '-' }}</span>
                                     </td>
-                                    <td class="py-3 px-4 text-[11px] text-gray-500 font-mono">
+                                    <td class="py-2.5 px-4 text-[11px] text-slate-500 font-mono">
                                         <p v-if="p.partner_phone">{{ p.partner_phone }}</p>
                                         <p v-if="p.bank_name">{{ p.bank_name }} - {{ p.bank_account_number }}</p>
                                     </td>
-                                    <td class="py-3 px-4 text-center">
-                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
-                                            :class="p.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-500'">
+                                    <td class="py-2.5 px-4 text-center">
+                                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold border"
+                                            :class="p.is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80' : 'bg-slate-100 text-slate-500 border-slate-200'">
                                             {{ p.is_active ? 'Aktif' : 'Nonaktif' }}
                                         </span>
                                     </td>
-                                    <td class="py-3 px-4 text-right">
+                                    <td class="py-2.5 px-4 text-right">
                                         <div class="flex items-center justify-end gap-1.5">
-                                            <button type="button" @click="editPartnership(p)" class="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-100 text-gray-700 dark:text-gray-300 font-bold">Edit</button>
-                                            <button type="button" @click="deletePartnership(p)" class="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 font-bold">Hapus</button>
+                                            <button type="button" @click="editPartnership(p)" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 text-slate-700 dark:text-slate-300 font-bold text-[11px] cursor-pointer">Edit</button>
+                                            <button type="button" @click="deletePartnership(p)" class="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 font-bold text-[11px] cursor-pointer">Hapus</button>
                                         </div>
                                     </td>
                                 </tr>
@@ -581,65 +589,63 @@
             </div>
 
             <!-- TAB 5: RIWAYAT SETTLEMENTS -->
-            <div v-if="activeTab === 'settlements'" class="space-y-4">
-                <div class="flex items-center justify-between">
-                    <div>
-                        <h3 class="text-base font-bold text-gray-900 dark:text-white">Riwayat Rekon & Payout Bagi Hasil</h3>
-                        <p class="text-xs text-gray-500">Daftar rekapitulasi bagi hasil bulanan yang telah dikunci atau disalurkan ke mitra.</p>
-                    </div>
+            <div v-if="activeTab === 'settlements'" class="space-y-3">
+                <div>
+                    <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">Riwayat Rekon &amp; Payout Bagi Hasil</h3>
+                    <p class="text-[11px] text-slate-500">Daftar rekapitulasi bagi hasil bulanan yang telah dikunci atau disalurkan ke mitra.</p>
                 </div>
 
-                <div class="bg-white dark:bg-gray-800 rounded-3xl border border-gray-200/80 dark:border-gray-700 overflow-hidden shadow-sm">
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/85 dark:border-slate-800 overflow-hidden shadow-2xs">
                     <div class="overflow-x-auto">
                         <table class="w-full text-left text-xs">
-                            <thead class="bg-gray-50 dark:bg-gray-900 border-b border-gray-100 dark:border-gray-700 text-gray-500 font-bold uppercase tracking-wider">
+                            <thead class="bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-700 text-slate-500 text-[11px] font-bold uppercase tracking-wider">
                                 <tr>
-                                    <th class="py-3.5 px-4">No. Settlement</th>
-                                    <th class="py-3.5 px-4">Mitra / Wilayah</th>
-                                    <th class="py-3.5 px-4">Periode</th>
-                                    <th class="py-3.5 px-4 text-right">Omset Tagihan</th>
-                                    <th class="py-3.5 px-4 text-right">Hak Mitra</th>
-                                    <th class="py-3.5 px-4 text-right">Hak ISP</th>
-                                    <th class="py-3.5 px-4 text-center">Status</th>
-                                    <th class="py-3.5 px-4 text-right">Aksi</th>
+                                    <th class="py-2.5 px-4">No. Settlement</th>
+                                    <th class="py-2.5 px-4">Mitra / Wilayah</th>
+                                    <th class="py-2.5 px-4">Periode</th>
+                                    <th class="py-2.5 px-4 text-right">Omset Tagihan</th>
+                                    <th class="py-2.5 px-4 text-right">Hak Mitra</th>
+                                    <th class="py-2.5 px-4 text-right">Hak ISP</th>
+                                    <th class="py-2.5 px-4 text-center">Status</th>
+                                    <th class="py-2.5 px-4 text-right">Aksi</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-gray-100 dark:divide-gray-700/60 text-gray-700 dark:text-gray-300">
-                                <tr v-for="s in settlements" :key="s.id" class="hover:bg-gray-50/50 dark:hover:bg-gray-700/30 transition-colors">
-                                    <td class="py-3 px-4 font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                            <tbody class="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+                                <tr v-for="s in settlements" :key="s.id" class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                                    <td class="py-2.5 px-4 font-mono font-bold text-indigo-600 dark:text-indigo-400">
                                         {{ s.settlement_number }}
                                     </td>
-                                    <td class="py-3 px-4 font-bold text-gray-900 dark:text-white">
+                                    <td class="py-2.5 px-4 font-bold text-slate-900 dark:text-white">
                                         {{ s.partnership?.partner_name || '-' }}
                                     </td>
-                                    <td class="py-3 px-4">
+                                    <td class="py-2.5 px-4">
                                         {{ s.period_label }}
                                     </td>
-                                    <td class="py-3 px-4 text-right font-mono font-bold">
+                                    <td class="py-2.5 px-4 text-right font-bold tabular-nums">
                                         {{ formatCurrency(s.total_gross_revenue) }}
                                     </td>
-                                    <td class="py-3 px-4 text-right font-mono font-bold text-amber-600">
+                                    <td class="py-2.5 px-4 text-right font-bold text-amber-600 tabular-nums">
                                         {{ formatCurrency(s.partner_share_amount) }}
                                     </td>
-                                    <td class="py-3 px-4 text-right font-mono font-bold text-emerald-600">
+                                    <td class="py-2.5 px-4 text-right font-bold text-emerald-600 tabular-nums">
                                         {{ formatCurrency(s.isp_share_amount) }}
                                     </td>
-                                    <td class="py-3 px-4 text-center">
+                                    <td class="py-2.5 px-4 text-center">
                                         <select 
                                             :value="s.status" 
                                             @change="updateSettlementStatus(s, $event.target.value)" 
-                                            class="px-2 py-1 rounded-lg text-[10px] font-bold border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
+                                            class="px-2 py-1 rounded-lg text-[10px] font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
                                             <option value="draft">Draft</option>
                                             <option value="approved">Disetujui</option>
                                             <option value="paid">Lunas Disalurkan</option>
                                         </select>
                                     </td>
-                                    <td class="py-3 px-4 text-right">
+                                    <td class="py-2.5 px-4 text-right">
                                         <button 
                                             type="button" 
                                             @click="printSettlement(s.id)" 
-                                            class="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 text-xs font-bold text-gray-700 dark:text-gray-300">
-                                            🖨️ Cetak
+                                            class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 text-[11px] font-bold text-slate-700 dark:text-slate-300 cursor-pointer">
+                                            Cetak
                                         </button>
                                     </td>
                                 </tr>
