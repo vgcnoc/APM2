@@ -344,6 +344,12 @@ class PaymentGatewayController extends Controller
             $payload = [];
         }
 
+        // Recreating a sandbox fallback or expired transaction must keep the
+        // customer's selected channel rather than resetting it to the first one.
+        $availableCodes = collect($channels)->pluck('code')->all();
+        $storedChannel = strtoupper(trim((string) ($payload['channel_code'] ?? $invoice->payment_channel ?? '')));
+        $selectedChannel = in_array($storedChannel, $availableCodes, true) ? $storedChannel : $defaultChannel;
+
         $flashError = session('payment_error');
         $flashErrorChannel = session('payment_error_channel');
 
@@ -363,7 +369,7 @@ class PaymentGatewayController extends Controller
                 || (!empty($payload['expired_time']) && (int) $payload['expired_time'] < time());
 
             if ($needsCreate) {
-                $payload = $this->pgService->createPaymentTransaction($invoice, $defaultChannel, $signedReturnUrl);
+                $payload = $this->pgService->createPaymentTransaction($invoice, $selectedChannel, $signedReturnUrl);
                 $invoice->refresh();
                 $invoice->load($relations);
             }
