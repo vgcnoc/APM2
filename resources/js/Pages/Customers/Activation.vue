@@ -1051,6 +1051,112 @@
                             </p>
                         </div>
 
+                        <!-- Akun Login Portal Pelanggan (/my) -->
+                        <div class="p-4 rounded-xl border transition-all space-y-3" :class="activationForm.create_portal_account ? 'bg-indigo-50/70 border-indigo-200/90' : 'bg-slate-50 border-slate-200'">
+                            <div class="flex items-center justify-between gap-3">
+                                <div class="flex items-start gap-2.5 min-w-0">
+                                    <span class="text-lg shrink-0 mt-0.5">🔐</span>
+                                    <div class="min-w-0">
+                                        <div class="flex items-center gap-2 flex-wrap">
+                                            <span class="text-xs font-bold text-slate-900">Akun Login Portal Pelanggan (/my)</span>
+                                            <span
+                                                v-if="activeCustomer?.user?.email"
+                                                class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300"
+                                            >
+                                                ✓ Sudah Terdaftar
+                                            </span>
+                                            <span
+                                                v-else
+                                                :class="['px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide border', activationForm.create_portal_account ? 'bg-indigo-100 text-indigo-800 border-indigo-300' : 'bg-slate-200 text-slate-600 border-slate-300']"
+                                            >
+                                                {{ activationForm.create_portal_account ? 'Buat Saat Aktivasi' : 'Lewati' }}
+                                            </span>
+                                        </div>
+                                        <p class="text-[11px] text-slate-600 mt-0.5 leading-snug">
+                                            <span v-if="activeCustomer?.user?.email">
+                                                Akun sudah tertaut ke <strong class="font-mono text-indigo-700">{{ activeCustomer.user.email }}</strong>. Aktifkan switch jika ingin memperbarui password atau mengirim ulang detail login ke WA.
+                                            </span>
+                                            <span v-else>
+                                                Pelanggan langsung bisa login ke Portal Pelanggan untuk cek tagihan, bayar QRIS/VA, &amp; otomatis tersinkron dengan WhatsApp Tagihan.
+                                            </span>
+                                        </p>
+                                    </div>
+                                </div>
+                                <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                    <input type="checkbox" v-model="activationForm.create_portal_account" class="sr-only peer">
+                                    <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                                </label>
+                            </div>
+
+                            <div v-if="activationForm.create_portal_account" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-indigo-200/70">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                                        Username / Email Login Portal <span class="text-rose-500">*</span>
+                                    </label>
+                                    <input
+                                        v-model="activationForm.portal_email"
+                                        type="email"
+                                        placeholder="contoh: cus001234@pelanggan.viruzs.net"
+                                        class="w-full bg-white border border-indigo-200 rounded-lg px-3 py-2 text-xs font-mono font-semibold text-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                                        required
+                                    />
+                                    <p v-if="activationForm.errors.portal_email" class="text-[11px] text-rose-600 font-semibold mt-1">
+                                        {{ activationForm.errors.portal_email }}
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                                        Password Login Portal <span v-if="!activeCustomer?.user?.email" class="text-rose-500">*</span>
+                                    </label>
+                                    <div class="flex items-center gap-1.5">
+                                        <div class="relative flex-1 min-w-0">
+                                            <input
+                                                v-model="activationForm.portal_password"
+                                                :type="showActivationPortalPass ? 'text' : 'password'"
+                                                :placeholder="activeCustomer?.user?.email ? 'Kosongkan jika tetap' : 'Min. 6 karakter'"
+                                                :required="!activeCustomer?.user?.email"
+                                                minlength="6"
+                                                class="w-full bg-white border border-indigo-200 rounded-lg pl-3 pr-8 py-2 text-xs font-mono font-semibold text-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                                            />
+                                            <button
+                                                type="button"
+                                                @click="showActivationPortalPass = !showActivationPortalPass"
+                                                class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs cursor-pointer"
+                                                :title="showActivationPortalPass ? 'Sembunyikan' : 'Tampilkan'"
+                                            >
+                                                {{ showActivationPortalPass ? '🙈' : '👁️' }}
+                                            </button>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            @click="regenerateActivationPortalPassword"
+                                            class="px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[11px] font-bold shrink-0 transition-colors cursor-pointer"
+                                            title="Generate password acak aman"
+                                        >
+                                            🎲 Acak
+                                        </button>
+                                    </div>
+                                    <p v-if="activationForm.errors.portal_password" class="text-[11px] text-rose-600 font-semibold mt-1">
+                                        {{ activationForm.errors.portal_password }}
+                                    </p>
+                                </div>
+
+                                <div class="sm:col-span-2">
+                                    <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                                        <input
+                                            type="checkbox"
+                                            v-model="activationForm.portal_send_wa"
+                                            class="rounded border-indigo-300 text-emerald-600 focus:ring-emerald-500"
+                                        />
+                                        <span class="text-[11.5px] font-semibold text-slate-700">
+                                            💬 Kirim detail akun login Portal Pelanggan ke WhatsApp (<span class="font-mono text-indigo-700">{{ activeCustomer?.phone || 'Nomor belum diisi' }}</span>) otomatis setelah aktivasi
+                                        </span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- Kontrol ON/OFF Akun Affiliate di Portal Pelanggan -->
                         <div v-if="!isResellerVoucher && canConfigureCustomerAffiliate" :class="['p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3', activationForm.portal_affiliate_enabled ? 'bg-emerald-50/70 border-emerald-200' : 'bg-slate-50 border-slate-200']">
                             <div class="flex items-start gap-2.5 min-w-0">
@@ -3176,6 +3282,10 @@ const activationForm = useForm({
     is_prorata: true,
     service_status: 'berbayar',
     portal_affiliate_enabled: true,
+    create_portal_account: true,
+    portal_email: '',
+    portal_password: '',
+    portal_send_wa: true,
     enable_tax: true,
     wifi_ssid: '',
     wifi_password: '',
@@ -3216,6 +3326,29 @@ const activationForm = useForm({
     fee_pasang_amount: '',
     fee_pasang_payout: 'default',
 });
+
+const showActivationPortalPass = ref(true);
+
+const generatePortalPassword = () => {
+    const num = Math.floor(100000 + Math.random() * 900000);
+    return `vz${num}`;
+};
+
+const regenerateActivationPortalPassword = () => {
+    activationForm.portal_password = generatePortalPassword();
+    showActivationPortalPass.value = true;
+};
+
+const suggestPortalEmail = (customer) => {
+    const existing = String(customer?.user?.email || customer?.email || '').trim().toLowerCase();
+    if (existing && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(existing)) {
+        return existing;
+    }
+    const cleanCode = String(customer?.customer_code || `p${customer?.id || ''}`)
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '') || `p${customer?.id || Date.now()}`;
+    return `${cleanCode}@pelanggan.viruzs.net`;
+};
 
 const showActivationNetworkFields = computed(() => {
     return Boolean(
@@ -4013,6 +4146,14 @@ function openActivationModal(customer) {
     activationForm.apply_fee_pasang = !isReseller && !isMigratedCust && Boolean(pasangCfg.feature_enabled !== false) && (pasangCfg.default_apply !== false);
     activationForm.fee_pasang_amount = '';
     activationForm.fee_pasang_payout = 'default';
+
+    // Inisialisasi Akun Login Portal Pelanggan (/my)
+    const hasExistingPortal = Boolean(customer.user?.email);
+    activationForm.create_portal_account = !hasExistingPortal;
+    activationForm.portal_email = suggestPortalEmail(customer);
+    activationForm.portal_password = hasExistingPortal ? '' : generatePortalPassword();
+    activationForm.portal_send_wa = Boolean(customer.phone && String(customer.phone).trim() !== '');
+    showActivationPortalPass.value = true;
 
     activationPppoeStatus.value = 'idle';
     activationPppoeConflictMessage.value = '';
