@@ -293,51 +293,58 @@
                                     <span class="text-blue-600 dark:text-blue-400">↓ {{ formatBytes(row.download) }}</span> | <span class="text-amber-600 dark:text-amber-400">↑ {{ formatBytes(row.upload) }}</span>
                                 </div>
                             </td>
-                            <td class="px-5 py-3.5 whitespace-nowrap text-center text-xs">
-                                <div class="inline-flex items-center justify-center gap-1.5">
+                            <td class="px-3 py-2.5 whitespace-nowrap text-center text-xs">
+                                <div class="inline-flex items-center justify-center gap-1">
                                     <!-- Perpanjang Masa Aktif (Kode Tetap Sama) -->
                                     <button
                                         v-if="!row.is_renewal_archive"
                                         type="button"
                                         @click="openRenewModal(row)"
-                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-600 hover:text-white dark:bg-emerald-950/50 dark:border-emerald-800 dark:text-emerald-300 transition-colors shadow-2xs cursor-pointer"
+                                        class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-600 hover:text-white dark:bg-emerald-950/50 dark:border-emerald-800 dark:text-emerald-300 transition-colors shadow-2xs cursor-pointer"
                                         title="Perpanjang masa aktif tanpa mengubah kode voucher & password"
                                     >
                                         <span>🔄</span>
-                                        <span>Perpanjang</span>
+                                        <span class="hidden xl:inline">Perpanjang</span>
                                     </button>
                                     <span
                                         v-else
                                         class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800"
                                         title="Sudah diperpanjang ke voucher aktif dengan kode asli"
                                     >
-                                        ✓ Sudah Diperpanjang
+                                        ✓
                                     </span>
 
                                     <!-- Detail / View Button -->
                                     <button 
                                         @click="openDetailModal(row)" 
-                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-gray-700 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-700 dark:text-slate-200 transition-colors shadow-2xs"
+                                        class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-gray-700 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-700 dark:text-slate-200 transition-colors shadow-2xs cursor-pointer"
                                         title="Lihat detail lengkap voucher expired"
                                     >
                                         <svg class="w-3.5 h-3.5 text-gray-500 dark:text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
                                         </svg>
-                                        <span>Detail</span>
+                                        <span class="hidden xl:inline">Detail</span>
                                     </button>
 
-                                    <!-- Delete Button -->
+                                    <!-- Delete / Protected Lock Button -->
                                     <button
-                                        v-if="canDeleteExpired"
+                                        v-if="canDeleteExpired && !row.is_delete_protected"
                                         :id="`btn-delete-${row.id}`"
                                         @click="deleteVoucher(row)"
-                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 hover:bg-rose-600 hover:text-white dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-300 transition-colors shadow-2xs"
+                                        class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-rose-600 bg-rose-50 border border-rose-200 hover:bg-rose-600 hover:text-white dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-300 transition-colors shadow-2xs cursor-pointer"
                                         title="Hapus voucher ini permanen"
                                     >
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                                        <span>Hapus</span>
+                                        <span class="hidden 2xl:inline">Hapus</span>
                                     </button>
+                                    <span
+                                        v-else-if="canDeleteExpired && row.is_delete_protected"
+                                        class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 cursor-help"
+                                        :title="row.delete_protected_reason || 'Voucher dilindungi demi akurasi Buku Kas'"
+                                    >
+                                        🔒
+                                    </span>
                                 </div>
                             </td>
                         </tr>
@@ -544,13 +551,20 @@
                         </button>
 
                         <button 
-                            v-if="canDeleteExpired"
+                            v-if="canDeleteExpired && !selectedDetailRow.is_delete_protected"
                             @click="deleteVoucher(selectedDetailRow); showDetailModal = false"
-                            class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors shadow-2xs"
+                            class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
                         >
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                             <span>Hapus Voucher</span>
                         </button>
+                        <span
+                            v-else-if="canDeleteExpired && selectedDetailRow.is_delete_protected"
+                            class="px-3 py-1.5 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 rounded-xl text-[11px] font-bold"
+                            :title="selectedDetailRow.delete_protected_reason"
+                        >
+                            🔒 Dilindungi Buku Kas
+                        </span>
                     </div>
 
                     <button 
@@ -1009,17 +1023,38 @@ function deleteVoucher(row) {
 
 function bulkDelete() {
     if (selectedVouchers.value.length === 0) return;
+    const selectedSet = new Set(selectedVouchers.value);
+    const chosenRows = (props.expiredUsers || []).filter(v => selectedSet.has(v.id));
+    const deletableRows = chosenRows.filter(v => !v.is_delete_protected);
+    const protectedCount = chosenRows.length - deletableRows.length;
+
+    if (deletableRows.length === 0) {
+        Swal.fire(
+            'Semua Voucher Dilindungi',
+            `Seluruh ${protectedCount} voucher yang dipilih adalah voucher konsinyasi/setoran aktif yang dilindungi demi akurasi Buku Kas sehingga tidak dapat dihapus.`,
+            'info'
+        );
+        return;
+    }
+
+    const detailText = protectedCount > 0
+        ? `${deletableRows.length} voucher akan dihapus permanen. ${protectedCount} voucher konsinyasi/terproteksi akan otomatis dilewati demi akurasi Buku Kas.`
+        : `${deletableRows.length} voucher terpilih akan dihapus permanen dari sistem dan RADIUS.`;
+
     Swal.fire({
-        title: `Hapus ${selectedVouchers.value.length} Voucher Terpilih?`,
-        text: 'Semua voucher yang dipilih akan dihapus permanen dari sistem.',
+        title: `Hapus ${deletableRows.length} Voucher Terpilih?`,
+        text: detailText,
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#e11d48',
         cancelButtonColor: '#64748b',
-        confirmButtonText: 'Ya, Hapus Semua!'
+        confirmButtonText: 'Ya, Hapus!'
     }).then((result) => {
         if (result.isConfirmed) {
-            router.post(route('vouchers.bulk-destroy'), { ids: selectedVouchers.value }, {
+            router.post(route('vouchers.bulk-destroy'), {
+                ids: deletableRows.map(v => v.id),
+                skip_protected: true,
+            }, {
                 preserveScroll: true,
                 onSuccess: (page) => {
                     if (page?.props?.flash?.error) {
@@ -1038,10 +1073,26 @@ function purgeAllExpired() {
     const targetRows = filteredData.value || [];
     if (targetRows.length === 0) return;
 
+    const deletableRows = targetRows.filter(v => !v.is_delete_protected);
+    const protectedCount = targetRows.length - deletableRows.length;
     const scopedLabel = hasActiveFilter.value ? ' sesuai filter/tab aktif' : '';
+
+    if (deletableRows.length === 0) {
+        Swal.fire(
+            'Semua Voucher Dilindungi',
+            `Seluruh ${protectedCount} voucher expired${scopedLabel} adalah voucher konsinyasi/setoran aktif yang dilindungi demi akurasi Buku Kas sehingga tidak dapat dihapus.`,
+            'info'
+        );
+        return;
+    }
+
+    const infoText = protectedCount > 0
+        ? `${deletableRows.length} voucher expired${scopedLabel} akan dihapus permanen dari database dan VizBillRadius. (${protectedCount} voucher konsinyasi/terproteksi otomatis dilewati demi akurasi Buku Kas).`
+        : `${deletableRows.length} voucher expired${scopedLabel} akan dihapus permanen sekaligus dari database dan VizBillRadius. Tindakan ini tidak dapat dibatalkan.`;
+
     Swal.fire({
-        title: 'Bersihkan Voucher Expired?',
-        text: `${targetRows.length} voucher expired${scopedLabel} akan dihapus permanen sekaligus dari database dan VizBillRadius. Tindakan ini tidak dapat dibatalkan.`,
+        title: `Bersihkan ${deletableRows.length} Voucher Expired?`,
+        text: infoText,
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#e11d48',
@@ -1049,8 +1100,11 @@ function purgeAllExpired() {
         confirmButtonText: 'Ya, Bersihkan!'
     }).then((result) => {
         if (result.isConfirmed) {
-            const targetIds = targetRows.map(v => v.id);
-            router.post(route('vouchers.bulk-destroy'), { ids: targetIds }, {
+            const targetIds = deletableRows.map(v => v.id);
+            router.post(route('vouchers.bulk-destroy'), {
+                ids: targetIds,
+                skip_protected: true,
+            }, {
                 preserveScroll: true,
                 onSuccess: (page) => {
                     if (page?.props?.flash?.error) {

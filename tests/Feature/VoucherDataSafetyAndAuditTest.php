@@ -474,4 +474,84 @@ class VoucherDataSafetyAndAuditTest extends TestCase
         $this->assertDatabaseHas('vouchers', ['id' => $resellerBalanceExp->id]);
         $this->assertDatabaseHas('vouchers', ['id' => $resellerConsignmentExp->id]);
     }
+
+    public function test_bulk_delete_with_skip_protected_deletes_eligible_and_preserves_settled_consignment(): void
+    {
+        $profile = VoucherProfile::create([
+            'company_id' => 1,
+            'name' => '5 JAM',
+            'price' => 3000,
+            'fee_reseller' => 1000,
+            'duration' => '5h',
+        ]);
+        $reseller = Reseller::create([
+            'company_id' => 1,
+            'balance' => 0,
+            'is_active' => true,
+        ]);
+
+        $settledConsignment = Voucher::create([
+            'company_id' => 1,
+            'voucher_profile_id' => $profile->id,
+            'reseller_id' => $reseller->id,
+            'sell_price' => 3000,
+            'fee_reseller' => 1000,
+            'code' => '7Q5PDN',
+            'username' => '7Q5PDN',
+            'status' => 'expired',
+            'payment_method' => 'consignment',
+            'used_at' => now()->subDays(2),
+            'consignment_settled_at' => now()->subDay(),
+            'consignment_paid_amount' => 2000,
+        ]);
+
+        $resellerBalanceExp1 = Voucher::create([
+            'company_id' => 1,
+            'voucher_profile_id' => $profile->id,
+            'reseller_id' => $reseller->id,
+            'sell_price' => 3000,
+            'fee_reseller' => 1000,
+            'code' => 'VCXC',
+            'username' => 'VCXC',
+            'status' => 'expired',
+            'payment_method' => 'balance',
+            'used_at' => now()->subDay(),
+        ]);
+
+        $resellerBalanceExp2 = Voucher::create([
+            'company_id' => 1,
+            'voucher_profile_id' => $profile->id,
+            'reseller_id' => $reseller->id,
+            'sell_price' => 3000,
+            'fee_reseller' => 1000,
+            'code' => 'Y2WR',
+            'username' => 'Y2WR',
+            'status' => 'expired',
+            'payment_method' => 'balance',
+            'used_at' => now()->subDay(),
+        ]);
+
+        $service = app(VoucherDeletionService::class);
+
+        // Mode skipProtected=true: menghapus 2 voucher balance expired, melewati 1 konsinyasi terproteksi
+        $res = $service->deleteVouchers(
+            collect([$settledConsignment, $resellerBalanceExp1, $resellerBalanceExp2]),
+            $this->admin,
+            '',
+            true
+        );
+
+        $this->assertTrue($res['success']);
+        $this->assertSame(2, $res['deleted_count']);
+        $this->assertSame(1, $res['skipped_count']);
+        $this->assertDatabaseHas('vouchers', ['id' => $settledConsignment->id]);
+        $this->assertDatabaseMissing('vouchers', ['id' => $resellerBalanceExp1->id]);
+        $this->assertDatabaseMissing('vouchers', ['id' => $resellerBalanceExp2->id]);
+
+        // Jika seluruh batch hanya berisi voucher terproteksi -> gagal informatif dengan skipped_count=1
+        $allProtected = $service->deleteVouchers(collect([$settledConsignment]), $this->admin, '', true);
+        $this->assertFalse($allProtected['success']);
+        $this->assertSame(0, $allProtected['deleted_count']);
+        $this->assertSame(1, $allProtected['skipped_count']);
+    }
 }

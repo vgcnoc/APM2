@@ -3667,7 +3667,7 @@ class DashboardController extends Controller
         }
 
         $result = app(\App\Services\VoucherDeletionService::class)
-            ->deleteVouchers($vouchersToDelete, $user, $portal);
+            ->deleteVouchers($vouchersToDelete, $user, $portal, $vouchersToDelete->count() > 1);
 
         if (!$result['success']) {
             return response()->json([

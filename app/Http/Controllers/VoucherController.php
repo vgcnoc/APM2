@@ -1569,7 +1569,23 @@ class VoucherController extends Controller
             ];
         };
 
-        $rows = $vouchers->map(function ($v) use ($accts, $getResellerInfo) {
+        $unpaidKasbonInvIds = $vouchers
+            ->filter(fn ($v) => (string) $v->payment_method === 'kasbon' && $v->kasbon_paid_at === null && !empty($v->kasbon_invoice_id))
+            ->pluck('kasbon_invoice_id')
+            ->unique()
+            ->values()
+            ->all();
+
+        $blockedKasbonInvMap = !empty($unpaidKasbonInvIds)
+            ? \App\Models\Invoice::withoutGlobalScopes()
+                ->whereIn('id', $unpaidKasbonInvIds)
+                ->whereHas('payments', fn ($pq) => $pq->whereIn('status', ['pending', 'verified']))
+                ->pluck('id')
+                ->flip()
+                ->all()
+            : [];
+
+        $rows = $vouchers->map(function ($v) use ($accts, $getResellerInfo, $blockedKasbonInvMap, $isResellerPortal) {
             $resInfo = $getResellerInfo($v);
             $uKey = strtolower(trim((string)$v->username));
             $cKey = strtolower(trim((string)$v->code));
@@ -1580,6 +1596,23 @@ class VoucherController extends Controller
             $download = $userAccts ? (int) $userAccts->sum('acctoutputoctets') : 0;
             $upload = $userAccts ? (int) $userAccts->sum('acctinputoctets') : 0;
             $lastAcct = $userAccts?->last();
+
+            $deleteProtectedReason = null;
+            if ((string) $v->payment_method === 'consignment') {
+                if ($v->consignment_settled_at !== null || (float) ($v->consignment_paid_amount ?? 0) > 0) {
+                    $deleteProtectedReason = 'Voucher konsinyasi sudah memiliki setoran ke ISP (dilindungi demi akurasi Buku Kas).';
+                } elseif ($v->status === 'used' || $v->used_at !== null) {
+                    $deleteProtectedReason = 'Voucher konsinyasi sudah terpakai/terjual (memiliki kewajiban setor ke ISP).';
+                } elseif ($isResellerPortal) {
+                    $deleteProtectedReason = 'Voucher konsinyasi hanya dapat dihapus oleh Admin Kantor.';
+                }
+            } elseif ((string) $v->payment_method === 'kasbon' && $v->kasbon_paid_at === null) {
+                if (!empty($v->kasbon_invoice_id) && isset($blockedKasbonInvMap[(int) $v->kasbon_invoice_id])) {
+                    $deleteProtectedReason = 'Voucher kasbon sudah memiliki setoran/cicilan di Penagihan Kasbon.';
+                } elseif ($isResellerPortal) {
+                    $deleteProtectedReason = 'Voucher kasbon belum lunas tidak dapat dihapus oleh reseller.';
+                }
+            }
 
             return [
                 'id' => $v->id,
@@ -1622,6 +1655,8 @@ class VoucherController extends Controller
                 'buyer_name' => $v->buyer_name,
                 'buyer_phone' => $v->buyer_phone,
                 'is_active' => (bool) $v->is_active,
+                'is_delete_protected' => $deleteProtectedReason !== null,
+                'delete_protected_reason' => $deleteProtectedReason,
             ];
         });
 
@@ -2773,6 +2808,7 @@ class VoucherController extends Controller
         $validated = $request->validate([
             'ids' => 'required|array',
             'ids.*' => 'exists:vouchers,id',
+            'skip_protected' => 'nullable|boolean',
         ]);
 
         $user = auth()->user();
@@ -2785,8 +2821,9 @@ class VoucherController extends Controller
         abort_if($vouchersToDelete->count() !== count(array_unique($validated['ids'])), 403,
             'Sebagian voucher tidak dapat dihapus dengan hak akses Anda.');
 
+        $skipProtected = $request->boolean('skip_protected', $vouchersToDelete->count() > 1);
         $result = app(\App\Services\VoucherDeletionService::class)
-            ->deleteVouchers($vouchersToDelete, $user, $portal);
+            ->deleteVouchers($vouchersToDelete, $user, $portal, $skipProtected);
 
         if (!$result['success']) {
             return redirect()->back()->with('error', $result['message']);

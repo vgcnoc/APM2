@@ -194,30 +194,62 @@ class VoucherDeletionService
      * Hapus voucher secara aman (atomic + lockForUpdate), kembalikan saldo modal reseller bila memenuhi syarat,
      * serta putus koneksi & hapus user di RADIUS.
      *
-     * @return array{success: bool, message: string, deleted_count: int, refunded_count: int, total_refunded: float}
+     * Jika $skipProtected = true (mode Bersihkan / Hapus Massal), voucher yang dilindungi (mis. konsinyasi sudah
+     * terjual/disetor atau kasbon sedang divalidasi) otomatis dilewati agar voucher lain tetap berhasil dihapus.
+     *
+     * @return array{success: bool, message: string, deleted_count: int, skipped_count: int, refunded_count: int, total_refunded: float}
      */
-    public function deleteVouchers(Collection $vouchers, ?User $user, string $portal = ''): array
+    public function deleteVouchers(Collection $vouchers, ?User $user, string $portal = '', bool $skipProtected = false): array
     {
         if ($vouchers->isEmpty()) {
             return [
                 'success' => false,
                 'message' => 'Tidak ada voucher yang dapat dihapus.',
                 'deleted_count' => 0,
+                'skipped_count' => 0,
                 'refunded_count' => 0,
                 'total_refunded' => 0.0,
             ];
         }
 
+        $candidateVouchers = collect();
+        $skippedCount = 0;
+        $firstSkippedReason = null;
+
         foreach ($vouchers as $voucher) {
             if ($error = $this->validateDeletable($voucher, $user, $portal)) {
-                return [
-                    'success' => false,
-                    'message' => $error,
-                    'deleted_count' => 0,
-                    'refunded_count' => 0,
-                    'total_refunded' => 0.0,
-                ];
+                if (!$skipProtected) {
+                    return [
+                        'success' => false,
+                        'message' => $error,
+                        'deleted_count' => 0,
+                        'skipped_count' => 0,
+                        'refunded_count' => 0,
+                        'total_refunded' => 0.0,
+                    ];
+                }
+                $skippedCount++;
+                if ($firstSkippedReason === null) {
+                    $firstSkippedReason = $error;
+                }
+                continue;
             }
+            $candidateVouchers->push($voucher);
+        }
+
+        if ($candidateVouchers->isEmpty()) {
+            $allSkippedMsg = $skippedCount === 1 && $firstSkippedReason
+                ? $firstSkippedReason
+                : "Tidak ada voucher yang dapat dihapus. Seluruh {$skippedCount} voucher yang dipilih dilindungi (konsinyasi terjual/setoran aktif) demi akurasi Buku Kas.";
+
+            return [
+                'success' => false,
+                'message' => $allSkippedMsg,
+                'deleted_count' => 0,
+                'skipped_count' => $skippedCount,
+                'refunded_count' => 0,
+                'total_refunded' => 0.0,
+            ];
         }
 
         $deletedCount = 0;
@@ -228,8 +260,8 @@ class VoucherDeletionService
         $lockedError = null;
 
         try {
-            DB::transaction(function () use ($vouchers, $user, $portal, &$deletedCount, &$refundedCount, &$totalRefunded, &$deletedTargets, &$affectedUnpaidKasbonInvoiceIds, &$lockedError) {
-                foreach ($vouchers as $v) {
+            DB::transaction(function () use ($candidateVouchers, $user, $portal, $skipProtected, &$deletedCount, &$skippedCount, &$firstSkippedReason, &$refundedCount, &$totalRefunded, &$deletedTargets, &$affectedUnpaidKasbonInvoiceIds, &$lockedError) {
+                foreach ($candidateVouchers as $v) {
                     $locked = Voucher::withoutGlobalScopes()
                         ->whereKey($v->getKey())
                         ->lockForUpdate()
@@ -240,6 +272,13 @@ class VoucherDeletionService
                     }
 
                     if ($err = $this->validateDeletable($locked, $user, $portal)) {
+                        if ($skipProtected) {
+                            $skippedCount++;
+                            if ($firstSkippedReason === null) {
+                                $firstSkippedReason = $err;
+                            }
+                            continue;
+                        }
                         $lockedError = $err;
                         throw new \RuntimeException($err);
                     }
@@ -326,11 +365,27 @@ class VoucherDeletionService
                     'success' => false,
                     'message' => $lockedError,
                     'deleted_count' => 0,
+                    'skipped_count' => $skippedCount,
                     'refunded_count' => 0,
                     'total_refunded' => 0.0,
                 ];
             }
             throw $e;
+        }
+
+        if ($deletedCount === 0 && $skippedCount > 0) {
+            $allSkippedMsg = $skippedCount === 1 && $firstSkippedReason
+                ? $firstSkippedReason
+                : "Tidak ada voucher yang dapat dihapus. Seluruh {$skippedCount} voucher yang dipilih dilindungi (konsinyasi terjual/setoran aktif) demi akurasi Buku Kas.";
+
+            return [
+                'success' => false,
+                'message' => $allSkippedMsg,
+                'deleted_count' => 0,
+                'skipped_count' => $skippedCount,
+                'refunded_count' => 0,
+                'total_refunded' => 0.0,
+            ];
         }
 
         if ($deletedCount > 0 && $this->radius->enabled()) {
@@ -393,10 +448,15 @@ class VoucherDeletionService
                 . " ({$refundedCount} voucher batal) telah dikembalikan ke dompet reseller.";
         }
 
+        if ($skippedCount > 0) {
+            $msg .= " ({$skippedCount} voucher lainnya otomatis dilewati karena dilindungi — konsinyasi/setoran aktif demi akurasi Buku Kas).";
+        }
+
         return [
             'success' => true,
             'message' => $msg,
             'deleted_count' => $deletedCount,
+            'skipped_count' => $skippedCount,
             'refunded_count' => $refundedCount,
             'total_refunded' => $totalRefunded,
         ];
