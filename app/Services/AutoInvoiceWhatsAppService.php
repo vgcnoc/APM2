@@ -22,10 +22,76 @@ use Illuminate\Support\Facades\Schema;
 class AutoInvoiceWhatsAppService
 {
     public const MAX_ATTEMPTS = 3;
+    protected static array $terminatingPaidQueue = [];
+    protected static bool $terminatingRegistered = false;
 
     public function __construct(
         protected WhatsAppGatewayService $waService
     ) {}
+
+    /**
+     * Template pesan konfirmasi pelunasan pembayaran yang profesional, ramah, & berikon.
+     */
+    public static function defaultPaidTemplate(): string
+    {
+        return "✅ *KONFIRMASI PEMBAYARAN LUNAS*\n"
+            . "🏢 *{perusahaan}*\n"
+            . "━━━━━━━━━━━━━━━━━━━━\n"
+            . "{Halo|Hai|Selamat {salam}} Bapak/Ibu *{nama}* 😊🙏\n\n"
+            . "🎉 Terima kasih! Pembayaran tagihan internet Anda telah kami terima dan dinyatakan *LUNAS*.\n\n"
+            . "🧾 *BUKTI PEMBAYARAN / KWITANSI DIGITAL:*\n"
+            . "• 🆔 ID Pelanggan  : `{id_pelanggan}`\n"
+            . "• 📄 No. Invoice   : `{nomor_invoice}`\n"
+            . "• 📅 Periode       : *{periode}*\n"
+            . "• 📦 Paket Layanan : *{paket}*\n"
+            . "• 💰 Total Dibayar : *{nominal_bayar}*\n"
+            . "• 💳 Metode Bayar  : *{metode_bayar}*\n"
+            . "• 🕒 Waktu Lunas   : {waktu_bayar}\n"
+            . "• ✨ Status        : *LUNAS ✅*\n\n"
+            . "━━━━━━━━━━━━━━━━━━━━\n"
+            . "📄 *Cetak / Unduh Kwitansi & Cek Layanan:*\n"
+            . "🌐 {link_portal}\n\n"
+            . "📞 Butuh bantuan teknis atau layanan? Hubungi CS kami di *{no_konfirmasi}*\n"
+            . "💬 {link_konfirmasi_wa}\n\n"
+            . "━━━━━━━━━━━━━━━━━━━━\n"
+            . "Terima kasih telah membayar tepat waktu dan mempercayakan koneksi internet Anda kepada kami 💙✨\n"
+            . "Semoga koneksi selalu lancar untuk seluruh keluarga!\n\n"
+            . "Salam hangat,\n"
+            . "*{perusahaan}*";
+    }
+
+    /**
+     * Daftarkan pengiriman notifikasi pelunasan setelah respons HTTP selesai dikirim ke browser (0ms blocking).
+     */
+    public static function queuePaidReceiptAfterResponse(int $invoiceId): void
+    {
+        if ($invoiceId <= 0 || app()->runningUnitTests()) {
+            return;
+        }
+        if (!in_array($invoiceId, self::$terminatingPaidQueue, true)) {
+            self::$terminatingPaidQueue[] = $invoiceId;
+        }
+        if (!self::$terminatingRegistered) {
+            self::$terminatingRegistered = true;
+            app()->terminating(function () {
+                $ids = array_values(array_unique(self::$terminatingPaidQueue));
+                self::$terminatingPaidQueue = [];
+                self::$terminatingRegistered = false;
+
+                // Kirim instan maksimal 3 invoice per HTTP request (klik tunggal = instan 1-2 detik;
+                // jika bulk pay >3, sisanya otomatis diambil scheduler tiap menit dengan jeda anti-banned).
+                $instantIds = array_slice($ids, 0, 3);
+                try {
+                    $service = app(self::class);
+                    foreach ($instantIds as $id) {
+                        $service->sendPaidReceiptForInvoice($id, false);
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning('[AutoPaidWA] terminating dispatch warning: ' . $e->getMessage());
+                }
+            });
+        }
+    }
 
     /**
      * Template pesan tagihan otomatis resmi dengan spintax anti-banned & variabel pintar.
@@ -955,8 +1021,494 @@ class AutoInvoiceWhatsAppService
             9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
         ];
         if ($month >= 1 && $month <= 12 && $year > 2000) {
-            return $names[$month] . ' ' . $year;
+        return $names[$month] . ' ' . $year;
         }
         return now()->timezone(config('billing.timezone', 'Asia/Jakarta'))->translatedFormat('F Y');
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    // AUTO-NOTIFIKASI WHATSAPP PELUNASAN PEMBAYARAN (KWITANSI DIGITAL)
+    // ═══════════════════════════════════════════════════════════════════════════
+
+    public function getPaidConfig(?int $companyId = null): array
+    {
+        $cid = ($companyId && $companyId > 0) ? $companyId : 1;
+        $enabledRaw = Setting::forCompany($cid, 'wa_auto_paid_enabled', '0');
+        $enabled = in_array(strtolower(trim((string) $enabledRaw)), ['1', 'true', 'yes', 'on'], true);
+        $enabledSince = trim((string) Setting::forCompany($cid, 'wa_auto_paid_enabled_since', ''));
+        $template = trim((string) Setting::forCompany($cid, 'wa_auto_paid_template', ''));
+        if ($template === '') {
+            $template = self::defaultPaidTemplate();
+        }
+        $brand = \App\Support\CompanyDomain::companyBrandProfile($cid);
+        $confirmDefault = trim((string) ($brand['phone'] ?: Setting::forCompany($cid, 'company_phone', Setting::get('company_phone', ''))));
+        $confirmPhone = trim((string) Setting::forCompany($cid, 'wa_auto_invoice_confirm_phone', ''));
+        if ($confirmPhone === '') {
+            $confirmPhone = $confirmDefault;
+        }
+
+        return [
+            'company_id' => $cid,
+            'enabled' => $enabled,
+            'enabled_since' => $enabledSince !== '' ? $enabledSince : null,
+            'confirm_phone' => $confirmPhone,
+            'template' => $template,
+            'default_template' => self::defaultPaidTemplate(),
+        ];
+    }
+
+    public function savePaidConfigForActiveCompany(array $data): array
+    {
+        $enabled = !empty($data['enabled']);
+        $template = trim((string) ($data['template'] ?? ''));
+        if ($template === '') {
+            $template = self::defaultPaidTemplate();
+        }
+
+        $activeCompanyId = Role::resolveActiveCompanyId();
+        $prevEnabled = $this->getPaidConfig($activeCompanyId)['enabled'];
+
+        Setting::setForActiveCompany('wa_auto_paid_enabled', $enabled ? '1' : '0');
+        Setting::setForActiveCompany('wa_auto_paid_template', $template);
+
+        // Catat timestamp mulai aktif saat transisi OFF -> ON agar invoice lunas lama tidak pernah terkirim ulang
+        if ($enabled && (!$prevEnabled || empty(Setting::forCompany($activeCompanyId, 'wa_auto_paid_enabled_since', '')))) {
+            Setting::setForActiveCompany('wa_auto_paid_enabled_since', now()->format('Y-m-d H:i:s'));
+        }
+
+        if (array_key_exists('confirm_phone', $data) && trim((string) $data['confirm_phone']) !== '') {
+            Setting::setForActiveCompany('wa_auto_invoice_confirm_phone', trim((string) $data['confirm_phone']));
+        }
+
+        return $this->getPaidConfig($activeCompanyId);
+    }
+
+    public function getPaidQueueSummary(?int $companyId = null, ?Carbon $now = null): array
+    {
+        $cid = ($companyId && $companyId > 0) ? $companyId : 1;
+        $tz = config('billing.timezone', 'Asia/Jakarta');
+        $now = ($now ? $now->copy() : now())->timezone($tz);
+
+        if (!Schema::hasColumn('invoices', 'wa_paid_notified_at')) {
+            return [
+                'sent_today' => 0,
+                'pending_count' => 0,
+                'failed_count' => 0,
+                'recent_logs' => [],
+                'migration_pending' => true,
+            ];
+        }
+
+        $cutoff = $this->resolvePaidLookbackCutoff($cid, $now);
+
+        $sentToday = Invoice::withoutGlobalScopes()
+            ->where('company_id', $cid)
+            ->where('is_reseller_balance', false)
+            ->whereDate('wa_paid_notified_at', $now->toDateString())
+            ->count();
+
+        $pendingCount = $this->eligiblePendingPaidQuery($cid, $cutoff)->count();
+
+        $failedCount = Invoice::withoutGlobalScopes()
+            ->where('company_id', $cid)
+            ->where('is_reseller_balance', false)
+            ->where('status', 'paid')
+            ->whereNull('wa_paid_notified_at')
+            ->where('wa_paid_attempts', '>=', self::MAX_ATTEMPTS)
+            ->where('updated_at', '>=', $cutoff)
+            ->count();
+
+        $recentLogs = Invoice::withoutGlobalScopes()
+            ->with([
+                'customer' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'name', 'customer_code', 'phone'),
+                'payments' => fn ($q) => $q->where('status', 'verified')->latest('id'),
+            ])
+            ->where('company_id', $cid)
+            ->where('is_reseller_balance', false)
+            ->where(function ($q) {
+                $q->whereNotNull('wa_paid_notified_at')
+                  ->orWhere('wa_paid_attempts', '>', 0);
+            })
+            ->orderByRaw('COALESCE(wa_paid_notified_at, updated_at) DESC')
+            ->limit(15)
+            ->get([
+                'id', 'customer_id', 'invoice_number', 'amount', 'period_month', 'period_year',
+                'wa_paid_notified_at', 'wa_paid_attempts', 'wa_paid_last_error', 'updated_at',
+            ])
+            ->map(function ($inv) use ($tz) {
+                $latestPay = $inv->payments?->first();
+                return [
+                    'id' => $inv->id,
+                    'invoice_number' => $inv->invoice_number ?: ('INV-' . $inv->id),
+                    'customer_name' => $inv->customer?->name ?? 'Pelanggan',
+                    'phone' => $inv->customer?->phone ?? '-',
+                    'amount' => (int) ($inv->total_paid > 0 ? $inv->total_paid : $inv->amount),
+                    'method' => $this->formatPaymentMethodLabel($latestPay),
+                    'status' => $inv->wa_paid_notified_at
+                        ? 'sent'
+                        : ($inv->wa_paid_attempts >= self::MAX_ATTEMPTS ? 'failed' : 'retrying'),
+                    'attempts' => (int) $inv->wa_paid_attempts,
+                    'last_error' => $inv->wa_paid_last_error,
+                    'time_formatted' => ($inv->wa_paid_notified_at ?: $inv->updated_at)
+                        ? Carbon::parse($inv->wa_paid_notified_at ?: $inv->updated_at)->timezone($tz)->format('d M Y, H:i') . ' WIB'
+                        : '-',
+                ];
+            })
+            ->values()
+            ->all();
+
+        return [
+            'sent_today' => $sentToday,
+            'pending_count' => $pendingCount,
+            'failed_count' => $failedCount,
+            'recent_logs' => $recentLogs,
+            'migration_pending' => false,
+        ];
+    }
+
+    /**
+     * Kirim notifikasi pelunasan WhatsApp untuk 1 invoice yang sudah LUNAS (100% idempoten).
+     */
+    public function sendPaidReceiptForInvoice(int $invoiceId, bool $ignoreEnabled = false): array
+    {
+        if (!Schema::hasColumn('invoices', 'wa_paid_notified_at')) {
+            return ['success' => false, 'skipped' => true, 'reason' => 'migration_pending'];
+        }
+
+        $lock = Cache::lock("wa_paid_receipt_send_{$invoiceId}", 90);
+        if (!$lock->get()) {
+            return ['success' => false, 'skipped' => true, 'reason' => 'locked'];
+        }
+
+        try {
+            $invoice = Invoice::withoutGlobalScopes()
+                ->with([
+                    'customer' => fn ($q) => $q->withoutGlobalScopes()->with(['package:id,name', 'areaRef:id,name']),
+                    'payments' => fn ($q) => $q->where('status', 'verified')->latest('id'),
+                ])
+                ->where('id', $invoiceId)
+                ->where('status', 'paid')
+                ->where('is_reseller_balance', false)
+                ->whereNull('wa_paid_notified_at')
+                ->where('wa_paid_attempts', '<', self::MAX_ATTEMPTS)
+                ->first();
+
+            if (!$invoice) {
+                return ['success' => false, 'skipped' => true, 'reason' => 'not_eligible_or_already_sent'];
+            }
+
+            if (str_starts_with((string) ($invoice->invoice_number ?? ''), 'INV-MIG-')) {
+                return ['success' => false, 'skipped' => true, 'reason' => 'migration_invoice'];
+            }
+
+            $cid = (int) ($invoice->company_id ?: 1);
+            $paidCfg = $this->getPaidConfig($cid);
+            if (!$ignoreEnabled && !$paidCfg['enabled']) {
+                return ['success' => false, 'skipped' => true, 'reason' => 'disabled'];
+            }
+
+            $customer = $invoice->customer;
+            if (!$customer || in_array(strtolower((string) $customer->status), Customer::TERMINATED_STATUSES, true)) {
+                return ['success' => false, 'skipped' => true, 'reason' => 'customer_inactive'];
+            }
+
+            $phone = $this->extractPrimaryPhone($customer->phone);
+            if ($phone === '') {
+                Invoice::withoutGlobalScopes()->where('id', $invoice->id)->update([
+                    'wa_paid_attempts' => self::MAX_ATTEMPTS,
+                    'wa_paid_last_error' => 'Nomor WhatsApp pelanggan kosong atau tidak valid.',
+                ]);
+                return ['success' => false, 'skipped' => false, 'reason' => 'no_phone'];
+            }
+
+            $gwStatus = $this->waService->getStatus();
+            $isConnected = ($gwStatus['status'] ?? '') === 'connected' || !empty($gwStatus['connected']);
+            if (!$isConnected) {
+                return ['success' => false, 'skipped' => true, 'gateway_offline' => true, 'reason' => 'gateway_offline'];
+            }
+
+            $payload = $this->buildPaidReceiptPayload($invoice, $customer, $cid, $paidCfg);
+            $messageText = WhatsAppGatewayService::renderMessage($paidCfg['template'], $payload);
+            $sendRes = $this->waService->sendMessage($phone, $messageText);
+
+            $campaign = $this->resolveDailyPaidCampaign($cid, now()->timezone(config('billing.timezone', 'Asia/Jakarta')), $paidCfg['template']);
+
+            if (!empty($sendRes['success'])) {
+                Invoice::withoutGlobalScopes()->where('id', $invoice->id)->update([
+                    'wa_paid_notified_at' => now(),
+                    'wa_paid_attempts' => (int) $invoice->wa_paid_attempts + 1,
+                    'wa_paid_last_error' => null,
+                ]);
+                $this->recordWaLog($campaign, $cid, $customer, $phone, $messageText, 'sent', null);
+                return ['success' => true, 'phone' => $phone, 'invoice_number' => $invoice->invoice_number];
+            }
+
+            $errMsg = mb_substr((string) ($sendRes['message'] ?? 'Gagal kirim notifikasi pelunasan via WA Gateway'), 0, 240);
+            $isGatewayDown = str_contains(strtolower($errMsg), 'belum aktif')
+                || str_contains(strtolower($errMsg), 'koneksi ke gateway gagal')
+                || str_contains(strtolower($errMsg), 'not connected')
+                || str_contains(strtolower($errMsg), 'disconnected');
+
+            if ($isGatewayDown) {
+                return ['success' => false, 'skipped' => true, 'gateway_offline' => true, 'reason' => $errMsg];
+            }
+
+            Invoice::withoutGlobalScopes()->where('id', $invoice->id)->update([
+                'wa_paid_attempts' => (int) $invoice->wa_paid_attempts + 1,
+                'wa_paid_last_error' => $errMsg,
+            ]);
+            $this->recordWaLog($campaign, $cid, $customer, $phone, $messageText, 'failed', $errMsg);
+
+            return ['success' => false, 'skipped' => false, 'error' => $errMsg];
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Scheduler catch-up tiap menit: kirim notifikasi lunas yang sempat tertunda (bulk pay / WA sempat offline).
+     */
+    public function dispatchPendingPaidReceipts(
+        ?int $onlyCompanyId = null,
+        int $limitPerCompany = 8,
+        bool $sleepBetweenMessages = true,
+        ?Carbon $now = null
+    ): array {
+        $result = ['sent' => 0, 'failed' => 0, 'skipped_gateway_offline' => false];
+
+        if (!Schema::hasColumn('invoices', 'wa_paid_notified_at')) {
+            return $result;
+        }
+
+        $tz = config('billing.timezone', 'Asia/Jakarta');
+        $now = ($now ? $now->copy() : now())->timezone($tz);
+        $companyIds = $onlyCompanyId ? [$onlyCompanyId] : $this->resolveActiveCompanyIds();
+
+        $delayMin = max(2, min(10, (int) Setting::get('wa_anti_ban_delay_min', 4)));
+        $delayMax = max($delayMin, min(12, (int) Setting::get('wa_anti_ban_delay_max', 8)));
+        $sentSoFar = 0;
+
+        foreach ($companyIds as $cid) {
+            $cfg = $this->getPaidConfig($cid);
+            if (!$cfg['enabled']) {
+                continue;
+            }
+
+            $cutoff = $this->resolvePaidLookbackCutoff($cid, $now);
+            $pendingIds = $this->eligiblePendingPaidQuery($cid, $cutoff)
+                ->orderBy('invoices.updated_at')
+                ->limit(max(1, min(20, $limitPerCompany)))
+                ->pluck('invoices.id')
+                ->all();
+
+            foreach ($pendingIds as $invId) {
+                if ($sleepBetweenMessages && $sentSoFar > 0) {
+                    sleep(random_int($delayMin, $delayMax));
+                }
+
+                $res = $this->sendPaidReceiptForInvoice((int) $invId, false);
+                if (!empty($res['gateway_offline'])) {
+                    $result['skipped_gateway_offline'] = true;
+                    return $result;
+                }
+                if (!empty($res['success'])) {
+                    $result['sent']++;
+                    $sentSoFar++;
+                } elseif (empty($res['skipped'])) {
+                    $result['failed']++;
+                }
+            }
+        }
+
+        return $result;
+    }
+
+    public function resetFailedPaidForCompany(int $companyId, ?Carbon $now = null): int
+    {
+        if (!Schema::hasColumn('invoices', 'wa_paid_notified_at')) {
+            return 0;
+        }
+        $tz = config('billing.timezone', 'Asia/Jakarta');
+        $now = ($now ? $now->copy() : now())->timezone($tz);
+        $cutoff = $this->resolvePaidLookbackCutoff($companyId, $now);
+
+        return Invoice::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->where('is_reseller_balance', false)
+            ->where('status', 'paid')
+            ->whereNull('wa_paid_notified_at')
+            ->where('wa_paid_attempts', '>', 0)
+            ->where('updated_at', '>=', $cutoff)
+            ->update([
+                'wa_paid_attempts' => 0,
+                'wa_paid_last_error' => null,
+            ]);
+    }
+
+    public function buildPaidSampleRecipient(?int $companyId = null): array
+    {
+        $cid = ($companyId && $companyId > 0) ? $companyId : 1;
+        $cfg = $this->getPaidConfig($cid);
+        $tz = config('billing.timezone', 'Asia/Jakarta');
+        $now = now()->timezone($tz);
+
+        $samplePaid = Invoice::withoutGlobalScopes()
+            ->with([
+                'customer' => fn ($q) => $q->withoutGlobalScopes()->with(['package:id,name', 'areaRef:id,name']),
+                'payments' => fn ($q) => $q->where('status', 'verified')->latest('id'),
+            ])
+            ->where('company_id', $cid)
+            ->where('is_reseller_balance', false)
+            ->where('status', 'paid')
+            ->latest('updated_at')
+            ->first();
+
+        if ($samplePaid && $samplePaid->customer) {
+            return $this->buildPaidReceiptPayload($samplePaid, $samplePaid->customer, $cid, $cfg);
+        }
+
+        return [
+            'company_id' => $cid,
+            'id' => 1,
+            'customer_id' => 'CUS-001234',
+            'name' => 'Budi Santoso',
+            'phone' => '081234567890',
+            'package_name' => 'INTERNET HEBAT 20 MBPS',
+            'area_name' => 'BC 1',
+            'address' => 'Kp. Cilandak RT 01/02',
+            'invoice_id' => null,
+            'invoice_number' => 'INV-' . $now->format('Ym') . '-0001',
+            'period_label' => $this->formatIndonesianPeriod($now->month, $now->year),
+            'issued_date' => $now->copy()->startOfMonth()->translatedFormat('d M Y'),
+            'due_date' => $now->copy()->day(min(15, $now->daysInMonth))->translatedFormat('d M Y'),
+            'unpaid_amount' => 166500,
+            'paid_amount' => 166500,
+            'payment_method_label' => 'Transfer Bank (BRI)',
+            'paid_at_formatted' => $now->translatedFormat('d M Y, H:i') . ' WIB',
+            'confirm_phone' => $cfg['confirm_phone'] ?: '0858 4637 6400',
+        ];
+    }
+
+    protected function buildPaidReceiptPayload(Invoice $invoice, Customer $customer, int $companyId, array $paidCfg): array
+    {
+        $tz = config('billing.timezone', 'Asia/Jakarta');
+        $latestPayment = $invoice->payments?->first();
+        $paidAmount = $invoice->total_paid > 0 ? $invoice->total_paid : (int) $invoice->amount;
+        $paidAt = $latestPayment?->verified_at
+            ?: ($latestPayment?->created_at ?: ($invoice->updated_at ?: now()));
+
+        return [
+            'type' => 'customer',
+            'company_id' => $companyId,
+            'id' => $customer->id,
+            'customer_id' => $customer->customer_code ?: (string) $customer->id,
+            'name' => $customer->name ?: 'Pelanggan',
+            'phone' => $this->extractPrimaryPhone($customer->phone),
+            'package_name' => $customer->package?->name ?? 'Paket Internet',
+            'area_name' => $customer->areaRef?->name ?? ($customer->area ?: 'Pusat'),
+            'address' => $customer->address ?: '-',
+            'invoice_id' => $invoice->id,
+            'invoice_number' => $invoice->invoice_number ?: ('INV-' . $invoice->id),
+            'period_label' => $this->formatIndonesianPeriod((int) $invoice->period_month, (int) $invoice->period_year),
+            'issued_date' => $invoice->issued_date ? Carbon::parse($invoice->issued_date)->timezone($tz)->translatedFormat('d M Y') : '-',
+            'due_date' => $invoice->due_date ? Carbon::parse($invoice->due_date)->timezone($tz)->translatedFormat('d M Y') : '-',
+            'unpaid_amount' => $paidAmount,
+            'paid_amount' => $paidAmount,
+            'payment_method_label' => $this->formatPaymentMethodLabel($latestPayment),
+            'paid_at_formatted' => Carbon::parse($paidAt)->timezone($tz)->translatedFormat('d M Y, H:i') . ' WIB',
+            'confirm_phone' => $paidCfg['confirm_phone'] ?? '',
+        ];
+    }
+
+    protected function formatPaymentMethodLabel($payment): string
+    {
+        if (!$payment) {
+            return 'Pembayaran Resmi';
+        }
+        $method = strtolower(trim((string) ($payment->payment_method ?? '')));
+        $channel = trim((string) ($payment->payment_channel ?? ''));
+
+        $base = match ($method) {
+            'cash', 'tunai' => 'Tunai / Cash',
+            'transfer', 'bank_transfer' => 'Transfer Bank',
+            'qris' => 'QRIS Otomatis',
+            'gateway', 'payment_gateway', 'online', 'va', 'virtual_account' => 'Pembayaran Online',
+            'biller', 'loket', 'reseller', 'saldo' => 'Loket Biller / Mitra',
+            default => $method !== '' ? ucwords(str_replace('_', ' ', $method)) : 'Pembayaran Resmi',
+        };
+
+        if ($channel !== '' && stripos($base, $channel) === false) {
+            return "{$base} ({$channel})";
+        }
+
+        return $base;
+    }
+
+    protected function resolvePaidLookbackCutoff(int $companyId, Carbon $now): Carbon
+    {
+        $fallback = $now->copy()->subHours(24);
+        $sinceRaw = trim((string) Setting::forCompany($companyId, 'wa_auto_paid_enabled_since', ''));
+        if ($sinceRaw !== '') {
+            try {
+                $since = Carbon::parse($sinceRaw, config('billing.timezone', 'Asia/Jakarta'));
+                return $since->greaterThan($fallback) ? $since : $fallback;
+            } catch (\Throwable $e) {}
+        }
+
+        return $fallback;
+    }
+
+    protected function eligiblePendingPaidQuery(int $companyId, Carbon $cutoff): Builder
+    {
+        return Invoice::withoutGlobalScopes()
+            ->where('invoices.company_id', $companyId)
+            ->where('invoices.is_reseller_balance', false)
+            ->where('invoices.status', 'paid')
+            ->where(function ($numQuery) {
+                $numQuery->whereNull('invoices.invoice_number')
+                    ->orWhere('invoices.invoice_number', 'not like', 'INV-MIG-%');
+            })
+            ->whereNull('invoices.wa_paid_notified_at')
+            ->where('invoices.wa_paid_attempts', '<', self::MAX_ATTEMPTS)
+            ->where('invoices.updated_at', '>=', $cutoff)
+            ->whereHas('customer', function ($cq) {
+                $cq->withoutGlobalScopes()
+                    ->whereNotIn('status', Customer::TERMINATED_STATUSES)
+                    ->whereNotNull('phone')
+                    ->where('phone', '!=', '');
+            });
+    }
+
+    protected function resolveDailyPaidCampaign(int $companyId, Carbon $now, string $template): ?WaCampaign
+    {
+        try {
+            if (!Schema::hasTable('wa_campaigns')) {
+                return null;
+            }
+            $title = 'Auto Konfirmasi Lunas — ' . $now->translatedFormat('d M Y');
+            $campaign = WaCampaign::withoutGlobalScopes()
+                ->where('company_id', $companyId)
+                ->where('target_type', 'auto_paid_receipt')
+                ->where('title', $title)
+                ->first();
+
+            if (!$campaign) {
+                $campaign = WaCampaign::withoutGlobalScopes()->create([
+                    'company_id' => $companyId,
+                    'title' => $title,
+                    'target_type' => 'auto_paid_receipt',
+                    'message' => $template,
+                    'total_recipients' => 0,
+                    'sent_count' => 0,
+                    'failed_count' => 0,
+                    'delay_seconds' => 3,
+                    'status' => 'completed',
+                ]);
+            }
+
+            return $campaign;
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 }

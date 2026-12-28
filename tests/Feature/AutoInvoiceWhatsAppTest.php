@@ -123,6 +123,9 @@ class AutoInvoiceWhatsAppTest extends TestCase
             $t->timestamp('wa_invoice_sent_at')->nullable();
             $t->unsignedTinyInteger('wa_invoice_attempts')->default(0);
             $t->string('wa_invoice_last_error', 255)->nullable();
+            $t->timestamp('wa_paid_notified_at')->nullable();
+            $t->unsignedTinyInteger('wa_paid_attempts')->default(0);
+            $t->string('wa_paid_last_error', 255)->nullable();
             $t->string('status')->default('unpaid');
             $t->boolean('is_prorata')->default(false);
             $t->string('billing_type')->nullable();
@@ -135,7 +138,10 @@ class AutoInvoiceWhatsAppTest extends TestCase
             $t->id();
             $t->unsignedBigInteger('invoice_id');
             $t->integer('amount')->default(0);
+            $t->string('payment_method')->nullable();
+            $t->string('payment_channel')->nullable();
             $t->string('status')->default('verified');
+            $t->timestamp('verified_at')->nullable();
             $t->timestamps();
         });
         Schema::create('wa_campaigns', function (Blueprint $t) {
@@ -443,5 +449,115 @@ class AutoInvoiceWhatsAppTest extends TestCase
         $this->assertStringNotContainsString('{pass_login}', $msg);
         $this->assertStringNotContainsString('{rekening_bank}', $msg);
         $this->assertStringNotContainsString('{no_konfirmasi}', $msg);
+    }
+
+    public function test_paid_receipt_sends_once_ignores_old_paid_invoices_and_catches_up_new_ones(): void
+    {
+        $holding = Company::create([
+            'name' => 'PT VIRUZS GLOBAL CONNECTION',
+            'brand_name' => 'VIRUZS.NET',
+            'phone' => '0858 4637 6400',
+            'is_holding' => true,
+            'status' => 'active',
+        ]);
+        $enabledSince = Carbon::create(2027, 1, 5, 8, 0, 0, 'Asia/Jakarta');
+        Setting::set('wa_auto_paid_enabled', '1');
+        Setting::set('wa_auto_paid_enabled_since', $enabledSince->format('Y-m-d H:i:s'));
+        Setting::set('wa_auto_invoice_confirm_phone', '0858 4637 6400');
+
+        $pkg = InternetPackage::create(['company_id' => $holding->id, 'name' => 'HEBAT 20M', 'price' => 166500]);
+        $cust = Customer::create([
+            'company_id' => $holding->id,
+            'package_id' => $pkg->id,
+            'customer_code' => 'CUS-008888',
+            'name' => 'Rahmat Hidayat',
+            'phone' => '081399887766',
+            'status' => 'active',
+            'service_status' => 'paid',
+        ]);
+
+        // 1. Invoice lama yang sudah lunas SEBELUM fitur diaktifkan -> TIDAK BOLEH terkirim!
+        $oldPaid = Invoice::withoutGlobalScopes()->create([
+            'company_id' => $holding->id,
+            'customer_id' => $cust->id,
+            'invoice_number' => 'INV-202612-0001',
+            'period_month' => 12,
+            'period_year' => 2026,
+            'amount' => 166500,
+            'issued_date' => '2026-12-01',
+            'due_date' => '2026-12-15',
+            'status' => 'paid',
+            'is_reseller_balance' => false,
+        ]);
+        DB::table('invoices')->where('id', $oldPaid->id)->update([
+            'updated_at' => $enabledSince->copy()->subHours(2)->format('Y-m-d H:i:s'),
+        ]);
+
+        // 2. Invoice baru yang baru dilunaskan SETELAH fitur diaktifkan -> HARUS terkirim!
+        $newPaid = Invoice::withoutGlobalScopes()->create([
+            'company_id' => $holding->id,
+            'customer_id' => $cust->id,
+            'invoice_number' => 'INV-202701-0888',
+            'period_month' => 1,
+            'period_year' => 2027,
+            'amount' => 166500,
+            'issued_date' => '2027-01-01',
+            'due_date' => '2027-01-15',
+            'status' => 'paid',
+            'is_reseller_balance' => false,
+        ]);
+        DB::table('invoices')->where('id', $newPaid->id)->update([
+            'updated_at' => $enabledSince->copy()->addMinutes(15)->format('Y-m-d H:i:s'),
+        ]);
+        DB::table('payments')->insert([
+            'invoice_id' => $newPaid->id,
+            'amount' => 166500,
+            'payment_method' => 'transfer',
+            'payment_channel' => 'BRI',
+            'status' => 'verified',
+            'verified_at' => $enabledSince->copy()->addMinutes(15)->format('Y-m-d H:i:s'),
+            'created_at' => $enabledSince->copy()->addMinutes(15)->format('Y-m-d H:i:s'),
+            'updated_at' => $enabledSince->copy()->addMinutes(15)->format('Y-m-d H:i:s'),
+        ]);
+
+        $fakeGw = $this->makeFakeGateway(true);
+        $svc = new AutoInvoiceWhatsAppService($fakeGw);
+
+        $res1 = $svc->dispatchPendingPaidReceipts(
+            onlyCompanyId: $holding->id,
+            limitPerCompany: 10,
+            sleepBetweenMessages: false,
+            now: $enabledSince->copy()->addMinutes(20)
+        );
+        $this->assertSame(1, $res1['sent']);
+        $this->assertSame(0, $res1['failed']);
+        $this->assertCount(1, $fakeGw->sent);
+
+        $msg = $fakeGw->sent[0]['message'];
+        $this->assertSame('6281399887766', $fakeGw->sent[0]['phone']);
+        $this->assertStringContainsString('KONFIRMASI PEMBAYARAN LUNAS', $msg);
+        $this->assertStringContainsString('Rahmat Hidayat', $msg);
+        $this->assertStringContainsString('INV-202701-0888', $msg);
+        $this->assertStringContainsString('Rp 166.500', $msg);
+        $this->assertStringContainsString('Transfer Bank (BRI)', $msg);
+        $this->assertStringContainsString('0858 4637 6400', $msg);
+        $this->assertStringNotContainsString('{nominal_bayar}', $msg);
+        $this->assertStringNotContainsString('{metode_bayar}', $msg);
+
+        $oldPaid->refresh();
+        $newPaid->refresh();
+        $this->assertNull($oldPaid->wa_paid_notified_at);
+        $this->assertNotNull($newPaid->wa_paid_notified_at);
+        $this->assertSame(1, WaCampaign::withoutGlobalScopes()->where('target_type', 'auto_paid_receipt')->count());
+
+        // Jalankan lagi -> ZERO double-send!
+        $res2 = $svc->dispatchPendingPaidReceipts(
+            onlyCompanyId: $holding->id,
+            limitPerCompany: 10,
+            sleepBetweenMessages: false,
+            now: $enabledSince->copy()->addMinutes(25)
+        );
+        $this->assertSame(0, $res2['sent']);
+        $this->assertCount(1, $fakeGw->sent);
     }
 }

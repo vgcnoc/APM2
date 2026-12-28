@@ -84,6 +84,9 @@ class WhatsAppBlastController extends Controller
             'autoInvoiceConfig' => $this->autoInvoiceService->getConfig($activeCompanyId),
             'autoInvoiceQueue' => $this->autoInvoiceService->getQueueSummary($activeCompanyId),
             'autoInvoiceSample' => $this->autoInvoiceService->buildSampleRecipient($activeCompanyId),
+            'autoPaidConfig' => $this->autoInvoiceService->getPaidConfig($activeCompanyId),
+            'autoPaidQueue' => $this->autoInvoiceService->getPaidQueueSummary($activeCompanyId),
+            'autoPaidSample' => $this->autoInvoiceService->buildPaidSampleRecipient($activeCompanyId),
         ]);
     }
 
@@ -506,6 +509,8 @@ class WhatsAppBlastController extends Controller
         return response()->json([
             'config' => $this->autoInvoiceService->getConfig($companyId),
             'queue' => $this->autoInvoiceService->getQueueSummary($companyId),
+            'paid_config' => $this->autoInvoiceService->getPaidConfig($companyId),
+            'paid_queue' => $this->autoInvoiceService->getPaidQueueSummary($companyId),
         ]);
     }
 
@@ -629,6 +634,79 @@ class WhatsAppBlastController extends Controller
                 ? 'Contoh tagihan otomatis berhasil dikirim ke ' . $validated['phone']
                 : ($result['message'] ?? 'Gagal mengirim pesan uji coba.'),
             'rendered_message' => $rendered,
+        ]);
+    }
+
+    /**
+     * Simpan Pengaturan Notifikasi Pelunasan Pembayaran Otomatis (per perusahaan aktif)
+     */
+    public function saveAutoPaidSettings(Request $request)
+    {
+        $validated = $request->validate([
+            'enabled' => 'required|boolean',
+            'template' => 'required|string|min:10|max:3500',
+            'confirm_phone' => 'nullable|string|max:40',
+        ]);
+
+        $paidConfig = $this->autoInvoiceService->savePaidConfigForActiveCompany($validated);
+        $paidQueue = $this->autoInvoiceService->getPaidQueueSummary($paidConfig['company_id']);
+
+        return response()->json([
+            'success' => true,
+            'message' => !empty($paidConfig['enabled'])
+                ? 'Notifikasi WA Pelunasan Pembayaran disimpan & AKTIF otomatis saat tagihan dilunaskan!'
+                : 'Pengaturan Notifikasi WA Pelunasan Pembayaran disimpan (status nonaktif).',
+            'paid_config' => $paidConfig,
+            'paid_queue' => $paidQueue,
+        ]);
+    }
+
+    /**
+     * Uji coba kirim 1 contoh pesan konfirmasi pelunasan (kwitansi digital) ke WA admin
+     */
+    public function testSendAutoPaid(Request $request)
+    {
+        $validated = $request->validate([
+            'phone' => 'required|string|min:8|max:30',
+            'template' => 'required|string|min:10|max:3500',
+            'confirm_phone' => 'nullable|string|max:40',
+        ]);
+
+        $companyId = \App\Models\Role::resolveActiveCompanyId();
+        $sample = $this->autoInvoiceService->buildPaidSampleRecipient($companyId);
+        $sample['phone'] = $validated['phone'];
+        if (!empty($validated['confirm_phone'])) {
+            $sample['confirm_phone'] = trim((string) $validated['confirm_phone']);
+        }
+
+        $rendered = WhatsAppGatewayService::renderMessage($validated['template'], $sample);
+        $result = $this->waService->sendMessage($validated['phone'], $rendered);
+
+        return response()->json([
+            'success' => !empty($result['success']),
+            'message' => !empty($result['success'])
+                ? 'Contoh konfirmasi pelunasan berhasil dikirim ke ' . $validated['phone']
+                : ($result['message'] ?? 'Gagal mengirim pesan uji coba.'),
+            'rendered_message' => $rendered,
+        ]);
+    }
+
+    /**
+     * Reset notifikasi pelunasan gagal agar dicoba kirim ulang
+     */
+    public function resetAutoPaidFailed()
+    {
+        $companyId = \App\Models\Role::resolveActiveCompanyId();
+        $resetCount = $this->autoInvoiceService->resetFailedPaidForCompany($companyId);
+        $paidQueue = $this->autoInvoiceService->getPaidQueueSummary($companyId);
+
+        return response()->json([
+            'success' => true,
+            'reset_count' => $resetCount,
+            'message' => $resetCount > 0
+                ? "{$resetCount} notifikasi lunas gagal berhasil di-reset dan akan segera dikirim ulang."
+                : 'Tidak ada notifikasi lunas gagal yang perlu di-reset.',
+            'paid_queue' => $paidQueue,
         ]);
     }
 }

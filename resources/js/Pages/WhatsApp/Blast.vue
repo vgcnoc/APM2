@@ -137,6 +137,9 @@
                 :initial-config="autoInvoiceConfig"
                 :initial-queue="autoInvoiceQueue"
                 :sample-recipient="autoInvoiceSample"
+                :initial-paid-config="autoPaidConfig"
+                :initial-paid-queue="autoPaidQueue"
+                :paid-sample-recipient="autoPaidSample"
                 :areas="areas"
                 :default-test-phone="liveStatus.user?.phone || ''"
                 @status-changed="autoInvoiceEnabled = $event"
@@ -872,6 +875,9 @@ const props = defineProps({
     autoInvoiceConfig: Object,
     autoInvoiceQueue: Object,
     autoInvoiceSample: Object,
+    autoPaidConfig: Object,
+    autoPaidQueue: Object,
+    autoPaidSample: Object,
 });
 
 const initialTabFromUrl = () => {

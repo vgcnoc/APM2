@@ -15,6 +15,7 @@ class Invoice extends Model
         'company_id',
         'customer_id', 'reseller_id', 'invoice_number', 'period_month', 'period_year',
         'amount', 'due_date', 'issued_date', 'wa_invoice_sent_at', 'wa_invoice_attempts', 'wa_invoice_last_error',
+        'wa_paid_notified_at', 'wa_paid_attempts', 'wa_paid_last_error',
         'status', 'is_prorata', 'billing_type', 'billing_cycle', 'promise_date',
         'is_reseller_balance', 'notes',
         'customer_promise_signature', 'collector_promise_signature', 'promise_signer_name', 'promise_collector_name', 'promise_signed_at', 'promise_proof_photo',
@@ -31,6 +32,8 @@ class Invoice extends Model
             'issued_date' => 'date',
             'wa_invoice_sent_at' => 'datetime',
             'wa_invoice_attempts' => 'integer',
+            'wa_paid_notified_at' => 'datetime',
+            'wa_paid_attempts' => 'integer',
             'promise_date' => 'date',
             'promise_signed_at' => 'datetime',
             'isolation_at' => 'datetime',
@@ -189,6 +192,19 @@ class Invoice extends Model
                     \App\Services\AffiliateService::recordMonthlyCommission($invoice);
                 } catch (\Throwable $e) {
                     \Illuminate\Support\Facades\Log::warning('[Affiliate] Monthly commission error: ' . $e->getMessage());
+                }
+
+                // Jadwalkan pengiriman notifikasi WA Pelunasan otomatis setelah DB commit (non-blocking & idempoten)
+                $invNum = (string) ($invoice->invoice_number ?? '');
+                if (!str_starts_with($invNum, 'INV-MIG-') && empty($invoice->wa_paid_notified_at)) {
+                    $paidInvoiceId = (int) $invoice->id;
+                    try {
+                        \Illuminate\Support\Facades\DB::afterCommit(function () use ($paidInvoiceId) {
+                            \App\Services\AutoInvoiceWhatsAppService::queuePaidReceiptAfterResponse($paidInvoiceId);
+                        });
+                    } catch (\Throwable $e) {
+                        \Illuminate\Support\Facades\Log::warning('[AutoPaidWA] afterCommit schedule warning: ' . $e->getMessage());
+                    }
                 }
             }
         });

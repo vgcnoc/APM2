@@ -30,17 +30,24 @@ class SendScheduledInvoiceWhatsApp extends Command
             sleepBetweenMessages: !(bool) $this->option('no-sleep')
         );
 
-        if (!empty($res['skipped_gateway_offline'])) {
+        // Jalankan juga catch-up notifikasi WA pelunasan pembayaran (bulk pay / WA sempat terputus)
+        $paidRes = $service->dispatchPendingPaidReceipts(
+            onlyCompanyId: $companyId,
+            limitPerCompany: $limit ?? 8,
+            sleepBetweenMessages: !(bool) $this->option('no-sleep')
+        );
+
+        if (!empty($res['skipped_gateway_offline']) && !empty($paidRes['skipped_gateway_offline'])) {
             $this->warn($res['skipped_reason'] ?? 'WA Gateway offline.');
             return self::SUCCESS;
         }
 
-        if ($res['sent'] === 0 && $res['failed'] === 0 && !empty($res['skipped_reason'])) {
+        if ($res['sent'] === 0 && $res['failed'] === 0 && $paidRes['sent'] === 0 && $paidRes['failed'] === 0 && !empty($res['skipped_reason'])) {
             $this->line($res['skipped_reason']);
             return self::SUCCESS;
         }
 
-        $this->info("Auto-Invoice WA selesai: {$res['sent']} terkirim, {$res['failed']} gagal.");
+        $this->info("Auto-Invoice WA selesai: tagihan ({$res['sent']} terkirim, {$res['failed']} gagal) | pelunasan ({$paidRes['sent']} terkirim, {$paidRes['failed']} gagal).");
         return self::SUCCESS;
     }
 }

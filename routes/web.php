@@ -1020,6 +1020,9 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/auto-invoice/run-now', [\App\Http\Controllers\WhatsAppBlastController::class, 'runAutoInvoiceNow'])->name('auto-invoice.run-now');
         Route::post('/auto-invoice/reset-failed', [\App\Http\Controllers\WhatsAppBlastController::class, 'resetAutoInvoiceFailed'])->name('auto-invoice.reset-failed');
         Route::post('/auto-invoice/test-send', [\App\Http\Controllers\WhatsAppBlastController::class, 'testSendAutoInvoice'])->name('auto-invoice.test-send');
+        Route::post('/auto-paid/settings', [\App\Http\Controllers\WhatsAppBlastController::class, 'saveAutoPaidSettings'])->name('auto-paid.settings');
+        Route::post('/auto-paid/test-send', [\App\Http\Controllers\WhatsAppBlastController::class, 'testSendAutoPaid'])->name('auto-paid.test-send');
+        Route::post('/auto-paid/reset-failed', [\App\Http\Controllers\WhatsAppBlastController::class, 'resetAutoPaidFailed'])->name('auto-paid.reset-failed');
     });
 
     // ── Master Area ──────────────────────────────
