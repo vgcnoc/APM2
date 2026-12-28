@@ -703,7 +703,7 @@
                     </div>
 
                     <!-- 4 Stat Blocks (ONLINE, OFFLINE, EXPIRED, STOK) -->
-                    <div class="grid grid-cols-4 gap-1.5 mb-3.5">
+                    <div class="grid grid-cols-4 gap-1.5 mb-2.5">
                         <div class="p-2 rounded-xl bg-emerald-50/80 dark:bg-emerald-500/15 border border-emerald-200/60 dark:border-emerald-500/25 text-center">
                             <p class="text-[9px] font-bold text-emerald-700 dark:text-emerald-300">ONLINE</p>
                             <p class="text-sm font-black text-emerald-800 dark:text-emerald-200 font-mono tabular-nums">{{ hotspotStats.online }}</p>
@@ -726,6 +726,20 @@
                             <p class="text-[9px] font-bold text-indigo-700 dark:text-indigo-300">STOK</p>
                             <p class="text-sm font-black text-indigo-800 dark:text-indigo-200 font-mono tabular-nums">{{ hotspotStats.available }}</p>
                         </div>
+                    </div>
+
+                    <!-- Rincian Online: Berbayar vs Gratis -->
+                    <div
+                        v-if="(hotspotStats.online_paid || 0) + (hotspotStats.online_free || 0) + (hotspotStats.online_external || 0) > 0"
+                        class="flex items-center justify-between gap-1.5 mb-3 px-2.5 py-1.5 rounded-xl bg-emerald-50/50 dark:bg-emerald-500/10 border border-emerald-200/50 dark:border-emerald-500/20 text-[10.5px] font-bold text-emerald-800 dark:text-emerald-200 tabular-nums"
+                    >
+                        <span>Berbayar: <strong class="font-mono">{{ hotspotStats.online_paid ?? 0 }}</strong></span>
+                        <span class="text-emerald-300 dark:text-emerald-700">|</span>
+                        <span>Gratis: <strong class="font-mono">{{ hotspotStats.online_free ?? 0 }}</strong></span>
+                        <template v-if="(hotspotStats.online_external ?? 0) > 0">
+                            <span class="text-emerald-300 dark:text-emerald-700">|</span>
+                            <span>Lokal: <strong class="font-mono">{{ hotspotStats.online_external }}</strong></span>
+                        </template>
                     </div>
 
                     <!-- Mini sample list of recent vouchers -->

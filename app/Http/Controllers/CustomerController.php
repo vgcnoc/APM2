@@ -1040,6 +1040,7 @@ class CustomerController extends Controller
             try {
                 if (class_exists(\App\Models\Radius\RadAcct::class)) {
                     $radQuery = \App\Models\Radius\RadAcct::online()
+                        ->fresh()
                         ->orderByDesc('acctstarttime');
                     if ($companyScope !== 'all') {
                         if (!empty($scopedNasIps)) {
@@ -2050,7 +2051,7 @@ class CustomerController extends Controller
         // Online sessions dari RADIUS (jika ada mac/ip voucher aktif atau pppoe)
         $onlineUsernames = (function() {
             try {
-                return \App\Models\Radius\RadAcct::online()->pluck('username')->toArray();
+                return \App\Models\Radius\RadAcct::online()->fresh()->pluck('username')->toArray();
             } catch (\Exception $e) {
                 return [];
             }

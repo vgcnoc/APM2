@@ -1451,7 +1451,8 @@ class DashboardController extends Controller
     {
         return array_intersect_key($stats, array_flip([
             'real_online', 'total_active_customers', 'max_capacity', 'capacity_source', 'capacity_cpu_load', 'capacity_devices',
-            'online_voucher', 'online_billing', 'online_pppoe', 'offline_pppoe', 'isolir_pppoe',
+            'online_voucher', 'online_voucher_paid', 'online_voucher_free', 'online_voucher_external',
+            'online_billing', 'online_pppoe', 'offline_pppoe', 'isolir_pppoe',
             'online_hotspot_member', 'offline_hotspot_member', 'isolir_hotspot_member',
             'offline_voucher', 'available_voucher',
             'pending_count', 'expired_voucher_count', 'expired_deletable_count', 'expired_protected_count',
@@ -1783,6 +1784,7 @@ class DashboardController extends Controller
             if (!empty($usernames) && class_exists(RadAcct::class)) {
                 try {
                     $onlineRows = RadAcct::online()
+                        ->fresh()
                         ->whereIn('username', $usernames)
                         ->orderByDesc('acctstarttime')
                         ->get(['username', 'acctstarttime', 'framedipaddress', 'callingstationid', 'nasipaddress', 'acctsessiontime', 'acctinputoctets', 'acctoutputoctets']);
@@ -2009,6 +2011,7 @@ class DashboardController extends Controller
         if (!empty($radUsernames) && class_exists(RadAcct::class)) {
             try {
                 $onlineRows = RadAcct::online()
+                    ->fresh()
                     ->whereIn('username', $radUsernames)
                     ->orderByDesc('acctstarttime')
                     ->get(['username', 'acctstarttime', 'framedipaddress', 'callingstationid', 'nasipaddress', 'acctsessiontime', 'acctinputoctets', 'acctoutputoctets']);
@@ -2330,7 +2333,7 @@ class DashboardController extends Controller
 
             try {
                 if (class_exists(RadAcct::class) && !$hasEmptyNasScope) {
-                    $radQuery = RadAcct::online()->orderByDesc('acctstarttime');
+                    $radQuery = RadAcct::online()->fresh()->orderByDesc('acctstarttime');
                     if ($shouldFilterByNasIp) {
                         $radQuery->whereIn('nasipaddress', $nasAddresses);
                     }
@@ -2690,6 +2693,9 @@ class DashboardController extends Controller
             // ── 3. Data Hotspot & Voucher Terjual Hari Ini ──────────────────────────────
             $hotspotRaw = [];
             $hotspotOnlineCount = 0;
+            $hotspotOnlinePaidCount = 0;
+            $hotspotOnlineFreeCount = 0;
+            $hotspotOnlineExternalCount = 0;
             $hotspotDownCount = 0;
             $voucherAvailableCount = 0;
             $voucherSalesToday = 0;
@@ -2875,17 +2881,28 @@ class DashboardController extends Controller
                         ];
                     }
 
-                    // Hitung akurat SELURUH voucher aktif/terpakai (Online vs Offline)
+                    // Hitung akurat SELURUH voucher aktif/terpakai (Online vs Offline + pisahkan Berbayar vs Gratis)
                     $usedVouchersAll = Voucher::query()
-                        ->where('status', 'used')
+                        ->leftJoin('voucher_profiles as vp_meta', 'vp_meta.id', '=', 'vouchers.voucher_profile_id')
+                        ->where('vouchers.status', 'used')
                         ->where($notRenewalArchive)
                         ->applyScopes()
                         ->toBase()
-                        ->get(['id', 'code', 'username']);
+                        ->get([
+                            'vouchers.id',
+                            'vouchers.code',
+                            'vouchers.username',
+                            'vouchers.is_free',
+                            'vouchers.customer_id',
+                            'vp_meta.is_customer_free as profile_is_free',
+                        ]);
 
                     $onlineVoucherIds = [];
                     $nasMatchedVoucherIds = [];
                     $matchedVoucherKeys = [];
+                    $hotspotOnlinePaidCount = 0;
+                    $hotspotOnlineFreeCount = 0;
+                    $hotspotOnlineExternalCount = 0;
                     foreach ($usedVouchersAll as $uv) {
                         $vUser = $uv->username ?: $uv->code;
                         $vKey = strtolower(trim((string) $vUser));
@@ -2901,6 +2918,14 @@ class DashboardController extends Controller
                         $isVOnline = ($vKey !== '') && (isset($onlineLookup[$vKey]) || isset($activeHotspotMap[$vKey]));
                         if ($isVOnline) {
                             $hotspotOnlineCount++;
+                            $isFreeVoucher = ((int) ($uv->is_free ?? 0) === 1)
+                                || ((int) ($uv->profile_is_free ?? 0) === 1)
+                                || !empty($uv->customer_id);
+                            if ($isFreeVoucher) {
+                                $hotspotOnlineFreeCount++;
+                            } else {
+                                $hotspotOnlinePaidCount++;
+                            }
                             $onlineVoucherIds[] = (int) $uv->id;
                             $nasMatchedVoucherIds[] = (int) $uv->id;
                         } else {
@@ -2922,16 +2947,32 @@ class DashboardController extends Controller
                             array_values($activeHotspotDisplay)
                         )));
                         $newlyOnlineAvail = Voucher::query()
-                            ->where('status', 'available')
+                            ->leftJoin('voucher_profiles as vp_avail', 'vp_avail.id', '=', 'vouchers.voucher_profile_id')
+                            ->where('vouchers.status', 'available')
                             ->where(function ($q) use ($activeHotspotLookupKeys) {
-                                $q->whereIn('username', $activeHotspotLookupKeys)
-                                  ->orWhereIn('code', $activeHotspotLookupKeys);
+                                $q->whereIn('vouchers.username', $activeHotspotLookupKeys)
+                                  ->orWhereIn('vouchers.code', $activeHotspotLookupKeys);
                             })
                             ->applyScopes()
                             ->toBase()
-                            ->get(['id', 'code', 'username']);
+                            ->get([
+                                'vouchers.id',
+                                'vouchers.code',
+                                'vouchers.username',
+                                'vouchers.is_free',
+                                'vouchers.customer_id',
+                                'vp_avail.is_customer_free as profile_is_free',
+                            ]);
                         foreach ($newlyOnlineAvail as $nav) {
                             $hotspotOnlineCount++;
+                            $isFreeNav = ((int) ($nav->is_free ?? 0) === 1)
+                                || ((int) ($nav->profile_is_free ?? 0) === 1)
+                                || !empty($nav->customer_id);
+                            if ($isFreeNav) {
+                                $hotspotOnlineFreeCount++;
+                            } else {
+                                $hotspotOnlinePaidCount++;
+                            }
                             $onlineVoucherIds[] = (int) $nav->id;
                             foreach ([$nav->username, $nav->code] as $vkRaw) {
                                 $vk = strtolower(trim((string) $vkRaw));
@@ -2990,6 +3031,7 @@ class DashboardController extends Controller
                                 $displayUser = $activeHotspotDisplay[$hKey] ?? $hKey;
                                 $vSession = $onlineLookup[$hKey] ?? ($hNoRealm !== '' ? ($onlineLookup[$hNoRealm] ?? null) : null);
                                 $hotspotOnlineCount++;
+                                $hotspotOnlineExternalCount++;
                                 $hotspotRaw[] = [
                                     'id'               => 'mk_' . substr(md5($hKey), 0, 12),
                                     'service_type'     => 'hotspot',
@@ -3426,12 +3468,15 @@ class DashboardController extends Controller
                     'uptime_rate' => $memberHotspotUptimeRate,
                 ],
                 'hotspot_meta'               => [
-                    'online'      => $hotspotOnlineCount,
-                    'down'        => $hotspotDownCount,
-                    'expired'     => $expiredVoucherCount,
-                    'available'   => $voucherAvailableCount,
-                    'total'       => $hotspotTotal,
-                    'uptime_rate' => $hotspotUptimeRate,
+                    'online'          => $hotspotOnlineCount,
+                    'online_paid'     => $hotspotOnlinePaidCount ?? 0,
+                    'online_free'     => $hotspotOnlineFreeCount ?? 0,
+                    'online_external' => $hotspotOnlineExternalCount ?? 0,
+                    'down'            => $hotspotDownCount,
+                    'expired'         => $expiredVoucherCount,
+                    'available'       => $voucherAvailableCount,
+                    'total'           => $hotspotTotal,
+                    'uptime_rate'     => $hotspotUptimeRate,
                 ],
                 'pending_count'           => $pendingCount,
                 'expired_voucher_count'   => $expiredVoucherCount,
@@ -3559,8 +3604,11 @@ class DashboardController extends Controller
             'capacity_source'       => $capacity['source'] ?? 'unknown',
             'capacity_cpu_load'     => $capacity['cpu_load'] ?? null,
             'capacity_devices'      => $capacity['devices'] ?? [],
-            'online_voucher'        => $hotspotMeta['online'],
-            'offline_voucher'       => $hotspotMeta['down'],
+            'online_voucher'          => $hotspotMeta['online'],
+            'online_voucher_paid'     => $hotspotMeta['online_paid'] ?? 0,
+            'online_voucher_free'     => $hotspotMeta['online_free'] ?? 0,
+            'online_voucher_external' => $hotspotMeta['online_external'] ?? 0,
+            'offline_voucher'         => $hotspotMeta['down'],
             'available_voucher'     => $hotspotMeta['available'],
             'online_billing'        => $pppoeMeta['online'] + $hotspotMemberMeta['online'],
             'online_pppoe'          => $pppoeMeta['online'],

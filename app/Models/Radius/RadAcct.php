@@ -37,9 +37,65 @@ class RadAcct extends RadiusModel
         return max(180, (int) config('radius.interim_interval', 60) * 3);
     }
 
-    public function scopeFresh($query)
+    public function scopeFresh($query, ?int $seconds = null)
     {
-        return $query->where('acctupdatetime', '>=', now()->subSeconds(self::freshnessSeconds()));
+        $cutoff = now()->subSeconds($seconds ?? self::freshnessSeconds());
+
+        return $query->where(function ($q) use ($cutoff) {
+            $q->where('acctupdatetime', '>=', $cutoff)
+              ->orWhere(function ($sub) use ($cutoff) {
+                  $sub->whereNull('acctupdatetime')
+                      ->where('acctstarttime', '>=', $cutoff);
+              });
+        });
+    }
+
+    /**
+     * Tutup otomatis sesi hantu (zombie/stale) yang tidak lagi menerima Interim-Update
+     * melewati ambang batas menit tertentu (default 15 menit), menggunakan timestamp terakhir
+     * agar durasi sesi tetap akurat.
+     */
+    public static function closeStaleSessions(int $staleMinutes = 15): int
+    {
+        $staleMinutes = max(5, $staleMinutes);
+        $cutoff = now()->subMinutes($staleMinutes);
+        $fallbackNow = now()->format('Y-m-d H:i:s');
+
+        $staleRows = self::online()
+            ->where(function ($q) use ($cutoff) {
+                $q->where(function ($sub) use ($cutoff) {
+                    $sub->whereNotNull('acctupdatetime')
+                        ->where('acctupdatetime', '<', $cutoff);
+                })->orWhere(function ($sub) use ($cutoff) {
+                    $sub->whereNull('acctupdatetime')
+                        ->where(function ($s2) use ($cutoff) {
+                            $s2->whereNull('acctstarttime')
+                               ->orWhere('acctstarttime', '<', $cutoff);
+                        });
+                });
+            })
+            ->get(['radacctid', 'acctstarttime', 'acctupdatetime', 'acctterminatecause']);
+
+        $closed = 0;
+        foreach ($staleRows as $row) {
+            $stopAt = $row->acctupdatetime ?: ($row->acctstarttime ?: $fallbackNow);
+            $cause = trim((string) ($row->acctterminatecause ?? ''));
+            $updated = self::where('radacctid', $row->radacctid)
+                ->where(function ($q) {
+                    $q->whereNull('acctstoptime')
+                      ->orWhere('acctstoptime', '0000-00-00 00:00:00')
+                      ->orWhere('acctstoptime', '');
+                })
+                ->update([
+                    'acctstoptime' => $stopAt,
+                    'acctterminatecause' => $cause !== '' ? $cause : 'Lost-Service',
+                ]);
+            if ($updated > 0) {
+                $closed += $updated;
+            }
+        }
+
+        return $closed;
     }
 
     /**

@@ -35,6 +35,7 @@ class VoucherController extends Controller
         $hotspotOnlineUsernamesLower = [];
         try {
             $rawHotspotOnline = RadAcct::online()
+                ->fresh()
                 ->orderByDesc('acctstarttime')
                 ->get()
                 ->filter(function ($s) {
@@ -597,7 +598,7 @@ class VoucherController extends Controller
     private function onlineVoucherUsernames(): array
     {
         try {
-            $raw = \App\Models\Radius\RadAcct::online()->pluck('username')->toArray();
+            $raw = \App\Models\Radius\RadAcct::online()->fresh()->pluck('username')->toArray();
             $norm = [];
             foreach ($raw as $u) {
                 $clean = trim((string) $u);
@@ -1084,6 +1085,7 @@ class VoucherController extends Controller
         // 1. Ambil Sesi Online Aktif dari RADIUS
         try {
             $onlineSessionsRaw = \App\Models\Radius\RadAcct::online()
+                ->fresh()
                 ->orderByDesc('acctstarttime')
                 ->get()
                 ->unique('username');

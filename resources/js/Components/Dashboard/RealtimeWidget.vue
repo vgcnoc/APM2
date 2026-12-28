@@ -172,12 +172,15 @@
                             <span class="font-bold text-rose-500 dark:text-rose-400" title="Hotspot Member Offline">{{ formatNumber(offlineMemberCount) }} <span class="text-[9px] font-sans">OFF</span></span>
                         </div>
                     </div>
-                    <div class="dash-pastel-tile dash-tile-emerald !py-2 !px-3" :title="`Stok voucher tersedia: ${formatNumber(availableVoucherCount)}`">
+                    <div class="dash-pastel-tile dash-tile-emerald !py-2 !px-3" :title="`Voucher Online — Berbayar: ${formatNumber(onlineVoucherPaidCount)}, Gratis: ${formatNumber(onlineVoucherFreeCount)}${onlineVoucherExternalCount > 0 ? ', Non-DB: ' + formatNumber(onlineVoucherExternalCount) : ''} | Stok tersedia: ${formatNumber(availableVoucherCount)}`">
                         <p class="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider truncate">Voucher</p>
                         <div class="flex items-center justify-between gap-1 mt-1 font-mono text-[11px] tabular-nums">
                             <span class="font-black text-emerald-600 dark:text-emerald-400" title="Voucher Online">{{ formatNumber(onlineVoucherCount) }} <span class="text-[9px] font-sans font-bold">ON</span></span>
                             <span class="font-bold text-rose-500 dark:text-rose-400" title="Voucher Offline (terpakai tapi tidak aktif)">{{ formatNumber(offlineVoucherCount) }} <span class="text-[9px] font-sans">OFF</span></span>
                         </div>
+                        <p v-if="hasVoucherOnlineBreakdown" class="mt-0.5 text-[9.5px] font-semibold text-emerald-700/80 dark:text-emerald-300/80 truncate tabular-nums">
+                            Bayar {{ formatNumber(onlineVoucherPaidCount) }} · Gratis {{ formatNumber(onlineVoucherFreeCount) }}<template v-if="onlineVoucherExternalCount > 0"> · Lokal {{ formatNumber(onlineVoucherExternalCount) }}</template>
+                        </p>
                     </div>
                 </div>
             </div>
@@ -627,6 +630,10 @@ const offlinePppoeCount = computed(() => Number(currentStats.value.offline_pppoe
 const onlineMemberCount = computed(() => Number(currentStats.value.online_hotspot_member ?? currentStats.value.hotspot_member?.online ?? 0) || 0);
 const offlineMemberCount = computed(() => Number(currentStats.value.offline_hotspot_member ?? currentStats.value.hotspot_member?.down ?? 0) || 0);
 const onlineVoucherCount = computed(() => Number(currentStats.value.online_voucher ?? currentStats.value.hotspot?.online ?? 0) || 0);
+const onlineVoucherPaidCount = computed(() => Number(currentStats.value.online_voucher_paid ?? currentStats.value.hotspot?.online_paid ?? 0) || 0);
+const onlineVoucherFreeCount = computed(() => Number(currentStats.value.online_voucher_free ?? currentStats.value.hotspot?.online_free ?? 0) || 0);
+const onlineVoucherExternalCount = computed(() => Number(currentStats.value.online_voucher_external ?? currentStats.value.hotspot?.online_external ?? 0) || 0);
+const hasVoucherOnlineBreakdown = computed(() => (onlineVoucherPaidCount.value + onlineVoucherFreeCount.value + onlineVoucherExternalCount.value) > 0);
 const offlineVoucherCount = computed(() => Number(currentStats.value.offline_voucher ?? currentStats.value.hotspot?.down ?? 0) || 0);
 const availableVoucherCount = computed(() => Number(currentStats.value.available_voucher ?? currentStats.value.hotspot?.available ?? 0) || 0);
 

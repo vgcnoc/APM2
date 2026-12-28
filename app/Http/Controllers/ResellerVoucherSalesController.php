@@ -57,6 +57,7 @@ class ResellerVoucherSalesController extends Controller
         $onlineUsernamesMap = [];
         try {
             $onlineRows = RadAcct::online()
+                ->fresh()
                 ->where(function ($q) {
                     $q->whereNull('framedprotocol')
                       ->orWhere('framedprotocol', '!=', 'PPP');

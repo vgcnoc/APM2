@@ -45,6 +45,9 @@ if ($billingUser && $isRunningAsRoot) {
 // Pengecekan voucher expired setiap menit
 Schedule::command('vouchers:expire')->everyMinute();
 
+// Tutup otomatis sesi RADIUS hantu (stale/zombie > 15 menit tanpa Interim-Update) agar jumlah online selalu akurat
+Schedule::command('radius:close-stale-sessions --minutes=15')->everyFiveMinutes()->withoutOverlapping(5);
+
 // Pre-warm cache trafik & sesi aktif MikroTik secara paralel agar halaman Realtime & Monitoring Online selalu instan
 Schedule::command('routers:warm-cache')->everyMinute()->withoutOverlapping(2);
 
