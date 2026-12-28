@@ -434,7 +434,9 @@ class InvoiceController extends Controller
             ->withQueryString();
         $previousPayments = app(\App\Services\PreviousPaidInvoiceLookup::class)->forInvoices($invoices->getCollection());
         $invoices->through(function ($invoice) use ($defaultTaxPpn, $previousPayments) {
-                $lastPayment = $invoice->payments->first();
+                $verifiedPayments = $invoice->payments->where('status', 'verified');
+                $pendingPayments = $invoice->payments->where('status', 'pending');
+                $lastPayment = $verifiedPayments->first() ?: $invoice->payments->first();
                 $collectorName = $lastPayment?->collector?->name;
                 if (!$collectorName && $lastPayment) {
                     if ($lastPayment->payment_method === 'payment_gateway') {
@@ -443,6 +445,12 @@ class InvoiceController extends Controller
                         $collectorName = 'Loket ' . trim($m[1]);
                     }
                 }
+
+                $pendingSources = $pendingPayments
+                    ->map(fn ($p) => $p->collector?->name ?: 'Upload Mandiri Pelanggan')
+                    ->unique()
+                    ->values()
+                    ->all();
 
                 $paymentsList = $invoice->payments->map(function ($p) {
                     $cName = $p->collector?->name;
@@ -456,6 +464,7 @@ class InvoiceController extends Controller
                     return [
                         'id' => $p->id,
                         'amount' => (float) $p->amount,
+                        'status' => $p->status,
                         'payment_date' => $p->payment_date ? \Carbon\Carbon::parse($p->payment_date)->format('d M Y') : null,
                         'payment_method' => $p->payment_method,
                         'collector' => $cName,
@@ -520,6 +529,9 @@ class InvoiceController extends Controller
                     'last_payment_proof' => $lastPayment && $lastPayment->proof_image ? asset('storage/' . $lastPayment->proof_image) : null,
                     'previous_payment' => $previousPayments[\App\Services\PreviousPaidInvoiceLookup::priorKey($invoice)] ?? null,
                     'payments' => $paymentsList,
+                    'pending_payments_count' => $pendingPayments->count(),
+                    'pending_payments_amount' => (float) $pendingPayments->sum('amount'),
+                    'pending_payments_sources' => $pendingSources,
                     'due_date' => $invoice->due_date ? $invoice->due_date->format('Y-m-d') : null,
                     'issued_date' => $invoice->issued_date ? $invoice->issued_date->format('Y-m-d') : null,
                     'period_month' => $invoice->period_month,
@@ -1571,6 +1583,9 @@ class InvoiceController extends Controller
                 // Jika dicentang opsi bayar lunas seketika
                 $remainingProrata = max(0, $totalProrataAmount - $totalPaid);
                 if ($request->boolean('pay_now') && $remainingProrata > 0) {
+                    if ($invoice->payments()->where('status', 'pending')->exists()) {
+                        return back()->withErrors(['error' => "Invoice #{$invoice->invoice_number} masih memiliki setoran pending menunggu validasi. Selesaikan di menu Validasi Setoran terlebih dahulu sebelum bayar lunas seketika."]);
+                    }
                     $payMethod = $request->payment_method ?: 'cash';
                     $invoice->payments()->create([
                         'customer_id' => $customer->id,
@@ -1647,6 +1662,9 @@ class InvoiceController extends Controller
 
                 $remainingReplace = max(0, $effectiveNewPrice - $totalPaid);
                 if ($request->boolean('pay_now') && $remainingReplace > 0) {
+                    if ($invoice->payments()->where('status', 'pending')->exists()) {
+                        return back()->withErrors(['error' => "Invoice #{$invoice->invoice_number} masih memiliki setoran pending menunggu validasi. Selesaikan di menu Validasi Setoran terlebih dahulu sebelum bayar lunas seketika."]);
+                    }
                     $payMethod = $request->payment_method ?: 'cash';
                     $invoice->payments()->create([
                         'customer_id' => $customer->id,

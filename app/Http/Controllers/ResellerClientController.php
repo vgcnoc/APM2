@@ -1199,12 +1199,23 @@ class ResellerClientController extends Controller
                 || !empty($customer->billing_isolated_at);
 
             $verifiedPaid = $lockedInvoice->payments()->where('status', 'verified')->sum('amount');
+            $pendingPaid = (float) $lockedInvoice->payments()->where('status', 'pending')->sum('amount');
             $invoiceRemaining = max(0, (float) ($lockedInvoice->amount - $verifiedPaid));
 
             if ($invoiceRemaining <= 0) {
                 $lockedInvoice->update(['status' => 'paid']);
                 \Illuminate\Support\Facades\DB::commit();
                 return back()->with('info', 'Tagihan ini sudah lunas.');
+            }
+
+            if ($pendingPaid > 0) {
+                \Illuminate\Support\Facades\DB::rollBack();
+                return back()->with(
+                    'error',
+                    "Tagihan {$lockedInvoice->invoice_number} sedang memiliki setoran menunggu validasi sebesar Rp "
+                    . number_format($pendingPaid, 0, ',', '.')
+                    . '. Harap hubungi Admin/Kasir terlebih dahulu agar tidak terjadi pembayaran ganda.'
+                );
             }
 
             $feeConfig = $this->resolveBillerFeeConfig($this->resolvePortalCompanyId($reseller, $user));

@@ -465,6 +465,17 @@
                             </button>
                         </div>
 
+                        <!-- Badge Setoran Menunggu Validasi (Anti Dobel Bayar) -->
+                        <div
+                            v-if="Number(row.pending_payments_count || 0) > 0 && row.status !== 'paid'"
+                            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-300/90 text-[10.5px] font-bold text-amber-800 shadow-2xs"
+                            :title="'Ada setoran pending sebesar Rp ' + Number(row.pending_payments_amount || 0).toLocaleString('id-ID') + ' dari ' + ((row.pending_payments_sources || []).join(', ') || 'Petugas') + '. Proses via menu Validasi Setoran.'"
+                        >
+                            <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
+                            <span>Pending Validasi: Rp {{ Number(row.pending_payments_amount || 0).toLocaleString('id-ID') }}</span>
+                            <span v-if="row.pending_payments_sources?.length" class="text-amber-700/90 font-semibold">({{ row.pending_payments_sources.join(', ') }})</span>
+                        </div>
+
                         <!-- Info Nama Petugas yang Melunaskan / Memproses -->
                         <div 
                             v-if="row.last_payment_collector || extractResellerName(row.last_payment_notes) || row.last_payment_method === 'payment_gateway'" 
@@ -3083,6 +3094,32 @@ function removeProofFile() {
 
 function openPaymentModal(invoice, mode = 'full') {
     if (paymentForm.processing) return;
+    if (Number(invoice?.pending_payments_count || 0) > 0) {
+        const pendingAmt = Number(invoice.pending_payments_amount || 0).toLocaleString('id-ID');
+        const sources = (invoice.pending_payments_sources || []).join(', ') || 'Petugas / Upload Mandiri';
+        Swal.fire({
+            icon: 'warning',
+            title: 'Setoran Sedang Menunggu Validasi',
+            html: `<div class="text-left text-xs space-y-2">
+                <p class="text-slate-700">Invoice <b>#${invoice.invoice_number}</b> sudah memiliki setoran masuk berstatus <b>Menunggu Validasi</b>:</p>
+                <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-semibold">
+                    <div>Nominal Pending: <b class="font-mono">Rp ${pendingAmt}</b></div>
+                    <div>Oleh / Sumber: <b>${sources}</b></div>
+                </div>
+                <p class="text-[11px] text-slate-500">Pelunasan baru dari menu Invoice Pelanggan diblokir otomatis agar pembukuan kas tidak dobel. Harap validasi atau batalkan setoran tersebut di menu <b>Validasi Setoran</b>.</p>
+            </div>`,
+            showCancelButton: true,
+            confirmButtonColor: '#0f172a',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: 'Buka Validasi Setoran →',
+            cancelButtonText: 'Tutup',
+        }).then((res) => {
+            if (res.isConfirmed) {
+                router.visit('/customer-settlements');
+            }
+        });
+        return;
+    }
     selectedInvoice.value = invoice;
     paymentForm.request_key = generateRequestUuid();
     paymentForm.clearErrors();

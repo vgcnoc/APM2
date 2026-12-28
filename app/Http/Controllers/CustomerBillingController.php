@@ -828,22 +828,14 @@ class CustomerBillingController extends Controller
             $verifiedPaid = (float) $lockedInvoice->payments()->where('status', 'verified')->sum('amount');
             $pendingPaid = (float) $lockedInvoice->payments()->where('status', 'pending')->sum('amount');
             $effectiveRemaining = max(0, (float) $lockedInvoice->amount - $verifiedPaid - $pendingPaid);
-            $totalRemaining = max(0, (float) $lockedInvoice->amount - $verifiedPaid);
 
-            if ($isDirect) {
-                if ($validated['amount'] > $totalRemaining) {
-                    DB::rollBack();
-                    return back()->with('error', 'Nominal melebihi sisa tagihan (Rp ' . number_format($totalRemaining, 0, ',', '.') . ').');
+            if ($validated['amount'] > $effectiveRemaining) {
+                DB::rollBack();
+                $msg = 'Nominal melebihi sisa tagihan yang dapat diterima (Rp ' . number_format($effectiveRemaining, 0, ',', '.') . ').';
+                if ($pendingPaid > 0) {
+                    $msg .= ' Terdapat setoran pending sebesar Rp ' . number_format($pendingPaid, 0, ',', '.') . ' yang menunggu validasi — harap validasi atau batalkan terlebih dahulu di menu Validasi Setoran agar tidak terjadi dobel kas.';
                 }
-            } else {
-                if ($validated['amount'] > $effectiveRemaining) {
-                    DB::rollBack();
-                    $msg = 'Nominal melebihi sisa tagihan yang dapat diterima (Rp ' . number_format($effectiveRemaining, 0, ',', '.') . ').';
-                    if ($pendingPaid > 0) {
-                        $msg .= ' Ada setoran pending sebesar Rp ' . number_format($pendingPaid, 0, ',', '.') . ' yang menunggu validasi.';
-                    }
-                    return back()->with('error', $msg);
-                }
+                return back()->with('error', $msg);
             }
 
             $invoice = $lockedInvoice;
@@ -1119,10 +1111,42 @@ class CustomerBillingController extends Controller
                 return back()->with('error', 'Pembayaran ini sudah diproses sebelumnya dan tidak lagi berstatus menunggu.');
             }
 
-            $invoice = $lockedPayment->invoice;
+            $invoice = $lockedPayment->invoice_id
+                ? Invoice::withoutGlobalScopes()->with('customer')->whereKey($lockedPayment->invoice_id)->lockForUpdate()->first()
+                : null;
             if (!$invoice || $invoice->is_reseller_balance) {
                 DB::rollBack();
                 return back()->with('error', 'Tagihan pelanggan tidak valid atau bukan merupakan tagihan pelanggan reguler.');
+            }
+
+            if ($invoice->status === 'cancelled') {
+                DB::rollBack();
+                return back()->with('error', "Validasi ditolak: Invoice #{$invoice->invoice_number} sudah dibatalkan. Silakan batalkan setoran pending ini.");
+            }
+
+            $verifiedPaid = (float) $invoice->payments()->withoutGlobalScopes()->where('status', 'verified')->sum('amount');
+            $remainingInvoice = max(0, (float) $invoice->amount - $verifiedPaid);
+
+            if ($remainingInvoice <= 0.01) {
+                DB::rollBack();
+                return back()->with(
+                    'error',
+                    "Validasi ditolak: Invoice #{$invoice->invoice_number} sudah berstatus LUNAS (terverifikasi Rp "
+                    . number_format($verifiedPaid, 0, ',', '.')
+                    . "). Batalkan setoran pending duplikat ini agar pembukuan kas tidak dobel."
+                );
+            }
+
+            if ((float) $lockedPayment->amount > $remainingInvoice + 0.01) {
+                DB::rollBack();
+                return back()->with(
+                    'error',
+                    "Validasi ditolak: Nominal setoran pending (Rp "
+                    . number_format((float) $lockedPayment->amount, 0, ',', '.')
+                    . ") melebihi sisa tagihan Invoice #{$invoice->invoice_number} (sisa Rp "
+                    . number_format($remainingInvoice, 0, ',', '.')
+                    . "). Periksa riwayat pembayaran atau batalkan setoran ini agar kas tidak dobel."
+                );
             }
 
             // Payment::saved() otomatis menyinkronkan status invoice & membuka isolir jika lunas (kecuali internet_action === 'off')

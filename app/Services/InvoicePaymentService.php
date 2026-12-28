@@ -68,6 +68,23 @@ class InvoicePaymentService
                     }
                 }
 
+                $pendingPayments = $invoice->payments()
+                    ->with('collector:id,name')
+                    ->where('status', 'pending')
+                    ->get();
+                if ($pendingPayments->isNotEmpty()) {
+                    $pendingTotal = (int) round($pendingPayments->sum('amount'));
+                    $sources = $pendingPayments
+                        ->map(fn ($p) => $p->collector?->name ?: 'Upload Mandiri Pelanggan')
+                        ->unique()
+                        ->implode(', ');
+                    throw ValidationException::withMessages([
+                        'amount' => "Invoice #{$invoice->invoice_number} sedang memiliki setoran MENUNGGU VALIDASI sebesar Rp "
+                            . number_format($pendingTotal, 0, ',', '.')
+                            . " ({$sources}). Harap validasi atau batalkan terlebih dahulu melalui menu Validasi Setoran agar pembukuan kas tidak dobel.",
+                    ]);
+                }
+
                 $selectedRemaining = (int) round($invoice->amount - $invoice->payments()->where('status', 'verified')->sum('amount'));
                 if (!in_array($invoice->status, ['unpaid', 'partial', 'overdue'], true) || $selectedRemaining <= 0
                     || str_starts_with((string) $invoice->invoice_number, 'INV-MIG-')) {
@@ -89,6 +106,9 @@ class InvoicePaymentService
                 $remaining = $amount;
                 foreach ($invoices as $item) {
                     if ($remaining <= 0) break;
+                    if ($item->id !== $invoice->id && $item->payments()->where('status', 'pending')->exists()) {
+                        continue;
+                    }
                     $balance = (int) round($item->amount - $item->payments()->where('status', 'verified')->sum('amount'));
                     if ($balance <= 0) continue;
                     $allocated = min($balance, $remaining);
@@ -140,6 +160,10 @@ class InvoicePaymentService
         ];
         if (\App\Models\Payment::hasInternetActionColumn() && in_array($request->input('internet_action'), ['on', 'off'], true)) {
             $payload['internet_action'] = $request->input('internet_action');
+        }
+        if (\App\Models\Payment::hasVerifiedColumns()) {
+            $payload['verified_by'] = auth()->id();
+            $payload['verified_at'] = now();
         }
         $invoice->payments()->create($payload);
     }
