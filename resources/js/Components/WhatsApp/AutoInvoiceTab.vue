@@ -219,14 +219,37 @@
                         </select>
                     </div>
 
-                    <div class="flex items-center pt-4">
-                        <label class="inline-flex items-start gap-2.5 cursor-pointer select-none">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">
+                            No. WA Konfirmasi Bukti Transfer
+                        </label>
+                        <input
+                            v-model="form.confirm_phone"
+                            type="text"
+                            placeholder="Contoh: 0858 4637 6400"
+                            class="w-full text-xs font-mono font-bold rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                        />
+                        <p class="text-[10.5px] text-slate-400 mt-1">Ditampilkan di <code>{no_konfirmasi}</code> &amp; tombol klik WA kirim bukti transfer.</p>
+                    </div>
+
+                    <div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                        <label class="inline-flex items-start gap-2.5 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 cursor-pointer select-none">
+                            <input
+                                v-model="form.auto_create_portal"
+                                type="checkbox"
+                                class="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                            />
+                            <span class="text-xs font-semibold text-slate-700 dark:text-slate-200 leading-snug">
+                                Otomatis buatkan akun login Portal Pelanggan jika belum punya (agar <code>{user_login}</code> &amp; <code>{pass_login}</code> selalu terisi aktif)
+                            </span>
+                        </label>
+                        <label class="inline-flex items-start gap-2.5 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 cursor-pointer select-none">
                             <input
                                 v-model="form.include_prorata"
                                 type="checkbox"
                                 class="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
                             />
-                            <span class="text-xs font-semibold text-slate-700 dark:text-slate-300 leading-snug">
+                            <span class="text-xs font-semibold text-slate-700 dark:text-slate-200 leading-snug">
                                 Sertakan tagihan prorata yang dijadwalkan terbit sesuai tanggal terbit
                             </span>
                         </label>
@@ -498,6 +521,8 @@ const form = reactive({
     catchup_days: Number(props.initialConfig?.catchup_days ?? 0),
     include_prorata: props.initialConfig?.include_prorata !== false,
     area_id: props.initialConfig?.area_id ?? null,
+    auto_create_portal: props.initialConfig?.auto_create_portal !== false,
+    confirm_phone: props.initialConfig?.confirm_phone || props.initialConfig?.confirm_phone_default || '',
     template: props.initialConfig?.template || props.initialConfig?.default_template || '',
 });
 
@@ -533,8 +558,13 @@ const templateVars = [
     { tag: '{area}', desc: 'Area / Wilayah' },
     { tag: '{salam}', desc: 'Salam Otomatis (Pagi/Siang/Sore/Malam)' },
     { tag: '{perusahaan}', desc: 'Nama Perusahaan / Mitra' },
+    { tag: '{user_login}', desc: 'Username / Email Login Portal Pelanggan' },
+    { tag: '{pass_login}', desc: 'Password Login Portal Pelanggan' },
+    { tag: '{link_portal}', desc: 'Link Login Portal Pelanggan' },
     { tag: '{link_bayar}', desc: 'Link Bayar Online (QRIS/VA)' },
-    { tag: '{link_portal}', desc: 'Link Portal Pelanggan' },
+    { tag: '{rekening_bank}', desc: 'Daftar Rekening Transfer Bank Resmi' },
+    { tag: '{no_konfirmasi}', desc: 'Nomor WA Konfirmasi Bukti Transfer' },
+    { tag: '{link_konfirmasi_wa}', desc: 'Link Klik Langsung WA Kirim Bukti Transfer' },
 ];
 
 const formatRupiah = (num) => new Intl.NumberFormat('id-ID').format(Math.round(Number(num) || 0));
@@ -549,6 +579,12 @@ const livePreviewText = computed(() => {
         : buildCompanyPortalUrl(page.props, compId, '/login');
     const portalUrl = buildCompanyPortalUrl(page.props, compId, '/login?portal=customer');
     const isolirUrl = buildCompanyPortalUrl(page.props, compId, s.customer_id ? `/isolir?q=${encodeURIComponent(s.customer_id)}` : '/isolir');
+
+    const confirmPhoneVal = (form.confirm_phone || s.confirm_phone || configState.value?.confirm_phone_default || '0858 4637 6400').trim();
+    const confirmDigits = confirmPhoneVal.replace(/[^0-9]/g, '').replace(/^0/, '62').replace(/^8/, '628');
+    const confirmWaUrl = confirmDigits
+        ? `https://wa.me/${confirmDigits}?text=${encodeURIComponent(`Halo Admin, saya ${s.name || 'Budi Santoso'} (${s.customer_id || 'CUS-001234'}) ingin mengirim bukti transfer pembayaran tagihan ${s.invoice_number || 'INV-202701-0001'}.`)}`
+        : portalUrl;
 
     const vars = {
         '{nama}': s.name || 'Budi Santoso',
@@ -568,6 +604,11 @@ const livePreviewText = computed(() => {
         '{link_portal}': portalUrl,
         '{link_bayar}': payUrl,
         '{link_isolir}': isolirUrl,
+        '{user_login}': s.portal_username || 'cus001234@pelanggan.viruzs.net',
+        '{pass_login}': s.portal_password || 'vz482916',
+        '{rekening_bank}': s.bank_accounts_text || configState.value?.bank_accounts_text || '• 💳 *BRI*: `410101025028534` (a/n Deri Gantinayasa)',
+        '{no_konfirmasi}': confirmPhoneVal,
+        '{link_konfirmasi_wa}': confirmWaUrl,
     };
 
     let out = raw;
@@ -616,6 +657,8 @@ const saveConfig = async () => {
             catchup_days: Number(form.catchup_days),
             include_prorata: Boolean(form.include_prorata),
             area_id: form.area_id || null,
+            auto_create_portal: Boolean(form.auto_create_portal),
+            confirm_phone: form.confirm_phone || '',
             template: form.template,
         });
         if (data.config) {
@@ -682,6 +725,7 @@ const sendTest = async () => {
         const { data } = await axios.post(route('whatsapp-blast.auto-invoice.test-send'), {
             phone: testPhone.value,
             template: form.template,
+            confirm_phone: form.confirm_phone || '',
         });
         showNotice(data.success ? 'success' : 'error', data.message || 'Selesai.');
     } catch (e) {

@@ -77,13 +77,27 @@ class AutoInvoiceWhatsAppTest extends TestCase
             $t->decimal('price', 12, 2)->default(0);
             $t->timestamps();
         });
+        Schema::create('users', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('name');
+            $t->string('email')->unique();
+            $t->string('phone')->nullable();
+            $t->string('password');
+            $t->string('role')->default('customer');
+            $t->boolean('is_active')->default(true);
+            $t->timestamps();
+        });
         Schema::create('customers', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('company_id')->nullable()->default(1);
+            $t->unsignedBigInteger('user_id')->nullable();
+            $t->text('portal_initial_password')->nullable();
             $t->unsignedBigInteger('package_id')->nullable();
             $t->unsignedBigInteger('area_id')->nullable();
             $t->string('customer_code')->nullable();
             $t->string('name');
+            $t->string('email')->nullable();
             $t->string('phone')->nullable();
             $t->string('address')->nullable();
             $t->string('area')->nullable();
@@ -356,5 +370,78 @@ class AutoInvoiceWhatsAppTest extends TestCase
         $this->assertSame(1, $resCatchup['sent']);
         $inv->refresh();
         $this->assertNotNull($inv->wa_invoice_sent_at);
+    }
+
+    public function test_auto_provisions_portal_login_and_includes_banks_and_cs_confirmation_in_default_template(): void
+    {
+        $holding = Company::create([
+            'name' => 'PT VIRUZS GLOBAL CONNECTION',
+            'brand_name' => 'VIRUZS.NET',
+            'phone' => '0858 4637 6400',
+            'is_holding' => true,
+            'status' => 'active',
+        ]);
+        Setting::set('payment_banks', json_encode([
+            ['bank_name' => 'BRI', 'account_number' => '410101025028534', 'account_name' => 'Deri Gantinayasa'],
+            ['bank_name' => 'BNI', 'account_number' => '1724337707', 'account_name' => 'Deri Gantinayasa'],
+        ]));
+        Setting::set('wa_auto_invoice_enabled', '1');
+        Setting::set('wa_auto_invoice_send_start', '08:00');
+        Setting::set('wa_auto_invoice_send_end', '20:00');
+        Setting::set('wa_auto_invoice_auto_create_portal', '1');
+        Setting::set('wa_auto_invoice_confirm_phone', '0858 4637 6400');
+
+        $cust = Customer::create([
+            'company_id' => $holding->id,
+            'customer_code' => 'CUS-007777',
+            'name' => 'Dewi Lestari',
+            'phone' => '081311223344',
+            'status' => 'active',
+            'service_status' => 'paid',
+        ]);
+        Invoice::withoutGlobalScopes()->create([
+            'company_id' => $holding->id,
+            'customer_id' => $cust->id,
+            'invoice_number' => 'INV-202701-0777',
+            'period_month' => 1,
+            'period_year' => 2027,
+            'amount' => 199800,
+            'issued_date' => '2027-01-01',
+            'due_date' => '2027-01-15',
+            'status' => 'unpaid',
+            'is_reseller_balance' => false,
+        ]);
+
+        $fakeGw = $this->makeFakeGateway(true);
+        $svc = new AutoInvoiceWhatsAppService($fakeGw);
+        $res = $svc->dispatchScheduledBatch(
+            sleepBetweenMessages: false,
+            now: Carbon::create(2027, 1, 1, 9, 0, 0, 'Asia/Jakarta')
+        );
+
+        $this->assertSame(1, $res['sent']);
+        $this->assertCount(1, $fakeGw->sent);
+        $msg = $fakeGw->sent[0]['message'];
+
+        $cust->refresh();
+        $this->assertNotNull($cust->user_id);
+        $createdUser = \App\Models\User::find($cust->user_id);
+        $this->assertNotNull($createdUser);
+        $this->assertSame('cus007777@pelanggan.viruzs.net', $createdUser->email);
+
+        // Pastikan username, password valid, rekening bank, dan konfirmasi WA terlampir dalam pesan
+        $this->assertStringContainsString('cus007777@pelanggan.viruzs.net', $msg);
+        $this->assertMatchesRegularExpression('/Password\s*:\s*`(vz\d{6})`/', $msg);
+        preg_match('/Password\s*:\s*`(vz\d{6})`/', $msg, $m);
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check($m[1], $createdUser->password));
+
+        $this->assertStringContainsString('410101025028534', $msg);
+        $this->assertStringContainsString('1724337707', $msg);
+        $this->assertStringContainsString('0858 4637 6400', $msg);
+        $this->assertStringContainsString('https://wa.me/6285846376400?text=', $msg);
+        $this->assertStringNotContainsString('{user_login}', $msg);
+        $this->assertStringNotContainsString('{pass_login}', $msg);
+        $this->assertStringNotContainsString('{rekening_bank}', $msg);
+        $this->assertStringNotContainsString('{no_konfirmasi}', $msg);
     }
 }

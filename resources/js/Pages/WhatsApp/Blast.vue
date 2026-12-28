@@ -1004,13 +1004,18 @@ const smartVariables = [
     { tag: '{link_portal}', desc: 'Link Portal Pelanggan (Subdomain Otomatis)' },
     { tag: '{link_bayar}', desc: 'Link Bayar Tagihan Online (Subdomain Otomatis)' },
     { tag: '{link_isolir}', desc: 'Link Info Status Isolir (Subdomain Otomatis)' },
+    { tag: '{user_login}', desc: 'Username / Email Login Portal Pelanggan' },
+    { tag: '{pass_login}', desc: 'Password Login Portal Pelanggan' },
+    { tag: '{rekening_bank}', desc: 'Daftar Rekening Transfer Resmi' },
+    { tag: '{no_konfirmasi}', desc: 'No. WA Konfirmasi Bukti Transfer' },
+    { tag: '{link_konfirmasi_wa}', desc: 'Link WA Kirim Bukti Transfer' },
 ];
 
 const messageTemplates = [
     {
         name: '🔔 Pengingat Tagihan',
         title: 'Pengingat Tagihan Bulanan',
-        content: '{Halo|Hai|Selamat {salam}} Bpk/Ibu *{nama}*,\n\nKami menginformasikan bahwa tagihan internet layanan *{paket}* Anda sebesar *{tagihan}* akan jatuh tempo pada *{jatuh_tempo}* (Invoice: #{nomor_invoice}).\n\nBayar cepat online: {link_bayar}\n\nSilakan lakukan pembayaran tepat waktu agar koneksi internet rumah Anda tetap aktif lancar.\n\nTerima kasih,\n*{perusahaan}*'
+        content: '🌐 *TAGIHAN LAYANAN INTERNET*\n🏢 *{perusahaan}*\n━━━━━━━━━━━━━━━━━━━━\n{Halo|Hai|Selamat {salam}} Bapak/Ibu *{nama}* 👋\n\n📄 Tagihan layanan internet Anda telah terbit:\n• 🆔 ID Pelanggan : `{id_pelanggan}`\n• 🧾 No. Invoice  : `{nomor_invoice}`\n• 📦 Paket        : *{paket}*\n• 💰 Nominal      : *{tagihan}*\n• ⏰ Jatuh Tempo  : *{jatuh_tempo}*\n\n🔐 *AKUN LOGIN PORTAL PELANGGAN:*\n• 🌐 Portal   : {link_portal}\n• 👤 Username : `{user_login}`\n• 🔑 Password : `{pass_login}`\n\n⚡ *BAYAR CEPAT OTOMATIS (QRIS / VA):*\n👉 {link_bayar}\n\n🏦 *TRANSFER MANUAL REKENING RESMI:*\n{rekening_bank}\n\n📲 *KONFIRMASI PEMBAYARAN TRANSFER:*\nKirim *bukti transfer* ke WhatsApp CS: *{no_konfirmasi}*\n💬 {link_konfirmasi_wa}\n\nTerima kasih atas kepercayaan Anda 💙\n*{perusahaan}*'
     },
     {
         name: '⚠️ Notifikasi Isolir',
@@ -1080,6 +1085,11 @@ const renderedPreview = computed(() => {
         '{link_portal}': samplePortalUrl,
         '{link_bayar}': samplePayUrl,
         '{link_isolir}': sampleIsolirUrl,
+        '{user_login}': sample.portal_username || 'cus001234@pelanggan.viruzs.net',
+        '{pass_login}': sample.portal_password || 'vz482916',
+        '{rekening_bank}': sample.bank_accounts_text || props.autoInvoiceConfig?.bank_accounts_text || '• 💳 *BRI*: `410101025028534` (a/n Deri Gantinayasa)',
+        '{no_konfirmasi}': sample.confirm_phone || props.autoInvoiceConfig?.confirm_phone || '0858 4637 6400',
+        '{link_konfirmasi_wa}': `https://wa.me/${(sample.confirm_phone || props.autoInvoiceConfig?.confirm_phone || '6285846376400').replace(/[^0-9]/g, '').replace(/^0/, '62')}`,
     };
 
     // 1. Ganti variabel pintar terlebih dahulu (sama seperti WhatsAppGatewayService::renderMessage)

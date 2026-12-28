@@ -5,13 +5,17 @@ namespace App\Services;
 use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Invoice;
+use App\Models\Role;
 use App\Models\Setting;
+use App\Models\User;
 use App\Models\WaCampaign;
 use App\Models\WaLog;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
@@ -28,19 +32,36 @@ class AutoInvoiceWhatsAppService
      */
     public static function defaultTemplate(): string
     {
-        return "{Halo|Hai|Selamat {salam}} Bpk/Ibu *{nama}*,\n\n"
-            . "Tagihan layanan internet *{paket}* periode *{periode}* telah terbit dengan rincian:\n"
-            . "• ID Pelanggan: `{id_pelanggan}`\n"
-            . "• No. Invoice: `{nomor_invoice}`\n"
-            . "• Tanggal Terbit: *{tanggal_terbit}*\n"
-            . "• Nominal Tagihan: *{tagihan}*\n"
-            . "• Jatuh Tempo: *{jatuh_tempo}*\n\n"
-            . "Bayar cepat & otomatis lunas (QRIS / VA / Minimarket):\n"
-            . "{link_bayar}\n\n"
-            . "Portal Pelanggan:\n"
-            . "{link_portal}\n\n"
-            . "Mohon lakukan pembayaran sebelum jatuh tempo agar layanan internet tetap lancar tanpa isolir otomatis.\n\n"
-            . "Terima kasih,\n*{perusahaan}*";
+        return "🌐 *TAGIHAN LAYANAN INTERNET*\n"
+            . "🏢 *{perusahaan}*\n"
+            . "━━━━━━━━━━━━━━━━━━━━\n"
+            . "{Halo|Hai|Selamat {salam}} Bapak/Ibu *{nama}* 👋\n\n"
+            . "📄 Tagihan internet Anda untuk periode *{periode}* telah terbit. Berikut rincian lengkapnya:\n\n"
+            . "📋 *RINCIAN TAGIHAN:*\n"
+            . "• 🆔 ID Pelanggan : `{id_pelanggan}`\n"
+            . "• 🧾 No. Invoice  : `{nomor_invoice}`\n"
+            . "• 📦 Paket        : *{paket}*\n"
+            . "• 📅 Tgl Terbit   : {tanggal_terbit}\n"
+            . "• ⏰ Jatuh Tempo  : *{jatuh_tempo}*\n"
+            . "• 💰 Total Tagihan: *{tagihan}*\n\n"
+            . "━━━━━━━━━━━━━━━━━━━━\n"
+            . "🔐 *AKUN LOGIN PORTAL PELANGGAN:*\n"
+            . "• 🌐 Link Portal : {link_portal}\n"
+            . "• 👤 Username    : `{user_login}`\n"
+            . "• 🔑 Password    : `{pass_login}`\n"
+            . "_(Pilih portal *Pelanggan* untuk cek riwayat tagihan, bayar otomatis QRIS/VA, & lapor gangguan)_\n\n"
+            . "⚡ *BAYAR CEPAT OTOMATIS LUNAS (QRIS / VA / MINIMARKET):*\n"
+            . "👉 {link_bayar}\n\n"
+            . "🏦 *TRANSFER MANUAL REKENING RESMI:*\n"
+            . "{rekening_bank}\n\n"
+            . "📲 *KONFIRMASI PEMBAYARAN TRANSFER:*\n"
+            . "Setelah transfer manual, mohon kirim *bukti transfer* ke nomor WhatsApp Admin/CS berikut:\n"
+            . "📞 *{no_konfirmasi}*\n"
+            . "💬 Klik langsung: {link_konfirmasi_wa}\n\n"
+            . "━━━━━━━━━━━━━━━━━━━━\n"
+            . "🙏 Mohon lakukan pembayaran sebelum *{jatuh_tempo}* agar koneksi internet Anda tetap lancar dan terhindar dari isolir otomatis.\n\n"
+            . "Terima kasih atas kepercayaan Anda 💙\n"
+            . "*{perusahaan}*";
     }
 
     /**
@@ -76,6 +97,16 @@ class AutoInvoiceWhatsAppService
         $areaIdRaw = Setting::forCompany($cid, 'wa_auto_invoice_area_id', '');
         $areaId = (is_numeric($areaIdRaw) && (int) $areaIdRaw > 0) ? (int) $areaIdRaw : null;
 
+        $autoCreatePortalRaw = Setting::forCompany($cid, 'wa_auto_invoice_auto_create_portal', '1');
+        $autoCreatePortal = !in_array(strtolower(trim((string) $autoCreatePortalRaw)), ['0', 'false', 'no', 'off'], true);
+
+        $brand = \App\Support\CompanyDomain::companyBrandProfile($cid);
+        $confirmPhoneDefault = trim((string) ($brand['phone'] ?: Setting::forCompany($cid, 'company_phone', Setting::get('company_phone', ''))));
+        $confirmPhone = trim((string) Setting::forCompany($cid, 'wa_auto_invoice_confirm_phone', ''));
+        if ($confirmPhone === '') {
+            $confirmPhone = $confirmPhoneDefault;
+        }
+
         $template = trim((string) Setting::forCompany($cid, 'wa_auto_invoice_template', ''));
         if ($template === '') {
             $template = self::defaultTemplate();
@@ -102,6 +133,10 @@ class AutoInvoiceWhatsAppService
             'catchup_days' => $catchupDays,
             'include_prorata' => $includeProrata,
             'area_id' => $areaId,
+            'auto_create_portal' => $autoCreatePortal,
+            'confirm_phone' => $confirmPhone,
+            'confirm_phone_default' => $confirmPhoneDefault,
+            'bank_accounts_text' => $this->formatCompanyBanksText($cid),
             'template' => $template,
             'default_template' => self::defaultTemplate(),
             'billing_sync' => [
@@ -139,6 +174,8 @@ class AutoInvoiceWhatsAppService
         Setting::setForActiveCompany('wa_auto_invoice_catchup_days', (string) $catchupDays);
         Setting::setForActiveCompany('wa_auto_invoice_include_prorata', !empty($data['include_prorata']) ? '1' : '0');
         Setting::setForActiveCompany('wa_auto_invoice_area_id', !empty($data['area_id']) ? (string) (int) $data['area_id'] : '');
+        Setting::setForActiveCompany('wa_auto_invoice_auto_create_portal', !isset($data['auto_create_portal']) || !empty($data['auto_create_portal']) ? '1' : '0');
+        Setting::setForActiveCompany('wa_auto_invoice_confirm_phone', trim((string) ($data['confirm_phone'] ?? '')));
         Setting::setForActiveCompany('wa_auto_invoice_template', $template);
 
         $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
@@ -342,7 +379,7 @@ class AutoInvoiceWhatsAppService
 
             $invoices = $this->eligiblePendingInvoicesQuery($cid, $item['start'], $item['end'], $cfg)
                 ->with([
-                    'customer' => fn ($q) => $q->withoutGlobalScopes()->with(['package:id,name', 'areaRef:id,name']),
+                    'customer' => fn ($q) => $q->withoutGlobalScopes()->with(['package:id,name', 'areaRef:id,name', 'user:id,email,password,role']),
                     'payments' => fn ($q) => $q->where('status', 'verified'),
                 ])
                 ->orderBy('invoices.issued_date')
@@ -389,7 +426,7 @@ class AutoInvoiceWhatsAppService
                         sleep(random_int($delayMin, $delayMax));
                     }
 
-                    $recipientPayload = $this->buildRecipientData($invoice, $customer, $cid);
+                    $recipientPayload = $this->buildRecipientData($invoice, $customer, $cid, $cfg, true);
                     $messageText = WhatsAppGatewayService::renderMessage($cfg['template'], $recipientPayload);
                     $sendRes = $this->waService->sendMessage($phone, $messageText);
                     $sentSoFarInRun++;
@@ -459,8 +496,9 @@ class AutoInvoiceWhatsAppService
         $tz = config('billing.timezone', 'Asia/Jakarta');
         $now = now()->timezone($tz);
 
+        $cfg = $this->getConfig($cid);
         $sampleInv = Invoice::withoutGlobalScopes()
-            ->with(['customer' => fn ($q) => $q->withoutGlobalScopes()->with(['package:id,name', 'areaRef:id,name'])])
+            ->with(['customer' => fn ($q) => $q->withoutGlobalScopes()->with(['package:id,name', 'areaRef:id,name', 'user:id,email,password,role'])])
             ->where('company_id', $cid)
             ->where('is_reseller_balance', false)
             ->whereIn('status', ['unpaid', 'partial', 'overdue'])
@@ -468,7 +506,7 @@ class AutoInvoiceWhatsAppService
             ->first();
 
         if ($sampleInv && $sampleInv->customer) {
-            return $this->buildRecipientData($sampleInv, $sampleInv->customer, $cid);
+            return $this->buildRecipientData($sampleInv, $sampleInv->customer, $cid, $cfg, false);
         }
 
         return [
@@ -487,11 +525,16 @@ class AutoInvoiceWhatsAppService
             'period_label' => $this->formatIndonesianPeriod($now->month, $now->year),
             'issued_date' => $now->translatedFormat('d M Y'),
             'due_date' => $now->copy()->day(min(15, $now->daysInMonth))->translatedFormat('d M Y'),
+            'portal_username' => 'cus001234@pelanggan.viruzs.net',
+            'portal_password' => 'vz482916',
+            'confirm_phone' => $cfg['confirm_phone'] ?: '0858 4637 6400',
+            'bank_accounts_text' => $cfg['bank_accounts_text'],
         ];
     }
 
-    protected function buildRecipientData(Invoice $invoice, Customer $customer, int $companyId): array
+    protected function buildRecipientData(Invoice $invoice, Customer $customer, int $companyId, ?array $cfg = null, bool $allowProvisionPortal = false): array
     {
+        $cfg = $cfg ?? $this->getConfig($companyId);
         $remaining = $invoice->remaining > 0 ? $invoice->remaining : (int) $invoice->amount;
         $totalUnpaid = (int) Invoice::withoutGlobalScopes()
             ->where('customer_id', $customer->id)
@@ -507,6 +550,12 @@ class AutoInvoiceWhatsAppService
         $dueFormatted = $invoice->due_date
             ? Carbon::parse($invoice->due_date)->timezone($tz)->translatedFormat('d M Y')
             : '-';
+
+        $portalCreds = $this->resolveCustomerPortalCredentials(
+            $customer,
+            $companyId,
+            $allowProvisionPortal && !empty($cfg['auto_create_portal'])
+        );
 
         return [
             'type' => 'customer',
@@ -525,7 +574,185 @@ class AutoInvoiceWhatsAppService
             'period_label' => $this->formatIndonesianPeriod((int) $invoice->period_month, (int) $invoice->period_year),
             'issued_date' => $issuedFormatted,
             'due_date' => $dueFormatted,
+            'portal_username' => $portalCreds['username'],
+            'portal_password' => $portalCreds['password'],
+            'confirm_phone' => $cfg['confirm_phone'] ?? '',
+            'bank_accounts_text' => $cfg['bank_accounts_text'] ?? $this->formatCompanyBanksText($companyId),
         ];
+    }
+
+    /**
+     * Resolusi kredensial login Portal Pelanggan (email/username & password).
+     * Jika pelanggan belum memiliki akun dan $allowCreate = true, sistem otomatis membuatkan
+     * akun customer aman dengan password awal unik terenkripsi (tanpa pernah menimpa akun staf).
+     */
+    public function resolveCustomerPortalCredentials(Customer $customer, int $companyId, bool $allowCreate = false): array
+    {
+        $customer->loadMissing(['user']);
+        $user = $customer->user;
+
+        // Jika belum tertaut user_id, coba cocokkan email valid non-staf yang belum dipakai pelanggan lain
+        if (!$user && $allowCreate && Schema::hasTable('users')) {
+            $user = $this->autoProvisionPortalAccount($customer, $companyId);
+        }
+
+        if (!$user) {
+            $previewEmail = $this->generatePortalLoginEmail($customer, $companyId, false);
+            return [
+                'username' => $previewEmail,
+                'password' => $allowCreate ? 'Hubungi CS untuk aktivasi akun' : '(Otomatis dibuat saat kirim)',
+            ];
+        }
+
+        $resolvedPassword = null;
+
+        // 1. Cek password awal terenkripsi (jika kolom tersedia & masih cocok dengan hash user)
+        if (!empty($customer->portal_initial_password)) {
+            try {
+                $decrypted = Crypt::decryptString((string) $customer->portal_initial_password);
+                if ($decrypted !== '' && Hash::check($decrypted, (string) $user->password)) {
+                    $resolvedPassword = $decrypted;
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        // 2. Kompatibilitas akun lama yang dibuat dengan password standar 12345678
+        if ($resolvedPassword === null && !empty($user->password) && Hash::check('12345678', (string) $user->password)) {
+            $resolvedPassword = '12345678';
+        }
+
+        // 3. Jika pelanggan sudah mengganti password pribadinya sendiri
+        if ($resolvedPassword === null) {
+            $resolvedPassword = 'Sesuai password pribadi Anda (hubungi CS jika lupa)';
+        }
+
+        return [
+            'username' => (string) $user->email,
+            'password' => $resolvedPassword,
+        ];
+    }
+
+    protected function autoProvisionPortalAccount(Customer $customer, int $companyId): ?User
+    {
+        try {
+            $email = $this->generatePortalLoginEmail($customer, $companyId, true);
+            $plainPassword = 'vz' . str_pad((string) random_int(100000, 999999), 6, '0', STR_PAD_LEFT);
+
+            $user = DB::transaction(function () use ($customer, $companyId, $email, $plainPassword) {
+                $createdUser = User::create([
+                    'company_id' => $companyId,
+                    'name' => mb_substr(trim((string) $customer->name) ?: ('Pelanggan #' . $customer->id), 0, 255),
+                    'email' => $email,
+                    'phone' => method_exists(User::class, 'sanitizePhone') ? User::sanitizePhone($customer->phone) : $customer->phone,
+                    'password' => bcrypt($plainPassword),
+                    'role' => 'customer',
+                    'is_active' => true,
+                ]);
+
+                if (Schema::hasTable('roles') && method_exists($createdUser, 'assignRole')) {
+                    try {
+                        $role = Role::firstOrCreate([
+                            'name' => 'customer',
+                            'company_id' => $companyId,
+                            'guard_name' => 'web',
+                        ]);
+                        $createdUser->assignRole($role);
+                    } catch (\Throwable $e) {}
+                }
+
+                $updateCustomer = ['user_id' => $createdUser->id];
+                if (empty($customer->email)) {
+                    $updateCustomer['email'] = $email;
+                }
+                if (Schema::hasColumn('customers', 'portal_initial_password')) {
+                    $updateCustomer['portal_initial_password'] = Crypt::encryptString($plainPassword);
+                }
+
+                Customer::withoutGlobalScopes()->where('id', $customer->id)->update($updateCustomer);
+                $customer->user_id = $createdUser->id;
+                if (isset($updateCustomer['portal_initial_password'])) {
+                    $customer->portal_initial_password = $updateCustomer['portal_initial_password'];
+                }
+                $customer->setRelation('user', $createdUser);
+
+                return $createdUser;
+            });
+
+            return $user;
+        } catch (\Throwable $e) {
+            Log::warning("[AutoInvoiceWA] Gagal auto-provision akun portal untuk customer #{$customer->id}: " . $e->getMessage());
+            return null;
+        }
+    }
+
+    protected function generatePortalLoginEmail(Customer $customer, int $companyId, bool $checkUniqueness = true): string
+    {
+        $existingEmail = mb_strtolower(trim((string) ($customer->email ?? '')));
+        if ($existingEmail !== '' && filter_var($existingEmail, FILTER_VALIDATE_EMAIL)) {
+            if (!$checkUniqueness || !User::whereRaw('LOWER(TRIM(email)) = ?', [$existingEmail])->exists()) {
+                return $existingEmail;
+            }
+        }
+
+        $codeSlug = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', (string) ($customer->customer_code ?: ('p' . $customer->id))));
+        if ($codeSlug === '') {
+            $codeSlug = 'p' . $customer->id;
+        }
+
+        $domain = 'pelanggan.viruzs.net';
+        if ($companyId > 1) {
+            $comp = Company::findSafe($companyId);
+            $compSlug = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', (string) ($comp?->code ?: $comp?->brand_name ?: ('mitra' . $companyId))));
+            if ($compSlug !== '') {
+                $domain = "pelanggan.{$compSlug}.viruzs.net";
+            }
+        }
+
+        $candidate = "{$codeSlug}@{$domain}";
+        if (!$checkUniqueness || !User::whereRaw('LOWER(TRIM(email)) = ?', [$candidate])->exists()) {
+            return $candidate;
+        }
+
+        $suffix = 2;
+        while (User::whereRaw('LOWER(TRIM(email)) = ?', ["{$codeSlug}{$suffix}@{$domain}"])->exists()) {
+            $suffix++;
+        }
+
+        return "{$codeSlug}{$suffix}@{$domain}";
+    }
+
+    public function formatCompanyBanksText(int $companyId): string
+    {
+        $company = Company::findSafe($companyId);
+        $banks = $company ? $company->getEffectivePaymentBanks() : [];
+        if (empty($banks)) {
+            $decoded = json_decode((string) Setting::get('payment_banks', '[]'), true);
+            $banks = is_array($decoded) ? $decoded : [];
+        }
+
+        $lines = [];
+        foreach ($banks as $b) {
+            if (!is_array($b)) {
+                continue;
+            }
+            $bankName = trim((string) ($b['bank_name'] ?? 'Transfer Bank'));
+            $accNo = trim((string) ($b['account_number'] ?? ''));
+            $accName = trim((string) ($b['account_name'] ?? ''));
+            if ($accNo === '') {
+                continue;
+            }
+            $line = "• 💳 *{$bankName}*: `{$accNo}`";
+            if ($accName !== '') {
+                $line .= " (a/n {$accName})";
+            }
+            $lines[] = $line;
+        }
+
+        if (empty($lines)) {
+            return '• 💳 Pembayaran tersedia otomatis melalui link bayar QRIS / Virtual Account di atas.';
+        }
+
+        return implode("\n", $lines);
     }
 
     protected function baseWindowInvoicesQuery(int $companyId, string $startDate, string $endDate, array $config): Builder

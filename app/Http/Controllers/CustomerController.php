@@ -4379,10 +4379,14 @@ class CustomerController extends Controller
                 }
                 $existingUser->update($updateData);
 
-                $customer->update([
+                $custUpdate = [
                     'user_id' => $existingUser->id,
-                    'email' => $email
-                ]);
+                    'email' => $email,
+                ];
+                if (!empty($password) && \Illuminate\Support\Facades\Schema::hasColumn('customers', 'portal_initial_password')) {
+                    $custUpdate['portal_initial_password'] = \Illuminate\Support\Facades\Crypt::encryptString($password);
+                }
+                $customer->update($custUpdate);
                 \App\Services\AffiliateService::syncCustomerPortalAffiliate($customer->fresh());
             });
         } else {
@@ -4405,10 +4409,14 @@ class CustomerController extends Controller
                 ]);
                 $user->assignRole($role);
 
-                $customer->update([
+                $custCreateUpdate = [
                     'user_id' => $user->id,
-                    'email' => $email
-                ]);
+                    'email' => $email,
+                ];
+                if (!empty($password) && \Illuminate\Support\Facades\Schema::hasColumn('customers', 'portal_initial_password')) {
+                    $custCreateUpdate['portal_initial_password'] = \Illuminate\Support\Facades\Crypt::encryptString($password);
+                }
+                $customer->update($custCreateUpdate);
                 \App\Services\AffiliateService::syncCustomerPortalAffiliate($customer->fresh());
             });
         }

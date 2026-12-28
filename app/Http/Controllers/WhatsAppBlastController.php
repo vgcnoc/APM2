@@ -132,7 +132,7 @@ class WhatsAppBlastController extends Controller
         $recipients = collect();
 
         if (in_array($targetType, ['all_customers', 'active', 'isolir', 'booking', 'terminated'])) {
-            $query = Customer::with(['package:id,name', 'areaRef:id,name'])
+            $query = Customer::with(['package:id,name', 'areaRef:id,name', 'user:id,email,password'])
                 ->whereNotNull('phone')
                 ->where('phone', '!=', '');
 
@@ -174,6 +174,9 @@ class WhatsAppBlastController extends Controller
                 ->get()
                 ->groupBy('customer_id');
 
+            $activeCompanyIdForBanks = \App\Models\Role::resolveActiveCompanyId();
+            $autoCfgForBlast = $this->autoInvoiceService->getConfig($activeCompanyIdForBanks);
+
             foreach ($customers as $c) {
                 $invList = $unpaidInvoices->get($c->id);
                 $hasUnpaid = $invList && $invList->isNotEmpty();
@@ -183,6 +186,8 @@ class WhatsAppBlastController extends Controller
                 if ($onlyUnpaid && !$hasUnpaid) {
                     continue;
                 }
+
+                $portalCreds = $this->autoInvoiceService->resolveCustomerPortalCredentials($c, (int) ($c->company_id ?: 1), false);
 
                 $recipients->push([
                     'type' => 'customer',
@@ -196,9 +201,16 @@ class WhatsAppBlastController extends Controller
                     'area_name' => $c->areaRef->name ?? ($c->area ?? 'Pusat'),
                     'address' => $c->address ?? '-',
                     'unpaid_amount' => (float) $totalUnpaid,
+                    'total_unpaid_amount' => (float) $totalUnpaid,
                     'invoice_id' => $firstInv?->id,
                     'invoice_number' => $firstInv ? ($firstInv->invoice_number ?? $firstInv->id) : '-',
+                    'period_label' => $firstInv ? $firstInv->period_label : now()->timezone('Asia/Jakarta')->translatedFormat('F Y'),
+                    'issued_date' => $firstInv && $firstInv->issued_date ? $firstInv->issued_date->format('d M Y') : '-',
                     'due_date' => $firstInv && $firstInv->due_date ? $firstInv->due_date->format('d M Y') : '-',
+                    'portal_username' => $portalCreds['username'],
+                    'portal_password' => $portalCreds['password'],
+                    'confirm_phone' => $autoCfgForBlast['confirm_phone'] ?? '',
+                    'bank_accounts_text' => $autoCfgForBlast['bank_accounts_text'] ?? '',
                 ]);
             }
         } elseif ($targetType === 'resellers') {
@@ -312,6 +324,21 @@ class WhatsAppBlastController extends Controller
         $recipientData = $request->input('recipient');
         $phone = $recipientData['phone'];
         $name = $recipientData['name'];
+
+        // Jika pengiriman blast pelanggan memakai tag login & pelanggan belum punya akun, siapkan otomatis saat kirim
+        if (($recipientData['type'] ?? 'customer') === 'customer' && !empty($recipientData['id'])
+            && (str_contains((string) $campaign->message, '{user_login}') || str_contains((string) $campaign->message, '{pass_login}'))) {
+            $custModel = Customer::withoutGlobalScopes()->with('user')->find((int) $recipientData['id']);
+            if ($custModel) {
+                $cid = (int) ($custModel->company_id ?: ($campaign->company_id ?: $activeCompanyId));
+                $autoCfg = $this->autoInvoiceService->getConfig($cid);
+                $creds = $this->autoInvoiceService->resolveCustomerPortalCredentials($custModel, $cid, !empty($autoCfg['auto_create_portal']));
+                $recipientData['portal_username'] = $creds['username'];
+                $recipientData['portal_password'] = $creds['password'];
+                $recipientData['confirm_phone'] = $recipientData['confirm_phone'] ?? ($autoCfg['confirm_phone'] ?? '');
+                $recipientData['bank_accounts_text'] = $recipientData['bank_accounts_text'] ?? ($autoCfg['bank_accounts_text'] ?? '');
+            }
+        }
 
         // 1. Render template dengan spintax dan smart variables
         $messageToSend = WhatsAppGatewayService::renderMessage($campaign->message, $recipientData);
@@ -495,7 +522,9 @@ class WhatsAppBlastController extends Controller
             'catchup_days' => 'required|integer|min:0|max:3',
             'include_prorata' => 'required|boolean',
             'area_id' => 'nullable|integer|exists:areas,id',
-            'template' => 'required|string|min:10|max:3000',
+            'auto_create_portal' => 'nullable|boolean',
+            'confirm_phone' => 'nullable|string|max:40',
+            'template' => 'required|string|min:10|max:3500',
         ]);
 
         if ($validated['send_end'] <= $validated['send_start']) {
@@ -580,12 +609,16 @@ class WhatsAppBlastController extends Controller
     {
         $validated = $request->validate([
             'phone' => 'required|string|min:8|max:30',
-            'template' => 'required|string|min:10|max:3000',
+            'template' => 'required|string|min:10|max:3500',
+            'confirm_phone' => 'nullable|string|max:40',
         ]);
 
         $companyId = \App\Models\Role::resolveActiveCompanyId();
         $sample = $this->autoInvoiceService->buildSampleRecipient($companyId);
         $sample['phone'] = $validated['phone'];
+        if (!empty($validated['confirm_phone'])) {
+            $sample['confirm_phone'] = trim((string) $validated['confirm_phone']);
+        }
 
         $rendered = WhatsAppGatewayService::renderMessage($validated['template'], $sample);
         $result = $this->waService->sendMessage($validated['phone'], $rendered);

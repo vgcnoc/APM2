@@ -229,6 +229,21 @@ class WhatsAppGatewayService
         $isolirQuery = !empty($data['customer_id']) ? '?q=' . urlencode((string) $data['customer_id']) : '';
         $isolirUrl = \App\Support\CompanyDomain::urlForCompany($companyId, '/isolir' . $isolirQuery);
 
+        $confirmPhoneRaw = trim((string) ($data['confirm_phone'] ?? ($brand['phone'] ?: Setting::get('company_phone', ''))));
+        $confirmDigits = preg_replace('/[^0-9]/', '', $confirmPhoneRaw);
+        if (str_starts_with($confirmDigits, '0')) {
+            $confirmDigits = '62' . substr($confirmDigits, 1);
+        } elseif (str_starts_with($confirmDigits, '8')) {
+            $confirmDigits = '62' . $confirmDigits;
+        }
+        $waConfirmText = 'Halo Admin ' . $companyName
+            . ', saya ' . ($data['name'] ?? 'Pelanggan')
+            . ' (' . ($data['customer_id'] ?? $data['id'] ?? '-') . ')'
+            . ' ingin mengirim bukti transfer pembayaran tagihan ' . ($data['invoice_number'] ?? '') . '.';
+        $confirmWaUrl = $confirmDigits !== ''
+            ? 'https://wa.me/' . $confirmDigits . '?text=' . rawurlencode(trim($waConfirmText))
+            : $portalUrl;
+
         $variables = [
             '{nama}' => $data['name'] ?? 'Pelanggan',
             '{id_pelanggan}' => $data['customer_id'] ?? $data['id'] ?? '-',
@@ -249,6 +264,11 @@ class WhatsAppGatewayService
             '{link_portal}' => $portalUrl,
             '{link_bayar}' => $payUrl,
             '{link_isolir}' => $isolirUrl,
+            '{user_login}' => $data['portal_username'] ?? '-',
+            '{pass_login}' => $data['portal_password'] ?? 'Gunakan password akun Anda (hubungi CS jika lupa)',
+            '{rekening_bank}' => $data['bank_accounts_text'] ?? 'Lihat rekening resmi di Portal Pelanggan',
+            '{no_konfirmasi}' => $confirmPhoneRaw !== '' ? $confirmPhoneRaw : '-',
+            '{link_konfirmasi_wa}' => $confirmWaUrl,
         ];
 
         $rendered = str_replace(array_keys($variables), array_values($variables), $template);
