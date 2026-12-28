@@ -185,21 +185,29 @@ class MitraMonitoringController extends Controller
             unset($validated['tg_bot_token']);
         }
 
-        // Auto-konversi tautan undangan grup WA (https://chat.whatsapp.com/...) menjadi ID Grup (@g.us) bila WA Gateway terhubung
+        $waGateway = app(WhatsAppGatewayService::class);
+        $waStatus = $waGateway->getStatus();
+        $waConnected = !empty($waStatus['connected']);
+        $deferredInviteLinks = 0;
+        $resolveNotes = [];
+
+        // Auto-konversi tautan undangan grup WA (https://chat.whatsapp.com/...) menjadi ID Grup (@g.us) bila WA Gateway terhubung.
+        // Bila WA Gateway belum terhubung, tautan TETAP disimpan apa adanya agar pengaturan tidak gagal disimpan.
         $rawWaTargets = NocAlertService::parseTargetList((string) ($validated['wa_targets_raw'] ?? ''));
         if (!empty($rawWaTargets)) {
-            $waGateway = app(WhatsAppGatewayService::class);
             $normalizedWaTargets = [];
             foreach ($rawWaTargets as $t) {
                 if (preg_match('/chat\.whatsapp\.com\/(?:invite\/)?[A-Za-z0-9]{10,40}/i', $t)) {
-                    $resolved = $waGateway->resolveInviteTarget($t);
-                    if (!empty($resolved['success']) && !empty($resolved['jid'])) {
-                        $normalizedWaTargets[] = $resolved['jid'];
-                        continue;
+                    if ($waConnected) {
+                        $resolved = $waGateway->resolveInviteTarget($t);
+                        if (!empty($resolved['success']) && !empty($resolved['jid'])) {
+                            $normalizedWaTargets[] = $resolved['jid'];
+                            continue;
+                        }
+                        $resolveNotes[] = 'Internal NOC: ' . ($resolved['message'] ?? 'link disimpan apa adanya');
+                    } else {
+                        $deferredInviteLinks++;
                     }
-                    return response()->json([
-                        'message' => $resolved['message'] ?? "Tautan grup WhatsApp '{$t}' gagal dibaca. Gunakan tombol 'Ambil Daftar Grup WA'.",
-                    ], 422);
                 }
                 $normalizedWaTargets[] = $t;
             }
@@ -218,7 +226,6 @@ class MitraMonitoringController extends Controller
 
         // Auto-konversi link grup WA & validasi Chat ID Telegram pada rute masing-masing Mitra
         if (!empty($validated['mitra_routes']) && is_array($validated['mitra_routes'])) {
-            $waGateway = app(WhatsAppGatewayService::class);
             $mitraNamesById = Company::query()->pluck('name', 'id')->all();
 
             foreach ($validated['mitra_routes'] as $mCid => &$mRoute) {
@@ -231,14 +238,16 @@ class MitraMonitoringController extends Controller
                     $resolvedList = [];
                     foreach ($mWaTargets as $t) {
                         if (preg_match('/chat\.whatsapp\.com\/(?:invite\/)?[A-Za-z0-9]{10,40}/i', $t)) {
-                            $resolved = $waGateway->resolveInviteTarget($t);
-                            if (!empty($resolved['success']) && !empty($resolved['jid'])) {
-                                $resolvedList[] = $resolved['jid'];
-                                continue;
+                            if ($waConnected) {
+                                $resolved = $waGateway->resolveInviteTarget($t);
+                                if (!empty($resolved['success']) && !empty($resolved['jid'])) {
+                                    $resolvedList[] = $resolved['jid'];
+                                    continue;
+                                }
+                                $resolveNotes[] = "{$mLabel}: " . ($resolved['message'] ?? 'link disimpan apa adanya');
+                            } else {
+                                $deferredInviteLinks++;
                             }
-                            return response()->json([
-                                'message' => "Grup WA Mitra {$mLabel}: " . ($resolved['message'] ?? "Tautan '{$t}' gagal dibaca."),
-                            ], 422);
                         }
                         $resolvedList[] = $t;
                     }
@@ -266,10 +275,11 @@ class MitraMonitoringController extends Controller
                 'model_type' => 'Setting',
                 'model_id' => 0,
                 'description' => sprintf(
-                    'Memperbarui pengaturan notifikasi otomatis NOC (Aktif: %s, WA: %s, Telegram: %s, Scope: %s, Konfirmasi: %ds)',
+                    'Memperbarui pengaturan notifikasi otomatis NOC (Aktif: %s, WA: %s, Telegram: %s, Mitra: %s, Scope: %s, Konfirmasi: %ds)',
                     $saved['enabled'] ? 'YA' : 'TIDAK',
                     $saved['wa_enabled'] ? 'ON' : 'OFF',
                     $saved['tg_enabled'] ? 'ON' : 'OFF',
+                    !empty($saved['mitra_alerts_enabled']) ? 'ON' : 'OFF',
                     $saved['scope'],
                     $saved['confirm_seconds']
                 ),
@@ -279,9 +289,16 @@ class MitraMonitoringController extends Controller
             // Non-fatal
         }
 
+        $successMessage = 'Pengaturan notifikasi otomatis NOC (WA & Telegram) berhasil disimpan.';
+        if ($deferredInviteLinks > 0) {
+            $successMessage = "Pengaturan berhasil disimpan! ({$deferredInviteLinks} link grup WA tersimpan dan akan otomatis dikonversi setelah WA Gateway di-scan QR).";
+        } elseif (!empty($resolveNotes)) {
+            $successMessage = 'Pengaturan berhasil disimpan (catatan konversi link: ' . implode(' · ', array_slice($resolveNotes, 0, 2)) . ').';
+        }
+
         return response()->json([
             'success' => true,
-            'message' => 'Pengaturan notifikasi otomatis NOC (WA & Telegram) berhasil disimpan.',
+            'message' => $successMessage,
             'config' => $saved,
         ]);
     }
