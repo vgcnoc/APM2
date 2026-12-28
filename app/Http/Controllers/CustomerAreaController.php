@@ -4,13 +4,17 @@ namespace App\Http\Controllers;
 
 use App\Models\AffiliateCommission;
 use App\Models\AuditLog;
+use App\Models\Company;
 use App\Models\Customer;
+use App\Models\CustomerAgreement;
 use App\Models\Invoice;
 use App\Models\Ont;
 use App\Models\Payment;
 use App\Models\Radius\RadAcct;
 use App\Models\Radius\RadCheck;
 use App\Models\Reseller;
+use App\Models\Setting;
+use App\Models\SubscriptionTermsTemplate;
 use App\Models\Voucher;
 use App\Services\AffiliateService;
 use App\Services\RadiusService;
@@ -1287,5 +1291,191 @@ class CustomerAreaController extends Controller
             'Tutorial-Cara-Booking-Portal-Pelanggan-VizBill.mp4',
             ['Content-Type' => 'video/mp4']
         );
+    }
+
+    /**
+     * Ambil Syarat & Ketentuan Berlangganan resmi untuk ditampilkan di Portal Pelanggan
+     * (sudah dirender dengan data aktual pelanggan & disanitasi ketat agar bebas XSS).
+     */
+    public function subscriptionTerms(Request $request): JsonResponse
+    {
+        $user = auth()->user();
+        if (!$user) {
+            return response()->json(['message' => 'Silakan login terlebih dahulu.'], 401);
+        }
+
+        $customer = $this->getCustomer();
+        if ($customer) {
+            $customer->loadMissing(['package', 'areaModel', 'sales']);
+        }
+
+        $companyId = $customer?->company_id ?: ($user->company_id ?: null);
+        $company = $companyId ? Company::findSafe((int) $companyId) : null;
+        $isMitra = $company && !$company->is_holding;
+
+        $companyName = $isMitra
+            ? ($company->brand_name ?: $company->name)
+            : Setting::get('company_name', config('app.name', 'PT VIRUZS GLOBAL CONNECTION'));
+        $companyAddress = ($isMitra && !empty($company->address))
+            ? $company->address
+            : Setting::forCompany($companyId, 'company_address', Setting::get('company_address', '-'));
+        $companyPhone = ($isMitra && !empty($company->phone))
+            ? $company->phone
+            : Setting::forCompany($companyId, 'company_phone', Setting::get('company_phone', '-'));
+        $companyEmail = ($isMitra && !empty($company->email))
+            ? $company->email
+            : Setting::forCompany($companyId, 'company_email', Setting::get('company_email', '-'));
+
+        $template = SubscriptionTermsTemplate::where('type', 'general')->where('is_active', true)->first()
+            ?? SubscriptionTermsTemplate::where('is_active', true)->first()
+            ?? SubscriptionTermsTemplate::first();
+
+        $fallbackUsed = false;
+        if (!$template) {
+            $fallbackUsed = true;
+            $template = new SubscriptionTermsTemplate([
+                'title' => 'SURAT PERJANJIAN BERLANGGANAN INTERNET ' . strtoupper($companyName) . ' DENGAN PELANGGAN',
+                'type' => 'general',
+                'content' => SubscriptionTermsTemplate::defaultContent(),
+                'is_active' => true,
+            ]);
+        }
+
+        if ($customer) {
+            $rawRendered = $template->renderContent($customer, $customer->sales ?? null);
+        } else {
+            // Fallback aman jika staf/admin membuka preview portal pelanggan tanpa akun customer tertaut
+            $clientAreaUrl = rtrim((string) (Setting::get('client_area_url') ?: config('app.url', url('/'))), '/');
+            $rawRendered = strtr((string) $template->content, [
+                '{nama_pelanggan}' => $user->name ?? 'Pelanggan',
+                '{nomor_layanan}' => '-',
+                '{id_pelanggan}' => '-',
+                '{nik_ktp}' => '-',
+                '{nik}' => '-',
+                '{telepon}' => $user->phone ?? '-',
+                '{email}' => $user->email ?? '-',
+                '{alamat}' => '-',
+                '{area}' => '-',
+                '{paket}' => 'Paket Layanan Internet',
+                '{kecepatan}' => '-',
+                '{tarif}' => '-',
+                '{biaya_pasang}' => '-',
+                '{biaya_registrasi}' => '-',
+                '{client_area_url}' => $clientAreaUrl,
+                '{link_aplikasi}' => $clientAreaUrl,
+                '{url_aplikasi}' => $clientAreaUrl,
+                '{app_url}' => $clientAreaUrl,
+                '{tanggal}' => now()->translatedFormat('d F Y'),
+                '{perusahaan}' => $companyName,
+                '{petugas}' => 'Tim Layanan Pelanggan',
+                '{alamat_perusahaan}' => $companyAddress,
+                '{telepon_perusahaan}' => $companyPhone,
+                '{email_perusahaan}' => $companyEmail,
+                '{web_perusahaan}' => Setting::forCompany($companyId, 'company_website', Setting::get('company_website', 'viruzs.co.id')),
+                '{website_perusahaan}' => Setting::forCompany($companyId, 'company_website', Setting::get('company_website', 'viruzs.co.id')),
+            ]);
+        }
+
+        $sanitizedContent = SubscriptionTermsTemplate::sanitizeHtml($rawRendered);
+
+        // Ringkasan tarif pelanggan (termasuk PPN jika berlaku)
+        $customerSummary = null;
+        $agreementPayload = null;
+        if ($customer) {
+            $basePrice = (float) ($customer->base_amount ?: ($customer->package?->price ?? 0));
+            $globalTaxPpn = (float) Setting::forCompany($customer->company_id ?: null, 'tax_ppn', '0');
+            $taxPpn = (float) ($customer->tax_ppn ?? $globalTaxPpn);
+            $priceWithTax = $basePrice;
+            if ($taxPpn > 0 && !in_array($customer->service_status, ['gratis', 'free_home'], true)) {
+                $raw = $basePrice * (1 + ($taxPpn / 100));
+                $rounded = (int) round($raw);
+                $priceWithTax = (abs($rounded - round($rounded / 50) * 50) <= 1)
+                    ? (int) (round($rounded / 50) * 50)
+                    : $rounded;
+            }
+
+            $customerSummary = [
+                'name' => $customer->name,
+                'customer_code' => $customer->customer_code ?: '-',
+                'package_name' => $customer->package?->name ?? 'Paket Layanan',
+                'package_speed' => $customer->package?->speed_mbps
+                    ? ($customer->package->speed_mbps . ' Mbps')
+                    : ($customer->package?->speed ?? '-'),
+                'monthly_fee' => $priceWithTax,
+                'monthly_fee_formatted' => 'Rp ' . number_format($priceWithTax, 0, ',', '.'),
+                'area' => $customer->areaModel?->name ?? $customer->area ?? '-',
+                'activation_date' => $customer->activation_date
+                    ? \Carbon\Carbon::parse($customer->activation_date)->translatedFormat('d M Y')
+                    : null,
+            ];
+
+            $latestAgreement = CustomerAgreement::where('customer_id', $customer->id)
+                ->latest('customer_signed_at')
+                ->latest('id')
+                ->first();
+
+            if ($latestAgreement) {
+                $stageLabel = match ($latestAgreement->stage) {
+                    'booking' => 'Tahap Booking',
+                    'survey' => 'Tahap Survey',
+                    'installation' => 'Tahap Instalasi',
+                    default => 'Perjanjian Berlangganan',
+                };
+
+                $signedSnapshot = !empty($latestAgreement->content_snapshot)
+                    ? SubscriptionTermsTemplate::sanitizeHtml($latestAgreement->content_snapshot)
+                    : null;
+
+                $agreementPayload = [
+                    'id' => $latestAgreement->id,
+                    'agreement_number' => $latestAgreement->agreement_number,
+                    'title' => $latestAgreement->title,
+                    'stage' => $latestAgreement->stage,
+                    'stage_label' => $stageLabel,
+                    'status' => $latestAgreement->status ?: 'signed',
+                    'customer_name' => $latestAgreement->customer_name,
+                    'employee_name' => $latestAgreement->employee_name,
+                    'signed_at' => $latestAgreement->customer_signed_at?->toIso8601String(),
+                    'signed_at_formatted' => $latestAgreement->customer_signed_at
+                        ? $latestAgreement->customer_signed_at->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') . ' WIB'
+                        : null,
+                    'has_signature' => !empty($latestAgreement->customer_signature),
+                    'content_snapshot_html' => $signedSnapshot,
+                    'print_url' => route('agreements.print', $latestAgreement->id),
+                ];
+            }
+        }
+
+        // Daftar heading pasal/bagian untuk quick-jump di UI
+        $sections = [];
+        if ($sanitizedContent !== '' && preg_match_all('/<h[1-4][^>]*>(.*?)<\/h[1-4]>/is', $sanitizedContent, $matches)) {
+            foreach ($matches[1] as $idx => $headingHtml) {
+                $label = trim(html_entity_decode(strip_tags($headingHtml), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                if ($label !== '') {
+                    $sections[] = [
+                        'index' => $idx,
+                        'label' => $label,
+                    ];
+                }
+            }
+        }
+
+        return response()->json([
+            'title' => $template->title ?: 'Syarat & Ketentuan Berlangganan',
+            'content_html' => $sanitizedContent,
+            'sections' => $sections,
+            'updated_at_formatted' => $template->updated_at
+                ? $template->updated_at->timezone('Asia/Jakarta')->translatedFormat('d M Y')
+                : now()->translatedFormat('d M Y'),
+            'fallback_used' => $fallbackUsed,
+            'company' => [
+                'name' => $companyName,
+                'address' => $companyAddress,
+                'phone' => $companyPhone,
+                'email' => $companyEmail,
+            ],
+            'customer' => $customerSummary,
+            'agreement' => $agreementPayload,
+        ]);
     }
 }

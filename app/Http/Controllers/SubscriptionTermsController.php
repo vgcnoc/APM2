@@ -130,6 +130,9 @@ class SubscriptionTermsController extends Controller
         if (!$requireStaffOrSales && !empty($customer->user_id) && (int) $customer->user_id === (int) $user->id) {
             return;
         }
+        if (!$requireStaffOrSales && \App\Models\Reseller::withoutGlobalScopes()->where('user_id', $user->id)->where('customer_id', $customer->id)->exists()) {
+            return;
+        }
 
         // Sales / afiliator / mitra hanya boleh mengakses data booking miliknya sendiri
         if ((int) $customer->sales_id === (int) $user->id) {

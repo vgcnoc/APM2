@@ -183,6 +183,7 @@ Route::middleware(['auth'])->group(function () {
             ->name('hotspot-credentials.update');
         Route::get('/tutorial/download', [\App\Http\Controllers\CustomerAreaController::class, 'downloadTutorial'])->name('tutorial.download');
         Route::get('/tutorial-booking/download', [\App\Http\Controllers\CustomerAreaController::class, 'downloadBookingTutorial'])->name('tutorial-booking.download');
+        Route::get('/subscription-terms', [\App\Http\Controllers\CustomerAreaController::class, 'subscriptionTerms'])->name('subscription-terms');
     });
 
     // Payment Gateway (Pelanggan & Reseller)

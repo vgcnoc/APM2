@@ -56,6 +56,14 @@
                                 <span>Komisi<span class="hidden xl:inline"> Affiliate</span></span>
                             </Link>
                             <a href="#kontak-support" class="px-2.5 lg:px-3 py-2 rounded-xl text-xs whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium transition-colors">Support</a>
+                            <button
+                                type="button"
+                                @click="openTermsModal"
+                                class="px-2.5 lg:px-3 py-2 rounded-xl text-xs whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 hover:text-indigo-700 dark:hover:text-indigo-300 font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
+                            >
+                                <svg class="w-3.5 h-3.5 shrink-0 text-indigo-500 dark:text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                                <span>S&amp;K</span>
+                            </button>
                         </div>
                     </div>
 
@@ -121,6 +129,16 @@
                                     </svg>
                                     Ganti Password
                                 </button>
+                                <button
+                                    type="button"
+                                    @click="openTermsModal"
+                                    class="flex items-center gap-2 w-full text-left px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
+                                >
+                                    <svg class="w-4 h-4 text-indigo-500 dark:text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                    </svg>
+                                    Syarat &amp; Ketentuan
+                                </button>
                                 <Link
                                     v-if="canAffiliateBook"
                                     href="/affiliate/booking/create"
@@ -183,6 +201,7 @@
                 <Link v-if="canAffiliateBook" href="/affiliate/dashboard?tab=downlines&register=1" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40">+ Daftar Downline Affiliate</Link>
                 <Link v-if="canAffiliateBook" href="/affiliate/dashboard" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40">Dompet &amp; Komisi Affiliate</Link>
                 <a href="#kontak-support" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800">Kontak Support</a>
+                <button type="button" @click="openTermsModal" class="block w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 cursor-pointer">Syarat &amp; Ketentuan Berlangganan</button>
                 <Link v-if="isReseller" href="/client-area/dashboard" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40">Portal Reseller</Link>
                 <button type="button" @click="openChangePassword" class="block w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 cursor-pointer">Ganti Password</button>
                 <Link v-if="isStaff" href="/switch-portal/staff" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">Panel Admin</Link>
@@ -217,7 +236,8 @@
         <!-- Main Content Slot -->
         <main class="workspace-content max-w-7xl mx-auto pt-4 pb-24 md:py-6 px-3 sm:px-6 lg:px-8 flex-1 w-full print:pb-0 print:py-2">
             <slot />
-            <section id="kontak-support" aria-labelledby="kontak-support-title" class="mt-8 scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6 print:hidden">
+            <CustomerPortalTermsWidget ref="termsWidgetRef" :company-name="companyName" />
+            <section id="kontak-support" aria-labelledby="kontak-support-title" class="mt-6 scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6 print:hidden">
                 <div class="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                         <h2 id="kontak-support-title" class="text-base font-bold text-slate-900 dark:text-slate-100">Kontak Support {{ companyName }}</h2>
@@ -266,6 +286,7 @@
                 <div class="flex items-center gap-4 text-xs">
                     <Link href="/my/dashboard" class="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">Beranda</Link>
                     <Link href="/my/billing" class="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">Tagihan</Link>
+                    <button type="button" @click="openTermsModal" class="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer">Syarat &amp; Ketentuan</button>
                 </div>
             </div>
         </footer>
@@ -330,6 +351,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 import AppLogo from '@/Components/AppLogo.vue';
 import ThemeToggle from '@/Components/ThemeToggle.vue';
 import ChangePasswordModal from '@/Components/ChangePasswordModal.vue';
+import CustomerPortalTermsWidget from '@/Components/CustomerArea/CustomerPortalTermsWidget.vue';
 import { useTheme } from '@/Composables/useTheme';
 
 const page = usePage();
@@ -370,9 +392,16 @@ const activeFlashInfo = computed(() => {
 });
 
 const userMenuRef = ref(null);
+const termsWidgetRef = ref(null);
 const showUserMenu = ref(false);
 const showMobileMenu = ref(false);
 const showChangePassword = ref(false);
+
+const openTermsModal = () => {
+    showUserMenu.value = false;
+    showMobileMenu.value = false;
+    termsWidgetRef.value?.openModal();
+};
 
 const openChangePassword = () => {
     showUserMenu.value = false;
