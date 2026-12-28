@@ -748,7 +748,7 @@
                             <div class="md:col-span-7">
                                 <div class="flex items-center justify-between mb-1">
                                     <label class="block text-xs font-bold text-slate-800">
-                                        Cakupan Wilayah Presensi &amp; Akses Cabang (Bisa Multi-Area)
+                                        Kunci Lokasi Presensi WFO (Bisa Multi-Cabang)
                                     </label>
                                     <button
                                         type="button"

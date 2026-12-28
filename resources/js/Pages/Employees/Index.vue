@@ -917,8 +917,8 @@
                                 </div>
                             </div>
                             <p class="text-[11px] text-amber-800 leading-relaxed">
-                                Tentukan cabang mana saja karyawan ini diperbolehkan presensi WFO. <br>
-                                <em>Contoh: Karyawan A hanya di BC 1, Karyawan B hanya di BC 2. Jika tidak dicentang, karyawan mengikuti aturan umum.</em>
+                                Tentukan cabang mana saja karyawan ini diperbolehkan presensi WFO. <strong>Khusus lokasi absensi reguler saja</strong> — tidak mengubah Akses Data Multi-Area di Manajemen Pengguna.<br>
+                                <em>Contoh: Karyawan A hanya di BC 1, Karyawan B hanya di BC 2.</em>
                             </p>
                             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
                                 <label 

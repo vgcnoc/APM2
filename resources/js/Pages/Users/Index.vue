@@ -521,8 +521,11 @@
 
                         <!-- Multi-Area Access -->
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Akses Multi-Area (Opsional)</label>
-                            <p class="text-[11px] text-slate-500 mb-2">Pilih area tambahan yang dapat diakses oleh user ini. Jika kosong, user hanya dapat melihat area utamanya saja.</p>
+                            <div class="flex items-center justify-between gap-2 mb-1">
+                                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">Akses Data Multi-Area (Opsional)</label>
+                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">Khusus Akses Data, Bukan Lokasi Absen</span>
+                            </div>
+                            <p class="text-[11px] text-slate-500 mb-2">Pilih area tambahan yang datanya dapat diakses oleh user ini di aplikasi. <strong>Tidak memengaruhi lokasi/kunci absen karyawan</strong> (lokasi absen diatur terpisah di Data Karyawan).</p>
                             <div v-if="areas && areas.length > 0" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-36 overflow-y-auto p-2.5 border border-slate-200 rounded-xl bg-slate-50/80">
                                 <label v-for="area in areas" :key="area.id" class="flex items-center gap-2 cursor-pointer p-1.5 hover:bg-white rounded-lg transition-colors">
                                     <input 
@@ -823,7 +826,7 @@ function openEditModal(user) {
     form.phone = user.phone || '';
     form.role = user.role;
     form.area_id = user.area_id;
-    form.accessible_areas = user.accessible_areas || [];
+    form.accessible_areas = Array.isArray(user.accessible_areas) ? user.accessible_areas.map(Number) : [];
     form.password = '';
     form.is_active = Boolean(user.is_active);
     isModalOpen.value = true;

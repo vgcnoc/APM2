@@ -246,7 +246,7 @@ class UserController extends Controller
 
         $validated['password'] = Hash::make($validated['password']);
         $validated['is_active'] = $request->boolean('is_active', true);
-        $validated['accessible_areas'] = $request->input('accessible_areas', []);
+        $validated['accessible_areas'] = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('accessible_areas', [])))));
         $validated['job_position'] = ucwords($validated['role']);
 
         if (empty($validated['company_id'])) {
@@ -286,20 +286,19 @@ class UserController extends Controller
                     'noc' => 'NOC',
                     default => ucwords($validated['role']),
                 };
-                $allowedAreas = !empty($validated['accessible_areas'])
-                    ? array_values(array_unique(array_filter(array_map('intval', (array) $validated['accessible_areas']))))
-                    : ($user->area_id ? [(int) $user->area_id] : []);
+                // Akses Multi-Area (users.accessible_areas) khusus untuk hak akses data aplikasi,
+                // TERPISAH dari Kunci Lokasi Absen Reguler (employees.allowed_attendance_areas).
+                $defaultAttendanceAreas = $user->area_id ? [(int) $user->area_id] : [];
 
                 if ($existingEmp) {
                     $empPatch = [
                         'email' => $user->email,
-                        'area_id' => $user->area_id ?? $existingEmp->area_id,
                     ];
+                    if (empty($existingEmp->area_id) && $user->area_id) {
+                        $empPatch['area_id'] = $user->area_id;
+                    }
                     if ($cleanPhone) {
                         $empPatch['phone'] = $cleanPhone;
-                    }
-                    if (!empty($allowedAreas)) {
-                        $empPatch['allowed_attendance_areas'] = $allowedAreas;
                     }
                     $existingEmp->update($empPatch);
                 } else {
@@ -310,7 +309,7 @@ class UserController extends Controller
                         'phone' => $cleanPhone,
                         'position' => $positionLabel,
                         'area_id' => $user->area_id,
-                        'allowed_attendance_areas' => $allowedAreas,
+                        'allowed_attendance_areas' => $defaultAttendanceAreas,
                         'status' => 'active',
                     ]);
                 }
@@ -442,14 +441,16 @@ class UserController extends Controller
             })->first();
 
             if ($emp) {
+                // Sinkronisasi identitas dasar saja.
+                // JANGAN menimpa area_id penempatan karyawan yang sudah ada atau allowed_attendance_areas (kunci lokasi absen)
+                // karena Akses Multi-Area di Manajemen Pengguna khusus mengatur scope data aplikasi.
                 $empUpdate = [
                     'name' => $user->name,
                     'email' => $user->email,
-                    'area_id' => $user->area_id,
-                    'allowed_attendance_areas' => !empty($validated['accessible_areas'])
-                        ? $validated['accessible_areas']
-                        : ($user->area_id ? [(int) $user->area_id] : []),
                 ];
+                if (empty($emp->area_id) && $user->area_id) {
+                    $empUpdate['area_id'] = $user->area_id;
+                }
                 if ($hasPhoneInput) {
                     $empUpdate['phone'] = $cleanUpdatePhone;
                 }

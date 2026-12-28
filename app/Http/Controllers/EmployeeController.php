@@ -302,7 +302,9 @@ class EmployeeController extends Controller
             'role' => $roleName,
             'password' => bcrypt('password123'), // Default password
             'area_id' => $validated['area_id'] ?? null,
-            'accessible_areas' => $validated['allowed_attendance_areas'] ?? (!empty($validated['area_id']) ? [(int) $validated['area_id']] : []),
+            // Akses data multi-area (accessible_areas) diatur terpisah di Manajemen Pengguna,
+            // tidak mengikuti Kunci Lokasi Absen Reguler (allowed_attendance_areas).
+            'accessible_areas' => [],
             'base_salary' => (float) ($validated['base_salary'] ?? 0),
             'bank_name' => $validated['bank_name'] ?? null,
             'bank_account_number' => $validated['bank_account_number'] ?? null,
@@ -378,6 +380,7 @@ class EmployeeController extends Controller
         }
 
         $oldEmail = $employee->email;
+        $oldAreaId = $employee->area_id;
         $employee->update($validated);
 
         if ($specialTeamProvided) {
@@ -413,14 +416,16 @@ class EmployeeController extends Controller
                     'name' => $validated['name'],
                     'email' => $validated['email'],
                     'role' => $roleName,
-                    'area_id' => $validated['area_id'] ?? null,
-                    'accessible_areas' => !empty($validated['allowed_attendance_areas'])
-                        ? $validated['allowed_attendance_areas']
-                        : (!empty($validated['area_id']) ? [(int) $validated['area_id']] : []),
                     'bank_name' => $validated['bank_name'] ?? null,
                     'bank_account_number' => $validated['bank_account_number'] ?? null,
                     'bank_account_holder' => $validated['bank_account_holder'] ?? null,
                 ];
+                // Pertahankan users.accessible_areas (hak akses data multi-area) agar tidak tertimpa kunci absen.
+                // Hanya perbarui users.area_id jika area penempatan karyawan benar-benar berubah DAN sebelumnya selaras dengan area user.
+                $newAreaId = $validated['area_id'] ?? null;
+                if ((int) ($oldAreaId ?? 0) !== (int) ($newAreaId ?? 0) && (int) ($user->area_id ?? 0) === (int) ($oldAreaId ?? 0)) {
+                    $userUpdate['area_id'] = $newAreaId;
+                }
                 if (isset($validated['base_salary'])) {
                     $userUpdate['base_salary'] = (float) $validated['base_salary'];
                 }

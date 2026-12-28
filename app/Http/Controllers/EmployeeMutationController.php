@@ -830,12 +830,14 @@ class EmployeeMutationController extends Controller
                         }
 
                         $userUpdate = [
-                            'area_id' => $employeeMutation->old_area_id,
-                            'accessible_areas' => $oldAllowed,
                             'base_salary' => (float) $employeeMutation->old_base_salary,
                             'role' => $restoreRole,
                             'job_position' => $employeeMutation->old_position ?: ucwords($restoreRole),
                         ];
+                        // Jangan menimpa users.accessible_areas (akses data multi-area terpisah dari kunci lokasi absen).
+                        if ((int) ($linkedUser->area_id ?? 0) === (int) ($employeeMutation->new_area_id ?? 0)) {
+                            $userUpdate['area_id'] = $employeeMutation->old_area_id;
+                        }
                         if ($linkedUser->id !== 1 && $linkedUser->id !== auth()->id() && $employeeMutation->old_user_is_active !== null) {
                             $userUpdate['is_active'] = (bool) $employeeMutation->old_user_is_active;
                         }
@@ -1129,9 +1131,7 @@ class EmployeeMutationController extends Controller
                 'role' => $targetRole,
                 'job_position' => $mutation->new_position ?: ucwords($targetRole),
                 'area_id' => $mutation->new_area_id,
-                'accessible_areas' => !empty($allowedAreas)
-                    ? $allowedAreas
-                    : (!empty($mutation->new_area_id) ? [(int) $mutation->new_area_id] : []),
+                'accessible_areas' => [],
                 'base_salary' => (float) $mutation->new_base_salary,
                 'is_active' => (bool) ($mutation->new_user_is_active ?? true),
                 'bank_name' => $employee->bank_name,
@@ -1151,14 +1151,15 @@ class EmployeeMutationController extends Controller
 
             $userUpdate = [
                 'name' => $employee->name,
-                'area_id' => $mutation->new_area_id,
-                'accessible_areas' => !empty($allowedAreas)
-                    ? $allowedAreas
-                    : (!empty($mutation->new_area_id) ? [(int) $mutation->new_area_id] : []),
                 'base_salary' => (float) $mutation->new_base_salary,
                 'role' => $targetRole,
                 'job_position' => $mutation->new_position ?: ucwords($targetRole),
             ];
+            // Akses data multi-area (accessible_areas) diatur terpisah di Manajemen Pengguna;
+            // hanya sinkronkan area_id user jika sebelumnya selaras dengan area penempatan lama.
+            if ((int) ($user->area_id ?? 0) === (int) ($mutation->old_area_id ?? 0)) {
+                $userUpdate['area_id'] = $mutation->new_area_id;
+            }
 
             if ($user->id !== 1 && $user->id !== auth()->id() && $mutation->new_user_is_active !== null) {
                 $userUpdate['is_active'] = (bool) $mutation->new_user_is_active;
