@@ -19,6 +19,21 @@ class NocAlertService
     public const STATE_CACHE_PREFIX = 'noc_alert:nas_state:v1:';
     public const MAX_LOGS = 50;
 
+    public const DEFAULT_MITRA_TEMPLATE_DOWN = "⚠️ *NOTIFIKASI LINK DOWN*\n\n🔴 Izin konfirmasi, berdasarkan hasil monitoring *NOC Team PT VIRUZS GLOBAL CONNECTION*, link terdeteksi *DOWN*.\n\n📍 Apakah terdapat kendala atau gangguan di lokasi saat ini?\n\n🔧 Mohon bantu pengecekan dan konfirmasi kondisi di lapangan agar dapat segera kami tindak lanjuti.\n\n🙏 Terima kasih atas kerja samanya.\n\n*PT VIRUZS GLOBAL CONNECTION*\n🌐 *NETWORK OPERATION CENTER (NOC TEAM)*";
+
+    public const DEFAULT_MITRA_TEMPLATE_RECOVERY = "✅ *NOTIFIKASI LINK NORMAL (UP)*\n\n🟢 Menginformasikan berdasarkan hasil monitoring *NOC Team PT VIRUZS GLOBAL CONNECTION*, koneksi link telah kembali *NORMAL (ONLINE)*.\n\n⏱️ *Durasi Gangguan:* {durasi}\n🕐 *Waktu Pulih:* {waktu}\n\n🙏 Terima kasih atas kerja sama dan koordinasinya.\n\n*PT VIRUZS GLOBAL CONNECTION*\n🌐 *NETWORK OPERATION CENTER (NOC TEAM)*";
+
+    public const DEFAULT_MITRA_TEMPLATE_REMINDER = "⏳ *KONFIRMASI LANJUTAN LINK DOWN*\n\n🔴 Izin menindaklanjuti, berdasarkan hasil monitoring *NOC Team PT VIRUZS GLOBAL CONNECTION*, link masih terdeteksi *DOWN* selama *{durasi}*.\n\n🔧 Mohon update kondisi pengecekan di lapangan agar dapat segera kami bantu tindak lanjuti.\n\n🙏 Terima kasih atas kerja samanya.\n\n*PT VIRUZS GLOBAL CONNECTION*\n🌐 *NETWORK OPERATION CENTER (NOC TEAM)*";
+
+    public static function defaultMitraTemplates(): array
+    {
+        return [
+            'down' => self::DEFAULT_MITRA_TEMPLATE_DOWN,
+            'recovery' => self::DEFAULT_MITRA_TEMPLATE_RECOVERY,
+            'reminder' => self::DEFAULT_MITRA_TEMPLATE_REMINDER,
+        ];
+    }
+
     public function __construct(
         private WhatsAppGatewayService $waGateway,
         private TelegramBotService $telegramBot
@@ -43,6 +58,13 @@ class NocAlertService
             $scope = 'all';
         }
 
+        $mitraRoutesRaw = Setting::get('noc_alert_mitra_routes', '{}');
+        $mitraRoutesDecoded = is_string($mitraRoutesRaw) ? (json_decode($mitraRoutesRaw, true) ?: []) : (is_array($mitraRoutesRaw) ? $mitraRoutesRaw : []);
+        $mitraRoutes = self::normalizeMitraRoutes($mitraRoutesDecoded);
+
+        $tplDown = trim((string) Setting::get('noc_alert_mitra_template_down', ''));
+        $tplRecovery = trim((string) Setting::get('noc_alert_mitra_template_recovery', ''));
+
         $config = [
             'enabled' => Setting::get('noc_alert_enabled', '0') === '1',
             'scope' => $scope,
@@ -60,6 +82,12 @@ class NocAlertService
             'include_radius_only' => Setting::get('noc_alert_include_radius_only', '0') === '1',
             'notify_mitra_owner' => Setting::get('noc_alert_notify_mitra_owner', '0') === '1',
             'muted_nas_ids' => $mutedIds,
+            // Konfigurasi Notifikasi Khusus Grup WA / Kanal Masing-Masing Mitra
+            'mitra_alerts_enabled' => Setting::get('noc_alert_mitra_enabled', '0') === '1',
+            'mitra_send_recovery' => Setting::get('noc_alert_mitra_send_recovery', '1') === '1',
+            'mitra_template_down' => $tplDown !== '' ? $tplDown : self::DEFAULT_MITRA_TEMPLATE_DOWN,
+            'mitra_template_recovery' => $tplRecovery !== '' ? $tplRecovery : self::DEFAULT_MITRA_TEMPLATE_RECOVERY,
+            'mitra_routes' => $mitraRoutes,
         ];
 
         if (!$maskSecrets) {
@@ -98,6 +126,25 @@ class NocAlertService
         Setting::set('noc_alert_notify_mitra_owner', !empty($input['notify_mitra_owner']) ? '1' : '0');
         Setting::set('noc_alert_muted_nas_ids', json_encode($mutedIds));
 
+        if (array_key_exists('mitra_alerts_enabled', $input)) {
+            Setting::set('noc_alert_mitra_enabled', !empty($input['mitra_alerts_enabled']) ? '1' : '0');
+        }
+        if (array_key_exists('mitra_send_recovery', $input)) {
+            Setting::set('noc_alert_mitra_send_recovery', !empty($input['mitra_send_recovery']) ? '1' : '0');
+        }
+        if (array_key_exists('mitra_template_down', $input)) {
+            $tplDown = trim((string) ($input['mitra_template_down'] ?? ''));
+            Setting::set('noc_alert_mitra_template_down', $tplDown !== '' ? $tplDown : self::DEFAULT_MITRA_TEMPLATE_DOWN);
+        }
+        if (array_key_exists('mitra_template_recovery', $input)) {
+            $tplRec = trim((string) ($input['mitra_template_recovery'] ?? ''));
+            Setting::set('noc_alert_mitra_template_recovery', $tplRec !== '' ? $tplRec : self::DEFAULT_MITRA_TEMPLATE_RECOVERY);
+        }
+        if (array_key_exists('mitra_routes', $input) && is_array($input['mitra_routes'])) {
+            $normalizedRoutes = self::normalizeMitraRoutes($input['mitra_routes']);
+            Setting::set('noc_alert_mitra_routes', json_encode($normalizedRoutes));
+        }
+
         if (!empty($input['clear_tg_bot_token'])) {
             Setting::set('noc_alert_tg_bot_token', '');
         } elseif (isset($input['tg_bot_token']) && trim((string) $input['tg_bot_token']) !== '') {
@@ -133,8 +180,17 @@ class NocAlertService
 
         $hasWaChannel = $config['wa_enabled'] && (!empty($config['wa_targets']) || $config['notify_mitra_owner']);
         $hasTgChannel = $config['tg_enabled'] && $config['tg_bot_token'] !== '' && !empty($config['tg_chat_ids']);
+        $hasMitraChannel = false;
+        if (!empty($config['mitra_alerts_enabled']) && !empty($config['mitra_routes'])) {
+            foreach ($config['mitra_routes'] as $route) {
+                if (!empty($route['enabled']) && (!empty($route['wa_targets']) || !empty($route['use_owner_phone']) || (!empty($route['tg_chat_ids']) && $config['tg_bot_token'] !== ''))) {
+                    $hasMitraChannel = true;
+                    break;
+                }
+            }
+        }
 
-        if (!$hasWaChannel && !$hasTgChannel) {
+        if (!$hasWaChannel && !$hasTgChannel && !$hasMitraChannel) {
             return ['checked' => 0, 'alerts_sent' => 0, 'recoveries_sent' => 0, 'reminders_sent' => 0, 'skipped_reason' => 'no_active_channel'];
         }
 
@@ -315,7 +371,7 @@ class NocAlertService
             $totalDowntimeSec = max(1, $now->timestamp - $startedAtTs);
 
             // Hapus state terlebih dahulu / setelah kirim agar tidak pernah double recovery
-            if ($config['send_recovery']) {
+            if ($config['send_recovery'] || !empty($config['mitra_send_recovery'])) {
                 $context = $this->buildAlertContext($mitra, $router, $startedAtTs, $now, $totalDowntimeSec);
                 $this->dispatchEvent('recovery', $context, $config);
                 Cache::forget($stateKey);
@@ -375,12 +431,98 @@ class NocAlertService
         $testConfig['wa_enabled'] = in_array($channel, ['whatsapp', 'both'], true);
         $testConfig['tg_enabled'] = in_array($channel, ['telegram', 'both'], true);
         $testConfig['notify_mitra_owner'] = false;
+        $testConfig['mitra_alerts_enabled'] = false;
 
         return $this->dispatchEvent('test', $context, $testConfig);
     }
 
     /**
-     * Eksekusi pengiriman ke WhatsApp & Telegram secara independen dan catat riwayat pengiriman.
+     * Uji kirim notifikasi resmi khusus ke Grup WA / kanal milik 1 Mitra tertentu.
+     */
+    public function sendTestMitraAlert(int $companyId, array $override = []): array
+    {
+        $config = $this->getConfig(false);
+        $company = Company::query()->find($companyId);
+        if (!$company || $company->is_holding) {
+            return [
+                'any_success' => false,
+                'deliveries' => [[
+                    'audience' => 'mitra',
+                    'channel' => 'whatsapp',
+                    'target' => '-',
+                    'success' => false,
+                    'message' => 'Data Mitra tidak ditemukan.',
+                ]],
+            ];
+        }
+
+        $routeKey = (string) $company->id;
+        $route = $config['mitra_routes'][$routeKey] ?? [
+            'enabled' => true,
+            'wa_targets_raw' => '',
+            'wa_targets' => [],
+            'use_owner_phone' => false,
+            'tg_chat_ids_raw' => '',
+            'tg_chat_ids' => [],
+        ];
+
+        if (array_key_exists('wa_targets_raw', $override)) {
+            $route['wa_targets'] = self::parseTargetList((string) $override['wa_targets_raw']);
+            $route['wa_targets_raw'] = implode("\n", $route['wa_targets']);
+        }
+        if (array_key_exists('use_owner_phone', $override)) {
+            $route['use_owner_phone'] = !empty($override['use_owner_phone']);
+        }
+        if (array_key_exists('tg_chat_ids_raw', $override)) {
+            $route['tg_chat_ids'] = self::parseTargetList((string) $override['tg_chat_ids_raw']);
+            $route['tg_chat_ids_raw'] = implode("\n", $route['tg_chat_ids']);
+        }
+        if (!empty($override['mitra_template_down'])) {
+            $config['mitra_template_down'] = trim((string) $override['mitra_template_down']);
+        }
+        if (!empty($override['mitra_template_recovery'])) {
+            $config['mitra_template_recovery'] = trim((string) $override['mitra_template_recovery']);
+        }
+
+        $eventType = in_array(($override['event_type'] ?? 'down'), ['down', 'recovery'], true)
+            ? (string) $override['event_type']
+            : 'down';
+
+        $now = now('Asia/Jakarta');
+        $firstRouter = Schema::hasTable('nas')
+            ? Nas::withoutGlobalScopes()->where('company_id', $company->id)->first(['id', 'shortname', 'nasname'])
+            : null;
+
+        $context = [
+            'company_id' => (int) $company->id,
+            'company_name' => (string) $company->name,
+            'mitra_type_label' => 'Mitra',
+            'is_holding' => false,
+            'mitra_phone' => $company->phone,
+            'nas_id' => (int) ($firstRouter?->id ?? 0),
+            'router_name' => (string) ($firstRouter?->shortname ?: ($firstRouter?->nasname ?: 'ROUTER-MITRA')),
+            'ip' => $firstRouter ? \App\Support\NasAddress::ip($firstRouter->nasname) : '-',
+            'status' => $eventType === 'recovery' ? 'online' : 'offline',
+            'status_label' => $eventType === 'recovery' ? 'ONLINE' : 'DOWN (UJI COBA)',
+            'customers_total' => 0,
+            'nas_online' => $eventType === 'recovery' ? 1 : 0,
+            'nas_total' => 1,
+            'started_at' => $now->copy()->subMinutes(5),
+            'now' => $now,
+            'duration_seconds' => $eventType === 'recovery' ? 300 : 0,
+            'error' => 'Uji coba notifikasi resmi NOC ke Grup WA Mitra.',
+        ];
+
+        $config['mitra_alerts_enabled'] = true;
+        $config['mitra_send_recovery'] = true;
+        $route['enabled'] = true;
+        $config['mitra_routes'][$routeKey] = $route;
+
+        return $this->dispatchMitraAudience($eventType, $context, $config, [], true);
+    }
+
+    /**
+     * Eksekusi pengiriman ke WhatsApp & Telegram secara independen (Internal NOC + Grup WA Masing-Masing Mitra) dan catat riwayat.
      */
     protected function dispatchEvent(string $eventType, array $context, array $config): array
     {
@@ -389,26 +531,28 @@ class NocAlertService
 
         $deliveries = [];
         $anySuccess = false;
+        $sentNocWaTargets = [];
+        $sentNocTgTargets = [];
 
-        // 1. WhatsApp Channel
-        if (!empty($config['wa_enabled'])) {
+        $shouldSendNoc = !($eventType === 'recovery' && empty($config['send_recovery']));
+
+        // 1. Kanal Internal NOC — WhatsApp
+        if ($shouldSendNoc && !empty($config['wa_enabled'])) {
             $targets = $config['wa_targets'] ?? [];
-            if (!empty($config['notify_mitra_owner']) && empty($context['is_holding']) && !empty($context['mitra_phone'])) {
-                $mitraPhone = trim((string) $context['mitra_phone']);
-                if ($mitraPhone !== '' && !in_array($mitraPhone, $targets, true)) {
-                    $targets[] = $mitraPhone;
-                }
-            }
 
             if (empty($targets)) {
-                $deliveries[] = [
-                    'channel' => 'whatsapp',
-                    'target' => '-',
-                    'success' => false,
-                    'message' => 'Belum ada nomor/grup tujuan WhatsApp yang diisi.',
-                ];
+                if ($eventType === 'test') {
+                    $deliveries[] = [
+                        'audience' => 'noc',
+                        'channel' => 'whatsapp',
+                        'target' => '-',
+                        'success' => false,
+                        'message' => 'Belum ada nomor/grup tujuan WhatsApp yang diisi.',
+                    ];
+                }
             } else {
                 foreach ($targets as $target) {
+                    $sentNocWaTargets[] = $target;
                     try {
                         $res = $this->waGateway->sendMessage($target, $waText);
                         $ok = !empty($res['success']);
@@ -416,6 +560,7 @@ class NocAlertService
                             $anySuccess = true;
                         }
                         $entry = [
+                            'audience' => 'noc',
                             'channel' => 'whatsapp',
                             'target' => $target,
                             'success' => $ok,
@@ -423,6 +568,7 @@ class NocAlertService
                         ];
                     } catch (Throwable $e) {
                         $entry = [
+                            'audience' => 'noc',
                             'channel' => 'whatsapp',
                             'target' => $target,
                             'success' => false,
@@ -436,27 +582,34 @@ class NocAlertService
             }
         }
 
-        // 2. Telegram Channel
-        if (!empty($config['tg_enabled'])) {
+        // 2. Kanal Internal NOC — Telegram
+        if ($shouldSendNoc && !empty($config['tg_enabled'])) {
             $token = trim((string) ($config['tg_bot_token'] ?? ''));
             $chatIds = $config['tg_chat_ids'] ?? [];
 
             if ($token === '') {
-                $deliveries[] = [
-                    'channel' => 'telegram',
-                    'target' => '-',
-                    'success' => false,
-                    'message' => 'Bot Token Telegram belum diisi.',
-                ];
+                if ($eventType === 'test') {
+                    $deliveries[] = [
+                        'audience' => 'noc',
+                        'channel' => 'telegram',
+                        'target' => '-',
+                        'success' => false,
+                        'message' => 'Bot Token Telegram belum diisi.',
+                    ];
+                }
             } elseif (empty($chatIds)) {
-                $deliveries[] = [
-                    'channel' => 'telegram',
-                    'target' => '-',
-                    'success' => false,
-                    'message' => 'Belum ada Chat ID Telegram yang diisi.',
-                ];
+                if ($eventType === 'test') {
+                    $deliveries[] = [
+                        'audience' => 'noc',
+                        'channel' => 'telegram',
+                        'target' => '-',
+                        'success' => false,
+                        'message' => 'Belum ada Chat ID Telegram yang diisi.',
+                    ];
+                }
             } else {
                 foreach ($chatIds as $chatId) {
+                    $sentNocTgTargets[] = $chatId;
                     try {
                         $res = $this->telegramBot->sendMessage($token, $chatId, $tgHtml, 'HTML');
                         $ok = !empty($res['success']);
@@ -464,6 +617,7 @@ class NocAlertService
                             $anySuccess = true;
                         }
                         $entry = [
+                            'audience' => 'noc',
                             'channel' => 'telegram',
                             'target' => $chatId,
                             'success' => $ok,
@@ -471,6 +625,7 @@ class NocAlertService
                         ];
                     } catch (Throwable $e) {
                         $entry = [
+                            'audience' => 'noc',
                             'channel' => 'telegram',
                             'target' => $chatId,
                             'success' => false,
@@ -484,10 +639,188 @@ class NocAlertService
             }
         }
 
+        // 3. Kanal Khusus Masing-Masing Mitra (Grup WA Mitra / Nomor Pemilik / Telegram Mitra) — 100% terisolasi per company_id
+        if ($eventType !== 'test' && empty($context['is_holding']) && !empty($context['company_id'])) {
+            $mitraResult = $this->dispatchMitraAudience($eventType, $context, $config, $sentNocWaTargets, false, $sentNocTgTargets);
+            if ($mitraResult['any_success']) {
+                $anySuccess = true;
+            }
+            $deliveries = array_merge($deliveries, $mitraResult['deliveries']);
+        }
+
         return [
             'any_success' => $anySuccess,
             'deliveries' => $deliveries,
         ];
+    }
+
+    /**
+     * Kirim pesan resmi NOC khusus ke Grup WA / kanal milik Mitra bersangkutan saja (tidak pernah bocor ke Mitra lain).
+     */
+    protected function dispatchMitraAudience(
+        string $eventType,
+        array $context,
+        array $config,
+        array $excludeWaTargets = [],
+        bool $isManualTest = false,
+        array $excludeTgTargets = []
+    ): array {
+        $deliveries = [];
+        $anySuccess = false;
+
+        $cid = (int) ($context['company_id'] ?? 0);
+        if ($cid <= 0) {
+            return ['any_success' => false, 'deliveries' => []];
+        }
+
+        if ($eventType === 'recovery' && !$isManualTest && empty($config['mitra_send_recovery'])) {
+            return ['any_success' => false, 'deliveries' => []];
+        }
+
+        $waTargets = [];
+        $tgTargets = [];
+
+        if (!empty($config['mitra_alerts_enabled'])) {
+            $route = $config['mitra_routes'][(string) $cid] ?? null;
+            if (is_array($route) && !empty($route['enabled'])) {
+                $waTargets = is_array($route['wa_targets'] ?? null) ? $route['wa_targets'] : [];
+                if (!empty($route['use_owner_phone']) && !empty($context['mitra_phone'])) {
+                    $ownerPhone = trim((string) $context['mitra_phone']);
+                    if ($ownerPhone !== '' && !in_array($ownerPhone, $waTargets, true)) {
+                        $waTargets[] = $ownerPhone;
+                    }
+                }
+                $tgTargets = is_array($route['tg_chat_ids'] ?? null) ? $route['tg_chat_ids'] : [];
+            }
+        } elseif (!empty($config['notify_mitra_owner']) && !empty($config['wa_enabled']) && !empty($context['mitra_phone'])) {
+            // Kompatibilitas opsi lama "CC WA Pemilik Mitra" -> tetap memakai pesan resmi Mitra yang sopan
+            $waTargets = [trim((string) $context['mitra_phone'])];
+        }
+
+        // Hindari duplikasi bila admin tidak sengaja menaruh target yang sama di NOC global & rute Mitra
+        $waTargets = array_values(array_unique(array_filter($waTargets, fn ($t) => $t !== '' && !in_array($t, $excludeWaTargets, true))));
+        $tgTargets = array_values(array_unique(array_filter($tgTargets, fn ($t) => $t !== '' && !in_array($t, $excludeTgTargets, true))));
+
+        if ($isManualTest && empty($waTargets) && empty($tgTargets)) {
+            return [
+                'any_success' => false,
+                'deliveries' => [[
+                    'audience' => 'mitra',
+                    'channel' => 'whatsapp',
+                    'target' => '-',
+                    'success' => false,
+                    'message' => "Belum ada Grup WA atau tujuan notifikasi yang diatur untuk Mitra {$context['company_name']}.",
+                ]],
+            ];
+        }
+
+        if (empty($waTargets) && empty($tgTargets)) {
+            return ['any_success' => false, 'deliveries' => []];
+        }
+
+        $mitraWaMessage = $this->renderMitraMessage($eventType, $context, $config);
+        $logEvent = $isManualTest ? 'test' : $eventType;
+
+        foreach ($waTargets as $target) {
+            try {
+                $res = $this->waGateway->sendMessage($target, $mitraWaMessage);
+                $ok = !empty($res['success']);
+                if ($ok) {
+                    $anySuccess = true;
+                }
+                $entry = [
+                    'audience' => 'mitra',
+                    'channel' => 'whatsapp',
+                    'target' => $target,
+                    'success' => $ok,
+                    'message' => $ok ? "Terkirim ke Grup/WA Mitra {$context['company_name']}" : (string) ($res['message'] ?? 'Gagal kirim ke WA Mitra'),
+                ];
+            } catch (Throwable $e) {
+                $entry = [
+                    'audience' => 'mitra',
+                    'channel' => 'whatsapp',
+                    'target' => $target,
+                    'success' => false,
+                    'message' => 'Exception WA Mitra: ' . $e->getMessage(),
+                ];
+            }
+
+            $deliveries[] = $entry;
+            $this->appendDeliveryLog($logEvent, $context, $entry);
+        }
+
+        $tgToken = trim((string) ($config['tg_bot_token'] ?? ''));
+        if (!empty($tgTargets) && $tgToken !== '') {
+            $mitraTgHtml = self::convertWhatsAppBoldToTelegramHtml($mitraWaMessage);
+            foreach ($tgTargets as $chatId) {
+                try {
+                    $res = $this->telegramBot->sendMessage($tgToken, $chatId, $mitraTgHtml, 'HTML');
+                    $ok = !empty($res['success']);
+                    if ($ok) {
+                        $anySuccess = true;
+                    }
+                    $entry = [
+                        'audience' => 'mitra',
+                        'channel' => 'telegram',
+                        'target' => $chatId,
+                        'success' => $ok,
+                        'message' => $ok ? "Terkirim ke Telegram Mitra {$context['company_name']}" : (string) ($res['message'] ?? 'Gagal kirim ke Telegram Mitra'),
+                    ];
+                } catch (Throwable $e) {
+                    $entry = [
+                        'audience' => 'mitra',
+                        'channel' => 'telegram',
+                        'target' => $chatId,
+                        'success' => false,
+                        'message' => 'Exception Telegram Mitra: ' . $e->getMessage(),
+                    ];
+                }
+
+                $deliveries[] = $entry;
+                $this->appendDeliveryLog($logEvent, $context, $entry);
+            }
+        }
+
+        return [
+            'any_success' => $anySuccess,
+            'deliveries' => $deliveries,
+        ];
+    }
+
+    /**
+     * Render template pesan resmi PT VIRUZS GLOBAL CONNECTION khusus untuk Mitra.
+     */
+    public function renderMitraMessage(string $eventType, array $ctx, array $config): string
+    {
+        if ($eventType === 'recovery') {
+            $template = trim((string) ($config['mitra_template_recovery'] ?? '')) ?: self::DEFAULT_MITRA_TEMPLATE_RECOVERY;
+        } elseif ($eventType === 'reminder') {
+            $template = self::DEFAULT_MITRA_TEMPLATE_REMINDER;
+        } else {
+            $template = trim((string) ($config['mitra_template_down'] ?? '')) ?: self::DEFAULT_MITRA_TEMPLATE_DOWN;
+        }
+
+        $startedStr = $ctx['started_at']->locale('id')->translatedFormat('d M Y H:i:s') . ' WIB';
+        $nowStr = $ctx['now']->locale('id')->translatedFormat('d M Y H:i:s') . ' WIB';
+        $durStr = NasDowntimeLog::formatDuration((int) ($ctx['duration_seconds'] ?? 0));
+
+        $vars = [
+            '{mitra}' => (string) ($ctx['company_name'] ?? 'Mitra'),
+            '{router}' => (string) ($ctx['router_name'] ?? 'Router'),
+            '{ip}' => (string) ($ctx['ip'] ?? '-'),
+            '{waktu}' => $nowStr,
+            '{mulai_down}' => $startedStr,
+            '{durasi}' => $durStr,
+        ];
+
+        return str_replace(array_keys($vars), array_values($vars), $template);
+    }
+
+    public static function convertWhatsAppBoldToTelegramHtml(string $waText): string
+    {
+        $escaped = TelegramBotService::escapeHtml($waText);
+        // Konversi *teks* menjadi <b>teks</b> secara aman setelah HTML escape
+        return (string) preg_replace('/\*([^\*\r\n]+)\*/', '<b>$1</b>', $escaped);
     }
 
     protected function buildAlertContext(array $mitra, array $router, int $startedAtTs, Carbon $now, int $durationSec): array
@@ -668,6 +1001,74 @@ class NocAlertService
     }
 
     /**
+     * Daftar seluruh Mitra aktif (non-holding) beserta ringkasan routernya untuk pengaturan Grup WA Mitra.
+     */
+    public function listMitrasForRouting(): array
+    {
+        if (!Schema::hasTable('companies')) {
+            return [];
+        }
+
+        $nasByCompany = Schema::hasTable('nas')
+            ? Nas::withoutGlobalScopes()->get(['id', 'company_id', 'shortname', 'nasname'])->groupBy('company_id')
+            : collect();
+
+        $routersByNas = Schema::hasTable('routers')
+            ? Router::withoutGlobalScopes()->whereNotNull('nas_id')->get(['id', 'nas_id', 'name'])->keyBy('nas_id')
+            : collect();
+
+        return Company::query()
+            ->where(fn ($q) => $q->where('is_holding', false)->orWhereNull('is_holding'))
+            ->where('id', '!=', 1)
+            ->orderBy('name')
+            ->get(['id', 'name', 'code', 'phone', 'status'])
+            ->map(function ($comp) use ($nasByCompany, $routersByNas) {
+                $cNas = $nasByCompany->get($comp->id, collect());
+                $routerNames = $cNas->map(function ($nas) use ($routersByNas) {
+                    $r = $routersByNas->get($nas->id);
+                    return (string) ($r?->name ?: ($nas->shortname ?: $nas->nasname));
+                })->values()->all();
+
+                return [
+                    'id' => (int) $comp->id,
+                    'name' => (string) $comp->name,
+                    'code' => (string) ($comp->code ?? ''),
+                    'phone' => (string) ($comp->phone ?? ''),
+                    'status' => (string) ($comp->status ?: 'active'),
+                    'router_count' => count($routerNames),
+                    'router_names' => $routerNames,
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    public static function normalizeMitraRoutes(array $routes): array
+    {
+        $out = [];
+        foreach ($routes as $cid => $row) {
+            $id = (int) $cid;
+            if ($id <= 0 || !is_array($row)) {
+                continue;
+            }
+            $waRaw = (string) ($row['wa_targets_raw'] ?? (is_array($row['wa_targets'] ?? null) ? implode("\n", $row['wa_targets']) : ''));
+            $waList = self::parseTargetList($waRaw);
+            $tgRaw = (string) ($row['tg_chat_ids_raw'] ?? (is_array($row['tg_chat_ids'] ?? null) ? implode("\n", $row['tg_chat_ids']) : ''));
+            $tgList = self::parseTargetList($tgRaw);
+
+            $out[(string) $id] = [
+                'enabled' => !empty($row['enabled']),
+                'wa_targets_raw' => implode("\n", $waList),
+                'wa_targets' => $waList,
+                'use_owner_phone' => !empty($row['use_owner_phone']),
+                'tg_chat_ids_raw' => implode("\n", $tgList),
+                'tg_chat_ids' => $tgList,
+            ];
+        }
+        return $out;
+    }
+
+    /**
      * Ambil riwayat pengiriman notifikasi NOC terbaru (ring buffer 50 entri).
      */
     public function getDeliveryLogs(): array
@@ -683,6 +1084,7 @@ class NocAlertService
             array_unshift($logs, [
                 'time' => now('Asia/Jakarta')->format('d M Y H:i:s'),
                 'event' => $eventType,
+                'audience' => (string) ($entry['audience'] ?? 'noc'),
                 'company_name' => (string) ($context['company_name'] ?? '-'),
                 'router_name' => (string) ($context['router_name'] ?? '-'),
                 'ip' => (string) ($context['ip'] ?? '-'),

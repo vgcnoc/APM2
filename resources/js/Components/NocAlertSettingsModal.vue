@@ -53,6 +53,12 @@
                 >
                     {{ tab.label }}
                     <span
+                        v-if="tab.id === 'mitra' && configuredMitraCount"
+                        class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300"
+                    >
+                        {{ configuredMitraCount }}
+                    </span>
+                    <span
                         v-if="tab.id === 'logs' && logs.length"
                         class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
                     >
@@ -318,7 +324,179 @@
                         </div>
                     </div>
 
-                    <!-- TAB 2: ATURAN CERDAS & ANTI-SPAM -->
+                    <!-- TAB 2: GRUP WA MASING-MASING MITRA -->
+                    <div v-show="activeTab === 'mitra'" class="space-y-4">
+                        <!-- Master Switch Grup WA Mitra -->
+                        <div class="p-4 rounded-2xl border border-emerald-200/80 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <label class="flex items-start gap-3 cursor-pointer select-none">
+                                <input
+                                    type="checkbox"
+                                    v-model="form.mitra_alerts_enabled"
+                                    class="mt-0.5 w-5 h-5 rounded text-emerald-600 border-slate-300 focus:ring-emerald-500"
+                                />
+                                <div>
+                                    <p class="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
+                                        Aktifkan Notifikasi Otomatis ke Grup WA Masing-Masing Mitra
+                                    </p>
+                                    <p class="text-[11px] text-slate-600 dark:text-slate-300">
+                                        Saat router milik suatu Mitra terdeteksi <strong>DOWN</strong>, pesan resmi <strong>NOC Team PT VIRUZS GLOBAL CONNECTION</strong> otomatis terkirim khusus ke Grup WA Mitra tersebut saja (terisolasi per Mitra).
+                                    </p>
+                                </div>
+                            </label>
+
+                            <button
+                                type="button"
+                                @click="loadWaGroups"
+                                :disabled="isLoadingWaGroups"
+                                class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold whitespace-nowrap cursor-pointer shrink-0"
+                            >
+                                {{ isLoadingWaGroups ? 'Memuat Grup...' : '📋 Muat Daftar Grup WA' }}
+                            </button>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+                            <label class="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer select-none">
+                                <input type="checkbox" v-model="form.mitra_send_recovery" class="w-4 h-4 rounded text-emerald-600 border-slate-300" />
+                                <span>Kirim juga notifikasi <strong>LINK NORMAL (UP)</strong> ke Grup WA Mitra saat koneksi pulih</span>
+                            </label>
+                            <span
+                                class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border"
+                                :class="waStatus.connected
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-rose-50 text-rose-700 border-rose-200'"
+                            >
+                                {{ waStatus.connected ? `🟢 WA Terhubung (${waStatus.user?.phone || 'Aktif'})` : '🔴 WA Belum Terhubung (Scan QR dulu)' }}
+                            </span>
+                        </div>
+
+                        <!-- Daftar Kartu Routing Per Mitra -->
+                        <div v-if="mitras.length === 0" class="py-8 text-center text-xs text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl">
+                            Belum ada data Mitra terdaftar.
+                        </div>
+
+                        <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                            <div
+                                v-for="m in mitras"
+                                :key="`mitra-route-${m.id}`"
+                                class="p-3.5 rounded-2xl border bg-white dark:bg-slate-900 space-y-2.5 transition"
+                                :class="getMitraRoute(m.id).enabled
+                                    ? 'border-emerald-300 dark:border-emerald-700/70 shadow-2xs'
+                                    : 'border-slate-200 dark:border-slate-800 opacity-85'"
+                            >
+                                <div class="flex items-start justify-between gap-2">
+                                    <label class="flex items-center gap-2 cursor-pointer select-none min-w-0">
+                                        <input
+                                            type="checkbox"
+                                            v-model="getMitraRoute(m.id).enabled"
+                                            class="w-4 h-4 rounded text-emerald-600 border-slate-300"
+                                        />
+                                        <div class="min-w-0">
+                                            <p class="text-xs font-black text-slate-900 dark:text-white truncate">{{ m.name }}</p>
+                                            <p class="text-[10.5px] text-slate-500 truncate" :title="(m.router_names || []).join(', ')">
+                                                📡 {{ m.router_count }} Router<span v-if="m.router_names?.length">: {{ m.router_names.join(', ') }}</span>
+                                            </p>
+                                        </div>
+                                    </label>
+                                    <button
+                                        type="button"
+                                        @click="sendTestMitra(m.id, 'down')"
+                                        :disabled="testingMitraId !== null"
+                                        class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10.5px] font-extrabold cursor-pointer disabled:opacity-50 shrink-0"
+                                        title="Kirim pesan uji coba template DOWN langsung ke Grup WA Mitra ini"
+                                    >
+                                        {{ testingMitraId === m.id ? 'Mengirim...' : '📲 Tes Kirim' }}
+                                    </button>
+                                </div>
+
+                                <!-- Quick Pick Grup WA jika daftar grup sudah dimuat -->
+                                <div v-if="waGroups.length > 0" class="flex items-center gap-1.5">
+                                    <select
+                                        @change="onPickMitraWaGroup(m.id, $event)"
+                                        class="flex-1 px-2.5 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/40 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200"
+                                    >
+                                        <option value="">+ Pilih cepat dari Daftar Grup WA...</option>
+                                        <option v-for="g in waGroups" :key="g.id" :value="g.id">
+                                            {{ g.subject }} ({{ g.participants }} anggota)
+                                        </option>
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">
+                                        Grup WA Mitra (ID @g.us atau Link chat.whatsapp.com/...)
+                                    </label>
+                                    <textarea
+                                        v-model="getMitraRoute(m.id).wa_targets_raw"
+                                        rows="2"
+                                        placeholder="Tempel link https://chat.whatsapp.com/... atau pilih dari Daftar Grup WA"
+                                        class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/60 text-[11px] font-mono text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                                    ></textarea>
+                                </div>
+
+                                <div class="flex items-center justify-between gap-2 text-[10.5px] text-slate-500">
+                                    <label v-if="m.phone" class="flex items-center gap-1.5 cursor-pointer select-none">
+                                        <input
+                                            type="checkbox"
+                                            v-model="getMitraRoute(m.id).use_owner_phone"
+                                            class="w-3.5 h-3.5 rounded text-emerald-600 border-slate-300"
+                                        />
+                                        <span>Juga kirim ke HP pemilik (<code>{{ m.phone }}</code>)</span>
+                                    </label>
+                                    <span v-else class="italic text-slate-400">HP pemilik belum diisi</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Editor Template Pesan Resmi Khusus Mitra -->
+                        <div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 space-y-3">
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <div>
+                                    <p class="text-xs font-black text-slate-800 dark:text-slate-100">
+                                        📝 Template Pesan Resmi ke Grup WA Mitra
+                                    </p>
+                                    <p class="text-[11px] text-slate-500">
+                                        Gunakan <code>*teks*</code> untuk huruf tebal di WhatsApp. Variabel opsional:
+                                        <code class="px-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">{mitra}</code>
+                                        <code class="px-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">{router}</code>
+                                        <code class="px-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">{waktu}</code>
+                                        <code class="px-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">{durasi}</code>
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    @click="resetMitraTemplates"
+                                    class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 text-[11px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                                >
+                                    ↺ Reset Template Standar
+                                </button>
+                            </div>
+
+                            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-[11px] font-extrabold text-rose-700 dark:text-rose-400 mb-1">
+                                        ⚠️ Template Saat Link DOWN
+                                    </label>
+                                    <textarea
+                                        v-model="form.mitra_template_down"
+                                        rows="9"
+                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-sans text-slate-800 dark:text-slate-100 leading-relaxed"
+                                    ></textarea>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-extrabold text-emerald-700 dark:text-emerald-400 mb-1">
+                                        ✅ Template Saat Link PULIH (UP)
+                                    </label>
+                                    <textarea
+                                        v-model="form.mitra_template_recovery"
+                                        rows="9"
+                                        class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-sans text-slate-800 dark:text-slate-100 leading-relaxed"
+                                    ></textarea>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 3: ATURAN CERDAS & ANTI-SPAM -->
                     <div v-show="activeTab === 'rules'" class="space-y-4">
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-2">
@@ -463,17 +641,25 @@
                                     <tr v-for="(log, i) in logs" :key="i" class="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
                                         <td class="py-2 px-3 font-mono whitespace-nowrap text-slate-500">{{ log.time }}</td>
                                         <td class="py-2 px-3">
-                                            <span
-                                                class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase"
-                                                :class="{
-                                                    'bg-rose-100 text-rose-700': log.event === 'down',
-                                                    'bg-amber-100 text-amber-700': log.event === 'reminder',
-                                                    'bg-emerald-100 text-emerald-700': log.event === 'recovery',
-                                                    'bg-indigo-100 text-indigo-700': log.event === 'test',
-                                                }"
-                                            >
-                                                {{ log.event }}
-                                            </span>
+                                            <div class="flex items-center gap-1 flex-wrap">
+                                                <span
+                                                    class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase"
+                                                    :class="{
+                                                        'bg-rose-100 text-rose-700': log.event === 'down',
+                                                        'bg-amber-100 text-amber-700': log.event === 'reminder',
+                                                        'bg-emerald-100 text-emerald-700': log.event === 'recovery',
+                                                        'bg-indigo-100 text-indigo-700': log.event === 'test',
+                                                    }"
+                                                >
+                                                    {{ log.event }}
+                                                </span>
+                                                <span
+                                                    class="px-1.5 py-0.5 rounded text-[9.5px] font-black uppercase"
+                                                    :class="log.audience === 'mitra' ? 'bg-teal-100 text-teal-800' : 'bg-slate-200 text-slate-700'"
+                                                >
+                                                    {{ log.audience === 'mitra' ? 'MITRA' : 'NOC' }}
+                                                </span>
+                                            </div>
                                         </td>
                                         <td class="py-2 px-3">
                                             <p class="font-bold text-slate-800 dark:text-slate-100">{{ log.company_name }}</p>
@@ -531,7 +717,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, watch } from 'vue';
+import { ref, reactive, computed, watch } from 'vue';
 import axios from 'axios';
 
 const props = defineProps({
@@ -544,7 +730,8 @@ const props = defineProps({
 const emit = defineEmits(['close', 'updated']);
 
 const tabs = [
-    { id: 'channels', label: '📲 Kanal WA & Telegram' },
+    { id: 'channels', label: '📲 Kanal Internal NOC' },
+    { id: 'mitra', label: '🏢 Grup WA Mitra' },
     { id: 'rules', label: '🛡️ Aturan Anti-Spam & Maintenance' },
     { id: 'logs', label: '📜 Riwayat Pengiriman' },
 ];
@@ -553,6 +740,7 @@ const activeTab = ref('channels');
 const isLoading = ref(false);
 const isSaving = ref(false);
 const testingChannel = ref(null);
+const testingMitraId = ref(null);
 const isLoadingWaGroups = ref(false);
 const isDiscoveringTg = ref(false);
 const showTgToken = ref(false);
@@ -564,6 +752,8 @@ const tgTokenMasked = ref('');
 const tgBotInfo = ref(null);
 const tgDiscoveredChats = ref([]);
 const routers = ref([]);
+const mitras = ref([]);
+const defaultMitraTemplates = ref({ down: '', recovery: '' });
 const logs = ref([]);
 const feedback = ref(null);
 
@@ -582,9 +772,33 @@ const form = reactive({
     include_radius_only: false,
     notify_mitra_owner: false,
     muted_nas_ids: [],
+    mitra_alerts_enabled: false,
+    mitra_send_recovery: true,
+    mitra_template_down: '',
+    mitra_template_recovery: '',
+    mitra_routes: {},
 });
 
-const hydrateForm = (cfg) => {
+const getMitraRoute = (companyId) => {
+    const key = String(companyId);
+    if (!form.mitra_routes[key]) {
+        form.mitra_routes[key] = {
+            enabled: false,
+            wa_targets_raw: '',
+            use_owner_phone: false,
+            tg_chat_ids_raw: '',
+        };
+    }
+    return form.mitra_routes[key];
+};
+
+const configuredMitraCount = computed(() => {
+    return Object.values(form.mitra_routes || {}).filter(
+        (r) => r && r.enabled && (String(r.wa_targets_raw || '').trim() !== '' || r.use_owner_phone)
+    ).length;
+});
+
+const hydrateForm = (cfg, mitraList = null) => {
     form.enabled = Boolean(cfg.enabled);
     form.scope = cfg.scope || 'all';
     form.wa_enabled = Boolean(cfg.wa_enabled);
@@ -599,6 +813,36 @@ const hydrateForm = (cfg) => {
     form.include_radius_only = Boolean(cfg.include_radius_only);
     form.notify_mitra_owner = Boolean(cfg.notify_mitra_owner);
     form.muted_nas_ids = Array.isArray(cfg.muted_nas_ids) ? cfg.muted_nas_ids.map(Number) : [];
+    form.mitra_alerts_enabled = Boolean(cfg.mitra_alerts_enabled);
+    form.mitra_send_recovery = cfg.mitra_send_recovery !== false;
+    form.mitra_template_down = cfg.mitra_template_down || defaultMitraTemplates.value.down || '';
+    form.mitra_template_recovery = cfg.mitra_template_recovery || defaultMitraTemplates.value.recovery || '';
+
+    const incomingRoutes = cfg.mitra_routes && typeof cfg.mitra_routes === 'object' ? cfg.mitra_routes : {};
+    const nextRoutes = {};
+    const listToSeed = Array.isArray(mitraList) ? mitraList : mitras.value;
+    for (const m of listToSeed) {
+        const key = String(m.id);
+        const saved = incomingRoutes[key] || {};
+        nextRoutes[key] = {
+            enabled: Boolean(saved.enabled),
+            wa_targets_raw: saved.wa_targets_raw || '',
+            use_owner_phone: Boolean(saved.use_owner_phone),
+            tg_chat_ids_raw: saved.tg_chat_ids_raw || '',
+        };
+    }
+    for (const [k, saved] of Object.entries(incomingRoutes)) {
+        if (!nextRoutes[k] && saved && typeof saved === 'object') {
+            nextRoutes[k] = {
+                enabled: Boolean(saved.enabled),
+                wa_targets_raw: saved.wa_targets_raw || '',
+                use_owner_phone: Boolean(saved.use_owner_phone),
+                tg_chat_ids_raw: saved.tg_chat_ids_raw || '',
+            };
+        }
+    }
+    form.mitra_routes = nextRoutes;
+
     tgTokenConfigured.value = Boolean(cfg.tg_bot_token_configured);
     tgTokenMasked.value = cfg.tg_bot_token_masked || '';
 };
@@ -607,7 +851,11 @@ const loadSettings = async () => {
     isLoading.value = true;
     try {
         const { data } = await axios.get('/mitra-monitoring/alert-settings');
-        if (data.config) hydrateForm(data.config);
+        mitras.value = data.mitras || [];
+        if (data.default_mitra_templates) {
+            defaultMitraTemplates.value = data.default_mitra_templates;
+        }
+        if (data.config) hydrateForm(data.config, mitras.value);
         waStatus.value = data.wa_status || { connected: false, status: 'offline' };
         routers.value = data.routers || [];
         logs.value = data.logs || [];
@@ -632,6 +880,7 @@ const saveSettings = async () => {
                 enabled: Boolean(data.config.enabled),
                 wa_enabled: Boolean(data.config.wa_enabled),
                 tg_enabled: Boolean(data.config.tg_enabled),
+                mitra_alerts_enabled: Boolean(data.config.mitra_alerts_enabled),
             });
         }
         feedback.value = {
@@ -645,6 +894,63 @@ const saveSettings = async () => {
         };
     } finally {
         isSaving.value = false;
+    }
+};
+
+const onPickMitraWaGroup = (companyId, event) => {
+    const val = event?.target?.value;
+    if (!val) return;
+    const route = getMitraRoute(companyId);
+    const existing = String(route.wa_targets_raw || '')
+        .split(/[\r\n,;]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+    if (!existing.includes(val)) {
+        existing.push(val);
+        route.wa_targets_raw = existing.join('\n');
+    }
+    route.enabled = true;
+    event.target.value = '';
+};
+
+const resetMitraTemplates = () => {
+    if (defaultMitraTemplates.value.down) {
+        form.mitra_template_down = defaultMitraTemplates.value.down;
+    }
+    if (defaultMitraTemplates.value.recovery) {
+        form.mitra_template_recovery = defaultMitraTemplates.value.recovery;
+    }
+};
+
+const sendTestMitra = async (companyId, eventType = 'down') => {
+    testingMitraId.value = companyId;
+    feedback.value = null;
+    try {
+        const route = getMitraRoute(companyId);
+        const { data } = await axios.post('/mitra-monitoring/alert-test-mitra', {
+            company_id: companyId,
+            event_type: eventType,
+            wa_targets_raw: route.wa_targets_raw,
+            use_owner_phone: route.use_owner_phone,
+            tg_chat_ids_raw: route.tg_chat_ids_raw,
+            mitra_template_down: form.mitra_template_down,
+            mitra_template_recovery: form.mitra_template_recovery,
+        });
+        if (Array.isArray(data.logs)) logs.value = data.logs;
+        feedback.value = {
+            type: data.success ? 'success' : 'error',
+            text: data.success
+                ? 'Pesan uji coba resmi NOC berhasil dikirim ke Grup WA Mitra!'
+                : 'Pengiriman uji coba ke Grup WA Mitra gagal. Periksa detail:',
+            details: data.deliveries || [],
+        };
+    } catch (err) {
+        feedback.value = {
+            type: 'error',
+            text: err?.response?.data?.message || 'Gagal mengirim pesan uji coba ke Grup WA Mitra.',
+        };
+    } finally {
+        testingMitraId.value = null;
     }
 };
 

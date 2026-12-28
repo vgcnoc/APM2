@@ -109,6 +109,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/mitra-monitoring/alert-settings', [MitraMonitoringController::class, 'alertSettings'])->name('mitra-monitoring.alert-settings');
     Route::post('/mitra-monitoring/alert-settings', [MitraMonitoringController::class, 'saveAlertSettings'])->name('mitra-monitoring.alert-settings.save');
     Route::post('/mitra-monitoring/alert-test', [MitraMonitoringController::class, 'testAlert'])->name('mitra-monitoring.alert-test');
+    Route::post('/mitra-monitoring/alert-test-mitra', [MitraMonitoringController::class, 'testMitraAlert'])->name('mitra-monitoring.alert-test-mitra');
     Route::get('/mitra-monitoring/alert-wa-groups', [MitraMonitoringController::class, 'waGroups'])->name('mitra-monitoring.alert-wa-groups');
     Route::post('/mitra-monitoring/alert-tg-discover', [MitraMonitoringController::class, 'tgDiscoverChats'])->name('mitra-monitoring.alert-tg-discover');
     Route::get('/mitra-monitoring/nas/{nasId}/interfaces', [MitraMonitoringController::class, 'interfaces'])

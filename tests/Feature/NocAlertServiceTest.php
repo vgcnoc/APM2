@@ -255,4 +255,70 @@ class NocAlertServiceTest extends TestCase
         $this->assertFalse(NocAlertService::isValidTelegramBotToken('myPass123'));
         $this->assertFalse(NocAlertService::isValidTelegramBotToken(''));
     }
+
+    public function test_per_mitra_wa_group_routing_uses_official_template_and_is_strictly_isolated(): void
+    {
+        Http::fake([
+            '*/api/send-message' => Http::response(['success' => true, 'messageId' => 'wa-mitra-1'], 200),
+        ]);
+
+        $service = app(NocAlertService::class);
+        $service->saveConfig([
+            'enabled' => true,
+            'scope' => 'all',
+            'wa_enabled' => true,
+            'wa_targets_raw' => '120363000000000001@g.us', // Grup Internal NOC
+            'tg_enabled' => false,
+            'tg_chat_ids_raw' => '',
+            'confirm_seconds' => 0,
+            'reminder_minutes' => 0,
+            'send_recovery' => true,
+            'include_radius_only' => false,
+            'notify_mitra_owner' => false,
+            'muted_nas_ids' => [],
+            'mitra_alerts_enabled' => true,
+            'mitra_send_recovery' => true,
+            'mitra_routes' => [
+                '5' => [
+                    'enabled' => true,
+                    'wa_targets_raw' => '120363555555555555@g.us', // Grup WA Dania net (#5)
+                    'use_owner_phone' => false,
+                    'tg_chat_ids_raw' => '',
+                ],
+                '6' => [
+                    'enabled' => true,
+                    'wa_targets_raw' => '120363666666666666@g.us', // Grup WA POP CICANTAYAN (#6)
+                    'use_owner_phone' => false,
+                    'tg_chat_ids_raw' => '',
+                ],
+            ],
+        ]);
+
+        $t0 = Carbon::create(2026, 12, 28, 17, 15, 0, 'Asia/Jakarta');
+
+        // Mitra #5 (Dania net) DOWN -> kirim ke Grup Internal NOC (teknis) + Grup WA Dania net (template resmi), TIDAK boleh ke Grup #6!
+        $rDown = $service->evaluateSnapshot($this->sampleSnapshot('offline', 50, false), $t0);
+        $this->assertSame(1, $rDown['alerts_sent']);
+
+        Http::assertSentCount(2);
+        // 1. Grup Internal NOC menerima pesan teknis
+        Http::assertSent(fn ($req) => $req['phone'] === '120363000000000001@g.us'
+            && str_contains($req['message'], 'ALARM NOC — ROUTER DOWN')
+            && str_contains($req['message'], '157.66.141.247'));
+        // 2. Grup WA Mitra #5 menerima pesan resmi PT VIRUZS GLOBAL CONNECTION
+        Http::assertSent(fn ($req) => $req['phone'] === '120363555555555555@g.us'
+            && str_contains($req['message'], 'NOTIFIKASI LINK DOWN')
+            && str_contains($req['message'], 'NOC Team PT VIRUZS GLOBAL CONNECTION')
+            && str_contains($req['message'], 'NETWORK OPERATION CENTER (NOC TEAM)'));
+        // 3. Grup WA Mitra #6 TIDAK boleh menerima apapun (isolasi 100%)
+        Http::assertNotSent(fn ($req) => $req['phone'] === '120363666666666666@g.us');
+
+        // Mitra #5 PULIH setelah 5 menit -> kirim recovery ke Grup NOC + Grup WA Mitra #5
+        $rRec = $service->evaluateSnapshot($this->sampleSnapshot('online', 50, false), $t0->copy()->addMinutes(5));
+        $this->assertSame(1, $rRec['recoveries_sent']);
+        Http::assertSentCount(4);
+        Http::assertSent(fn ($req) => $req['phone'] === '120363555555555555@g.us'
+            && str_contains($req['message'], 'NOTIFIKASI LINK NORMAL (UP)')
+            && str_contains($req['message'], '5m'));
+    }
 }

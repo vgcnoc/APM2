@@ -48,6 +48,7 @@ class MitraMonitoringController extends Controller
                 'enabled' => (bool) $alertCfg['enabled'],
                 'wa_enabled' => (bool) $alertCfg['wa_enabled'],
                 'tg_enabled' => (bool) $alertCfg['tg_enabled'],
+                'mitra_alerts_enabled' => (bool) ($alertCfg['mitra_alerts_enabled'] ?? false),
             ],
         ]);
     }
@@ -136,6 +137,8 @@ class MitraMonitoringController extends Controller
                 'message' => $waStatus['message'] ?? null,
             ],
             'routers' => $alertService->listAllRoutersForMute(),
+            'mitras' => $alertService->listMitrasForRouting(),
+            'default_mitra_templates' => NocAlertService::defaultMitraTemplates(),
             'logs' => $alertService->getDeliveryLogs(),
         ]);
     }
@@ -163,6 +166,11 @@ class MitraMonitoringController extends Controller
             'notify_mitra_owner' => 'required|boolean',
             'muted_nas_ids' => 'nullable|array',
             'muted_nas_ids.*' => 'integer|min:1',
+            'mitra_alerts_enabled' => 'nullable|boolean',
+            'mitra_send_recovery' => 'nullable|boolean',
+            'mitra_template_down' => 'nullable|string|max:3500',
+            'mitra_template_recovery' => 'nullable|string|max:3500',
+            'mitra_routes' => 'nullable|array',
         ]);
 
         // Validasi format Bot Token Telegram bila diisi (mencegah autofill password browser tersimpan sebagai token)
@@ -206,6 +214,47 @@ class MitraMonitoringController extends Controller
                     'message' => "Format Chat ID Telegram tidak valid: '{$cid}'. Gunakan angka (contoh: -1001234567890 atau -1001234567890:12) atau @username channel.",
                 ], 422);
             }
+        }
+
+        // Auto-konversi link grup WA & validasi Chat ID Telegram pada rute masing-masing Mitra
+        if (!empty($validated['mitra_routes']) && is_array($validated['mitra_routes'])) {
+            $waGateway = app(WhatsAppGatewayService::class);
+            $mitraNamesById = Company::query()->pluck('name', 'id')->all();
+
+            foreach ($validated['mitra_routes'] as $mCid => &$mRoute) {
+                if (!is_array($mRoute)) {
+                    continue;
+                }
+                $mLabel = $mitraNamesById[(int) $mCid] ?? ("Mitra #{$mCid}");
+                $mWaTargets = NocAlertService::parseTargetList((string) ($mRoute['wa_targets_raw'] ?? ''));
+                if (!empty($mWaTargets)) {
+                    $resolvedList = [];
+                    foreach ($mWaTargets as $t) {
+                        if (preg_match('/chat\.whatsapp\.com\/(?:invite\/)?[A-Za-z0-9]{10,40}/i', $t)) {
+                            $resolved = $waGateway->resolveInviteTarget($t);
+                            if (!empty($resolved['success']) && !empty($resolved['jid'])) {
+                                $resolvedList[] = $resolved['jid'];
+                                continue;
+                            }
+                            return response()->json([
+                                'message' => "Grup WA Mitra {$mLabel}: " . ($resolved['message'] ?? "Tautan '{$t}' gagal dibaca."),
+                            ], 422);
+                        }
+                        $resolvedList[] = $t;
+                    }
+                    $mRoute['wa_targets_raw'] = implode("\n", array_values(array_unique($resolvedList)));
+                }
+
+                $mTgTargets = NocAlertService::parseTargetList((string) ($mRoute['tg_chat_ids_raw'] ?? ''));
+                foreach ($mTgTargets as $tgCid) {
+                    if (TelegramBotService::parseTarget($tgCid) === null) {
+                        return response()->json([
+                            'message' => "Chat ID Telegram Mitra {$mLabel} tidak valid: '{$tgCid}'.",
+                        ], 422);
+                    }
+                }
+            }
+            unset($mRoute);
         }
 
         $saved = $alertService->saveConfig($validated);
@@ -263,6 +312,32 @@ class MitraMonitoringController extends Controller
         }
 
         $result = $alertService->sendTestAlert($validated['channel'], $override);
+
+        return response()->json([
+            'success' => (bool) $result['any_success'],
+            'deliveries' => $result['deliveries'],
+            'logs' => $alertService->getDeliveryLogs(),
+        ]);
+    }
+
+    /**
+     * Kirim pesan uji coba resmi NOC khusus ke Grup WA milik 1 Mitra tertentu.
+     */
+    public function testMitraAlert(Request $request, NocAlertService $alertService): JsonResponse
+    {
+        $this->authorizeHoldingAccess($request->user(), 'menu_mitra_monitoring');
+
+        $validated = $request->validate([
+            'company_id' => 'required|integer|min:2',
+            'event_type' => 'nullable|in:down,recovery',
+            'wa_targets_raw' => 'nullable|string|max:3000',
+            'use_owner_phone' => 'nullable|boolean',
+            'tg_chat_ids_raw' => 'nullable|string|max:3000',
+            'mitra_template_down' => 'nullable|string|max:3500',
+            'mitra_template_recovery' => 'nullable|string|max:3500',
+        ]);
+
+        $result = $alertService->sendTestMitraAlert((int) $validated['company_id'], $validated);
 
         return response()->json([
             'success' => (bool) $result['any_success'],
