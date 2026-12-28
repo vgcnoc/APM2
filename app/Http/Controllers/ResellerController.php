@@ -113,12 +113,35 @@ class ResellerController extends Controller
             });
 
         $areas = \App\Models\Area::orderBy('name')->get(['id', 'name']);
+        $voucherProfiles = \App\Models\VoucherProfile::resellerSellable()
+            ->orderBy('price', 'asc')
+            ->get(['id', 'name', 'duration', 'price']);
+
+        $resellerSettings = [
+            'reseller_feature_vouchers_enabled' => (bool) ((int) Setting::forActiveCompany('reseller_feature_vouchers_enabled', '0')),
+            'reseller_feature_billing_enabled' => (bool) ((int) Setting::forActiveCompany('reseller_feature_billing_enabled', '1')),
+            'reseller_min_deposit' => \App\Support\ResellerDepositPolicy::getResellerMinDeposit(),
+            'biller_regular_min_deposit' => \App\Support\ResellerDepositPolicy::getBillerRegularMinDeposit(),
+            'biller_reseller_min_deposit' => \App\Support\ResellerDepositPolicy::getBillerResellerMinDeposit(),
+            'biller_min_deposit' => \App\Support\ResellerDepositPolicy::getMasterBillerMinDeposit(),
+            'master_biller_repeat_min_deposit' => \App\Support\ResellerDepositPolicy::getMasterBillerRepeatMinDeposit(),
+        ];
+
+        $authUser = auth()->user();
+        $canCreateReseller = !$authUser
+            || $authUser->isAdmin()
+            || $authUser->can('resellers_create')
+            || $authUser->can('resellers_edit')
+            || $authUser->can('resellers_balance_approve');
 
         return Inertia::render('Resellers/Index', [
             'resellers' => $resellers,
             'stats' => $stats,
             'masterOptions' => $masterOptions,
             'areas' => $areas,
+            'voucherProfiles' => $voucherProfiles,
+            'resellerSettings' => $resellerSettings,
+            'canCreateReseller' => $canCreateReseller,
             'partnerTypes' => \App\Support\ResellerDepositPolicy::getAllTypesConfig(),
             'filters' => $request->only(['search', 'tier', 'status', 'balance_filter', 'area_id']),
             'portalConfig' => [
@@ -133,11 +156,11 @@ class ResellerController extends Controller
     }
 
     /**
-     * Store is no longer used directly because resellers are created via Customer Booking
+     * Buat akun mitra Reseller / Master Biller baru langsung dari menu Data Reseller.
      */
     public function store(Request $request)
     {
-        return redirect()->route('customers.booking')->with('info', 'Silakan tambah Reseller dari menu Booking Pelanggan.');
+        return app(\App\Http\Controllers\ResellerSettingController::class)->storeUser($request);
     }
 
     /**

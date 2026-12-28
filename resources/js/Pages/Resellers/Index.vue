@@ -35,6 +35,26 @@ const props = defineProps({
         type: Array,
         default: () => []
     },
+    voucherProfiles: {
+        type: Array,
+        default: () => []
+    },
+    resellerSettings: {
+        type: Object,
+        default: () => ({
+            reseller_feature_vouchers_enabled: false,
+            reseller_feature_billing_enabled: true,
+            reseller_min_deposit: 20000,
+            biller_regular_min_deposit: 200000,
+            biller_reseller_min_deposit: 300000,
+            biller_min_deposit: 1000000,
+            master_biller_repeat_min_deposit: 700000,
+        })
+    },
+    canCreateReseller: {
+        type: Boolean,
+        default: true
+    },
     partnerTypes: {
         type: Object,
         default: () => ({})
@@ -888,6 +908,202 @@ const submitWaPortal = async (delivery) => {
     }
 };
 
+// ==========================================
+// Modal Buat Akun Reseller / Master Biller Baru
+// ==========================================
+const showCreateResellerModal = ref(false);
+const limitNewResellerVouchers = ref(false);
+
+const createResellerForm = useForm({
+    name: '',
+    outlet_name: '',
+    email: '',
+    phone: '',
+    password: '',
+    tier: 'regular',
+    parent_id: '',
+    balance: 20000,
+    defer_initial_deposit: false,
+    override_fee: '',
+    area_id: '',
+    can_sell_vouchers: false,
+    voucher_payment_scheme: 'flexible',
+    can_pay_bills: true,
+    voucher_profile_ids: [],
+});
+
+const formatRupiahNumber = (val) => Number(val || 0).toLocaleString('id-ID');
+
+const generateRandomResellerPassword = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+    let res = '';
+    for (let i = 0; i < 8; i++) {
+        res += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    createResellerForm.password = res;
+};
+
+const getMinDepositByFlags = (tier, canPay, canVch) => {
+    if (tier === 'master') return Number(props.resellerSettings?.biller_min_deposit ?? 1000000);
+    if (canPay && canVch) return Number(props.resellerSettings?.biller_reseller_min_deposit ?? 300000);
+    if (canPay) return Number(props.resellerSettings?.biller_regular_min_deposit ?? 200000);
+    return Number(props.resellerSettings?.reseller_min_deposit ?? 20000);
+};
+
+const resolveCreatePartnerLabel = computed(() => {
+    const key = getPartnerTypeKey({
+        tier: createResellerForm.tier,
+        can_pay_bills: createResellerForm.can_pay_bills,
+        can_sell_vouchers: createResellerForm.can_sell_vouchers,
+    });
+    if (props.partnerTypes?.[key]?.label) return props.partnerTypes[key].label;
+    if (key === 'master_biller') return 'Master Biller';
+    if (key === 'biller_reseller') return 'Biller + Reseller';
+    if (key === 'biller') return 'Loket Biller';
+    return 'Reseller Voucher';
+});
+
+const resolveCreateMinDeposit = computed(() =>
+    getMinDepositByFlags(createResellerForm.tier, createResellerForm.can_pay_bills, createResellerForm.can_sell_vouchers)
+);
+
+const createBalanceValidationMessage = computed(() => {
+    if (createResellerForm.defer_initial_deposit) return '';
+    const min = Number(resolveCreateMinDeposit.value || 0);
+    const val = Number(createResellerForm.balance || 0);
+    if (min <= 0) return '';
+    if (createResellerForm.tier === 'master' && val < min) {
+        return `Saldo modal awal ${resolveCreatePartnerLabel.value} minimal Rp ${formatRupiahNumber(min)} (atau centang opsi 'Isi saldo menyusul nanti').`;
+    }
+    if (createResellerForm.tier !== 'master' && val > 0 && val < min) {
+        return `Saldo modal awal ${resolveCreatePartnerLabel.value} minimal Rp ${formatRupiahNumber(min)} (atau isi 0 / centang 'Isi saldo menyusul nanti').`;
+    }
+    return '';
+});
+
+const openCreateResellerModal = () => {
+    createResellerForm.name = '';
+    createResellerForm.outlet_name = '';
+    createResellerForm.email = '';
+    createResellerForm.phone = '';
+    createResellerForm.password = 'reseller123';
+    createResellerForm.tier = 'regular';
+    createResellerForm.parent_id = '';
+    createResellerForm.can_sell_vouchers = Boolean(props.resellerSettings?.reseller_feature_vouchers_enabled ?? false);
+    createResellerForm.voucher_payment_scheme = 'flexible';
+    createResellerForm.can_pay_bills = Boolean(props.resellerSettings?.reseller_feature_billing_enabled ?? true);
+    createResellerForm.defer_initial_deposit = false;
+    createResellerForm.balance = getMinDepositByFlags('regular', createResellerForm.can_pay_bills, createResellerForm.can_sell_vouchers);
+    createResellerForm.override_fee = '';
+    createResellerForm.area_id = '';
+    createResellerForm.voucher_profile_ids = [];
+    createResellerForm.clearErrors();
+    limitNewResellerVouchers.value = false;
+    showCreateResellerModal.value = true;
+};
+
+watch(
+    () => [createResellerForm.tier, createResellerForm.can_pay_bills, createResellerForm.can_sell_vouchers],
+    ([newTier, newPay, newVch], [oldTier, oldPay, oldVch]) => {
+        if (!showCreateResellerModal.value) return;
+        if (newTier === 'master') {
+            createResellerForm.parent_id = '';
+        }
+        if (createResellerForm.defer_initial_deposit) return;
+        const prevDefault = getMinDepositByFlags(oldTier, oldPay, oldVch);
+        const nextDefault = getMinDepositByFlags(newTier, newPay, newVch);
+        if (!createResellerForm.balance || Number(createResellerForm.balance) === prevDefault || (newTier === 'master' && Number(createResellerForm.balance) < nextDefault)) {
+            createResellerForm.balance = nextDefault;
+        }
+    }
+);
+
+watch(
+    () => createResellerForm.defer_initial_deposit,
+    (deferred) => {
+        if (!showCreateResellerModal.value) return;
+        if (deferred) {
+            createResellerForm.balance = 0;
+        } else if (Number(createResellerForm.balance || 0) < Number(resolveCreateMinDeposit.value || 0)) {
+            createResellerForm.balance = Number(resolveCreateMinDeposit.value || 0);
+        }
+    }
+);
+
+const toggleLimitNewResellerVouchers = () => {
+    limitNewResellerVouchers.value = !limitNewResellerVouchers.value;
+    if (!limitNewResellerVouchers.value) {
+        createResellerForm.voucher_profile_ids = [];
+    } else if (createResellerForm.voucher_profile_ids.length === 0) {
+        createResellerForm.voucher_profile_ids = (props.voucherProfiles || []).map(p => p.id);
+    }
+};
+
+const submitCreateReseller = () => {
+    if (createBalanceValidationMessage.value) {
+        Swal.fire({
+            icon: 'warning',
+            title: 'Saldo Modal Awal Belum Memenuhi Syarat',
+            text: createBalanceValidationMessage.value,
+            confirmButtonColor: '#0f172a',
+        });
+        return;
+    }
+
+    const createdSnapshot = {
+        name: createResellerForm.name,
+        email: createResellerForm.email,
+        password: createResellerForm.password,
+        phone: createResellerForm.phone,
+        tier: createResellerForm.tier,
+        label: resolveCreatePartnerLabel.value,
+    };
+
+    createResellerForm.post(route('resellers.store'), {
+        preserveScroll: true,
+        onSuccess: () => {
+            showCreateResellerModal.value = false;
+            const loginUrl = props.portalConfig?.login_url || `${currentAppOrigin.value}/login?portal=reseller`;
+            const credentialsText = `Halo ${createdSnapshot.name},\nAkun kemitraan *${createdSnapshot.label}* Anda telah aktif!\n\n🔗 Portal Login: ${loginUrl}\n📧 Email: ${createdSnapshot.email}\n🔑 Password: ${createdSnapshot.password}\n\nSilakan login & jaga kerahasiaan akun Anda. Terima kasih!`;
+            const cleanWa = cleanPhoneForWa(createdSnapshot.phone);
+
+            Swal.fire({
+                icon: 'success',
+                title: 'Akun Reseller Berhasil Dibuat!',
+                html: `<div class="text-left text-xs bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1">
+                    <div><span class="text-slate-500">Mitra:</span> <b class="text-slate-900">${createdSnapshot.name}</b> (${createdSnapshot.label})</div>
+                    <div><span class="text-slate-500">Email:</span> <b class="font-mono text-slate-900">${createdSnapshot.email}</b></div>
+                    <div><span class="text-slate-500">Password:</span> <b class="font-mono text-emerald-700">${createdSnapshot.password}</b></div>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-2.5">Mitra dapat langsung login ke portal kemitraan loket/reseller.</p>`,
+                showCancelButton: true,
+                showDenyButton: Boolean(cleanWa),
+                confirmButtonColor: '#0f172a',
+                denyButtonColor: '#059669',
+                cancelButtonColor: '#64748b',
+                confirmButtonText: '📋 Salin Info Login',
+                denyButtonText: '💬 Kirim ke WhatsApp',
+                cancelButtonText: 'Tutup',
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    copyToClipboard(credentialsText, 'Info Login Reseller');
+                } else if (result.isDenied && cleanWa) {
+                    window.open(`https://api.whatsapp.com/send?phone=${cleanWa}&text=${encodeURIComponent(credentialsText)}`, '_blank');
+                }
+            });
+        },
+        onError: (err) => {
+            const firstErr = Object.values(err || {})[0] || 'Gagal membuat akun reseller.';
+            Swal.fire({
+                icon: 'error',
+                title: 'Gagal Membuat Akun',
+                text: firstErr,
+                confirmButtonColor: '#0f172a'
+            });
+        }
+    });
+};
+
 onMounted(() => {
     window.addEventListener('scroll', handleWindowChange, { passive: true });
     window.addEventListener('resize', handleWindowChange);
@@ -926,6 +1142,18 @@ onUnmounted(() => {
                     </div>
                 </div>
                 <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto shrink-0">
+                    <!-- Buat Akun Reseller Baru Langsung -->
+                    <button
+                        v-if="canCreateReseller"
+                        type="button"
+                        @click="openCreateResellerModal"
+                        class="flex-1 sm:flex-initial justify-center px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs shadow-emerald-600/20 flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap active:scale-95"
+                        title="Buat akun login mitra reseller atau Master Biller baru secara instan"
+                    >
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4"/></svg>
+                        <span>Buat Akun Reseller Baru</span>
+                    </button>
+
                     <!-- Tombol Modal Salin Link Pendaftaran Mandiri -->
                     <button 
                         type="button" 
@@ -2399,6 +2627,388 @@ onUnmounted(() => {
                             </button>
                         </div>
                     </div>
+                </div>
+            </div>
+        </Teleport>
+
+        <!-- ========================================================================= -->
+        <!-- MODAL: BUAT AKUN MITRA RESELLER / MASTER BILLER BARU                      -->
+        <!-- ========================================================================= -->
+        <Teleport to="body">
+            <div v-if="showCreateResellerModal" class="fixed inset-0 z-[130] flex items-center justify-center bg-slate-900/65 backdrop-blur-sm p-4 animate-fade-in" @click.self="showCreateResellerModal = false">
+                <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden flex flex-col max-h-[92vh] border border-slate-200/80 dark:border-slate-700">
+                    <!-- Header -->
+                    <div class="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50/90 dark:bg-slate-900/80">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="w-8 h-8 bg-emerald-600 text-white rounded-xl flex items-center justify-center text-sm shrink-0 shadow-2xs">🏪</span>
+                            <div class="min-w-0">
+                                <h2 class="text-sm sm:text-[15px] font-black text-slate-900 dark:text-white tracking-tight truncate">Buat Akun Reseller Baru</h2>
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Daftarkan akun login mitra loket pembayaran / reseller voucher secara instan</p>
+                            </div>
+                        </div>
+                        <button type="button" @click="showCreateResellerModal = false" class="text-slate-400 hover:text-slate-700 dark:hover:text-white text-base font-bold w-7 h-7 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer transition-colors">
+                            ✕
+                        </button>
+                    </div>
+
+                    <form @submit.prevent="submitCreateReseller" class="flex flex-col flex-1 overflow-hidden">
+                        <!-- Body -->
+                        <div class="p-5 overflow-y-auto flex-1 space-y-4">
+                            <!-- Pilihan Tipe Kemitraan -->
+                            <div>
+                                <label class="block text-[10.5px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                                    Pilih Tipe Kemitraan <span class="text-rose-500">*</span>
+                                </label>
+                                <div class="grid grid-cols-2 gap-2.5">
+                                    <label
+                                        class="p-3 border-2 rounded-xl cursor-pointer transition-all flex items-center gap-2.5 select-none"
+                                        :class="createResellerForm.tier === 'regular' ? 'border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/40 shadow-2xs' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'"
+                                    >
+                                        <input type="radio" v-model="createResellerForm.tier" value="regular" class="sr-only" />
+                                        <span class="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/60 flex items-center justify-center text-base shrink-0">🏪</span>
+                                        <div class="min-w-0">
+                                            <span class="text-xs font-black text-slate-900 dark:text-white block">Mitra Reseller</span>
+                                            <span class="text-[10px] text-slate-500 dark:text-slate-400 block truncate">Voucher Hotspot &amp; Loket</span>
+                                        </div>
+                                    </label>
+
+                                    <label
+                                        class="p-3 border-2 rounded-xl cursor-pointer transition-all flex items-center gap-2.5 select-none"
+                                        :class="createResellerForm.tier === 'master' ? 'border-amber-500 bg-amber-50/50 dark:bg-amber-950/40 shadow-2xs' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'"
+                                    >
+                                        <input type="radio" v-model="createResellerForm.tier" value="master" class="sr-only" />
+                                        <span class="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-900/60 flex items-center justify-center text-base shrink-0">👑</span>
+                                        <div class="min-w-0">
+                                            <span class="text-xs font-black text-slate-900 dark:text-white block">Master Biller</span>
+                                            <span class="text-[10px] text-slate-500 dark:text-slate-400 block truncate">Distributor &amp; Downline</span>
+                                        </div>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <!-- Informasi Akun -->
+                            <div class="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                                <h4 class="text-[10.5px] font-black uppercase tracking-wider text-slate-400">
+                                    Data Login &amp; Kontak Mitra
+                                </h4>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label for="dr_create_name" class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                            Nama Lengkap / Pemilik <span class="text-rose-500">*</span>
+                                        </label>
+                                        <input
+                                            id="dr_create_name"
+                                            v-model="createResellerForm.name"
+                                            type="text"
+                                            required
+                                            placeholder="Contoh: Budi Santoso"
+                                            class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 font-medium"
+                                        />
+                                        <p v-if="createResellerForm.errors.name" class="text-rose-500 text-[11px] mt-1">{{ createResellerForm.errors.name }}</p>
+                                    </div>
+
+                                    <div>
+                                        <label for="dr_create_outlet" class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                            Nama Konter / Outlet (Opsional)
+                                        </label>
+                                        <input
+                                            id="dr_create_outlet"
+                                            v-model="createResellerForm.outlet_name"
+                                            type="text"
+                                            placeholder="Tampil di cetakan voucher"
+                                            class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 font-medium"
+                                        />
+                                        <p v-if="createResellerForm.errors.outlet_name" class="text-rose-500 text-[11px] mt-1">{{ createResellerForm.errors.outlet_name }}</p>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label for="dr_create_email" class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                            Email Login <span class="text-rose-500">*</span>
+                                        </label>
+                                        <input
+                                            id="dr_create_email"
+                                            v-model="createResellerForm.email"
+                                            type="email"
+                                            required
+                                            placeholder="reseller@contoh.com"
+                                            class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 font-medium"
+                                        />
+                                        <p v-if="createResellerForm.errors.email" class="text-rose-500 text-[11px] mt-1">{{ createResellerForm.errors.email }}</p>
+                                    </div>
+
+                                    <div>
+                                        <label for="dr_create_phone" class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                            No. WhatsApp / HP
+                                        </label>
+                                        <input
+                                            id="dr_create_phone"
+                                            v-model="createResellerForm.phone"
+                                            type="text"
+                                            placeholder="08xxxxxxxxxx"
+                                            class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 font-medium"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <div class="flex items-center justify-between mb-1">
+                                            <label for="dr_create_password" class="block text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                                                Password Login <span class="text-rose-500">*</span>
+                                            </label>
+                                            <button
+                                                type="button"
+                                                @click="generateRandomResellerPassword"
+                                                class="text-[10px] text-emerald-600 dark:text-emerald-400 hover:underline font-bold cursor-pointer"
+                                            >
+                                                🎲 Acak
+                                            </button>
+                                        </div>
+                                        <input
+                                            id="dr_create_password"
+                                            v-model="createResellerForm.password"
+                                            type="text"
+                                            required
+                                            placeholder="Minimal 6 karakter"
+                                            class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 font-mono font-medium"
+                                        />
+                                        <p v-if="createResellerForm.errors.password" class="text-rose-500 text-[11px] mt-1">{{ createResellerForm.errors.password }}</p>
+                                    </div>
+
+                                    <div>
+                                        <label for="dr_create_area" class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                            Wilayah / Area Usaha
+                                        </label>
+                                        <select
+                                            id="dr_create_area"
+                                            v-model="createResellerForm.area_id"
+                                            class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl font-bold text-slate-800 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                                        >
+                                            <option value="">Semua Wilayah (Pusat)</option>
+                                            <option v-for="area in areas" :key="area.id" :value="area.id">
+                                                {{ area.name }}
+                                            </option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <!-- Sponsor / Master Biller (Opsional untuk Regular) -->
+                                <div v-if="createResellerForm.tier === 'regular' && masterOptions && masterOptions.length > 0">
+                                    <label for="dr_create_parent" class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                        Sponsor / Master Biller (Opsional)
+                                    </label>
+                                    <select
+                                        id="dr_create_parent"
+                                        v-model="createResellerForm.parent_id"
+                                        class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl font-semibold text-slate-800 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                                    >
+                                        <option value="">Mandiri (Tanpa Sponsor Master)</option>
+                                        <option v-for="m in masterOptions" :key="m.id" :value="m.id">
+                                            👑 {{ m.name }} {{ m.referral_code ? `(${m.referral_code})` : '' }}
+                                        </option>
+                                    </select>
+                                    <p v-if="createResellerForm.errors.parent_id" class="text-rose-500 text-[11px] mt-1">{{ createResellerForm.errors.parent_id }}</p>
+                                </div>
+                            </div>
+
+                            <!-- Saldo Modal Awal -->
+                            <div class="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                                <div class="flex items-center justify-between gap-2 flex-wrap">
+                                    <label for="dr_create_balance" class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                                        Saldo Modal Awal (Rp) <span v-if="createResellerForm.tier === 'master' && !createResellerForm.defer_initial_deposit" class="text-rose-500">*</span>
+                                    </label>
+                                    <span
+                                        class="text-[11px] font-bold"
+                                        :class="createResellerForm.tier === 'master' ? 'text-amber-700 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'"
+                                    >
+                                        {{ createResellerForm.tier === 'master' ? 'Min wajib awal' : 'Min rekomendasi' }} ({{ resolveCreatePartnerLabel }}): Rp {{ formatRupiahNumber(resolveCreateMinDeposit) }}
+                                    </span>
+                                </div>
+                                <input
+                                    id="dr_create_balance"
+                                    v-model.number="createResellerForm.balance"
+                                    type="number"
+                                    :min="createResellerForm.tier === 'master' && !createResellerForm.defer_initial_deposit ? resolveCreateMinDeposit : 0"
+                                    step="1000"
+                                    :disabled="createResellerForm.defer_initial_deposit"
+                                    placeholder="0"
+                                    class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border rounded-xl font-mono font-bold text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 disabled:opacity-60 disabled:cursor-not-allowed"
+                                    :class="createBalanceValidationMessage || createResellerForm.errors.balance ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/30' : 'border-slate-300 dark:border-slate-700'"
+                                />
+                                <p v-if="createResellerForm.errors.balance" class="text-rose-600 text-[11px] font-bold">
+                                    ⚠️ {{ createResellerForm.errors.balance }}
+                                </p>
+                                <p v-else-if="createBalanceValidationMessage" class="text-rose-600 text-[11px] font-bold">
+                                    ⚠️ {{ createBalanceValidationMessage }}
+                                </p>
+                                <p v-else class="text-[11px] text-slate-500 dark:text-slate-400">
+                                    Nominal terbaca: <strong class="text-emerald-700 dark:text-emerald-400">Rp {{ formatRupiahNumber(createResellerForm.defer_initial_deposit ? 0 : createResellerForm.balance) }}</strong>.
+                                    <span v-if="createResellerForm.defer_initial_deposit">Akun dibuat dengan saldo Rp 0; top-up pertama tetap wajib min. Rp {{ formatRupiahNumber(resolveCreateMinDeposit) }}.</span>
+                                    <span v-else>Saldo ini langsung tersedia di dompet reseller.</span>
+                                </p>
+
+                                <label class="flex items-center gap-2 pt-0.5 cursor-pointer select-none text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                                    <input
+                                        type="checkbox"
+                                        v-model="createResellerForm.defer_initial_deposit"
+                                        class="w-3.5 h-3.5 rounded text-emerald-600 border-slate-300 focus:ring-emerald-500"
+                                    />
+                                    <span>Isi saldo menyusul nanti (mulai Rp 0; top-up pertama tetap wajib min. Rp {{ formatRupiahNumber(resolveCreateMinDeposit) }})</span>
+                                </label>
+                            </div>
+
+                            <!-- Royalti Override Pasif Khusus Master Biller -->
+                            <div v-if="createResellerForm.tier === 'master'" class="p-3 bg-amber-50/75 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl space-y-1.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <label for="dr_create_override_fee" class="block text-[11px] font-black text-amber-950 dark:text-amber-300 uppercase tracking-wider">
+                                        👑 Royalti Override Pasif per Tagihan (Rp)
+                                    </label>
+                                    <span class="text-[10px] font-bold text-amber-800 dark:text-amber-300 bg-amber-100/90 dark:bg-amber-900/60 px-2 py-0.5 rounded-full border border-amber-200 dark:border-amber-700">
+                                        Default: Rp 500
+                                    </span>
+                                </div>
+                                <input
+                                    id="dr_create_override_fee"
+                                    v-model="createResellerForm.override_fee"
+                                    type="number"
+                                    min="0"
+                                    step="100"
+                                    placeholder="Kosongkan untuk default sistem (Rp 500)"
+                                    class="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded-xl font-mono font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                                />
+                                <p class="text-[10.5px] text-amber-900/80 dark:text-amber-300/80 leading-relaxed">
+                                    Bonus royalti pasif Master Biller setiap kali loket binaannya melunasi tagihan internet bulanan.
+                                </p>
+                            </div>
+
+                            <!-- Layanan yang Diaktifkan -->
+                            <div class="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                                <label class="block text-[10.5px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+                                    Layanan Kemitraan yang Diaktifkan
+                                </label>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <label class="p-2.5 border-2 rounded-xl flex items-center gap-2.5 cursor-pointer transition-all" :class="createResellerForm.can_pay_bills ? 'border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/35' : 'border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 opacity-65'">
+                                        <input type="checkbox" v-model="createResellerForm.can_pay_bills" class="w-4 h-4 rounded text-emerald-600 border-slate-300 focus:ring-emerald-500">
+                                        <div>
+                                            <span class="text-xs font-bold text-slate-900 dark:text-white block">💳 Bayar Tagihan Internet</span>
+                                            <span class="text-[10px] text-slate-500 dark:text-slate-400">Loket bayar bulanan warga</span>
+                                        </div>
+                                    </label>
+                                    <label class="p-2.5 border-2 rounded-xl flex items-center gap-2.5 cursor-pointer transition-all" :class="createResellerForm.can_sell_vouchers ? 'border-indigo-500 bg-indigo-50/40 dark:bg-indigo-950/35' : 'border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 opacity-65'">
+                                        <input type="checkbox" v-model="createResellerForm.can_sell_vouchers" class="w-4 h-4 rounded text-indigo-600 border-slate-300 focus:ring-indigo-500">
+                                        <div>
+                                            <span class="text-xs font-bold text-slate-900 dark:text-white block">🎫 Jual Voucher Hotspot</span>
+                                            <span class="text-[10px] text-slate-500 dark:text-slate-400">Cetak &amp; generate voucher</span>
+                                        </div>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <!-- Skema Pembayaran & Hak Akses Profil Voucher -->
+                            <div v-if="createResellerForm.can_sell_vouchers" class="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                                <div>
+                                    <label class="block text-[10.5px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                                        Skema Pembayaran Voucher
+                                    </label>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <label
+                                            class="p-2.5 border rounded-xl cursor-pointer transition-all flex items-center gap-2 text-xs select-none"
+                                            :class="createResellerForm.voucher_payment_scheme === 'flexible' ? 'border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/40 font-bold text-indigo-800 dark:text-indigo-200' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'"
+                                        >
+                                            <input type="radio" v-model="createResellerForm.voucher_payment_scheme" value="flexible" class="text-indigo-600 focus:ring-indigo-500" />
+                                            <span>💳 Fleksibel (Saldo / Kasbon)</span>
+                                        </label>
+                                        <label
+                                            class="p-2.5 border rounded-xl cursor-pointer transition-all flex items-center gap-2 text-xs select-none"
+                                            :class="createResellerForm.voucher_payment_scheme === 'consignment' ? 'border-sky-500 bg-sky-50/60 dark:bg-sky-950/40 font-bold text-sky-800 dark:text-sky-200' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'"
+                                        >
+                                            <input type="radio" v-model="createResellerForm.voucher_payment_scheme" value="consignment" class="text-sky-600 focus:ring-sky-500" />
+                                            <span>🤝 Wajib Konsinyasi</span>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div class="space-y-2">
+                                    <div class="flex items-center justify-between">
+                                        <label class="block text-[10.5px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+                                            Hak Akses Paket Voucher
+                                        </label>
+                                        <button
+                                            type="button"
+                                            @click="toggleLimitNewResellerVouchers"
+                                            class="text-[11px] text-indigo-600 dark:text-indigo-400 font-bold hover:underline cursor-pointer"
+                                        >
+                                            {{ limitNewResellerVouchers ? '← Izinkan Semua Paket' : '🔒 Batasi Paket Tertentu' }}
+                                        </button>
+                                    </div>
+
+                                    <div v-if="!limitNewResellerVouchers" class="p-2.5 bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300 rounded-xl text-[11px] border border-sky-200 dark:border-sky-800 flex items-center gap-2">
+                                        <span>🌐</span>
+                                        <span><strong>Bebas Semua Profil:</strong> Mitra dapat menjual seluruh paket voucher hotspot aktif tanpa pembatasan.</span>
+                                    </div>
+
+                                    <div v-else class="space-y-2">
+                                        <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                                            <span>Centang paket yang boleh dijual:</span>
+                                            <div class="space-x-2">
+                                                <button type="button" @click="createResellerForm.voucher_profile_ids = (voucherProfiles || []).map(p => p.id)" class="text-indigo-600 dark:text-indigo-400 font-bold hover:underline cursor-pointer">Pilih Semua</button>
+                                                <span>&bull;</span>
+                                                <button type="button" @click="createResellerForm.voucher_profile_ids = []" class="text-rose-600 dark:text-rose-400 font-bold hover:underline cursor-pointer">Hapus Semua</button>
+                                            </div>
+                                        </div>
+
+                                        <div class="grid grid-cols-2 gap-2 max-h-36 overflow-y-auto p-2 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700">
+                                            <label
+                                                v-for="profile in voucherProfiles"
+                                                :key="profile.id"
+                                                class="flex items-center gap-2 p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 cursor-pointer text-xs select-none hover:bg-slate-50 dark:hover:bg-slate-800"
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    :value="profile.id"
+                                                    v-model="createResellerForm.voucher_profile_ids"
+                                                    class="rounded text-emerald-600 focus:ring-emerald-500 border-slate-300"
+                                                />
+                                                <div class="truncate">
+                                                    <div class="font-bold text-slate-800 dark:text-slate-100 truncate">{{ profile.name }}</div>
+                                                    <div class="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono">Rp {{ formatRupiahNumber(profile.price) }}</div>
+                                                </div>
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div v-else class="p-3 bg-amber-50 dark:bg-amber-950/35 rounded-xl border border-amber-200 dark:border-amber-800 text-[11px] text-amber-900 dark:text-amber-300 flex items-start gap-2">
+                                <span class="text-sm">ℹ️</span>
+                                <div class="leading-relaxed">
+                                    <strong>Penjualan voucher dinonaktifkan:</strong> Akun ini dibuat khusus untuk loket pembayaran tagihan bulanan. Fitur voucher dapat diaktifkan kapan saja melalui menu <em>Edit Kemitraan</em>.
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Footer -->
+                        <div class="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/80 flex items-center justify-end gap-2">
+                            <button
+                                type="button"
+                                @click="showCreateResellerModal = false"
+                                class="px-3.5 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="submit"
+                                :disabled="createResellerForm.processing || Boolean(createBalanceValidationMessage)"
+                                class="px-4 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-extrabold text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                <svg v-if="createResellerForm.processing" class="animate-spin h-3.5 w-3.5 text-white" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                                <span>{{ createResellerForm.processing ? 'Membuat Akun...' : '✓ Buat & Aktifkan Akun' }}</span>
+                            </button>
+                        </div>
+                    </form>
                 </div>
             </div>
         </Teleport>

@@ -758,12 +758,15 @@ class ResellerSettingController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
+            'outlet_name' => 'nullable|string|max:120',
             'email' => 'required|string|email|max:255|unique:users,email',
             'phone' => 'nullable|string|max:30',
             'password' => 'required|string|min:6',
             'tier' => 'required|in:regular,master',
+            'parent_id' => 'nullable|exists:resellers,id',
             'override_fee' => 'nullable|numeric|min:0',
             'can_sell_vouchers' => 'nullable|boolean',
+            'voucher_payment_scheme' => 'nullable|in:flexible,consignment',
             'can_pay_bills' => 'nullable|boolean',
             'balance' => 'nullable|numeric|min:0',
             'defer_initial_deposit' => 'nullable|boolean',
@@ -776,6 +779,10 @@ class ResellerSettingController extends Controller
         $initialBalance = $deferInitialDeposit ? 0.0 : (float) ($validated['balance'] ?? 0);
         $areaId = $validated['area_id'] ?? null;
         $area = $areaId ? Area::find($areaId) : null;
+        $trimmedOutletName = trim((string) ($validated['outlet_name'] ?? ''));
+        $voucherPaymentScheme = in_array(($validated['voucher_payment_scheme'] ?? 'flexible'), ['flexible', 'consignment'], true)
+            ? ($validated['voucher_payment_scheme'] ?? 'flexible')
+            : 'flexible';
 
         $actor = auth()->user();
         $activeCompanyId = session('active_company_id');
@@ -783,6 +790,21 @@ class ResellerSettingController extends Controller
             $activeCompanyId = $actor?->company_id ?: 1;
         }
         $activeCompanyId = (int) $activeCompanyId;
+
+        $parentId = null;
+        if ($validated['tier'] !== 'master' && !empty($validated['parent_id'])) {
+            $parentReseller = Reseller::withoutGlobalScopes()
+                ->where('id', (int) $validated['parent_id'])
+                ->where('tier', 'master')
+                ->where('company_id', $activeCompanyId)
+                ->first();
+            if (!$parentReseller) {
+                throw ValidationException::withMessages([
+                    'parent_id' => 'Sponsor yang dipilih harus berstatus Master Biller pada perusahaan aktif.',
+                ]);
+            }
+            $parentId = $parentReseller->id;
+        }
 
         $canSellVouchers = array_key_exists('can_sell_vouchers', $validated)
             ? (bool) $validated['can_sell_vouchers']
@@ -807,7 +829,7 @@ class ResellerSettingController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($validated, $initialBalance, $area, $areaId, $activeCompanyId, $canSellVouchers, $canPayBills) {
+        DB::transaction(function () use ($validated, $initialBalance, $area, $areaId, $activeCompanyId, $canSellVouchers, $canPayBills, $trimmedOutletName, $parentId, $voucherPaymentScheme) {
             // 1. Buat User Login Reseller
             $user = User::create([
                 'company_id' => $activeCompanyId,
@@ -830,18 +852,27 @@ class ResellerSettingController extends Controller
             $profileIds = array_values(array_unique(array_map('intval', $validated['voucher_profile_ids'] ?? [])));
 
             $reseller = Reseller::create([
+                'company_id' => $activeCompanyId,
                 'customer_id' => null, // Bebas dari tabel customers agar tidak masuk ke semua data pelanggan
                 'user_id' => $user->id,
+                'outlet_name' => $trimmedOutletName !== '' ? $trimmedOutletName : null,
                 'balance' => $initialBalance,
                 'is_active' => true,
                 'tier' => $validated['tier'],
+                'parent_id' => $parentId,
                 'override_fee' => (isset($validated['override_fee']) && $validated['override_fee'] !== '') ? (float) $validated['override_fee'] : null,
                 'can_sell_vouchers' => $canSellVouchers,
+                'voucher_payment_scheme' => $voucherPaymentScheme,
                 'can_pay_bills' => $canPayBills,
                 'allowed_voucher_profile_ids' => $profileIds,
                 'referral_code' => $validated['tier'] === 'master' ? Reseller::generateReferralCode() : null,
                 'status' => 'active',
             ]);
+
+            // 3. Sinkronkan upline afiliasi apabila ditautkan ke Master Biller
+            try {
+                \App\Services\AffiliateService::syncResellerAffiliateUpline($reseller->fresh(), null);
+            } catch (\Throwable $e) {}
 
             // 4. Catat Transaksi Saldo Awal jika ada
             if ($initialBalance > 0) {
