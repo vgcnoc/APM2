@@ -986,6 +986,610 @@ class CustomerController extends Controller
     }
 
     /**
+     * Terjemahkan kode AcctTerminateCause RADIUS menjadi teks ramah pelanggan / NOC.
+     */
+    private function humanizeDisconnectCauseForWa(?string $cause): string
+    {
+        $raw = trim((string) $cause);
+        if ($raw === '') {
+            return 'Koneksi Terputus';
+        }
+        $lower = strtolower($raw);
+        if (str_contains($lower, 'lost-carrier') || str_contains($lower, 'lost carrier')) {
+            return 'Kabel Lepas / Redaman (LOS)';
+        }
+        if (str_contains($lower, 'user-request') || str_contains($lower, 'user request')) {
+            return 'Modem Dimatikan / Reboot';
+        }
+        if (str_contains($lower, 'lost-service') || str_contains($lower, 'lost service')) {
+            return 'Gangguan Jalur (Lost-Service)';
+        }
+        if (str_contains($lower, 'session-timeout')) {
+            return 'Sesi Berakhir (Timeout)';
+        }
+        if (str_contains($lower, 'idle-timeout')) {
+            return 'Tidak Ada Aktivitas (Idle)';
+        }
+        if (str_contains($lower, 'admin-reset') || str_contains($lower, 'admin-reboot')) {
+            return 'Reset / Maintenance NOC';
+        }
+        if (str_contains($lower, 'nas-reboot') || str_contains($lower, 'nas-error')) {
+            return 'Restart Router / NAS';
+        }
+        return $raw;
+    }
+
+    /**
+     * Ambil daftar target pelanggan OFFLINE lintas halaman untuk fitur WA Massal Pelanggan Offline.
+     * Mendukung scope: 'filtered', 'offline_all', 'lost_carrier', 'pppoe_offline', 'hotspot_offline'.
+     */
+    public function bulkOfflineWaTargets(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user, 401, 'Sesi login tidak ditemukan.');
+
+        $isAdmin = in_array(strtolower((string) $user->role), ['admin', 'super admin', 'superadmin', 'super-admin'], true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin']));
+
+        $scope = (string) $request->query('scope', 'filtered');
+        if (!in_array($scope, ['filtered', 'offline_all', 'lost_carrier', 'pppoe_offline', 'hotspot_offline'], true)) {
+            $scope = 'filtered';
+        }
+
+        $liveData = $this->getLiveConnectionSessions();
+        $onlineLookup = $liveData['lookup'] ?? [];
+        $onlineSessionsByKey = $liveData['sessions_by_key'] ?? [];
+
+        $areaInput = $request->area_id ?: $request->area;
+        $resolvedAreaId = null;
+        if ($areaInput) {
+            if (is_numeric($areaInput)) {
+                $resolvedAreaId = (int) $areaInput;
+            } else {
+                $areaDict = DataScopeService::getAreaDictionary();
+                foreach ($areaDict as $id => $name) {
+                    if (mb_strtolower(trim((string) $name)) === mb_strtolower(trim((string) $areaInput))) {
+                        $resolvedAreaId = (int) $id;
+                        break;
+                    }
+                }
+            }
+        }
+
+        $customersQuery = Customer::with(['package', 'areaModel', 'ont.odp'])
+            ->excludeTerminatedAndPencabutan()
+            ->where('status', 'active')
+            ->where(function ($q) {
+                $q->whereNull('connection_disabled')->orWhere('connection_disabled', false);
+            })
+            ->whereDoesntHave('package', fn ($q) => $q->where('access_mode', 'voucher'))
+            ->whereHas('ont')
+            ->when(!$isAdmin && !$user->can('customers_all_view_all'), function ($q) use ($user) {
+                if ($user->can('customers_all_view_area')) {
+                    $q->whereIn('area_id', $user->getAccessibleAreaIds());
+                } else {
+                    $q->where('sales_id', $user->id);
+                }
+            });
+
+        \App\Services\DataPrivacyMaskingService::applyCustomerFilter($customersQuery, 'customers.id', null, 'customers');
+
+        $allCandidates = $customersQuery->get();
+
+        // 1. Kumpulkan semua pelanggan aktif yang saat ini benar-benar OFFLINE
+        $offlineCandidates = [];
+        $lookupUsernames = [];
+        foreach ($allCandidates as $c) {
+            $isHotspot = str_contains(mb_strtolower((string) ($c->package?->access_mode ?? $c->ont?->access_mode ?? '')), 'hotspot');
+            $primaryUsername = $isHotspot
+                ? ($c->ont?->hotspot_user ?: $c->ont?->pppoe_user ?: $c->customer_code)
+                : ($c->ont?->pppoe_user ?: $c->ont?->hotspot_user ?: $c->customer_code);
+
+            $candidates = array_filter([$primaryUsername, $c->ont?->pppoe_user, $c->ont?->hotspot_user, $c->customer_code]);
+            $matchedSessions = $this->resolveCustomerOnlineSessions(
+                $isHotspot,
+                $candidates,
+                $c->ont?->mac_address ?? null,
+                $onlineLookup,
+                $onlineSessionsByKey
+            );
+
+            if (!empty($matchedSessions)) {
+                continue;
+            }
+
+            $offlineCandidates[] = [
+                'model' => $c,
+                'is_hotspot' => $isHotspot,
+                'primary_username' => $primaryUsername ?: '-',
+                'candidates' => $candidates,
+            ];
+
+            foreach ($candidates as $uName) {
+                $trimmed = trim((string) $uName);
+                if ($trimmed === '') {
+                    continue;
+                }
+                $lookupUsernames[] = $trimmed;
+                $noRealm = $this->stripRadiusRealm($trimmed);
+                if ($noRealm !== '' && $noRealm !== $trimmed) {
+                    $lookupUsernames[] = $noRealm;
+                }
+            }
+        }
+
+        // 2. Ambil riwayat sesi offline terakhir (1 query bulk)
+        $historyByKey = [];
+        $lookupUsernames = array_values(array_unique($lookupUsernames));
+        if (!empty($lookupUsernames)) {
+            try {
+                foreach (array_chunk($lookupUsernames, 400) as $chunk) {
+                    $history = \App\Models\Radius\RadAcct::whereIn('username', $chunk)
+                        ->whereNotNull('acctstoptime')
+                        ->where('acctstoptime', '!=', '0000-00-00 00:00:00')
+                        ->orderByDesc('acctstoptime')
+                        ->get(['username', 'acctstoptime', 'callingstationid', 'acctterminatecause']);
+
+                    foreach ($history as $item) {
+                        $key = mb_strtolower(trim((string) $item->username));
+                        $historyByKey[$key] ??= $item;
+                        $keyNoRealm = $this->stripRadiusRealm($key);
+                        if ($keyNoRealm !== '' && $keyNoRealm !== $key) {
+                            $historyByKey[$keyNoRealm] ??= $item;
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('[CustomerController::bulkOfflineWaTargets] RadAcct history error: ' . $e->getMessage());
+            }
+        }
+
+        // 3. Cek riwayat WA offline 60 menit terakhir untuk indikator anti-spam
+        $recentNotifiedMap = [];
+        $offlineCustomerIds = array_map(fn ($item) => $item['model']->id, $offlineCandidates);
+        if (!empty($offlineCustomerIds)) {
+            try {
+                $recentLogs = \App\Models\AuditLog::where('entity_type', Customer::class)
+                    ->whereIn('entity_id', $offlineCustomerIds)
+                    ->whereIn('action', ['Kirim WA Massal Offline', 'Kirim WA Status Koneksi'])
+                    ->where('created_at', '>=', now()->subMinutes(60))
+                    ->where('notes', 'like', '%(Terkirim)%')
+                    ->orderByDesc('created_at')
+                    ->get(['entity_id', 'created_at']);
+
+                foreach ($recentLogs as $log) {
+                    $cid = (int) $log->entity_id;
+                    if (!isset($recentNotifiedMap[$cid])) {
+                        $recentNotifiedMap[$cid] = $log->created_at ? $log->created_at->toDateTimeString() : null;
+                    }
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('[CustomerController::bulkOfflineWaTargets] AuditLog cooldown query warning: ' . $e->getMessage());
+            }
+        }
+
+        // 4. Hitung ringkasan scope & saring target sesuai scope yang dipilih
+        $rawMode = $request->query('mode') ?: $request->query('tab');
+        $modeFilter = ($rawMode && $rawMode !== 'all') ? mb_strtolower((string) $rawMode) : 'all';
+        $packageFilter = $request->package_id ? (int) $request->package_id : null;
+        $search = trim((string) $request->query('search', ''));
+        $needle = $search !== '' ? mb_strtolower($search) : '';
+
+        $scopeCounts = [
+            'offline_all' => 0,
+            'lost_carrier' => 0,
+            'pppoe_offline' => 0,
+            'hotspot_offline' => 0,
+            'filtered' => 0,
+        ];
+
+        $targets = [];
+        $seenPhones = [];
+        $noPhoneCount = 0;
+        $duplicatePhoneCount = 0;
+        $recentlyNotifiedCount = 0;
+        $lostCarrierInTarget = 0;
+        $pppoeInTarget = 0;
+        $hotspotInTarget = 0;
+
+        foreach ($offlineCandidates as $item) {
+            /** @var Customer $c */
+            $c = $item['model'];
+            $isHotspot = $item['is_hotspot'];
+            $accessMode = (string) ($c->package?->access_mode ?? $c->ont?->access_mode ?? ($isHotspot ? 'hotspot' : 'pppoe'));
+
+            $lastLogout = null;
+            $disconnectCause = null;
+            $macAddress = $c->ont?->mac_address;
+            foreach ($item['candidates'] as $cand) {
+                $k = mb_strtolower(trim((string) $cand));
+                $kNoRealm = $this->stripRadiusRealm($k);
+                $last = $historyByKey[$k] ?? (($kNoRealm !== '' && $kNoRealm !== $k) ? ($historyByKey[$kNoRealm] ?? null) : null);
+                if ($last) {
+                    $lastLogout = $last->acctstoptime ? (string) $last->acctstoptime : null;
+                    $disconnectCause = $last->acctterminatecause ? (string) $last->acctterminatecause : null;
+                    $macAddress = $last->callingstationid ?: $macAddress;
+                    break;
+                }
+            }
+
+            $causeLower = strtolower((string) $disconnectCause);
+            $isLostCarrier = str_contains($causeLower, 'lost-carrier') || str_contains($causeLower, 'lost carrier');
+
+            $normalizedPhone = self::normalizeWaPhone($c->phone);
+            $hasValidPhone = !empty($normalizedPhone) && strlen($normalizedPhone) >= 9;
+
+            if ($hasValidPhone) {
+                $scopeCounts['offline_all']++;
+                if ($isLostCarrier) $scopeCounts['lost_carrier']++;
+                if ($isHotspot) $scopeCounts['hotspot_offline']++;
+                else $scopeCounts['pppoe_offline']++;
+            }
+
+            // Evaluasi kecocokan filter halaman aktif
+            $matchesFiltered = true;
+            if ($resolvedAreaId) {
+                $areaNameTarget = null;
+                $areaDict = DataScopeService::getAreaDictionary();
+                if (isset($areaDict[$resolvedAreaId])) {
+                    $areaNameTarget = mb_strtolower(trim((string) $areaDict[$resolvedAreaId]));
+                }
+                $custAreaIdMatch = (int) ($c->area_id ?? 0) === $resolvedAreaId;
+                $custAreaStrMatch = $areaNameTarget && mb_strtolower(trim((string) ($c->area ?? ''))) === $areaNameTarget;
+                if (!$custAreaIdMatch && !$custAreaStrMatch) {
+                    $matchesFiltered = false;
+                }
+            }
+            if ($matchesFiltered && $packageFilter && (int) ($c->package_id ?? 0) !== $packageFilter) {
+                $matchesFiltered = false;
+            }
+            if ($matchesFiltered && $modeFilter !== 'all') {
+                $m = mb_strtolower($accessMode);
+                if ($m !== $modeFilter && !str_contains($m, $modeFilter)) {
+                    $matchesFiltered = false;
+                }
+            }
+            if ($matchesFiltered && $needle !== '') {
+                $haystackFields = [
+                    $c->name,
+                    $c->customer_code,
+                    $c->phone,
+                    $c->areaModel?->name ?? $c->area,
+                    $c->package?->name,
+                    $item['primary_username'],
+                    $macAddress,
+                    $c->ont?->serial_number ?: $c->ont?->sn,
+                    $c->ont?->odp?->name,
+                    $disconnectCause,
+                    $this->humanizeDisconnectCauseForWa($disconnectCause),
+                ];
+                $matchedSearch = false;
+                foreach ($haystackFields as $val) {
+                    if (!empty($val) && str_contains(mb_strtolower((string) $val), $needle)) {
+                        $matchedSearch = true;
+                        break;
+                    }
+                }
+                if (!$matchedSearch) {
+                    $matchesFiltered = false;
+                }
+            }
+
+            if ($matchesFiltered && $hasValidPhone) {
+                $scopeCounts['filtered']++;
+            }
+
+            // Saring berdasarkan scope yang diminta
+            if ($scope === 'filtered' && !$matchesFiltered) continue;
+            if ($scope === 'lost_carrier' && !$isLostCarrier) continue;
+            if ($scope === 'pppoe_offline' && $isHotspot) continue;
+            if ($scope === 'hotspot_offline' && !$isHotspot) continue;
+
+            if (!$hasValidPhone) {
+                $noPhoneCount++;
+                continue;
+            }
+
+            if (isset($seenPhones[$normalizedPhone])) {
+                $duplicatePhoneCount++;
+                continue;
+            }
+            $seenPhones[$normalizedPhone] = true;
+
+            $recentlyAt = $recentNotifiedMap[$c->id] ?? null;
+            if ($recentlyAt !== null) {
+                $recentlyNotifiedCount++;
+            }
+            if ($isLostCarrier) $lostCarrierInTarget++;
+            if ($isHotspot) $hotspotInTarget++;
+            else $pppoeInTarget++;
+
+            $targets[] = [
+                'id' => $c->id,
+                'customer_id' => $c->id,
+                'company_id' => $c->company_id ?: 1,
+                'customer_code' => $c->customer_code,
+                'name' => $c->name,
+                'phone' => $c->phone,
+                'normalized_phone' => $normalizedPhone,
+                'area' => $c->areaModel?->name ?? $c->area,
+                'package' => $c->package?->name,
+                'username' => $item['primary_username'],
+                'access_mode' => $accessMode,
+                'odp_name' => $c->ont?->odp?->name,
+                'ont_sn' => $c->ont?->serial_number ?: $c->ont?->sn,
+                'mac_address' => $macAddress,
+                'last_logout' => $lastLogout,
+                'disconnect_cause' => $disconnectCause,
+                'disconnect_cause_label' => $this->humanizeDisconnectCauseForWa($disconnectCause),
+                'is_lost_carrier' => $isLostCarrier,
+                'recently_notified' => $recentlyAt !== null,
+                'recently_notified_at' => $recentlyAt,
+                'status_connection' => 'offline',
+            ];
+        }
+
+        usort($targets, function ($a, $b) {
+            if ($a['is_lost_carrier'] !== $b['is_lost_carrier']) {
+                return $a['is_lost_carrier'] ? -1 : 1;
+            }
+            return strcasecmp((string) $a['name'], (string) $b['name']);
+        });
+
+        // Status live WA Gateway (non-blocking fail-safe)
+        $gatewayStatus = ['connected' => false, 'phone' => null, 'message' => 'Tidak dapat menghubungi WA Gateway'];
+        try {
+            $rawGw = app(\App\Services\WhatsAppGatewayService::class)->getStatus();
+            $gatewayStatus = [
+                'connected' => !empty($rawGw['connected']) || strtolower((string) ($rawGw['status'] ?? '')) === 'connected',
+                'phone' => $rawGw['phone'] ?? ($rawGw['user']['id'] ?? null),
+                'message' => $rawGw['message'] ?? null,
+            ];
+        } catch (\Throwable $e) {
+            $gatewayStatus['message'] = $e->getMessage();
+        }
+
+        $delayMin = max(3, min(30, (int) \App\Models\Setting::get('wa_anti_ban_delay_min', 5)));
+        $delayMax = max($delayMin + 1, min(60, (int) \App\Models\Setting::get('wa_anti_ban_delay_max', 10)));
+        $batchSize = max(5, min(100, (int) \App\Models\Setting::get('wa_batch_size', 20)));
+        $batchPause = max(10, min(120, (int) \App\Models\Setting::get('wa_batch_pause', 25)));
+
+        return response()->json([
+            'targets' => $targets,
+            'summary' => [
+                'total' => count($targets),
+                'no_phone' => $noPhoneCount,
+                'duplicate_phone' => $duplicatePhoneCount,
+                'recently_notified' => $recentlyNotifiedCount,
+                'lost_carrier' => $lostCarrierInTarget,
+                'pppoe' => $pppoeInTarget,
+                'hotspot' => $hotspotInTarget,
+                'scope_counts' => $scopeCounts,
+            ],
+            'gateway' => $gatewayStatus,
+            'anti_ban' => [
+                'delay_min' => $delayMin,
+                'delay_max' => $delayMax,
+                'batch_size' => $batchSize,
+                'batch_pause' => $batchPause,
+            ],
+        ]);
+    }
+
+    /**
+     * Kirim 1 pesan WA dari antrean WA Massal Pelanggan Offline dengan:
+     * - Validasi isolasi tenant & area scope ketat
+     * - Live Re-Check status RADIUS (lewati otomatis jika pelanggan sudah kembali ONLINE)
+     * - Anti-Spam Cooldown (lewati otomatis jika sudah di-WA dalam X menit terakhir)
+     * - Personalisasi variabel + Spintax Anti-Banned server-side
+     */
+    public function sendBulkOfflineWa(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $user = $request->user();
+        if (!$user) {
+            return response()->json(['success' => false, 'status' => 'failed', 'message' => 'Sesi login tidak ditemukan.'], 401);
+        }
+
+        $validated = $request->validate([
+            'customer_id' => ['required', 'integer'],
+            'template' => ['required', 'string', 'min:3', 'max:4000'],
+            'skip_if_online' => ['nullable', 'boolean'],
+            'skip_recent_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
+            'last_logout' => ['nullable', 'string', 'max:60'],
+            'disconnect_cause' => ['nullable', 'string', 'max:120'],
+        ], [
+            'template.required' => 'Template pesan WhatsApp wajib diisi.',
+        ]);
+
+        $customer = Customer::with(['package', 'areaModel', 'ont.odp'])->find((int) $validated['customer_id']);
+        if (!$customer) {
+            return response()->json([
+                'success' => false,
+                'status' => 'failed',
+                'message' => 'Data pelanggan tidak ditemukan atau di luar akses perusahaan Anda.',
+            ], 404);
+        }
+
+        // Pastikan isolasi tenant & area scope ketat
+        $isHoldingSuperAdmin = method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin();
+        $isAdmin = in_array(strtolower((string) $user->role), ['admin', 'super admin', 'superadmin', 'super-admin'], true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin']));
+        $userCompanyId = (int) ($user->company_id ?: 1);
+        $customerCompanyId = (int) ($customer->company_id ?: 1);
+        if (!$isHoldingSuperAdmin && $customerCompanyId !== $userCompanyId) {
+            return response()->json(['success' => false, 'status' => 'failed', 'message' => 'Akses ditolak: pelanggan bukan milik perusahaan Anda.'], 403);
+        }
+        if (!$isAdmin && !$user->can('customers_all_view_all')) {
+            if ($user->can('customers_all_view_area')) {
+                $allowedAreas = array_map('intval', (array) $user->getAccessibleAreaIds());
+                if (!in_array((int) ($customer->area_id ?? 0), $allowedAreas, true)) {
+                    return response()->json(['success' => false, 'status' => 'failed', 'message' => 'Akses ditolak: pelanggan di luar area Anda.'], 403);
+                }
+            } elseif ((int) ($customer->sales_id ?? 0) !== (int) $user->id) {
+                return response()->json(['success' => false, 'status' => 'failed', 'message' => 'Akses ditolak: pelanggan bukan binaan Anda.'], 403);
+            }
+        }
+
+        // Guard 1: Pastikan status pelanggan masih aktif & bukan isolir/cuti/nonaktif
+        if ($customer->status !== 'active' || !empty($customer->connection_disabled)) {
+            return response()->json([
+                'success' => true,
+                'status' => 'skipped_status',
+                'message' => "Dilewati: status {$customer->name} bukan aktif normal ({$customer->status}).",
+            ]);
+        }
+
+        // Guard 2: Live Re-Check RADIUS — lewati otomatis jika pelanggan sudah kembali ONLINE
+        $skipIfOnline = array_key_exists('skip_if_online', $validated) ? (bool) $validated['skip_if_online'] : true;
+        if ($skipIfOnline) {
+            $checkUsers = [];
+            foreach (array_filter([$customer->ont?->pppoe_user, $customer->ont?->hotspot_user, $customer->customer_code]) as $u) {
+                $u = trim((string) $u);
+                if ($u === '') continue;
+                $checkUsers[] = $u;
+                $noRealm = $this->stripRadiusRealm($u);
+                if ($noRealm !== '' && $noRealm !== $u) {
+                    $checkUsers[] = $noRealm;
+                }
+            }
+            $checkUsers = array_values(array_unique($checkUsers));
+            if (!empty($checkUsers)) {
+                try {
+                    $isNowOnline = \App\Models\Radius\RadAcct::online()
+                        ->fresh()
+                        ->whereIn('username', $checkUsers)
+                        ->exists();
+                    if ($isNowOnline) {
+                        return response()->json([
+                            'success' => true,
+                            'status' => 'skipped_online',
+                            'message' => "Dilewati otomatis: {$customer->name} sudah kembali ONLINE!",
+                        ]);
+                    }
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('[CustomerController::sendBulkOfflineWa] Live online check warning: ' . $e->getMessage());
+                }
+            }
+        }
+
+        // Guard 3: Anti-Spam Cooldown (hindari kirim dobel ke pelanggan yang baru saja di-WA)
+        $skipRecentMinutes = (int) ($validated['skip_recent_minutes'] ?? 60);
+        if ($skipRecentMinutes > 0) {
+            try {
+                $alreadySentRecent = \App\Models\AuditLog::where('entity_type', Customer::class)
+                    ->where('entity_id', $customer->id)
+                    ->whereIn('action', ['Kirim WA Massal Offline', 'Kirim WA Status Koneksi'])
+                    ->where('created_at', '>=', now()->subMinutes($skipRecentMinutes))
+                    ->where('notes', 'like', '%(Terkirim)%')
+                    ->exists();
+                if ($alreadySentRecent) {
+                    return response()->json([
+                        'success' => true,
+                        'status' => 'skipped_recent',
+                        'message' => "Dilewati anti-spam: {$customer->name} sudah menerima WA dalam {$skipRecentMinutes} menit terakhir.",
+                    ]);
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('[CustomerController::sendBulkOfflineWa] Cooldown check warning: ' . $e->getMessage());
+            }
+        }
+
+        // Guard 4: Validasi & normalisasi nomor WhatsApp
+        $normalizedPhone = self::normalizeWaPhone($customer->phone);
+        if (empty($normalizedPhone) || strlen($normalizedPhone) < 9) {
+            return response()->json([
+                'success' => true,
+                'status' => 'skipped_no_phone',
+                'message' => "Dilewati: nomor WhatsApp {$customer->name} belum terdaftar atau tidak valid.",
+            ]);
+        }
+
+        // Render variabel & Spintax Anti-Ban di server
+        $company = \App\Models\Company::findSafe($customerCompanyId) ?: \App\Models\Company::holding();
+        $brandName = trim((string) ($company?->brand_name ?: $company?->name ?: \App\Models\Setting::get('company_name', 'VIRUZS')));
+        $senderName = trim((string) ($user->name ?: 'Tim Support NOC'));
+        $lastLogoutLabel = '-';
+        if (!empty($validated['last_logout'])) {
+            try {
+                $dt = \Carbon\Carbon::parse($validated['last_logout'])->timezone(config('billing.timezone', 'Asia/Jakarta'));
+                $lastLogoutLabel = $dt->format('d/m/Y H:i') . ' WIB';
+            } catch (\Throwable $e) {
+                $lastLogoutLabel = (string) $validated['last_logout'];
+            }
+        }
+        $causeLabel = $this->humanizeDisconnectCauseForWa($validated['disconnect_cause'] ?? null);
+
+        $portalBase = rtrim((string) config('app.url'), '/');
+        if ($company && !empty($company->domain)) {
+            $dom = trim((string) $company->domain);
+            $portalBase = str_starts_with($dom, 'http') ? rtrim($dom, '/') : ('https://' . rtrim($dom, '/'));
+        }
+
+        $vars = [
+            '{nama}' => (string) ($customer->name ?: 'Pelanggan'),
+            '{id_pelanggan}' => (string) ($customer->customer_code ?: ('CUS-' . $customer->id)),
+            '{paket}' => (string) ($customer->package?->name ?: 'Paket Internet'),
+            '{area}' => (string) ($customer->areaModel?->name ?? $customer->area ?? '-'),
+            '{odp}' => (string) ($customer->ont?->odp?->name ?: '-'),
+            '{terakhir_online}' => $lastLogoutLabel,
+            '{penyebab}' => $causeLabel,
+            '{perusahaan}' => $brandName,
+            '{salam}' => \App\Services\WhatsAppGatewayService::getTimeGreeting(),
+            '{pengirim}' => $senderName,
+            '{link_portal}' => $portalBase . '/login?portal=customer',
+        ];
+
+        $rendered = str_ireplace(array_keys($vars), array_values($vars), (string) $validated['template']);
+        $finalMessage = trim(\App\Services\WhatsAppGatewayService::parseSpintax($rendered));
+        $waUrl = 'https://wa.me/' . $normalizedPhone . '?text=' . rawurlencode($finalMessage);
+
+        $sendRes = ['success' => false, 'message' => 'WhatsApp Gateway tidak merespons.'];
+        try {
+            $sendRes = app(\App\Services\WhatsAppGatewayService::class)->sendMessage($normalizedPhone, $finalMessage);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning("[CustomerController::sendBulkOfflineWa] WA Gateway exception for {$normalizedPhone}: " . $e->getMessage());
+            $sendRes = [
+                'success' => false,
+                'message' => 'Koneksi ke WA Gateway gagal: ' . $e->getMessage(),
+            ];
+        }
+
+        $sent = !empty($sendRes['success']);
+        $gatewayOffline = !$sent && (
+            str_contains(strtolower((string) ($sendRes['message'] ?? '')), 'offline')
+            || str_contains(strtolower((string) ($sendRes['message'] ?? '')), 'not connected')
+            || str_contains(strtolower((string) ($sendRes['message'] ?? '')), 'tidak terhubung')
+            || str_contains(strtolower((string) ($sendRes['message'] ?? '')), 'connection')
+            || str_contains(strtolower((string) ($sendRes['message'] ?? '')), 'refused')
+            || str_contains(strtolower((string) ($sendRes['message'] ?? '')), 'timed out')
+        );
+
+        try {
+            \App\Models\AuditLog::createLog(
+                'Kirim WA Massal Offline',
+                $customer,
+                $customer->status,
+                $customer->status,
+                "WA Massal Offline ke {$normalizedPhone}" . ($sent ? ' via WA Gateway (Terkirim)' : ' via WA Gateway (Gagal: ' . mb_substr((string) ($sendRes['message'] ?? 'error'), 0, 120) . ')')
+            );
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('[CustomerController::sendBulkOfflineWa] AuditLog error: ' . $e->getMessage());
+        }
+
+        return response()->json([
+            'success' => $sent,
+            'status' => $sent ? 'sent' : 'failed',
+            'gateway_offline' => $gatewayOffline,
+            'phone' => $normalizedPhone,
+            'wa_url' => $waUrl,
+            'rendered_preview' => mb_substr($finalMessage, 0, 160),
+            'message' => $sent
+                ? "Terkirim ke {$customer->name} ({$normalizedPhone})"
+                : ($sendRes['message'] ?? "Gagal kirim ke {$customer->name}."),
+        ]);
+    }
+
+    /**
      * Ambil seluruh sesi online aktif (Dual Source: RADIUS RadAcct + Live MikroTik RouterOS API)
      * Menggunakan cache cerdas agar beban router dan database tetap ringan & instan.
      */

@@ -213,6 +213,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/isolir', [CustomerController::class, 'isolir'])->middleware('permission:menu_customers_all|menu_customers_isolir')->name('isolir');
         Route::get('/connections', [CustomerController::class, 'connections'])->name('connections');
         Route::get('/connections/bulk-kick-targets', [CustomerController::class, 'bulkKickTargets'])->name('connections.bulk-kick-targets');
+        Route::get('/connections/bulk-offline-wa-targets', [CustomerController::class, 'bulkOfflineWaTargets'])->name('connections.bulk-offline-wa-targets');
+        Route::post('/connections/bulk-offline-wa-send', [CustomerController::class, 'sendBulkOfflineWa'])->name('connections.bulk-offline-wa-send');
         Route::get('/online', [CustomerController::class, 'connections'])->name('online');
         Route::get('/offline', [CustomerController::class, 'connections'])->name('offline');
         Route::get('/canceled', [CustomerController::class, 'canceled'])->name('canceled');

@@ -28,14 +28,40 @@
                 </span>
             </div>
 
-            <!-- Bulk Kick, Auto Refresh & Manual Reload -->
+            <!-- Bulk Offline WA, Bulk Kick, Auto Refresh & Manual Reload -->
             <div class="flex items-center flex-wrap gap-1.5 self-start md:self-auto shrink-0">
+                <button
+                    id="btn-open-bulk-offline-wa"
+                    type="button"
+                    @click="openBulkWaModal()"
+                    :disabled="stats.offline === 0 && selectedOfflineWaRows.length === 0"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-2xs transition-all disabled:opacity-45 disabled:cursor-not-allowed focus:outline-none focus:ring-0 select-none cursor-pointer active:scale-95"
+                    title="Kirim WhatsApp Massal ke Pelanggan Offline (Anti-Banned & Live Re-Check)"
+                >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+                    </svg>
+                    <span>WA Offline</span>
+                    <span
+                        v-if="selectedOfflineWaRows.length > 0"
+                        class="ml-0.5 px-1.5 py-0.5 rounded-full text-[9.5px] font-black bg-white/25 text-white leading-none tabular-nums"
+                    >
+                        {{ selectedOfflineWaRows.length }}
+                    </span>
+                    <span
+                        v-else-if="stats.offline > 0"
+                        class="ml-0.5 px-1.5 py-0.5 rounded-full text-[9.5px] font-black bg-white/20 text-white leading-none tabular-nums"
+                    >
+                        {{ stats.offline }}
+                    </span>
+                </button>
+
                 <button
                     v-if="canKick"
                     id="btn-open-bulk-kick"
                     type="button"
                     @click="openBulkKickModal()"
-                    :disabled="(stats.online + (stats.isolir_online ?? 0)) === 0 && selectedIds.length === 0"
+                    :disabled="(stats.online + (stats.isolir_online ?? 0)) === 0 && selectedRowsList.length === 0"
                     class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-2xs transition-all disabled:opacity-45 disabled:cursor-not-allowed focus:outline-none focus:ring-0 select-none cursor-pointer active:scale-95"
                     title="Buka Pusat Kendali Kick Massal Cerdas"
                 >
@@ -44,10 +70,10 @@
                     </svg>
                     <span>Kick Massal</span>
                     <span
-                        v-if="selectedIds.length > 0"
+                        v-if="selectedRowsList.length > 0"
                         class="ml-0.5 px-1.5 py-0.5 rounded-full text-[9.5px] font-black bg-white/25 text-white leading-none"
                     >
-                        {{ selectedIds.length }}
+                        {{ selectedRowsList.length }}
                     </span>
                 </button>
 
@@ -378,8 +404,8 @@
             :searchRoute="currentSearchRoute"
             :filters="tableFilters"
             :collapsibleFilters="true"
-            :selectable="canKick"
-            :selectableFilter="isRowKickable"
+            :selectable="true"
+            :selectableFilter="isRowSelectable"
             v-model:selected="selectedIds"
         >
             <!-- Dropdown Filters Slot -->
@@ -758,34 +784,58 @@
                 leave-to-class="translate-y-6 opacity-0"
             >
                 <div
-                    v-if="canKick && selectedIds.length > 0 && !bulkModalOpen"
-                    class="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-2xl"
+                    v-if="((canKick && selectedRowsList.length > 0) || selectedOfflineWaRows.length > 0) && !bulkModalOpen && !bulkWaModalOpen"
+                    class="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-3xl"
                 >
                     <div class="rounded-2xl bg-slate-900/95 dark:bg-gray-900/95 text-white backdrop-blur-md border border-slate-700/80 shadow-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                         <div class="flex items-center gap-3 min-w-0">
-                            <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-rose-500/20 border border-rose-400/30 text-rose-300 font-black text-sm shrink-0">
-                                {{ selectedIds.length }}
+                            <span :class="[
+                                'inline-flex items-center justify-center w-9 h-9 rounded-xl border font-black text-sm shrink-0',
+                                selectedOfflineWaRows.length > 0 && selectedRowsList.length === 0
+                                    ? 'bg-emerald-500/20 border-emerald-400/30 text-emerald-300'
+                                    : 'bg-rose-500/20 border-rose-400/30 text-rose-300'
+                            ]">
+                                {{ selectedRowsList.length + selectedOfflineWaRows.length }}
                             </span>
                             <div class="min-w-0">
                                 <p class="text-xs font-extrabold tracking-wide text-white">
-                                    {{ selectedIds.length }} Sesi Terpilih untuk Kick
+                                    <template v-if="selectedOfflineWaRows.length > 0 && selectedRowsList.length === 0">
+                                        {{ selectedOfflineWaRows.length }} Pelanggan Offline Terpilih untuk WA Massal
+                                    </template>
+                                    <template v-else-if="selectedRowsList.length > 0 && selectedOfflineWaRows.length === 0">
+                                        {{ selectedRowsList.length }} Sesi Terpilih untuk Kick
+                                    </template>
+                                    <template v-else>
+                                        {{ selectedRowsList.length }} Sesi Online &amp; {{ selectedOfflineWaRows.length }} Pelanggan Offline Terpilih
+                                    </template>
                                 </p>
                                 <p class="text-[11px] text-slate-300 flex items-center gap-2 flex-wrap">
                                     <span v-if="selectedSummary.online > 0" class="text-emerald-300 font-semibold">{{ selectedSummary.online }} Aktif</span>
                                     <span v-if="selectedSummary.isolir > 0" class="text-amber-300 font-semibold">{{ selectedSummary.isolir }} Isolir</span>
+                                    <span v-if="selectedOfflineWaRows.length > 0" class="text-rose-300 font-semibold">{{ selectedOfflineWaRows.length }} Offline (WA Valid)</span>
                                     <span class="text-slate-400">• Auto-refresh dijeda</span>
                                 </p>
                             </div>
                         </div>
 
-                        <div class="flex items-center gap-2 ml-auto">
+                        <div class="flex items-center gap-2 ml-auto flex-wrap">
                             <button
+                                v-if="selectedOfflineWaRows.length > 0"
+                                type="button"
+                                @click="openBulkWaModal('filtered')"
+                                class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-200 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors cursor-pointer"
+                                title="Pilih seluruh pelanggan offline lintas halaman sesuai filter aktif"
+                            >
+                                Semua Offline Filter
+                            </button>
+                            <button
+                                v-if="canKick && selectedRowsList.length > 0"
                                 type="button"
                                 @click="openBulkKickModal('filtered')"
                                 class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-200 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors cursor-pointer"
                                 title="Pilih seluruh sesi online lintas halaman sesuai filter aktif"
                             >
-                                Pilih Semua Filter
+                                Semua Online Filter
                             </button>
                             <button
                                 type="button"
@@ -795,6 +845,18 @@
                                 Batal
                             </button>
                             <button
+                                v-if="selectedOfflineWaRows.length > 0"
+                                type="button"
+                                @click="openBulkWaModal('selected')"
+                                class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-extrabold text-white bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 shadow-lg shadow-emerald-900/40 transition-all cursor-pointer"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+                                </svg>
+                                <span>WA Offline ({{ selectedOfflineWaRows.length }})</span>
+                            </button>
+                            <button
+                                v-if="canKick && selectedRowsList.length > 0"
                                 type="button"
                                 @click="openBulkKickModal('selected')"
                                 class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-extrabold text-white bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-600 hover:to-red-700 shadow-lg shadow-rose-900/40 transition-all cursor-pointer"
@@ -802,7 +864,7 @@
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
                                 </svg>
-                                <span>Kick Terpilih ({{ selectedIds.length }})</span>
+                                <span>Kick Terpilih ({{ selectedRowsList.length }})</span>
                             </button>
                         </div>
                     </div>
@@ -1365,6 +1427,613 @@
                     </div>
                 </div>
             </Transition>
+
+            <!-- Smart Bulk Offline WhatsApp Broadcast Modal -->
+            <Transition
+                enter-active-class="transition ease-out duration-200"
+                enter-from-class="opacity-0"
+                enter-to-class="opacity-100"
+                leave-active-class="transition ease-in duration-150"
+                leave-from-class="opacity-100"
+                leave-to-class="opacity-0"
+            >
+                <div
+                    v-if="bulkWaModalOpen"
+                    class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/65 backdrop-blur-xs"
+                    @click.self="closeBulkWaModal"
+                >
+                    <div class="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 shadow-2xl overflow-hidden">
+                        <!-- Modal Header -->
+                        <div class="px-5 py-3.5 border-b border-slate-200 dark:border-gray-800 bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950 text-white flex items-center justify-between gap-3 shrink-0">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 flex items-center justify-center shrink-0">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+                                    </svg>
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <h3 class="text-sm sm:text-base font-black tracking-tight">
+                                            WA Massal Pelanggan Offline
+                                        </h3>
+                                        <span :class="[
+                                            'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold border',
+                                            bulkWaGateway.connected
+                                                ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40'
+                                                : 'bg-rose-500/20 text-rose-200 border-rose-400/40'
+                                        ]">
+                                            <span :class="['w-1.5 h-1.5 rounded-full', bulkWaGateway.connected ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400']"></span>
+                                            {{ bulkWaGateway.connected ? `WA Terhubung${bulkWaGateway.phone ? ' (' + bulkWaGateway.phone + ')' : ''}` : 'WA Gateway Offline' }}
+                                        </span>
+                                    </div>
+                                    <p class="text-[11px] text-slate-300 mt-0.5 truncate">
+                                        Broadcast pintar dengan jeda anti-banned, Spintax, anti-spam &amp; live re-check RADIUS sebelum kirim
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                @click="closeBulkWaModal"
+                                :disabled="bulkWaRunning"
+                                class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+                                title="Tutup"
+                            >
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                                </svg>
+                            </button>
+                        </div>
+
+                        <!-- Modal Body -->
+                        <div class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4">
+                            <!-- PHASE 1: CONFIGURE & PREVIEW -->
+                            <template v-if="bulkWaPhase === 'configure'">
+                                <!-- Alert jika WA Gateway Offline -->
+                                <div
+                                    v-if="!bulkWaLoadingTargets && !bulkWaGateway.connected"
+                                    class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-start gap-2.5 text-xs text-rose-800 dark:text-rose-200"
+                                >
+                                    <span class="text-base leading-none shrink-0">⚠️</span>
+                                    <div>
+                                        <p class="font-extrabold">WhatsApp Gateway sedang Offline / Belum Terhubung</p>
+                                        <p class="text-[11px] opacity-90 mt-0.5">
+                                            Hubungkan perangkat WhatsApp terlebih dahulu di menu <strong>WhatsApp Blast → Koneksi Perangkat (Scan Barcode)</strong> agar pengiriman massal berjalan lancar.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <!-- 1. Smart Scope Selector -->
+                                <div>
+                                    <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                                        1. Pilih Target Pelanggan Offline
+                                    </label>
+                                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                                        <button
+                                            type="button"
+                                            @click="selectBulkWaScope('selected')"
+                                            :class="[
+                                                'text-left p-2.5 rounded-xl border transition-all cursor-pointer',
+                                                bulkWaScope === 'selected'
+                                                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-2 ring-emerald-300/50 dark:ring-emerald-800/60'
+                                                    : 'bg-white dark:bg-gray-800/70 border-slate-200 dark:border-gray-700 hover:border-emerald-300'
+                                            ]"
+                                        >
+                                            <div class="flex items-center justify-between gap-1">
+                                                <span class="text-[11px] font-extrabold text-slate-800 dark:text-slate-100 truncate">Terpilih</span>
+                                                <span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-black bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 tabular-nums">{{ selectedOfflineWaRows.length }}</span>
+                                            </div>
+                                            <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Checkbox tabel</p>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            @click="selectBulkWaScope('filtered')"
+                                            :class="[
+                                                'text-left p-2.5 rounded-xl border transition-all cursor-pointer',
+                                                bulkWaScope === 'filtered'
+                                                    ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-500 ring-2 ring-blue-300/50 dark:ring-blue-800/60'
+                                                    : 'bg-white dark:bg-gray-800/70 border-slate-200 dark:border-gray-700 hover:border-blue-300'
+                                            ]"
+                                        >
+                                            <div class="flex items-center justify-between gap-1">
+                                                <span class="text-[11px] font-extrabold text-slate-800 dark:text-slate-100 truncate">Filter Aktif</span>
+                                                <span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-black bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 tabular-nums">{{ bulkWaSummary.scope_counts?.filtered ?? '...' }}</span>
+                                            </div>
+                                            <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Lintas halaman</p>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            @click="selectBulkWaScope('offline_all')"
+                                            :class="[
+                                                'text-left p-2.5 rounded-xl border transition-all cursor-pointer',
+                                                bulkWaScope === 'offline_all'
+                                                    ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-500 ring-2 ring-rose-300/50 dark:ring-rose-800/60'
+                                                    : 'bg-white dark:bg-gray-800/70 border-slate-200 dark:border-gray-700 hover:border-rose-300'
+                                            ]"
+                                        >
+                                            <div class="flex items-center justify-between gap-1">
+                                                <span class="text-[11px] font-extrabold text-slate-800 dark:text-slate-100 truncate">Semua Offline</span>
+                                                <span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-black bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300 tabular-nums">{{ bulkWaSummary.scope_counts?.offline_all ?? stats.offline }}</span>
+                                            </div>
+                                            <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Aktif non-isolir</p>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            @click="selectBulkWaScope('lost_carrier')"
+                                            :class="[
+                                                'text-left p-2.5 rounded-xl border transition-all cursor-pointer',
+                                                bulkWaScope === 'lost_carrier'
+                                                    ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-500 ring-2 ring-amber-300/50 dark:ring-amber-800/60'
+                                                    : 'bg-white dark:bg-gray-800/70 border-slate-200 dark:border-gray-700 hover:border-amber-300'
+                                            ]"
+                                        >
+                                            <div class="flex items-center justify-between gap-1">
+                                                <span class="text-[11px] font-extrabold text-slate-800 dark:text-slate-100 truncate">Kabel / LOS</span>
+                                                <span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-black bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 tabular-nums">{{ bulkWaSummary.scope_counts?.lost_carrier ?? 0 }}</span>
+                                            </div>
+                                            <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Lost-Carrier</p>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            @click="selectBulkWaScope('pppoe_offline')"
+                                            :class="[
+                                                'text-left p-2.5 rounded-xl border transition-all cursor-pointer',
+                                                bulkWaScope === 'pppoe_offline'
+                                                    ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-500 ring-2 ring-indigo-300/50 dark:ring-indigo-800/60'
+                                                    : 'bg-white dark:bg-gray-800/70 border-slate-200 dark:border-gray-700 hover:border-indigo-300'
+                                            ]"
+                                        >
+                                            <div class="flex items-center justify-between gap-1">
+                                                <span class="text-[11px] font-extrabold text-slate-800 dark:text-slate-100 truncate">PPPoE</span>
+                                                <span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-black bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 tabular-nums">{{ bulkWaSummary.scope_counts?.pppoe_offline ?? 0 }}</span>
+                                            </div>
+                                            <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Offline PPPoE</p>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            @click="selectBulkWaScope('hotspot_offline')"
+                                            :class="[
+                                                'text-left p-2.5 rounded-xl border transition-all cursor-pointer',
+                                                bulkWaScope === 'hotspot_offline'
+                                                    ? 'bg-orange-50 dark:bg-orange-950/40 border-orange-500 ring-2 ring-orange-300/50 dark:ring-orange-800/60'
+                                                    : 'bg-white dark:bg-gray-800/70 border-slate-200 dark:border-gray-700 hover:border-orange-300'
+                                            ]"
+                                        >
+                                            <div class="flex items-center justify-between gap-1">
+                                                <span class="text-[11px] font-extrabold text-slate-800 dark:text-slate-100 truncate">Hotspot</span>
+                                                <span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-black bg-orange-100 dark:bg-orange-900/60 text-orange-700 dark:text-orange-300 tabular-nums">{{ bulkWaSummary.scope_counts?.hotspot_offline ?? 0 }}</span>
+                                            </div>
+                                            <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Offline Member</p>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- 2. Template Pesan & Live Preview -->
+                                <div class="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+                                    <div class="lg:col-span-7 space-y-2">
+                                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                                            <label class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                                2. Template Pesan &amp; Spintax Anti-Ban
+                                            </label>
+                                            <span class="text-[10px] text-slate-400 font-mono">{{ bulkWaTemplate.length }} karakter</span>
+                                        </div>
+
+                                        <div class="flex flex-wrap gap-1.5">
+                                            <button
+                                                v-for="tpl in bulkWaPresetOptions"
+                                                :key="tpl.key"
+                                                type="button"
+                                                @click="applyBulkWaPreset(tpl.key)"
+                                                :class="[
+                                                    'px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer',
+                                                    bulkWaPresetKey === tpl.key
+                                                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                                        : 'bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-gray-700 hover:border-emerald-300'
+                                                ]"
+                                            >
+                                                {{ tpl.label }}
+                                            </button>
+                                        </div>
+
+                                        <div class="flex flex-wrap gap-1">
+                                            <button
+                                                v-for="v in bulkWaVariables"
+                                                :key="v"
+                                                type="button"
+                                                @click="insertBulkWaVariable(v)"
+                                                class="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 dark:bg-gray-800 text-indigo-700 dark:text-indigo-300 border border-slate-200 dark:border-gray-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors cursor-pointer"
+                                                title="Klik untuk sisipkan variabel"
+                                            >
+                                                {{ v }}
+                                            </button>
+                                        </div>
+
+                                        <textarea
+                                            v-model="bulkWaTemplate"
+                                            rows="8"
+                                            class="w-full rounded-xl border border-slate-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-slate-800 dark:text-slate-100 text-xs p-3 focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 leading-relaxed font-sans"
+                                            placeholder="Tulis pesan untuk pelanggan offline... Gunakan {nama}, {paket}, {terakhir_online}, atau Spintax {Halo|Selamat pagi}."
+                                        ></textarea>
+                                    </div>
+
+                                    <!-- Live WhatsApp Preview Bubble -->
+                                    <div class="lg:col-span-5 flex flex-col">
+                                        <div class="flex items-center justify-between mb-2">
+                                            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                                Pratinjau Live WA
+                                            </span>
+                                            <span v-if="bulkWaTargets.length > 0" class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 truncate max-w-[160px]">
+                                                Contoh: {{ bulkWaTargets[0].name }}
+                                            </span>
+                                        </div>
+                                        <div class="flex-1 rounded-xl bg-slate-900 border border-slate-800 p-3 flex flex-col justify-between min-h-[210px]">
+                                            <div class="flex items-center gap-2 pb-2 mb-2 border-b border-slate-800">
+                                                <div class="w-7 h-7 rounded-full bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-xs font-black shrink-0">
+                                                    {{ (bulkWaTargets[0]?.name || 'P').charAt(0).toUpperCase() }}
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <p class="text-[11px] font-bold text-white truncate">{{ bulkWaTargets[0]?.name || 'Contoh Pelanggan' }}</p>
+                                                    <p class="text-[9.5px] font-mono text-emerald-400 truncate">{{ bulkWaTargets[0]?.normalized_phone || '62812xxxxxxx' }}</p>
+                                                </div>
+                                            </div>
+                                            <div class="rounded-xl rounded-tl-none bg-[#dcf8c6] text-slate-900 text-[11px] leading-relaxed p-2.5 whitespace-pre-line break-words max-h-52 overflow-y-auto shadow-xs">
+                                                {{ bulkWaLivePreview }}
+                                            </div>
+                                            <p class="text-[10px] text-slate-400 mt-2">
+                                                ✨ Mendukung Spintax <code class="text-emerald-300">{opsi1|opsi2}</code> agar tiap pesan unik &amp; aman dari blokir WA.
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- 3. Anti-Banned & Smart Protection Settings -->
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50 dark:bg-gray-800/60 p-3.5 rounded-xl border border-slate-200/80 dark:border-gray-700/80">
+                                    <div class="space-y-2.5">
+                                        <label class="flex items-start gap-2.5 cursor-pointer select-none">
+                                            <input
+                                                type="checkbox"
+                                                v-model="bulkWaSkipIfOnline"
+                                                class="mt-0.5 rounded border-slate-300 dark:border-gray-600 text-emerald-600 focus:ring-emerald-500"
+                                            />
+                                            <span>
+                                                <span class="block text-xs font-bold text-slate-800 dark:text-slate-100">
+                                                    Live Re-Check RADIUS sebelum kirim
+                                                </span>
+                                                <span class="block text-[10.5px] text-slate-500 dark:text-slate-400">
+                                                    Otomatis melewati pelanggan jika koneksi mereka sudah kembali <strong>ONLINE</strong> saat antrean tiba.
+                                                </span>
+                                            </span>
+                                        </label>
+
+                                        <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70 dark:border-gray-700/70">
+                                            <span class="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                                                🛡️ Anti-Spam Cooldown:
+                                            </span>
+                                            <select
+                                                v-model.number="bulkWaSkipRecentMinutes"
+                                                class="rounded-lg border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-[11px] font-semibold text-slate-700 dark:text-slate-200 py-1 pl-2.5 pr-7 focus:border-emerald-500 focus:ring-0"
+                                            >
+                                                <option :value="60">Lewati jika sudah di-WA &lt; 60 mnt</option>
+                                                <option :value="30">Lewati jika sudah di-WA &lt; 30 mnt</option>
+                                                <option :value="180">Lewati jika sudah di-WA &lt; 3 jam</option>
+                                                <option :value="0">Kirim semua (Tanpa Cooldown)</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="space-y-2">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">⏱️ Pengaturan Jeda Anti-Banned</span>
+                                            <span class="text-[10.5px] font-bold text-indigo-600 dark:text-indigo-400 tabular-nums">
+                                                Est. {{ bulkWaEstimatedDuration }}
+                                            </span>
+                                        </div>
+                                        <div class="grid grid-cols-3 gap-2">
+                                            <div>
+                                                <label class="block text-[9.5px] font-bold text-slate-500 uppercase mb-0.5">Jeda Min (dtk)</label>
+                                                <input
+                                                    v-model.number="bulkWaDelayMin"
+                                                    type="number"
+                                                    min="3"
+                                                    max="30"
+                                                    class="w-full rounded-lg border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs font-bold text-slate-800 dark:text-slate-100 py-1 px-2"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label class="block text-[9.5px] font-bold text-slate-500 uppercase mb-0.5">Jeda Max (dtk)</label>
+                                                <input
+                                                    v-model.number="bulkWaDelayMax"
+                                                    type="number"
+                                                    min="4"
+                                                    max="60"
+                                                    class="w-full rounded-lg border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs font-bold text-slate-800 dark:text-slate-100 py-1 px-2"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label class="block text-[9.5px] font-bold text-slate-500 uppercase mb-0.5">Pause / {{ bulkWaBatchSize }} psn</label>
+                                                <input
+                                                    v-model.number="bulkWaBatchPause"
+                                                    type="number"
+                                                    min="10"
+                                                    max="120"
+                                                    class="w-full rounded-lg border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs font-bold text-slate-800 dark:text-slate-100 py-1 px-2"
+                                                />
+                                            </div>
+                                        </div>
+                                        <p class="text-[10px] text-slate-500 dark:text-slate-400">
+                                            Jeda acak meniru perilaku manusia dan otomatis jeda sejenak tiap {{ bulkWaBatchSize }} pesan.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <!-- 4. Target Preview List -->
+                                <div class="rounded-xl border border-slate-200 dark:border-gray-700 overflow-hidden">
+                                    <div class="px-3.5 py-2 bg-slate-50 dark:bg-gray-800 border-b border-slate-200 dark:border-gray-700 flex flex-wrap items-center justify-between gap-2">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span class="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                                                Daftar Penerima ({{ bulkWaTargets.length }} pelanggan)
+                                            </span>
+                                            <span v-if="bulkWaSummary.lost_carrier > 0" class="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300">
+                                                {{ bulkWaSummary.lost_carrier }} LOS/Kabel
+                                            </span>
+                                            <span v-if="bulkWaSummary.recently_notified > 0" class="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-sky-100 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300">
+                                                {{ bulkWaSummary.recently_notified }} Baru di-WA (&lt;60m)
+                                            </span>
+                                            <span v-if="bulkWaSummary.no_phone > 0" class="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-slate-200 dark:bg-gray-700 text-slate-600 dark:text-slate-300">
+                                                {{ bulkWaSummary.no_phone }} Tanpa No. HP
+                                            </span>
+                                        </div>
+                                        <input
+                                            v-if="bulkWaTargets.length > 5"
+                                            v-model="bulkWaPreviewSearch"
+                                            type="text"
+                                            placeholder="Filter penerima..."
+                                            class="px-2.5 py-1 text-[11px] rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-slate-700 dark:text-slate-200 w-44 focus:outline-none focus:border-emerald-500"
+                                        />
+                                    </div>
+
+                                    <div v-if="bulkWaLoadingTargets" class="py-8 flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-slate-400">
+                                        <svg class="w-6 h-6 animate-spin text-emerald-500" fill="none" viewBox="0 0 24 24">
+                                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                        </svg>
+                                        <span class="text-xs font-semibold">Mengumpulkan pelanggan offline &amp; cek status WA Gateway...</span>
+                                    </div>
+
+                                    <div v-else-if="bulkWaTargets.length === 0" class="py-7 text-center px-4">
+                                        <p class="text-xs font-bold text-slate-600 dark:text-slate-300">Belum ada pelanggan offline dengan nomor WA valid pada sumber target ini.</p>
+                                        <p class="text-[11px] text-slate-400 mt-1">Pilih checkbox pelanggan offline di tabel atau ganti kategori target di atas.</p>
+                                    </div>
+
+                                    <div v-else class="max-h-48 overflow-y-auto divide-y divide-slate-100 dark:divide-gray-800">
+                                        <div
+                                            v-for="t in filteredBulkWaTargets"
+                                            :key="t.customer_id"
+                                            class="px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-slate-50/80 dark:hover:bg-gray-800/50 transition-colors"
+                                        >
+                                            <div class="min-w-0 flex items-center gap-2.5">
+                                                <span :class="['w-2 h-2 rounded-full shrink-0', t.is_lost_carrier ? 'bg-amber-500' : 'bg-rose-500']"></span>
+                                                <div class="min-w-0">
+                                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                                        <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate max-w-[190px]">{{ t.name }}</span>
+                                                        <span class="font-mono text-[10.5px] text-emerald-700 dark:text-emerald-400 font-semibold">{{ t.normalized_phone || t.phone }}</span>
+                                                        <span v-if="t.is_lost_carrier" class="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300">LOS</span>
+                                                        <span v-if="t.recently_notified" class="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-sky-100 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300">Baru di-WA</span>
+                                                    </div>
+                                                    <div class="text-[10px] text-slate-400 flex items-center gap-1.5 flex-wrap">
+                                                        <span v-if="t.customer_code" class="font-mono">{{ t.customer_code }}</span>
+                                                        <span v-if="t.area">• {{ t.area }}</span>
+                                                        <span v-if="t.odp_name">• {{ t.odp_name }}</span>
+                                                        <span v-if="t.disconnect_cause_label">• {{ t.disconnect_cause_label }}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                @click="removeBulkWaTarget(t.customer_id)"
+                                                class="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors shrink-0 cursor-pointer"
+                                                title="Keluarkan dari daftar kirim"
+                                            >
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                                                </svg>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+
+                            <!-- PHASE 2: LIVE EXECUTION & REPORT -->
+                            <template v-else>
+                                <div class="p-4 rounded-xl bg-slate-50 dark:bg-gray-800/70 border border-slate-200 dark:border-gray-700 space-y-3">
+                                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                                        <div class="flex items-center gap-2">
+                                            <span v-if="bulkWaRunning && !bulkWaPaused" class="relative flex h-2.5 w-2.5">
+                                                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                                                <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+                                            </span>
+                                            <span v-else-if="bulkWaPaused" class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                                            <span v-else-if="bulkWaAborted" class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                                            <span v-else class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                                            <span class="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                                                {{ bulkWaRunning
+                                                    ? (bulkWaPaused
+                                                        ? `Dijeda (${bulkWaProcessed} / ${bulkWaTotalToRun})`
+                                                        : `Mengirim WA Massal (${bulkWaProcessed} / ${bulkWaTotalToRun})...`)
+                                                    : (bulkWaAborted
+                                                        ? `Dihentikan Operator (${bulkWaProcessed} / ${bulkWaTotalToRun})`
+                                                        : `Pengiriman Selesai (${bulkWaProcessed} / ${bulkWaTotalToRun})`) }}
+                                            </span>
+                                        </div>
+                                        <span class="text-xs font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+                                            {{ bulkWaProgressPercent }}%
+                                        </span>
+                                    </div>
+
+                                    <div class="w-full h-2.5 rounded-full bg-slate-200 dark:bg-gray-700 overflow-hidden">
+                                        <div
+                                            class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-green-600 transition-all duration-300"
+                                            :style="{ width: bulkWaProgressPercent + '%' }"
+                                        ></div>
+                                    </div>
+
+                                    <!-- Live Status Banner (Delay Countdown / Current Target / Pause Alert) -->
+                                    <div
+                                        v-if="bulkWaStatusMessage"
+                                        :class="[
+                                            'px-3 py-2 rounded-lg text-[11px] font-semibold border flex items-center justify-between gap-2',
+                                            bulkWaPaused
+                                                ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200'
+                                                : 'bg-white dark:bg-gray-900 border-slate-200 dark:border-gray-700 text-slate-700 dark:text-slate-200'
+                                        ]"
+                                    >
+                                        <span>{{ bulkWaStatusMessage }}</span>
+                                        <span v-if="bulkWaWaitSeconds > 0 && !bulkWaPaused" class="font-mono font-black text-emerald-600 dark:text-emerald-400 shrink-0 tabular-nums">
+                                            {{ bulkWaWaitSeconds }}s
+                                        </span>
+                                    </div>
+
+                                    <!-- Live Counters -->
+                                    <div class="grid grid-cols-3 gap-2">
+                                        <div class="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-center">
+                                            <p class="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400">Terkirim</p>
+                                            <p class="text-lg font-black text-emerald-700 dark:text-emerald-300 tabular-nums">{{ bulkWaStats.sent }}</p>
+                                        </div>
+                                        <div class="p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-center">
+                                            <p class="text-[10px] font-bold uppercase text-sky-600 dark:text-sky-400">Dilewati (Online/Spam)</p>
+                                            <p class="text-lg font-black text-sky-700 dark:text-sky-300 tabular-nums">{{ bulkWaStats.skipped }}</p>
+                                        </div>
+                                        <div class="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-center">
+                                            <p class="text-[10px] font-bold uppercase text-rose-600 dark:text-rose-400">Gagal</p>
+                                            <p class="text-lg font-black text-rose-700 dark:text-rose-300 tabular-nums">{{ bulkWaStats.failed }}</p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Real-Time Per-Customer Log -->
+                                <div class="rounded-xl border border-slate-200 dark:border-gray-700 overflow-hidden">
+                                    <div class="px-3.5 py-2 bg-slate-50 dark:bg-gray-800 border-b border-slate-200 dark:border-gray-700 flex items-center justify-between">
+                                        <span class="text-xs font-extrabold text-slate-800 dark:text-slate-100">Log Pengiriman Real-Time</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">{{ bulkWaResults.length }} entri</span>
+                                    </div>
+                                    <div class="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-gray-800">
+                                        <div
+                                            v-for="(res, idx) in bulkWaResults"
+                                            :key="res.customer_id + '-' + idx"
+                                            class="px-3.5 py-2 flex items-center justify-between gap-2 text-xs"
+                                        >
+                                            <div class="min-w-0 flex items-center gap-2">
+                                                <span v-if="res.status === 'sent'" class="px-1.5 py-0.5 rounded text-[9.5px] font-black bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 shrink-0">✓ TERKIRIM</span>
+                                                <span v-else-if="res.status === 'skipped_online'" class="px-1.5 py-0.5 rounded text-[9.5px] font-black bg-sky-100 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 shrink-0">🟢 ONLINE</span>
+                                                <span v-else-if="res.status?.startsWith('skipped_')" class="px-1.5 py-0.5 rounded text-[9.5px] font-black bg-slate-200 dark:bg-gray-700 text-slate-700 dark:text-slate-300 shrink-0">⏭️ LEWATI</span>
+                                                <span v-else class="px-1.5 py-0.5 rounded text-[9.5px] font-black bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 shrink-0">✕ GAGAL</span>
+                                                <div class="min-w-0">
+                                                    <p class="font-bold text-slate-800 dark:text-slate-100 truncate">
+                                                        {{ res.name }} <span class="font-mono text-[10px] text-slate-400">{{ res.phone }}</span>
+                                                    </p>
+                                                    <p class="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">{{ res.message }}</p>
+                                                </div>
+                                            </div>
+                                            <a
+                                                v-if="res.status === 'failed' && res.wa_url"
+                                                :href="res.wa_url"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                class="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 shrink-0"
+                                            >
+                                                Buka WA ↗
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+
+                        <!-- Modal Footer -->
+                        <div class="px-5 py-3.5 border-t border-slate-200 dark:border-gray-800 bg-slate-50/80 dark:bg-gray-900 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                            <template v-if="bulkWaPhase === 'configure'">
+                                <div class="text-[11px] text-slate-500 dark:text-slate-400">
+                                    Siap kirim ke <strong class="text-slate-800 dark:text-white">{{ bulkWaTargets.length }}</strong> pelanggan offline
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        @click="closeBulkWaModal"
+                                        class="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 bg-white dark:bg-gray-800 hover:bg-slate-100 dark:hover:bg-gray-700 border border-slate-200 dark:border-gray-700 cursor-pointer"
+                                    >
+                                        Tutup
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="executeBulkWa()"
+                                        :disabled="bulkWaLoadingTargets || bulkWaTargets.length === 0 || !bulkWaTemplate.trim() || !bulkWaGateway.connected"
+                                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold text-white bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 shadow-sm shadow-emerald-600/20 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                                    >
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
+                                        </svg>
+                                        <span>Mulai Kirim WA ({{ bulkWaTargets.length }})</span>
+                                    </button>
+                                </div>
+                            </template>
+
+                            <template v-else>
+                                <div class="flex items-center gap-2">
+                                    <button
+                                        v-if="bulkWaRunning"
+                                        type="button"
+                                        @click="togglePauseBulkWa"
+                                        class="px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer"
+                                        :class="bulkWaPaused
+                                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600'
+                                            : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'"
+                                    >
+                                        {{ bulkWaPaused ? '▶️ Lanjutkan' : '⏸️ Jeda' }}
+                                    </button>
+                                    <button
+                                        v-if="bulkWaRunning"
+                                        type="button"
+                                        @click="abortBulkWa"
+                                        class="px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer"
+                                    >
+                                        ⏹️ Hentikan
+                                    </button>
+                                    <button
+                                        v-if="!bulkWaRunning && bulkWaFailedTargets.length > 0"
+                                        type="button"
+                                        @click="retryFailedBulkWa"
+                                        class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer"
+                                    >
+                                        🔁 Ulangi yang Gagal ({{ bulkWaFailedTargets.length }})
+                                    </button>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <button
+                                        v-if="!bulkWaRunning"
+                                        type="button"
+                                        @click="bulkWaPhase = 'configure'"
+                                        class="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 bg-white dark:bg-gray-800 hover:bg-slate-100 border border-slate-200 dark:border-gray-700 cursor-pointer"
+                                    >
+                                        ← Pengaturan
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="closeBulkWaModal"
+                                        :disabled="bulkWaRunning"
+                                        class="px-4 py-2 rounded-xl text-xs font-extrabold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-45 cursor-pointer"
+                                    >
+                                        Selesai &amp; Tutup
+                                    </button>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+            </Transition>
         </Teleport>
     </AppLayout>
 </template>
@@ -1418,23 +2087,32 @@ function isRowKickable(row) {
     return Boolean(row && row.is_online && row.username && row.username !== '-');
 }
 
-// Sinkronkan metadata baris terpilih lintas halaman & bersihkan baris yang sudah offline
+function isRowOfflineWaEligible(row) {
+    return Boolean(row && row.status_connection === 'offline' && hasValidWaPhone(row.phone));
+}
+
+function isRowSelectable(row) {
+    if (canKick.value && isRowKickable(row)) return true;
+    return isRowOfflineWaEligible(row);
+}
+
+// Sinkronkan metadata baris terpilih lintas halaman & bersihkan baris yang tidak lagi eligible
 watch(() => props.customers?.data, (rows) => {
     if (!Array.isArray(rows)) return;
     const nextMap = new Map(selectedRowsMap.value);
-    const offlineIds = new Set();
+    const invalidIds = new Set();
     rows.forEach((r) => {
-        if (isRowKickable(r)) {
+        if (isRowSelectable(r)) {
             if (selectedIds.value.includes(r.id)) {
                 nextMap.set(r.id, r);
             }
         } else {
-            offlineIds.add(r.id);
+            invalidIds.add(r.id);
             nextMap.delete(r.id);
         }
     });
-    if (offlineIds.size > 0) {
-        const cleaned = selectedIds.value.filter((id) => !offlineIds.has(id));
+    if (invalidIds.size > 0) {
+        const cleaned = selectedIds.value.filter((id) => !invalidIds.has(id));
         if (cleaned.length !== selectedIds.value.length) {
             selectedIds.value = cleaned;
         }
@@ -1449,7 +2127,7 @@ watch(selectedIds, (ids) => {
 
     ids.forEach((id) => {
         const row = currentById.get(id) || selectedRowsMap.value.get(id);
-        if (row && isRowKickable(row)) {
+        if (row && isRowSelectable(row)) {
             nextMap.set(id, row);
         }
     });
@@ -1463,6 +2141,23 @@ const selectedRowsList = computed(() => {
     return selectedIds.value
         .map((id) => selectedRowsMap.value.get(id))
         .filter((r) => r && isRowKickable(r));
+});
+
+const selectedOfflineWaRows = computed(() => {
+    const seen = new Set();
+    const list = [];
+    selectedIds.value.forEach((id) => {
+        const r = selectedRowsMap.value.get(id);
+        if (!r || !isRowOfflineWaEligible(r)) return;
+        const cid = r.customer_id || r.id;
+        const normPhone = formatWaNumber(r.phone);
+        const dedupKey = `${cid}|${normPhone}`;
+        if (seen.has(dedupKey) || seen.has(`p:${normPhone}`)) return;
+        seen.add(dedupKey);
+        seen.add(`p:${normPhone}`);
+        list.push(r);
+    });
+    return list;
 });
 
 const selectedSummary = computed(() => {
@@ -2000,13 +2695,503 @@ async function sendViaWaGateway() {
     }
 }
 
+// =========================================================================
+// SMART BULK OFFLINE WHATSAPP BROADCAST ENGINE (ANTI-BANNED & LIVE RE-CHECK)
+// =========================================================================
+const bulkWaModalOpen = ref(false);
+const bulkWaPhase = ref('configure'); // 'configure' | 'running'
+const bulkWaScope = ref('filtered'); // 'selected' | 'filtered' | 'offline_all' | 'lost_carrier' | 'pppoe_offline' | 'hotspot_offline'
+const bulkWaTargets = ref([]);
+const bulkWaLoadingTargets = ref(false);
+const bulkWaPreviewSearch = ref('');
+const bulkWaSummary = ref({
+    total: 0,
+    no_phone: 0,
+    duplicate_phone: 0,
+    recently_notified: 0,
+    lost_carrier: 0,
+    pppoe: 0,
+    hotspot: 0,
+    scope_counts: {},
+});
+const bulkWaGateway = ref({ connected: false, phone: null, message: '' });
+
+const bulkWaPresetKey = ref('confirm_offline');
+const bulkWaTemplate = ref('');
+const bulkWaSkipIfOnline = ref(true);
+const bulkWaSkipRecentMinutes = ref(60);
+const bulkWaDelayMin = ref(5);
+const bulkWaDelayMax = ref(10);
+const bulkWaBatchSize = ref(20);
+const bulkWaBatchPause = ref(25);
+
+const bulkWaRunning = ref(false);
+const bulkWaPaused = ref(false);
+const bulkWaAborted = ref(false);
+const bulkWaProcessed = ref(0);
+const bulkWaTotalToRun = ref(0);
+const bulkWaResults = ref([]);
+const bulkWaStatusMessage = ref('');
+const bulkWaWaitSeconds = ref(0);
+let bulkWaAbortController = null;
+let bulkWaOriginalTargetsMap = new Map();
+
+const bulkWaPresetOptions = [
+    { key: 'confirm_offline', label: '🔍 Konfirmasi Offline' },
+    { key: 'los_outage', label: '🔴 Gangguan Kabel / LOS' },
+    { key: 'maintenance', label: '🔧 Info Maintenance' },
+    { key: 'custom', label: '✏️ Pesan Bebas' },
+];
+
+const bulkWaVariables = [
+    '{nama}', '{id_pelanggan}', '{paket}', '{area}', '{odp}',
+    '{terakhir_online}', '{penyebab}', '{salam}', '{perusahaan}', '{pengirim}',
+];
+
+function getBulkWaPresetTemplate(key) {
+    if (key === 'los_outage') {
+        return `{Yth.|Halo} Bapak/Ibu *{nama}* ({id_pelanggan}),\n{salam}.\n\n`
+            + `🔴 Berdasarkan pantauan tim NOC *{perusahaan}*, koneksi internet Anda ({paket}) terdeteksi sedang *OFFLINE* dengan indikasi *{penyebab}*.\n`
+            + `📍 Area/ODP: {area} / {odp}\n`
+            + `🕒 Terakhir Terhubung: {terakhir_online}\n\n`
+            + `{Mohon bantuannya untuk memastikan|Mohon dicek} apakah perangkat modem/ONT menyala dan lampu indikator *LOS* berkedip merah. {Jika lampu LOS merah, balas pesan ini agar tim teknisi kami segera meluncur ke lokasi.|Silakan balas pesan ini jika membutuhkan pengecekan teknisi segera.}\n\n`
+            + `Terima kasih atas kerja samanya.\n*{pengirim}* — Tim NOC *{perusahaan}*`;
+    }
+    if (key === 'maintenance') {
+        return `{Yth.|Halo} Bapak/Ibu *{nama}* ({id_pelanggan}),\n{salam}.\n\n`
+            + `🔧 Kami menginformasikan bahwa saat ini tim teknis *{perusahaan}* sedang melakukan *perbaikan / pemeliharaan jaringan* di area *{area}* (ODP {odp}), sehingga layanan internet *{paket}* Anda sementara terpantau *OFFLINE*.\n\n`
+            + `Tim kami sedang bekerja maksimal agar koneksi segera kembali normal. Kami mohon maaf atas ketidaknyamanan ini dan terima kasih atas pengertian Bapak/Ibu.\n\n`
+            + `Hormat kami,\n*{pengirim}* — Tim Support *{perusahaan}*`;
+    }
+    if (key === 'custom') {
+        return `{Yth.|Halo} Bapak/Ibu *{nama}* ({id_pelanggan}),\n{salam}.\n\n\n\nHormat kami,\n*{pengirim}* — *{perusahaan}*`;
+    }
+    return `{Yth.|Halo} Bapak/Ibu *{nama}* ({id_pelanggan}),\n{salam}.\n\n`
+        + `📡 Melalui sistem monitoring jaringan *{perusahaan}*, kami mendeteksi layanan internet *{paket}* Anda saat ini sedang dalam status *OFFLINE*.\n`
+        + `🕒 Terakhir Terhubung: {terakhir_online}\n`
+        + `ℹ️ Status: {penyebab}\n\n`
+        + `{Mohon konfirmasinya apakah perangkat modem/ONT sedang dimatikan atau saat ini terdapat kendala jaringan di lokasi Anda?|Apakah perangkat modem di rumah sedang dimatikan, atau sedang mengalami kendala koneksi internet?}\n\n`
+        + `Silakan balas pesan ini apabila memerlukan bantuan pengecekan dari tim teknis kami.\n\n`
+        + `Hormat kami,\n*{pengirim}* — Tim Support *{perusahaan}*`;
+}
+
+function applyBulkWaPreset(key) {
+    bulkWaPresetKey.value = key;
+    bulkWaTemplate.value = getBulkWaPresetTemplate(key);
+}
+
+function insertBulkWaVariable(variable) {
+    bulkWaTemplate.value = (bulkWaTemplate.value || '') + variable;
+}
+
+const filteredBulkWaTargets = computed(() => {
+    const q = bulkWaPreviewSearch.value.trim().toLowerCase();
+    if (!q) return bulkWaTargets.value;
+    return bulkWaTargets.value.filter((t) =>
+        [t.name, t.customer_code, t.phone, t.normalized_phone, t.area, t.odp_name, t.package, t.disconnect_cause_label]
+            .some((v) => v && String(v).toLowerCase().includes(q))
+    );
+});
+
+const bulkWaLivePreview = computed(() => {
+    const tpl = bulkWaTemplate.value || '';
+    if (!tpl.trim()) return 'Ketik template pesan untuk melihat pratinjau...';
+    const sample = bulkWaTargets.value[0] || {
+        name: 'Budi Santoso',
+        customer_code: 'CUS-001234',
+        package: 'INTERNET HEBAT 20 MBPS',
+        area: 'BC 1',
+        odp_name: 'ODP-01',
+        last_logout: new Date().toISOString(),
+        disconnect_cause_label: 'Kabel Lepas / Redaman (LOS)',
+    };
+    const lastLogoutStr = sample.last_logout ? `${formatDate(sample.last_logout)} WIB` : '-';
+    const replacements = {
+        '{nama}': sample.name || 'Pelanggan',
+        '{id_pelanggan}': sample.customer_code || '-',
+        '{paket}': (typeof sample.package === 'object' ? sample.package?.name : sample.package) || 'Paket Internet',
+        '{area}': sample.area || '-',
+        '{odp}': sample.odp_name || '-',
+        '{terakhir_online}': lastLogoutStr,
+        '{penyebab}': sample.disconnect_cause_label || humanizeDisconnectCause(sample.disconnect_cause) || 'Koneksi Terputus',
+        '{perusahaan}': getActiveBrandName(),
+        '{salam}': getTimeGreeting(),
+        '{pengirim}': getSenderAccountName(),
+    };
+    let text = tpl;
+    Object.entries(replacements).forEach(([k, v]) => {
+        text = text.split(k).join(v);
+    });
+    // Resolve spintax preview (ambil opsi pertama)
+    return text.replace(/\{([^{}|]+\|[^{}]+)\}/g, (_, group) => group.split('|')[0]);
+});
+
+const bulkWaEstimatedDuration = computed(() => {
+    const n = bulkWaTargets.value.length;
+    if (n <= 1) return '< 5 detik';
+    const minD = Math.max(3, Number(bulkWaDelayMin.value) || 5);
+    const maxD = Math.max(minD + 1, Number(bulkWaDelayMax.value) || 10);
+    const avgDelay = (minD + maxD) / 2;
+    const bSize = Math.max(5, Number(bulkWaBatchSize.value) || 20);
+    const bPause = Math.max(10, Number(bulkWaBatchPause.value) || 25);
+    const totalSec = Math.round((n - 1) * avgDelay + Math.floor((n - 1) / bSize) * bPause + n * 1.2);
+    if (totalSec < 60) return `±${totalSec} detik`;
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `±${mins} mnt ${secs} dtk`;
+});
+
+const bulkWaProgressPercent = computed(() => {
+    if (bulkWaTotalToRun.value <= 0) return 0;
+    return Math.min(100, Math.round((bulkWaProcessed.value / bulkWaTotalToRun.value) * 100));
+});
+
+const bulkWaStats = computed(() => {
+    let sent = 0;
+    let skipped = 0;
+    let failed = 0;
+    bulkWaResults.value.forEach((r) => {
+        if (r.status === 'sent') sent++;
+        else if (r.status && r.status.startsWith('skipped_')) skipped++;
+        else failed++;
+    });
+    return { sent, skipped, failed };
+});
+
+const bulkWaFailedTargets = computed(() => {
+    return bulkWaResults.value
+        .filter((r) => r.status === 'failed')
+        .map((r) => bulkWaOriginalTargetsMap.get(r.customer_id))
+        .filter(Boolean);
+});
+
+function mapOfflineRowToWaTarget(r) {
+    const cid = r.customer_id || r.id;
+    const causeLower = String(r.disconnect_cause || '').toLowerCase();
+    return {
+        id: cid,
+        customer_id: cid,
+        company_id: r.company_id || 1,
+        customer_code: r.customer_code || '',
+        name: r.name || 'Pelanggan',
+        phone: r.phone || '',
+        normalized_phone: formatWaNumber(r.phone),
+        area: r.area || '',
+        package: typeof r.package === 'object' ? (r.package?.name || '') : (r.package || ''),
+        username: r.username || '-',
+        access_mode: r.access_mode || 'pppoe',
+        odp_name: r.odp_name || '',
+        last_logout: r.last_logout || null,
+        disconnect_cause: r.disconnect_cause || null,
+        disconnect_cause_label: humanizeDisconnectCause(r.disconnect_cause),
+        is_lost_carrier: causeLower.includes('lost-carrier') || causeLower.includes('lost carrier'),
+        recently_notified: false,
+        status_connection: 'offline',
+    };
+}
+
+async function openBulkWaModal(preferredScope = null) {
+    bulkWaModalOpen.value = true;
+    bulkWaPhase.value = 'configure';
+    bulkWaPreviewSearch.value = '';
+    bulkWaResults.value = [];
+    bulkWaProcessed.value = 0;
+    bulkWaTotalToRun.value = 0;
+    bulkWaPaused.value = false;
+    bulkWaAborted.value = false;
+    bulkWaStatusMessage.value = '';
+    bulkWaWaitSeconds.value = 0;
+
+    if (!bulkWaTemplate.value.trim()) {
+        applyBulkWaPreset('confirm_offline');
+    }
+
+    const initialScope = preferredScope
+        || (selectedOfflineWaRows.value.length > 0
+            ? 'selected'
+            : (hasActiveFilter.value ? 'filtered' : 'offline_all'));
+
+    await selectBulkWaScope(initialScope);
+}
+
+async function selectBulkWaScope(scope) {
+    bulkWaScope.value = scope;
+    bulkWaPreviewSearch.value = '';
+
+    if (scope === 'selected') {
+        const mapped = selectedOfflineWaRows.value.map(mapOfflineRowToWaTarget);
+        bulkWaTargets.value = mapped;
+        bulkWaSummary.value = {
+            ...bulkWaSummary.value,
+            total: mapped.length,
+            no_phone: 0,
+            lost_carrier: mapped.filter((t) => t.is_lost_carrier).length,
+        };
+        // Selalu segarkan status WA Gateway & badge scope lintas halaman secara ringan
+        fetchBulkWaTargetsFromServer('filtered', true);
+        return;
+    }
+
+    await fetchBulkWaTargetsFromServer(scope, false);
+}
+
+async function fetchBulkWaTargetsFromServer(scope, metaOnly = false) {
+    if (!metaOnly) {
+        bulkWaLoadingTargets.value = true;
+        bulkWaTargets.value = [];
+    }
+    try {
+        const params = new URLSearchParams();
+        params.set('scope', scope);
+        if (filterArea.value) params.set('area_id', filterArea.value);
+        if (filterPackage.value) params.set('package_id', filterPackage.value);
+        if (filterMode.value && filterMode.value !== 'all') params.set('mode', filterMode.value);
+        const urlSearch = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('search') : '';
+        const activeSearch = urlSearch || props.filters?.search || '';
+        if (activeSearch) params.set('search', activeSearch);
+
+        const resp = await fetch(`/customers/connections/bulk-offline-wa-targets?${params.toString()}`, {
+            method: 'GET',
+            credentials: 'same-origin',
+            headers: getCsrfHeaders(),
+        });
+        if (resp.status === 419) {
+            window.location.reload();
+            return;
+        }
+        if (!resp.ok) {
+            throw new Error(`Gagal memuat daftar pelanggan offline (HTTP ${resp.status})`);
+        }
+        const data = await resp.json();
+        if (data.gateway) {
+            bulkWaGateway.value = data.gateway;
+        }
+        if (data.anti_ban) {
+            bulkWaDelayMin.value = Math.max(3, Number(data.anti_ban.delay_min) || 5);
+            bulkWaDelayMax.value = Math.max(bulkWaDelayMin.value + 1, Number(data.anti_ban.delay_max) || 10);
+            bulkWaBatchSize.value = Math.max(5, Number(data.anti_ban.batch_size) || 20);
+            bulkWaBatchPause.value = Math.max(10, Number(data.anti_ban.batch_pause) || 25);
+        }
+        if (data.summary) {
+            if (metaOnly) {
+                bulkWaSummary.value = {
+                    ...bulkWaSummary.value,
+                    scope_counts: data.summary.scope_counts || {},
+                };
+            } else {
+                bulkWaSummary.value = data.summary;
+            }
+        }
+        if (!metaOnly) {
+            bulkWaTargets.value = Array.isArray(data.targets) ? data.targets : [];
+        }
+    } catch (err) {
+        if (!metaOnly) {
+            Swal.fire({
+                icon: 'error',
+                title: 'Gagal Memuat Target Offline',
+                text: err?.message || 'Terjadi kesalahan saat mengambil daftar pelanggan offline.',
+            });
+        }
+    } finally {
+        if (!metaOnly) {
+            bulkWaLoadingTargets.value = false;
+        }
+    }
+}
+
+function removeBulkWaTarget(customerId) {
+    bulkWaTargets.value = bulkWaTargets.value.filter((t) => t.customer_id !== customerId);
+}
+
+async function waitWithAntiBanCountdown(seconds, nextTargetName, isBatchPause = false) {
+    bulkWaWaitSeconds.value = seconds;
+    for (let s = seconds; s > 0; s--) {
+        if (bulkWaAborted.value) break;
+        while (bulkWaPaused.value && !bulkWaAborted.value) {
+            await new Promise((r) => setTimeout(r, 300));
+        }
+        if (bulkWaAborted.value) break;
+        bulkWaWaitSeconds.value = s;
+        bulkWaStatusMessage.value = isBatchPause
+            ? `🛡️ Istirahat batch anti-banned (${s} dtk) sebelum lanjut ke ${nextTargetName}...`
+            : `⏱️ Jeda acak anti-banned (${s} dtk) menuju ${nextTargetName}...`;
+        await new Promise((r) => setTimeout(r, 1000));
+    }
+    bulkWaWaitSeconds.value = 0;
+}
+
+async function executeBulkWa(customList = null) {
+    const list = Array.isArray(customList) ? customList : [...bulkWaTargets.value];
+    if (list.length === 0 || bulkWaRunning.value || !bulkWaTemplate.value.trim()) return;
+
+    bulkWaPhase.value = 'running';
+    bulkWaRunning.value = true;
+    bulkWaPaused.value = false;
+    bulkWaAborted.value = false;
+    bulkWaProcessed.value = 0;
+    bulkWaTotalToRun.value = list.length;
+    bulkWaResults.value = [];
+    bulkWaStatusMessage.value = 'Memulai pengiriman WA Massal Pelanggan Offline...';
+    bulkWaWaitSeconds.value = 0;
+
+    bulkWaOriginalTargetsMap = new Map();
+    list.forEach((t) => bulkWaOriginalTargetsMap.set(t.customer_id, t));
+    bulkWaAbortController = new AbortController();
+
+    const minDelay = Math.max(3, Math.min(30, Number(bulkWaDelayMin.value) || 5));
+    const maxDelay = Math.max(minDelay + 1, Math.min(60, Number(bulkWaDelayMax.value) || 10));
+    const bSize = Math.max(5, Math.min(100, Number(bulkWaBatchSize.value) || 20));
+    const bPause = Math.max(10, Math.min(120, Number(bulkWaBatchPause.value) || 25));
+
+    let consecutiveGatewayErrors = 0;
+    let sentCounter = 0;
+
+    try {
+        for (let i = 0; i < list.length; i++) {
+            if (bulkWaAborted.value) break;
+
+            while (bulkWaPaused.value && !bulkWaAborted.value) {
+                await new Promise((r) => setTimeout(r, 300));
+            }
+            if (bulkWaAborted.value) break;
+
+            const target = list[i];
+            bulkWaStatusMessage.value = `📤 Mengirim (${i + 1}/${list.length}) ke ${target.name} (${target.normalized_phone || target.phone})...`;
+
+            let entry = {
+                customer_id: target.customer_id,
+                name: target.name,
+                phone: target.normalized_phone || target.phone,
+                status: 'failed',
+                message: 'Gagal mengirim pesan.',
+                wa_url: null,
+            };
+
+            try {
+                const resp = await fetch('/customers/connections/bulk-offline-wa-send', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    signal: bulkWaAbortController.signal,
+                    headers: {
+                        ...getCsrfHeaders(),
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        customer_id: target.customer_id,
+                        template: bulkWaTemplate.value,
+                        skip_if_online: bulkWaSkipIfOnline.value,
+                        skip_recent_minutes: bulkWaSkipRecentMinutes.value,
+                        last_logout: target.last_logout || null,
+                        disconnect_cause: target.disconnect_cause || null,
+                    }),
+                });
+
+                if (resp.status === 419) {
+                    window.location.reload();
+                    return;
+                }
+
+                const data = await resp.json().catch(() => ({}));
+                entry = {
+                    customer_id: target.customer_id,
+                    name: target.name,
+                    phone: data.phone || target.normalized_phone || target.phone,
+                    status: data.status || (resp.ok && data.success ? 'sent' : 'failed'),
+                    message: data.message || (resp.ok ? 'Selesai' : `HTTP ${resp.status}`),
+                    wa_url: data.wa_url || null,
+                };
+
+                if (entry.status === 'sent') {
+                    sentCounter++;
+                    consecutiveGatewayErrors = 0;
+                } else if (entry.status === 'failed' && data.gateway_offline) {
+                    consecutiveGatewayErrors++;
+                } else if (entry.status?.startsWith('skipped_')) {
+                    consecutiveGatewayErrors = 0;
+                }
+            } catch (err) {
+                if (err?.name === 'AbortError' || bulkWaAborted.value) {
+                    break;
+                }
+                entry.message = err?.message || 'Koneksi jaringan ke server terputus.';
+                consecutiveGatewayErrors++;
+            }
+
+            bulkWaResults.value.unshift(entry);
+            bulkWaProcessed.value++;
+
+            // Auto-Pause jika WA Gateway terputus 3x berturut-turut agar tidak membuang antrean
+            if (consecutiveGatewayErrors >= 3 && i < list.length - 1) {
+                bulkWaPaused.value = true;
+                bulkWaStatusMessage.value = '⚠️ Dijeda otomatis: WA Gateway terdeteksi offline 3x berturut-turut. Cek koneksi WA lalu klik Lanjutkan.';
+                consecutiveGatewayErrors = 0;
+                continue;
+            }
+
+            // Jeda anti-banned hanya diterapkan jika pesan benar-benar terkirim & masih ada target berikutnya
+            if (i < list.length - 1 && !bulkWaAborted.value && entry.status === 'sent') {
+                const nextTarget = list[i + 1];
+                if (sentCounter > 0 && sentCounter % bSize === 0) {
+                    await waitWithAntiBanCountdown(bPause, nextTarget.name, true);
+                } else {
+                    const randSec = Math.floor(Math.random() * (maxDelay - minDelay + 1)) + minDelay;
+                    await waitWithAntiBanCountdown(randSec, nextTarget.name, false);
+                }
+            }
+        }
+    } finally {
+        bulkWaRunning.value = false;
+        bulkWaPaused.value = false;
+        bulkWaWaitSeconds.value = 0;
+        bulkWaAbortController = null;
+        bulkWaStatusMessage.value = bulkWaAborted.value
+            ? `⏹️ Pengiriman dihentikan oleh operator (${bulkWaStats.value.sent} terkirim, ${bulkWaStats.value.skipped} dilewati, ${bulkWaStats.value.failed} gagal).`
+            : `✅ Pengiriman selesai! ${bulkWaStats.value.sent} terkirim, ${bulkWaStats.value.skipped} dilewati otomatis, ${bulkWaStats.value.failed} gagal.`;
+    }
+}
+
+function togglePauseBulkWa() {
+    if (!bulkWaRunning.value) return;
+    bulkWaPaused.value = !bulkWaPaused.value;
+    if (bulkWaPaused.value) {
+        bulkWaStatusMessage.value = '⏸️ Pengiriman dijeda oleh operator. Klik "Lanjutkan" untuk meneruskan antrean.';
+    }
+}
+
+function abortBulkWa() {
+    bulkWaAborted.value = true;
+    bulkWaPaused.value = false;
+    if (bulkWaAbortController) {
+        try {
+            bulkWaAbortController.abort();
+        } catch {}
+    }
+}
+
+function retryFailedBulkWa() {
+    const failed = [...bulkWaFailedTargets.value];
+    if (failed.length === 0) return;
+    executeBulkWa(failed);
+}
+
+function closeBulkWaModal() {
+    if (bulkWaRunning.value) return;
+    bulkWaModalOpen.value = false;
+}
+
 // NOC Auto-Refresh Engine (30s) — otomatis dijeda saat memilih checkbox / modal bulk kick / modal WA terbuka
 const autoRefreshEnabled = ref(true);
 const countdown = ref(30);
 let timerInterval = null;
 
 const autoRefreshPaused = computed(() => {
-    return selectedIds.value.length > 0 || bulkModalOpen.value || bulkRunning.value || waModalOpen.value;
+    return selectedIds.value.length > 0
+        || bulkModalOpen.value
+        || bulkRunning.value
+        || waModalOpen.value
+        || bulkWaModalOpen.value
+        || bulkWaRunning.value;
 });
 
 function startAutoRefreshTimer() {
@@ -2048,6 +3233,12 @@ onUnmounted(() => {
     if (bulkAbortController) {
         try {
             bulkAbortController.abort();
+        } catch {}
+    }
+    if (bulkWaAbortController) {
+        bulkWaAborted.value = true;
+        try {
+            bulkWaAbortController.abort();
         } catch {}
     }
 });
