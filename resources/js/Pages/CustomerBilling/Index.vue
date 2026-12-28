@@ -124,8 +124,8 @@
                     </div>
                 </div>
 
-                <!-- ── 2. KARTU GLOBAL MANAJEMEN (6 Horizontal Split-Rail Telemetry Tiles) ── -->
-                <div v-if="is_admin && adminViewMode === 'global'" class="ws-kpi-compact grid grid-cols-2 sm:grid-cols-3 2xl:grid-cols-6 gap-2">
+                <!-- ── 2. KARTU GLOBAL MANAJEMEN (7 Horizontal Split-Rail Telemetry Tiles) ── -->
+                <div v-if="is_admin && adminViewMode === 'global'" class="ws-kpi-compact grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7 gap-2">
                     
                     <!-- Card 1: Belum Lunas -->
                     <div 
@@ -152,6 +152,33 @@
                             </div>
                         </div>
                         <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-amber-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
+                    </div>
+
+                    <!-- Card 2: Tunggakan Bulan Lalu -->
+                    <div 
+                        @click="switchTab('arrears')"
+                        class="cursor-pointer rounded-xl px-2.5 sm:px-3 py-2 min-w-0 border transition-all duration-200 relative overflow-hidden group flex items-center gap-2 select-none"
+                        :class="[
+                            activeTab === 'arrears'
+                                ? 'bg-pink-50/90 dark:bg-pink-950/40 border-pink-400 dark:border-pink-500 ring-2 ring-pink-500/30 shadow-sm'
+                                : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-pink-300 dark:hover:border-pink-600 shadow-2xs hover:shadow-sm'
+                        ]"
+                    >
+                        <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-pink-500 to-rose-600 shrink-0 transition-all"></span>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center justify-between gap-1">
+                                <span class="text-[9.5px] font-bold uppercase tracking-wider text-pink-700 dark:text-pink-400 leading-none truncate">Tunggakan Lalu</span>
+                                <span v-if="activeTab === 'arrears'" class="text-[8.5px] font-extrabold px-1.5 py-0.5 rounded-md bg-pink-600 text-white leading-none shrink-0">Aktif</span>
+                            </div>
+                            <div class="text-[14px] sm:text-[15px] font-black text-pink-700 dark:text-pink-300 leading-tight tabular-nums truncate mt-0.5">
+                                Rp {{ formatRupiah(stats?.arrears?.total || 0) }}
+                            </div>
+                            <div class="mt-0.5 flex items-center justify-between gap-1 text-[10px] text-pink-700/85 dark:text-pink-400 font-medium leading-tight">
+                                <span class="truncate">{{ stats?.arrears?.count || 0 }} Menunggak</span>
+                                <span class="font-bold shrink-0">&rarr;</span>
+                            </div>
+                        </div>
+                        <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-pink-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                     </div>
 
                     <!-- Card 2: Bayar Sebagian -->
@@ -228,7 +255,7 @@
                                 Rp {{ formatRupiah(stats?.overdue?.total || 0) }}
                             </div>
                             <div class="mt-0.5 flex items-center justify-between gap-1 text-[10px] text-rose-700/85 dark:text-rose-400 font-medium leading-tight">
-                                <span class="truncate">{{ stats?.overdue?.count || 0 }} Nunggak</span>
+                                <span class="truncate">{{ stats?.overdue?.count || 0 }} Bulan Ini</span>
                                 <span class="font-bold shrink-0">&rarr;</span>
                             </div>
                         </div>
@@ -463,6 +490,7 @@
                                 class="text-[10.5px] font-bold px-2 py-0.5 rounded-full border"
                                 :class="{
                                     'bg-amber-50 text-amber-700 border-amber-200/80': activeTab === 'unpaid',
+                                    'bg-pink-50 text-pink-700 border-pink-200/80': activeTab === 'arrears',
                                     'bg-sky-50 text-sky-700 border-sky-200/80': activeTab === 'partial',
                                     'bg-purple-50 text-purple-700 border-purple-200/80': activeTab === 'promise',
                                     'bg-rose-50 text-rose-700 border-rose-200/80': activeTab === 'overdue',
@@ -471,9 +499,10 @@
                             >
                                 {{ 
                                     activeTab === 'unpaid' ? 'Belum Lunas' : 
+                                    activeTab === 'arrears' ? 'Tunggakan Bulan Lalu' :
                                     activeTab === 'partial' ? 'Bayar Sebagian' :
                                     activeTab === 'promise' ? 'Janji Bayar' :
-                                    activeTab === 'overdue' ? 'Lewat Jatuh Tempo' : 'Sudah Lunas' 
+                                    activeTab === 'overdue' ? 'Lewat Jatuh Tempo (Bulan Ini)' : 'Sudah Lunas' 
                                 }}
                             </span>
                         </h3>
@@ -496,6 +525,26 @@
                         </button>
                         <button 
                             type="button"
+                            @click="switchTab('arrears')" 
+                            class="px-2.5 py-1 text-[11.5px] font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                            :class="activeTab === 'arrears' ? 'bg-pink-600 text-white shadow-2xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'">
+                            <span>Tunggakan Bulan Lalu</span>
+                            <span class="px-1.5 py-0.5 rounded-full text-[9.5px] leading-none tabular-nums" :class="activeTab === 'arrears' ? 'bg-white/20 text-white' : 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300'">
+                                {{ stats?.arrears?.count || 0 }}
+                            </span>
+                        </button>
+                        <button 
+                            type="button"
+                            @click="switchTab('overdue')" 
+                            class="px-2.5 py-1 text-[11.5px] font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                            :class="activeTab === 'overdue' ? 'bg-rose-600 text-white shadow-2xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'">
+                            <span>Lewat Jatuh Tempo (Bulan Ini)</span>
+                            <span class="px-1.5 py-0.5 rounded-full text-[9.5px] leading-none tabular-nums" :class="activeTab === 'overdue' ? 'bg-white/20 text-white' : 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300'">
+                                {{ stats?.overdue?.count || 0 }}
+                            </span>
+                        </button>
+                        <button 
+                            type="button"
                             @click="switchTab('partial')" 
                             class="px-2.5 py-1 text-[11.5px] font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                             :class="activeTab === 'partial' ? 'bg-sky-600 text-white shadow-2xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'">
@@ -512,16 +561,6 @@
                             <span>Janji Bayar</span>
                             <span class="px-1.5 py-0.5 rounded-full text-[9.5px] leading-none tabular-nums" :class="activeTab === 'promise' ? 'bg-white/20 text-white' : 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300'">
                                 {{ stats?.promise?.count || 0 }}
-                            </span>
-                        </button>
-                        <button 
-                            type="button"
-                            @click="switchTab('overdue')" 
-                            class="px-2.5 py-1 text-[11.5px] font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                            :class="activeTab === 'overdue' ? 'bg-rose-600 text-white shadow-2xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'">
-                            <span>Lewat Jatuh Tempo</span>
-                            <span class="px-1.5 py-0.5 rounded-full text-[9.5px] leading-none tabular-nums" :class="activeTab === 'overdue' ? 'bg-white/20 text-white' : 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300'">
-                                {{ stats?.overdue?.count || 0 }}
                             </span>
                         </button>
                         <button 
@@ -1451,6 +1490,7 @@ const props = defineProps({
         type: Object,
         default: () => ({
             unpaid: { total: 0, count: 0 },
+            arrears: { total: 0, count: 0 },
             partial: { total: 0, count: 0 },
             promise: { total: 0, count: 0 },
             overdue: { total: 0, count: 0 },

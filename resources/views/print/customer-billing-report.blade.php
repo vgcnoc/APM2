@@ -356,32 +356,37 @@
         @if($isAdmin)
             <table class="kpi-table">
                 <tr>
-                    <td class="kpi-box" style="width: 16.66%; border-left: 3px solid #d97706;">
+                    <td class="kpi-box" style="width: 14.28%; border-left: 3px solid #d97706;">
                         <div class="kpi-label">BELUM LUNAS</div>
                         <div class="kpi-val">Rp {{ number_format($stats['unpaid']['total'] ?? 0, 0, ',', '.') }}</div>
                         <div class="kpi-sub">{{ $stats['unpaid']['count'] ?? 0 }} Tagihan</div>
                     </td>
-                    <td class="kpi-box" style="width: 16.66%; border-left: 3px solid #0284c7;">
+                    <td class="kpi-box" style="width: 14.28%; border-left: 3px solid #db2777;">
+                        <div class="kpi-label">TUNGGAKAN LALU</div>
+                        <div class="kpi-val">Rp {{ number_format($stats['arrears']['total'] ?? 0, 0, ',', '.') }}</div>
+                        <div class="kpi-sub">{{ $stats['arrears']['count'] ?? 0 }} Menunggak</div>
+                    </td>
+                    <td class="kpi-box" style="width: 14.28%; border-left: 3px solid #e11d48;">
+                        <div class="kpi-label">LEWAT JATUH TEMPO</div>
+                        <div class="kpi-val">Rp {{ number_format($stats['overdue']['total'] ?? 0, 0, ',', '.') }}</div>
+                        <div class="kpi-sub">{{ $stats['overdue']['count'] ?? 0 }} Bulan Ini</div>
+                    </td>
+                    <td class="kpi-box" style="width: 14.28%; border-left: 3px solid #0284c7;">
                         <div class="kpi-label">BAYAR SEBAGIAN</div>
                         <div class="kpi-val">Rp {{ number_format($stats['partial']['total'] ?? 0, 0, ',', '.') }}</div>
                         <div class="kpi-sub">{{ $stats['partial']['count'] ?? 0 }} Tagihan</div>
                     </td>
-                    <td class="kpi-box" style="width: 16.66%; border-left: 3px solid #7e22ce;">
+                    <td class="kpi-box" style="width: 14.28%; border-left: 3px solid #7e22ce;">
                         <div class="kpi-label">JANJI BAYAR</div>
                         <div class="kpi-val">Rp {{ number_format($stats['promise']['total'] ?? 0, 0, ',', '.') }}</div>
                         <div class="kpi-sub">{{ $stats['promise']['count'] ?? 0 }} Pelanggan</div>
                     </td>
-                    <td class="kpi-box" style="width: 16.66%; border-left: 3px solid #e11d48;">
-                        <div class="kpi-label">LEWAT JATUH TEMPO</div>
-                        <div class="kpi-val">Rp {{ number_format($stats['overdue']['total'] ?? 0, 0, ',', '.') }}</div>
-                        <div class="kpi-sub">{{ $stats['overdue']['count'] ?? 0 }} Lewat Tempo</div>
-                    </td>
-                    <td class="kpi-box" style="width: 16.66%; border-left: 3px solid #16a34a;">
+                    <td class="kpi-box" style="width: 14.28%; border-left: 3px solid #16a34a;">
                         <div class="kpi-label">SUDAH LUNAS @if(!empty($paidPeriodBadge))({{ strtoupper($paidPeriodBadge) }})@endif</div>
                         <div class="kpi-val">Rp {{ number_format($stats['paid']['total'] ?? 0, 0, ',', '.') }}</div>
                         <div class="kpi-sub">{{ $stats['paid']['count'] ?? 0 }} Lunas</div>
                     </td>
-                    <td class="kpi-box" style="width: 16.70%; border-left: 3px solid #4f46e5;">
+                    <td class="kpi-box" style="width: 14.32%; border-left: 3px solid #4f46e5;">
                         <div class="kpi-label">MASUK HARI INI (GLOBAL)</div>
                         <div class="kpi-val">Rp {{ number_format($stats['today']['verified_amount'] ?? 0, 0, ',', '.') }}</div>
                         <div class="kpi-sub">

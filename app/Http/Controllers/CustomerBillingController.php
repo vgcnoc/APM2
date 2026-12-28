@@ -229,6 +229,10 @@ class CustomerBillingController extends Controller
      */
     private function applyPeriodFilter($query, string $tabType, array $periodInfo, bool $hasManualDate): void
     {
+        if (in_array($tabType, ['arrears', 'overdue'], true)) {
+            return;
+        }
+
         if ($periodInfo['mode'] === 'month' && $periodInfo['year'] && $periodInfo['month']) {
             $query->where('period_year', $periodInfo['year'])
                   ->where('period_month', $periodInfo['month']);
@@ -239,6 +243,163 @@ class CustomerBillingController extends Controller
             $query->where('period_year', $periodInfo['year'])
                   ->where('period_month', $periodInfo['month']);
         }
+    }
+
+    /**
+     * Single source of truth untuk query tab Terima Setoran (dipakai bersama oleh index() & exportReport()).
+     */
+    private function buildBillingTabQuery(
+        Request $request,
+        string $tabType,
+        array $userAccessibleAreaIds,
+        array $periodInfo,
+        bool $hasManualDate
+    ) {
+        $q = Invoice::where('is_reseller_balance', false)
+            ->where('invoice_number', 'not like', 'INV-MIG-%')
+            ->where('status', '!=', 'cancelled')
+            ->where(function ($sq) {
+                $sq->where('period_year', '>', 2026)
+                   ->orWhere(function ($sub) {
+                       $sub->where('period_year', 2026)->where('period_month', '>', 10);
+                   })
+                   ->orWhere(function ($sub) {
+                       $sub->where('is_prorata', true)
+                           ->orWhere('billing_type', 'prorata');
+                   });
+            })
+            ->whereHas('customer', function ($c) use ($tabType) {
+                $c->where(function ($sq) {
+                    $sq->whereNull('service_status')
+                       ->orWhereNotIn('service_status', ['gratis', 'free_home']);
+                });
+                if ($tabType !== 'paid') {
+                    $c->excludeTerminatedAndPencabutan()->excludeActiveCuti();
+                }
+            });
+
+        $this->applyPeriodFilter($q, $tabType, $periodInfo, $hasManualDate);
+
+        if ($tabType !== 'paid') {
+            $q->where(function ($sq) {
+                $sq->whereNull('issued_date')
+                   ->orWhereDate('issued_date', '<=', Carbon::today());
+            });
+        }
+
+        \App\Services\DataPrivacyMaskingService::applyInvoiceFilter($q, 'invoices.customer_id', null, 'billing');
+
+        if (!empty($userAccessibleAreaIds)) {
+            $q->whereHas('customer', fn ($c) => $c->whereIn('area_id', $userAccessibleAreaIds));
+        }
+
+        if ($request->filled('area_id')) {
+            $areaId = $request->area_id;
+            $q->whereHas('customer', fn ($c) => $c->where('area_id', $areaId));
+        }
+
+        if ($request->filled('desa')) {
+            $desa = trim($request->desa);
+            $desaNoSpace = str_replace(' ', '', $desa);
+            $q->whereHas('customer', function ($cq) use ($desa, $desaNoSpace) {
+                $cq->where(function ($sub) use ($desa, $desaNoSpace) {
+                    $sub->where('address', 'like', "%{$desa}%")
+                        ->orWhere('address', 'like', "%{$desaNoSpace}%");
+                });
+            });
+        }
+
+        if ($request->filled('search')) {
+            $search = trim($request->search);
+            $q->where(function ($sq) use ($search) {
+                $sq->where('invoice_number', 'like', "%{$search}%")
+                   ->orWhereHas('customer', function ($cq) use ($search) {
+                       $cq->where('name', 'like', "%{$search}%")
+                          ->orWhere('phone', 'like', "%{$search}%")
+                          ->orWhere('customer_code', 'like', "%{$search}%")
+                          ->orWhere('address', 'like', "%{$search}%");
+                   });
+            });
+        }
+
+        $billingTz = config('billing.timezone', 'Asia/Jakarta');
+        $nowLocal = now($billingTz);
+        $isSelectedPastMonth = ($periodInfo['mode'] === 'month' && $periodInfo['year'] && $periodInfo['month'])
+            && ((int) $periodInfo['year'] < $nowLocal->year
+                || ((int) $periodInfo['year'] === $nowLocal->year && (int) $periodInfo['month'] < $nowLocal->month));
+
+        if ($tabType === 'paid') {
+            if ($request->filled('start_date')) {
+                $q->whereHas('payments', fn ($pq) => $pq->where('status', 'verified')->whereDate('payment_date', '>=', $request->start_date));
+            }
+            if ($request->filled('end_date')) {
+                $q->whereHas('payments', fn ($pq) => $pq->where('status', 'verified')->whereDate('payment_date', '<=', $request->end_date));
+            }
+            $q->where('status', 'paid');
+        } elseif ($tabType === 'arrears') {
+            if ($request->filled('start_date')) {
+                $q->whereDate('due_date', '>=', $request->start_date);
+            }
+            if ($request->filled('end_date')) {
+                $q->whereDate('due_date', '<=', $request->end_date);
+            }
+            if ($isSelectedPastMonth) {
+                $q->where('period_year', $periodInfo['year'])
+                  ->where('period_month', $periodInfo['month'])
+                  ->whereIn('status', ['unpaid', 'partial', 'overdue']);
+            } else {
+                \App\Support\UnpaidArrearsFilter::apply($q, now());
+            }
+            \App\Support\InvoiceProrataFilter::exclude($q);
+        } elseif ($tabType === 'overdue') {
+            if ($request->filled('start_date')) {
+                $q->whereDate('due_date', '>=', $request->start_date);
+            }
+            if ($request->filled('end_date')) {
+                $q->whereDate('due_date', '<=', $request->end_date);
+            }
+            if ($isSelectedPastMonth) {
+                $billingTodayStr = $nowLocal->toDateString();
+                $dbNow = now()->copy()->setTimezone(config('app.timezone', 'UTC'));
+                $q->where('period_year', $periodInfo['year'])
+                  ->where('period_month', $periodInfo['month'])
+                  ->whereIn('status', ['unpaid', 'overdue'])
+                  ->whereDoesntHave('payments', fn ($p) => $p->where('status', 'verified')->where('amount', '>', 0))
+                  ->where(function ($dueQ) use ($dbNow, $billingTodayStr) {
+                      $dueQ->where(fn ($sub) => $sub->whereNotNull('isolation_at')->where('isolation_at', '<=', $dbNow))
+                           ->orWhere(fn ($sub) => $sub->whereNull('isolation_at')->whereNotNull('due_date')->whereDate('due_date', '<', $billingTodayStr));
+                  });
+            } else {
+                \App\Support\UnpaidArrearsFilter::applyCurrentDue($q, now());
+            }
+            \App\Support\InvoiceProrataFilter::exclude($q);
+        } elseif ($tabType === 'partial') {
+            if ($request->filled('start_date')) {
+                $q->whereDate('due_date', '>=', $request->start_date);
+            }
+            if ($request->filled('end_date')) {
+                $q->whereDate('due_date', '<=', $request->end_date);
+            }
+            $q->where('status', 'partial');
+        } elseif ($tabType === 'promise') {
+            if ($request->filled('start_date')) {
+                $q->whereDate('promise_date', '>=', $request->start_date);
+            }
+            if ($request->filled('end_date')) {
+                $q->whereDate('promise_date', '<=', $request->end_date);
+            }
+            $q->whereNotNull('promise_date')->where('status', '!=', 'paid');
+        } else { // unpaid
+            if ($request->filled('start_date')) {
+                $q->whereDate('due_date', '>=', $request->start_date);
+            }
+            if ($request->filled('end_date')) {
+                $q->whereDate('due_date', '<=', $request->end_date);
+            }
+            $q->whereIn('status', ['unpaid', 'partial', 'overdue']);
+        }
+
+        return $q;
     }
 
     /**
@@ -308,7 +469,7 @@ class CustomerBillingController extends Controller
     public function index(Request $request)
     {
         $activeTab = $request->get('tab', 'unpaid');
-        if (!in_array($activeTab, ['unpaid', 'partial', 'promise', 'overdue', 'paid'])) {
+        if (!in_array($activeTab, ['unpaid', 'arrears', 'partial', 'promise', 'overdue', 'paid'])) {
             $activeTab = 'unpaid';
         }
 
@@ -316,139 +477,16 @@ class CustomerBillingController extends Controller
         $periodInfo = $this->resolvePeriodFilter($request);
         $hasManualDate = $request->filled('start_date') || $request->filled('end_date');
 
-        // Helper untuk membangun query dengan filter bulan, area, desa, tanggal, dan search
-        $buildFilteredQuery = function ($tabType) use ($request, $userAccessibleAreaIds, $periodInfo, $hasManualDate) {
-            $q = Invoice::where('is_reseller_balance', false)
-                ->where('invoice_number', 'not like', 'INV-MIG-%')
-                ->where('status', '!=', 'cancelled')
-                ->where(function($sq) {
-                    $sq->where('period_year', '>', 2026)
-                      ->orWhere(function($sub) {
-                          $sub->where('period_year', 2026)->where('period_month', '>', 10);
-                      })
-                      ->orWhere(function($sub) {
-                          $sub->where('is_prorata', true)
-                              ->orWhere('billing_type', 'prorata');
-                      });
-                })
-                ->whereHas('customer', function ($c) use ($tabType) {
-                    $c->where(function ($sq) {
-                        $sq->whereNull('service_status')
-                           ->orWhereNotIn('service_status', ['gratis', 'free_home']);
-                    });
-                    if ($tabType !== 'paid') {
-                        $c->excludeTerminatedAndPencabutan()->excludeActiveCuti();
-                    }
-                });
+        // Helper untuk membangun query dengan filter bulan, area, desa, tanggal, dan search (identik dengan exportReport)
+        $buildFilteredQuery = fn ($tabType) => $this->buildBillingTabQuery(
+            $request,
+            $tabType,
+            $userAccessibleAreaIds,
+            $periodInfo,
+            $hasManualDate
+        );
 
-            // Terapkan filter Bulan / Periode (default: Sudah Lunas = bulan berjalan, tab lain = semua tunggakan aktif)
-            $this->applyPeriodFilter($q, $tabType, $periodInfo, $hasManualDate);
-
-            // Tagihan belum lunas yang tanggal terbitnya masih di masa depan (bulan depan, misal pascabayar terbit 1 Des 2026)
-            // tidak boleh muncul di daftar kerja penagih lapangan sebelum tanggal terbit resminya tiba
-            if ($tabType !== 'paid') {
-                $q->where(function($sq) {
-                    $sq->whereNull('issued_date')
-                       ->orWhereDate('issued_date', '<=', Carbon::today());
-                });
-            }
-
-            // Terapkan penyamaran data penagihan jika aktif untuk akun ini
-            \App\Services\DataPrivacyMaskingService::applyInvoiceFilter($q, 'invoices.customer_id', null, 'billing');
-
-            if (!empty($userAccessibleAreaIds)) {
-                $q->whereHas('customer', fn($c) => $c->whereIn('area_id', $userAccessibleAreaIds));
-            }
-
-            if ($request->filled('area_id')) {
-                $areaId = $request->area_id;
-                $q->whereHas('customer', fn($c) => $c->where('area_id', $areaId));
-            }
-
-            // Filter Desa / Kelurahan berdasarkan alamat pelanggan
-            if ($request->filled('desa')) {
-                $desa = trim($request->desa);
-                $desaNoSpace = str_replace(' ', '', $desa);
-                $q->whereHas('customer', function($cq) use ($desa, $desaNoSpace) {
-                    $cq->where(function($sub) use ($desa, $desaNoSpace) {
-                        $sub->where('address', 'like', "%{$desa}%")
-                            ->orWhere('address', 'like', "%{$desaNoSpace}%");
-                    });
-                });
-            }
-
-            if ($request->filled('search')) {
-                $search = trim($request->search);
-                $q->where(function($sq) use ($search) {
-                    $sq->where('invoice_number', 'like', "%{$search}%")
-                       ->orWhereHas('customer', function($cq) use ($search) {
-                           $cq->where('name', 'like', "%{$search}%")
-                              ->orWhere('phone', 'like', "%{$search}%")
-                              ->orWhere('customer_code', 'like', "%{$search}%")
-                              ->orWhere('address', 'like', "%{$search}%");
-                       });
-                });
-            }
-
-            // Filter Tanggal
-            if ($tabType === 'paid') {
-                if ($request->filled('start_date')) {
-                    $q->whereHas('payments', fn($pq) => $pq->where('status', 'verified')->whereDate('payment_date', '>=', $request->start_date));
-                }
-                if ($request->filled('end_date')) {
-                    $q->whereHas('payments', fn($pq) => $pq->where('status', 'verified')->whereDate('payment_date', '<=', $request->end_date));
-                }
-                $q->where('status', 'paid');
-            } elseif ($tabType === 'overdue') {
-                if ($request->filled('start_date')) {
-                    $q->whereDate('due_date', '>=', $request->start_date);
-                }
-                if ($request->filled('end_date')) {
-                    $q->whereDate('due_date', '<=', $request->end_date);
-                }
-                $billingTz = config('billing.timezone', 'Asia/Jakarta');
-                $billingTodayStr = Carbon::today($billingTz)->toDateString();
-                $dbNow = now()->copy()->setTimezone(config('app.timezone', 'UTC'));
-                $q->whereIn('status', ['unpaid', 'overdue'])
-                  ->where(function ($dueQ) use ($dbNow, $billingTodayStr) {
-                      $dueQ->where(fn ($sub) => $sub->whereNotNull('isolation_at')->where('isolation_at', '<=', $dbNow))
-                           ->orWhere(fn ($sub) => $sub->whereNull('isolation_at')->whereDate('due_date', '<', $billingTodayStr));
-                  })
-                  ->where(function($sq) use ($billingTodayStr) {
-                      // Janji bayar aktif mendatang difokuskan ke tab Janji Bayar agar tidak duplikasi
-                      $sq->whereNull('promise_date')
-                         ->orWhereDate('promise_date', '<', $billingTodayStr);
-                  });
-            } elseif ($tabType === 'partial') {
-                if ($request->filled('start_date')) {
-                    $q->whereDate('due_date', '>=', $request->start_date);
-                }
-                if ($request->filled('end_date')) {
-                    $q->whereDate('due_date', '<=', $request->end_date);
-                }
-                $q->where('status', 'partial');
-            } elseif ($tabType === 'promise') {
-                if ($request->filled('start_date')) {
-                    $q->whereDate('promise_date', '>=', $request->start_date);
-                }
-                if ($request->filled('end_date')) {
-                    $q->whereDate('promise_date', '<=', $request->end_date);
-                }
-                $q->whereNotNull('promise_date')->where('status', '!=', 'paid');
-            } else { // unpaid
-                if ($request->filled('start_date')) {
-                    $q->whereDate('due_date', '>=', $request->start_date);
-                }
-                if ($request->filled('end_date')) {
-                    $q->whereDate('due_date', '<=', $request->end_date);
-                }
-                $q->whereIn('status', ['unpaid', 'partial', 'overdue']);
-            }
-
-            return $q;
-        };
-
-        // Hitung statistik untuk kelima tab dengan SQL agregat murni (tanpa hidrasi ribuan model Eloquent + payments)
+        // Hitung statistik untuk keenam tab dengan SQL agregat murni (tanpa hidrasi ribuan model Eloquent + payments)
         $aggregateRemaining = function (string $tabName) use ($buildFilteredQuery): array {
             $baseQ = $buildFilteredQuery($tabName);
             $row = $baseQ->toBase()
@@ -465,6 +503,10 @@ class CustomerBillingController extends Controller
         $unpaidAgg = $aggregateRemaining('unpaid');
         $unpaidCount = $unpaidAgg['count'];
         $unpaidTotal = $unpaidAgg['remaining'];
+
+        $arrearsAgg = $aggregateRemaining('arrears');
+        $arrearsCount = $arrearsAgg['count'];
+        $arrearsTotal = $arrearsAgg['remaining'];
 
         $partialAgg = $aggregateRemaining('partial');
         $partialCount = $partialAgg['count'];
@@ -736,6 +778,10 @@ class CustomerBillingController extends Controller
                 'unpaid' => [
                     'total' => $isAdmin ? $unpaidTotal : 0,
                     'count' => $unpaidCount,
+                ],
+                'arrears' => [
+                    'total' => $isAdmin ? $arrearsTotal : 0,
+                    'count' => $arrearsCount,
                 ],
                 'partial' => [
                     'total' => $isAdmin ? $partialTotal : 0,
@@ -1301,7 +1347,7 @@ class CustomerBillingController extends Controller
     public function exportReport(Request $request)
     {
         $activeTab = $request->get('tab', 'unpaid');
-        if (!in_array($activeTab, ['unpaid', 'partial', 'promise', 'overdue', 'paid'])) {
+        if (!in_array($activeTab, ['unpaid', 'arrears', 'partial', 'promise', 'overdue', 'paid'])) {
             $activeTab = 'unpaid';
         }
 
@@ -1319,132 +1365,22 @@ class CustomerBillingController extends Controller
         $periodInfo = $this->resolvePeriodFilter($request);
         $hasManualDate = $request->filled('start_date') || $request->filled('end_date');
 
-        $buildFilteredQuery = function ($tabType) use ($request, $userAccessibleAreaIds, $periodInfo, $hasManualDate) {
-            $q = Invoice::where('is_reseller_balance', false)
-                ->where('invoice_number', 'not like', 'INV-MIG-%')
-                ->where('status', '!=', 'cancelled')
-                ->where(function ($sq) {
-                    $sq->where('period_year', '>', 2026)
-                        ->orWhere(function ($sub) {
-                            $sub->where('period_year', 2026)->where('period_month', '>', 10);
-                        })
-                        ->orWhere(function ($sub) {
-                            $sub->where('is_prorata', true)
-                                ->orWhere('billing_type', 'prorata');
-                        });
-                })
-                ->whereHas('customer', function ($c) {
-                    $c->where('status', '!=', 'terminated')
-                      ->where(function ($sq) {
-                          $sq->whereNull('service_status')
-                             ->orWhereNotIn('service_status', ['gratis', 'free_home']);
-                      });
-                });
-
-            // Terapkan filter Bulan / Periode yang sama dengan halaman utama
-            $this->applyPeriodFilter($q, $tabType, $periodInfo, $hasManualDate);
-
-            // Tagihan belum lunas yang tanggal terbitnya masih di masa depan tidak boleh muncul di lembar kerja kolektor
-            if ($tabType !== 'paid') {
-                $q->where(function ($sq) {
-                    $sq->whereNull('issued_date')
-                       ->orWhereDate('issued_date', '<=', Carbon::today());
-                });
-            }
-
-            if (!empty($userAccessibleAreaIds)) {
-                $q->whereHas('customer', fn ($c) => $c->whereIn('area_id', $userAccessibleAreaIds));
-            }
-
-            if ($request->filled('area_id')) {
-                $areaId = $request->area_id;
-                $q->whereHas('customer', fn ($c) => $c->where('area_id', $areaId));
-            }
-
-            if ($request->filled('desa')) {
-                $desa = trim($request->desa);
-                $desaNoSpace = str_replace(' ', '', $desa);
-                $q->whereHas('customer', function ($cq) use ($desa, $desaNoSpace) {
-                    $cq->where(function ($sub) use ($desa, $desaNoSpace) {
-                        $sub->where('address', 'like', "%{$desa}%")
-                            ->orWhere('address', 'like', "%{$desaNoSpace}%");
-                    });
-                });
-            }
-
-            if ($request->filled('search')) {
-                $search = trim($request->search);
-                $q->where(function ($sq) use ($search) {
-                    $sq->where('invoice_number', 'like', "%{$search}%")
-                        ->orWhereHas('customer', function ($cq) use ($search) {
-                            $cq->where('name', 'like', "%{$search}%")
-                                ->orWhere('phone', 'like', "%{$search}%")
-                                ->orWhere('customer_code', 'like', "%{$search}%")
-                                ->orWhere('address', 'like', "%{$search}%");
-                        });
-                });
-            }
-
-            if ($tabType === 'paid') {
-                if ($request->filled('start_date')) {
-                    $q->whereHas('payments', fn ($pq) => $pq->where('status', 'verified')->whereDate('payment_date', '>=', $request->start_date));
-                }
-                if ($request->filled('end_date')) {
-                    $q->whereHas('payments', fn ($pq) => $pq->where('status', 'verified')->whereDate('payment_date', '<=', $request->end_date));
-                }
-                $q->where('status', 'paid');
-            } elseif ($tabType === 'overdue') {
-                if ($request->filled('start_date')) {
-                    $q->whereDate('due_date', '>=', $request->start_date);
-                }
-                if ($request->filled('end_date')) {
-                    $q->whereDate('due_date', '<=', $request->end_date);
-                }
-                $billingTz = config('billing.timezone', 'Asia/Jakarta');
-                $billingTodayStr = Carbon::today($billingTz)->toDateString();
-                $dbNow = now()->copy()->setTimezone(config('app.timezone', 'UTC'));
-                $q->whereIn('status', ['unpaid', 'overdue'])
-                  ->where(function ($dueQ) use ($dbNow, $billingTodayStr) {
-                      $dueQ->where(fn ($sub) => $sub->whereNotNull('isolation_at')->where('isolation_at', '<=', $dbNow))
-                           ->orWhere(fn ($sub) => $sub->whereNull('isolation_at')->whereDate('due_date', '<', $billingTodayStr));
-                  })
-                  ->where(function ($sq) use ($billingTodayStr) {
-                      $sq->whereNull('promise_date')
-                         ->orWhereDate('promise_date', '<', $billingTodayStr);
-                  });
-            } elseif ($tabType === 'partial') {
-                if ($request->filled('start_date')) {
-                    $q->whereDate('due_date', '>=', $request->start_date);
-                }
-                if ($request->filled('end_date')) {
-                    $q->whereDate('due_date', '<=', $request->end_date);
-                }
-                $q->where('status', 'partial');
-            } elseif ($tabType === 'promise') {
-                if ($request->filled('start_date')) {
-                    $q->whereDate('promise_date', '>=', $request->start_date);
-                }
-                if ($request->filled('end_date')) {
-                    $q->whereDate('promise_date', '<=', $request->end_date);
-                }
-                $q->whereNotNull('promise_date')->where('status', '!=', 'paid');
-            } else {
-                if ($request->filled('start_date')) {
-                    $q->whereDate('due_date', '>=', $request->start_date);
-                }
-                if ($request->filled('end_date')) {
-                    $q->whereDate('due_date', '<=', $request->end_date);
-                }
-                $q->whereIn('status', ['unpaid', 'partial', 'overdue']);
-            }
-
-            return $q;
-        };
+        $buildFilteredQuery = fn ($tabType) => $this->buildBillingTabQuery(
+            $request,
+            $tabType,
+            $userAccessibleAreaIds,
+            $periodInfo,
+            $hasManualDate
+        );
 
         // Statistik KPI
         $unpaidItems = $buildFilteredQuery('unpaid')->with('payments')->get(['id', 'amount', 'status']);
         $unpaidCount = $unpaidItems->count();
         $unpaidTotal = (float) $unpaidItems->sum(fn ($inv) => max(0, $inv->amount - $inv->payments->where('status', 'verified')->sum('amount')));
+
+        $arrearsItems = $buildFilteredQuery('arrears')->with('payments')->get(['id', 'amount', 'status']);
+        $arrearsCount = $arrearsItems->count();
+        $arrearsTotal = (float) $arrearsItems->sum(fn ($inv) => max(0, $inv->amount - $inv->payments->where('status', 'verified')->sum('amount')));
 
         $partialItems = $buildFilteredQuery('partial')->with('payments')->get(['id', 'amount', 'status']);
         $partialCount = $partialItems->count();
@@ -1516,6 +1452,7 @@ class CustomerBillingController extends Controller
 
         $stats = [
             'unpaid' => ['total' => $unpaidTotal, 'count' => $unpaidCount],
+            'arrears' => ['total' => $arrearsTotal, 'count' => $arrearsCount],
             'partial' => ['total' => $partialTotal, 'count' => $partialCount],
             'promise' => ['total' => $promiseTotal, 'count' => $promiseCount],
             'overdue' => ['total' => $overdueTotal, 'count' => $overdueCount],
@@ -1573,7 +1510,7 @@ class CustomerBillingController extends Controller
         // Data baris untuk Lembar Kerja Kolektor Lapangan (Tagihan Belum Lunas)
         $collectorSheetInvoices = [];
         if ($scope === 'collector_sheet') {
-            $sheetTab = in_array($activeTab, ['unpaid', 'partial', 'promise', 'overdue']) ? $activeTab : 'unpaid';
+            $sheetTab = in_array($activeTab, ['unpaid', 'arrears', 'partial', 'promise', 'overdue']) ? $activeTab : 'unpaid';
             $collectorSheetInvoices = $buildFilteredQuery($sheetTab)
                 ->with(['customer.areaModel', 'customer.package', 'payments'])
                 ->get()
@@ -1643,9 +1580,10 @@ class CustomerBillingController extends Controller
 
         $tabLabels = [
             'unpaid' => 'Belum Lunas',
+            'arrears' => 'Tunggakan Bulan Lalu',
             'partial' => 'Bayar Sebagian (Cicilan)',
             'promise' => 'Janji Bayar',
-            'overdue' => 'Lewat Jatuh Tempo',
+            'overdue' => 'Lewat Jatuh Tempo (Bulan Ini)',
             'paid' => 'Sudah Lunas',
         ];
         $activeTabLabel = $tabLabels[$activeTab] ?? 'Belum Lunas';
