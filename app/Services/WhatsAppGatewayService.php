@@ -236,10 +236,12 @@ class WhatsAppGatewayService
         } elseif (str_starts_with($confirmDigits, '8')) {
             $confirmDigits = '62' . $confirmDigits;
         }
-        $waConfirmText = 'Halo Admin ' . $companyName
-            . ', saya ' . ($data['name'] ?? 'Pelanggan')
-            . ' (' . ($data['customer_id'] ?? $data['id'] ?? '-') . ')'
-            . ' ingin mengirim bukti transfer pembayaran tagihan ' . ($data['invoice_number'] ?? '') . '.';
+        $waConfirmText = !empty($data['confirm_wa_text'])
+            ? (string) $data['confirm_wa_text']
+            : ('Halo Admin ' . $companyName
+                . ', saya ' . ($data['name'] ?? 'Pelanggan')
+                . ' (' . ($data['customer_id'] ?? $data['id'] ?? '-') . ')'
+                . ' ingin mengirim bukti transfer pembayaran tagihan ' . ($data['invoice_number'] ?? '') . '.');
         $confirmWaUrl = $confirmDigits !== ''
             ? 'https://wa.me/' . $confirmDigits . '?text=' . rawurlencode(trim($waConfirmText))
             : $portalUrl;

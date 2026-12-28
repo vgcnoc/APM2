@@ -1417,6 +1417,9 @@ class AutoInvoiceWhatsAppService
             'payment_method_label' => $this->formatPaymentMethodLabel($latestPayment),
             'paid_at_formatted' => Carbon::parse($paidAt)->timezone($tz)->translatedFormat('d M Y, H:i') . ' WIB',
             'confirm_phone' => $paidCfg['confirm_phone'] ?? '',
+            'confirm_wa_text' => 'Halo Admin, saya ' . ($customer->name ?: 'Pelanggan')
+                . ' (' . ($customer->customer_code ?: $customer->id) . ')'
+                . ' membutuhkan bantuan terkait layanan internet saya.',
         ];
     }
 
