@@ -16,7 +16,9 @@ use Throwable;
 class NocAlertService
 {
     public const LOGS_CACHE_KEY = 'noc_alert:delivery_logs:v1';
+    public const LOGS_SETTING_KEY = 'noc_alert_delivery_logs';
     public const STATE_CACHE_PREFIX = 'noc_alert:nas_state:v1:';
+    public const STATES_SETTING_KEY = 'noc_alert_nas_states';
     public const MAX_LOGS = 50;
 
     public const DEFAULT_MITRA_TEMPLATE_DOWN = "⚠️ *NOTIFIKASI LINK DOWN*\n\n🔴 Izin konfirmasi, berdasarkan hasil monitoring *NOC Team PT VIRUZS GLOBAL CONNECTION*, link terdeteksi *DOWN*.\n\n📍 Apakah terdapat kendala atau gangguan di lokasi saat ini?\n\n🔧 Mohon bantu pengecekan dan konfirmasi kondisi di lapangan agar dapat segera kami tindak lanjuti.\n\n🙏 Terima kasih atas kerja samanya.\n\n*PT VIRUZS GLOBAL CONNECTION*\n🌐 *NETWORK OPERATION CENTER (NOC TEAM)*";
@@ -283,11 +285,7 @@ class NocAlertService
         Carbon $now
     ): string {
         $nasId = (int) $router['nas_id'];
-        $stateKey = self::STATE_CACHE_PREFIX . $nasId;
-        $state = Cache::get($stateKey, []);
-        if (!is_array($state)) {
-            $state = [];
-        }
+        $state = $this->getNasState($nasId);
 
         $status = (string) ($router['status'] ?? 'online');
         $isDown = $status === 'offline' || ($config['include_radius_only'] && $status === 'radius_only');
@@ -299,10 +297,23 @@ class NocAlertService
         }
 
         if ($isDown) {
-            $startedAtTs = $openLog && $openLog->started_at
-                ? $openLog->started_at->timestamp
-                : (int) ($state['first_down_ts'] ?? $now->timestamp);
-            $incidentKey = $openLog ? ('log:' . $openLog->id) : ('ts:' . $startedAtTs);
+            $incidentKey = $openLog ? ('log:' . $openLog->id) : ('ts:' . (int) ($state['first_down_ts'] ?? $now->timestamp));
+
+            // Ambil timestamp mulai terawal yang valid (lindungi dari drift started_at di DB)
+            $candidates = [];
+            if ($openLog && $openLog->started_at) {
+                $candidates[] = $openLog->started_at->timestamp;
+            }
+            if ($openLog && $openLog->created_at) {
+                $candidates[] = $openLog->created_at->timestamp;
+            }
+            if (($state['incident_key'] ?? null) === $incidentKey && !empty($state['first_down_ts'])) {
+                $candidates[] = (int) $state['first_down_ts'];
+            }
+            $startedAtTs = !empty($candidates) ? min($candidates) : $now->timestamp;
+            if (!$openLog) {
+                $incidentKey = 'ts:' . $startedAtTs;
+            }
             $elapsedSec = max(0, $now->timestamp - $startedAtTs);
 
             // Jika ini insiden baru (berbeda dari state lama), reset tracker alert
@@ -315,13 +326,15 @@ class NocAlertService
                     'last_reminder_ts' => null,
                     'last_status' => $status,
                 ];
+            } elseif (empty($state['first_down_ts']) || $startedAtTs < (int) $state['first_down_ts']) {
+                $state['first_down_ts'] = $startedAtTs;
             }
 
             // Belum kirim DOWN alert: cek syarat konfirmasi anti-flap
             if (empty($state['down_alert_sent'])) {
                 if ($elapsedSec < (int) $config['confirm_seconds']) {
                     // Masih dalam masa konfirmasi anti-flapping
-                    Cache::put($stateKey, $state, now()->addDays(14));
+                    $this->putNasState($nasId, $state);
                     return 'confirming';
                 }
 
@@ -334,7 +347,7 @@ class NocAlertService
                     $state['down_alert_ts'] = $now->timestamp;
                     $state['last_reminder_ts'] = $now->timestamp;
                     $state['last_status'] = $status;
-                    Cache::put($stateKey, $state, now()->addDays(14));
+                    $this->putNasState($nasId, $state);
                     return 'down_sent';
                 }
 
@@ -342,7 +355,7 @@ class NocAlertService
                 $lastFailTs = (int) ($state['last_fail_ts'] ?? 0);
                 if (($now->timestamp - $lastFailTs) >= 120) {
                     $state['last_fail_ts'] = $now->timestamp;
-                    Cache::put($stateKey, $state, now()->addDays(14));
+                    $this->putNasState($nasId, $state);
                 }
                 return 'dispatch_failed';
             }
@@ -356,7 +369,7 @@ class NocAlertService
                     $results = $this->dispatchEvent('reminder', $context, $config);
                     if ($results['any_success']) {
                         $state['last_reminder_ts'] = $now->timestamp;
-                        Cache::put($stateKey, $state, now()->addDays(14));
+                        $this->putNasState($nasId, $state);
                         return 'reminder_sent';
                     }
                 }
@@ -374,17 +387,17 @@ class NocAlertService
             if ($config['send_recovery'] || !empty($config['mitra_send_recovery'])) {
                 $context = $this->buildAlertContext($mitra, $router, $startedAtTs, $now, $totalDowntimeSec);
                 $this->dispatchEvent('recovery', $context, $config);
-                Cache::forget($stateKey);
+                $this->forgetNasState($nasId);
                 return 'recovery_sent';
             }
 
-            Cache::forget($stateKey);
+            $this->forgetNasState($nasId);
             return 'resolved_silent';
         }
 
         // Jika masih dalam fase confirming lalu langsung pulih -> batalkan diam-diam (anti false alarm!)
         if (!empty($state)) {
-            Cache::forget($stateKey);
+            $this->forgetNasState($nasId);
         }
 
         return 'online_clean';
@@ -1069,11 +1082,92 @@ class NocAlertService
     }
 
     /**
-     * Ambil riwayat pengiriman notifikasi NOC terbaru (ring buffer 50 entri).
+     * Ambil state alert per NAS (persisten di DB settings + cache agar tahan cache:clear / deploy).
+     */
+    protected function getNasState(int $nasId): array
+    {
+        $cached = Cache::get(self::STATE_CACHE_PREFIX . $nasId);
+        if (is_array($cached)) {
+            return $cached;
+        }
+
+        $all = $this->readAllNasStatesFromDb();
+        $state = $all[(string) $nasId] ?? [];
+        if (is_array($state) && !empty($state)) {
+            Cache::put(self::STATE_CACHE_PREFIX . $nasId, $state, now()->addDays(14));
+            return $state;
+        }
+
+        return [];
+    }
+
+    protected function putNasState(int $nasId, array $state): void
+    {
+        Cache::put(self::STATE_CACHE_PREFIX . $nasId, $state, now()->addDays(14));
+        try {
+            if (Schema::hasTable('settings')) {
+                $all = $this->readAllNasStatesFromDb();
+                $all[(string) $nasId] = $state;
+                Setting::set(self::STATES_SETTING_KEY, json_encode($all, JSON_UNESCAPED_UNICODE));
+            }
+        } catch (Throwable $e) {
+            // Non-fatal
+        }
+    }
+
+    protected function forgetNasState(int $nasId): void
+    {
+        Cache::forget(self::STATE_CACHE_PREFIX . $nasId);
+        try {
+            if (Schema::hasTable('settings')) {
+                $all = $this->readAllNasStatesFromDb();
+                if (array_key_exists((string) $nasId, $all)) {
+                    unset($all[(string) $nasId]);
+                    Setting::set(self::STATES_SETTING_KEY, json_encode($all, JSON_UNESCAPED_UNICODE));
+                }
+            }
+        } catch (Throwable $e) {
+            // Non-fatal
+        }
+    }
+
+    protected function readAllNasStatesFromDb(): array
+    {
+        try {
+            if (!Schema::hasTable('settings')) {
+                return [];
+            }
+            $raw = Setting::get(self::STATES_SETTING_KEY, '{}');
+            $decoded = is_string($raw) ? json_decode($raw, true) : (is_array($raw) ? $raw : []);
+            return is_array($decoded) ? $decoded : [];
+        } catch (Throwable $e) {
+            return [];
+        }
+    }
+
+    /**
+     * Ambil riwayat pengiriman notifikasi NOC terbaru (ring buffer 50 entri, tahan cache:clear).
      */
     public function getDeliveryLogs(): array
     {
-        $logs = Cache::get(self::LOGS_CACHE_KEY, []);
+        $logs = Cache::get(self::LOGS_CACHE_KEY);
+        if (is_array($logs) && !empty($logs)) {
+            return $logs;
+        }
+
+        try {
+            if (Schema::hasTable('settings')) {
+                $raw = Setting::get(self::LOGS_SETTING_KEY, '[]');
+                $decoded = is_string($raw) ? json_decode($raw, true) : (is_array($raw) ? $raw : []);
+                if (is_array($decoded) && !empty($decoded)) {
+                    Cache::put(self::LOGS_CACHE_KEY, $decoded, now()->addDays(30));
+                    return $decoded;
+                }
+            }
+        } catch (Throwable $e) {
+            // Non-fatal
+        }
+
         return is_array($logs) ? $logs : [];
     }
 
@@ -1095,6 +1189,9 @@ class NocAlertService
             ]);
             $logs = array_slice($logs, 0, self::MAX_LOGS);
             Cache::put(self::LOGS_CACHE_KEY, $logs, now()->addDays(30));
+            if (Schema::hasTable('settings')) {
+                Setting::set(self::LOGS_SETTING_KEY, json_encode($logs, JSON_UNESCAPED_UNICODE));
+            }
         } catch (Throwable $e) {
             // Non-fatal
         }

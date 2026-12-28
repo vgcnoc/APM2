@@ -321,4 +321,67 @@ class NocAlertServiceTest extends TestCase
             && str_contains($req['message'], 'NOTIFIKASI LINK NORMAL (UP)')
             && str_contains($req['message'], '5m'));
     }
+
+    public function test_started_at_drift_protection_and_durable_logs_survive_cache_flush(): void
+    {
+        Http::fake([
+            '*' => Http::response(['success' => true], 200),
+        ]);
+
+        $service = app(NocAlertService::class);
+        $service->saveConfig([
+            'enabled' => true,
+            'scope' => 'all',
+            'wa_enabled' => false,
+            'tg_enabled' => false,
+            'confirm_seconds' => 60,
+            'mitra_alerts_enabled' => true,
+            'mitra_send_recovery' => true,
+            'mitra_routes' => [
+                '5' => [
+                    'enabled' => true,
+                    'wa_targets_raw' => '120363433000197598@g.us',
+                    'use_owner_phone' => false,
+                    'tg_chat_ids_raw' => '',
+                ],
+            ],
+        ]);
+
+        $now = Carbon::create(2026, 12, 28, 23, 25, 0, 'Asia/Jakarta');
+
+        // Simulasikan bug lama ON UPDATE current_timestamp: created_at 2 jam lalu, started_at ter-reset 10 detik lalu
+        $log = new NasDowntimeLog([
+            'company_id' => 5,
+            'nas_id' => 20,
+            'router_name' => 'BARENGKOK',
+            'downtime_type' => 'offline',
+            'started_at' => $now->copy()->subSeconds(10),
+            'duration_seconds' => 10,
+            'period_month' => '2026-12',
+            'is_resolved' => false,
+        ]);
+        $log->created_at = $now->copy()->subHours(2);
+        $log->updated_at = $now->copy()->subSeconds(10);
+        $log->save();
+
+        // Harus langsung lolos confirm_seconds (karena created_at 2 jam lalu) & terkirim ke Grup WA Mitra #5
+        $res = $service->evaluateSnapshot($this->sampleSnapshot('offline', 20, false), $now);
+        $this->assertSame(1, $res['alerts_sent']);
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($req) => $req['phone'] === '120363433000197598@g.us'
+            && str_contains($req['message'], 'NOTIFIKASI LINK DOWN'));
+
+        // Flush cache (simulasi php artisan optimize:clear) -> log & state harus tetap utuh & tidak spam ulang!
+        Cache::flush();
+        Setting::clearCache();
+
+        $logsAfterFlush = $service->getDeliveryLogs();
+        $this->assertCount(1, $logsAfterFlush);
+        $this->assertTrue($logsAfterFlush[0]['success']);
+
+        // Evaluasi ulang setelah cache flush tidak boleh mengirim duplikat DOWN alert
+        $res2 = $service->evaluateSnapshot($this->sampleSnapshot('offline', 20, false), $now->copy()->addMinutes(1));
+        $this->assertSame(0, $res2['alerts_sent']);
+        Http::assertSentCount(1);
+    }
 }

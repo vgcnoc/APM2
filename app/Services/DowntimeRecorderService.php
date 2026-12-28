@@ -51,10 +51,15 @@ class DowntimeRecorderService
 
             if ($status === 'online') {
                 if ($open) {
-                    $duration = $open->started_at
-                        ? max(1, (int) $open->started_at->diffInSeconds($now, false))
+                    $effectiveStart = $open->started_at;
+                    if ($open->created_at && (!$effectiveStart || $open->created_at->lt($effectiveStart))) {
+                        $effectiveStart = $open->created_at;
+                    }
+                    $duration = $effectiveStart
+                        ? max(1, (int) $effectiveStart->diffInSeconds($now, false))
                         : max(1, (int) $open->duration_seconds);
                     $open->update([
+                        'started_at' => $effectiveStart ?? $now,
                         'ended_at' => $now,
                         'duration_seconds' => $duration,
                         'is_resolved' => true,
@@ -79,13 +84,18 @@ class DowntimeRecorderService
                     'is_resolved' => false,
                 ]);
             } else {
-                $elapsed = $open->started_at ? max(0, (int) $open->started_at->diffInSeconds($now, false)) : (int) $open->duration_seconds;
+                $effectiveStart = $open->started_at;
+                if ($open->created_at && (!$effectiveStart || $open->created_at->lt($effectiveStart))) {
+                    $effectiveStart = $open->created_at;
+                }
+                $elapsed = $effectiveStart ? max(0, (int) $effectiveStart->diffInSeconds($now, false)) : (int) $open->duration_seconds;
                 // Escalate radius_only -> offline if total outage occurs
                 $nextType = ($open->downtime_type === 'offline' || $isDownType === 'offline') ? 'offline' : 'radius_only';
                 $open->update([
                     'company_id' => $companyId ?? $open->company_id,
                     'router_name' => $routerName ?: $open->router_name,
                     'downtime_type' => $nextType,
+                    'started_at' => $effectiveStart ?? $now,
                     'duration_seconds' => $elapsed,
                     'last_error' => $errorText ?: $open->last_error,
                 ]);
