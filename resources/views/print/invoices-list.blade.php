@@ -167,7 +167,22 @@
                     <div class="meta">
                         Dicetak pada: <b>{{ $printDate }}</b> | Operator: <b>{{ auth()->user()->name ?? 'Admin' }}</b>
                         @if(!empty($filters['tab']) && $filters['tab'] !== 'semua')
-                            | Kategori: <b style="text-transform: capitalize; color: #2563eb;">{{ str_replace('_', ' ', $filters['tab']) }}</b>
+                            @php
+                                $tabLabels = [
+                                    'belum_lunas' => 'Tunggakan Bulan Lalu',
+                                    'jatuh_tempo' => 'Lewat Jatuh Tempo (Bulan Ini)',
+                                    'piutang' => 'Piutang (Bayar Sebagian)',
+                                    'lunas' => 'Lunas',
+                                    'prorata' => 'Pelanggan Prorata',
+                                    'upgrade' => 'Upgrade / Downgrade',
+                                    'janji_bayar' => 'Janji Bayar',
+                                    'terisolir' => 'Terisolir',
+                                    'stop_sementara' => 'Stop Sementara (Cuti)',
+                                    'stop_permanen' => 'Stop Permanen',
+                                ];
+                                $tabDisplay = $tabLabels[$filters['tab']] ?? ucwords(str_replace('_', ' ', $filters['tab']));
+                            @endphp
+                            | Kategori: <b style="color: #2563eb;">{{ $tabDisplay }}</b>
                         @endif
                         @if(!empty($filters['area_id']))
                             @php

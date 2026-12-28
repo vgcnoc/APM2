@@ -428,8 +428,8 @@ const tabDefinitions = computed(() => [
     },
     {
         key: 'belum_lunas',
-        label: 'Belum Lunas (Menunggak)',
-        subtitle: 'Tunggakan periode bulan sebelumnya yang belum lunas & tanpa janji bayar aktif',
+        label: 'Tunggakan Bulan Lalu',
+        subtitle: 'Tunggakan periode bulan-bulan sebelumnya yang belum lunas & tanpa janji bayar aktif',
         badgeBg: 'bg-rose-100',
         textColor: 'text-rose-700',
         bgLight: 'bg-rose-50/70',
@@ -437,9 +437,9 @@ const tabDefinitions = computed(() => [
         iconSvg: `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`,
         summary: 'Daftar tunggakan lintas bulan sebelumnya (sebelum periode berjalan), termasuk janji bayar yang sudah lewat tenggat.',
         networkBrief: 'Pelanggan menunggak dari bulan lalu umumnya sudah dalam status terisolir.',
-        goal: 'Memisahkan tunggakan bulan-bulan sebelumnya agar tidak tercampur dengan tagihan jatuh tempo bulan berjalan.',
+        goal: 'Memisahkan tunggakan bulan-bulan sebelumnya agar tidak tercampur dengan tagihan lewat jatuh tempo bulan berjalan.',
         systemCriteria: 'period < bulan berjalan AND status IN ("unpaid", "partial", "overdue") AND (promise_date IS NULL OR promise_date < TODAY()) AND non-prorata.',
-        networkStatus: 'Tunggakan Bulan Lalu (Menunggak)',
+        networkStatus: 'Tunggakan Bulan Lalu',
         networkDotClass: 'bg-rose-500',
         networkDescription: 'Menampilkan seluruh invoice periode sebelumnya yang masih menunggak (termasuk yang janji bayarnya sudah kadaluarsa). Jika janji bayar masih aktif >= hari ini, otomatis difokuskan ke tab Janji Bayar.',
         actions: [
@@ -449,12 +449,12 @@ const tabDefinitions = computed(() => [
         ],
         calculationNote: 'Total sisa tunggakan periode bulan sebelumnya (dikurangi cicilan verified bila ada).',
         liveAmountText: `${formatCurrency(props.stats?.total_arrears_amount ?? props.stats?.total_unpaid_amount)}`,
-        amountLabel: `Tunggakan: ${formatCurrency(props.stats?.total_arrears_amount ?? props.stats?.total_unpaid_amount)}`
+        amountLabel: `Tunggakan Lalu: ${formatCurrency(props.stats?.total_arrears_amount ?? props.stats?.total_unpaid_amount)}`
     },
     {
         key: 'jatuh_tempo',
-        label: 'Tagihan Jatuh Tempo',
-        subtitle: 'Tagihan bulan berjalan yang telah melewati batas tanggal/jam isolir & belum terbayar',
+        label: 'Lewat Jatuh Tempo (Bulan Ini)',
+        subtitle: 'Tagihan bulan berjalan yang telah melewati batas tanggal/jam jatuh tempo & belum terbayar',
         badgeBg: 'bg-red-100',
         textColor: 'text-red-700',
         bgLight: 'bg-red-50/70',
@@ -464,7 +464,7 @@ const tabDefinitions = computed(() => [
         networkBrief: 'Menjadi sasaran eksekusi cron auto-isolir RADIUS/MikroTik jika tidak memiliki Janji Bayar aktif.',
         goal: 'Daftar prioritas penagihan bulan berjalan bagi pelanggan yang sudah melewati tanggal/jam jatuh tempo.',
         systemCriteria: 'period = bulan berjalan AND status IN ("unpaid", "overdue") AND (isolation_at <= NOW() OR due_date < TODAY()) AND non-prorata AND belum ada payment verified.',
-        networkStatus: 'Lewat Jatuh Tempo (Bulan Berjalan)',
+        networkStatus: 'Lewat Jatuh Tempo (Bulan Ini)',
         networkDotClass: 'bg-red-600',
         networkDescription: 'Koneksi internet pelanggan tanpa Janji Bayar aktif di tab ini otomatis dialihkan oleh cron isolir ke profil terisolir hingga tagihan dilunasi.',
         actions: [
@@ -472,9 +472,9 @@ const tabDefinitions = computed(() => [
             'Eksekusi Isolir Manual bagi pelanggan yang belum terisolir.',
             'Cek kolom Janji Bayar atau klik Janji Bayar bila ada komitmen bayar resmi.'
         ],
-        calculationNote: 'Total nominal tagihan periode berjalan yang sudah jatuh tempo & belum ada pembayaran verified.',
+        calculationNote: 'Total nominal tagihan periode berjalan yang sudah lewat jatuh tempo & belum ada pembayaran verified.',
         liveAmountText: `${formatCurrency(props.stats?.total_jatuh_tempo_amount)}`,
-        amountLabel: `Jatuh Tempo: ${formatCurrency(props.stats?.total_jatuh_tempo_amount)}`
+        amountLabel: `Lewat Jatuh Tempo: ${formatCurrency(props.stats?.total_jatuh_tempo_amount)}`
     },
     {
         key: 'piutang',
@@ -715,7 +715,7 @@ const matrixRows = [
         mainAction: 'Monitoring komprehensif, cetak daftar, export Excel'
     },
     {
-        tab: 'Belum Lunas (Menunggak)',
+        tab: 'Tunggakan Bulan Lalu',
         dotClass: 'bg-rose-500',
         invoiceStatus: 'unpaid, partial, overdue (periode < bulan ini, tanpa janji aktif)',
         customerStatus: 'Menunggak / Terisolir',
@@ -724,7 +724,7 @@ const matrixRows = [
         mainAction: 'Tagih tunggakan bulan lalu, cek janji bayar kadaluarsa'
     },
     {
-        tab: 'Jatuh Tempo',
+        tab: 'Lewat Jatuh Tempo (Bulan Ini)',
         dotClass: 'bg-red-600',
         invoiceStatus: 'unpaid, overdue (periode bulan ini, lewat isolation_at / due_date)',
         customerStatus: 'Lewat Tempo',

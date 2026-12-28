@@ -226,7 +226,7 @@ class PermissionRegistry
                     ['name' => 'invoices_card_summary', 'type' => 'card', 'label' => 'Card Ringkasan Tagihan (Total Belum Lunas, Jatuh Tempo, Total Piutang, Pendapatan)'],
                     ['name' => 'invoices_card_revenue', 'type' => 'card', 'label' => 'Card Penerimaan Kas Hari Ini & Bulan Ini'],
                     ['name' => 'invoices_tab_all', 'type' => 'tab', 'label' => 'Tab Semua Invoice'],
-                    ['name' => 'invoices_tab_unpaid', 'type' => 'tab', 'label' => 'Tab Belum Lunas'],
+                    ['name' => 'invoices_tab_unpaid', 'type' => 'tab', 'label' => 'Tab Tunggakan, Lewat Jatuh Tempo & Piutang'],
                     ['name' => 'invoices_tab_paid', 'type' => 'tab', 'label' => 'Tab Lunas'],
                     ['name' => 'invoices_tab_isolated', 'type' => 'tab', 'label' => 'Tab Terisolir'],
                     ['name' => 'invoices_filter_search', 'type' => 'filter', 'label' => 'Filter Pencarian Nomor Invoice / Pelanggan'],

@@ -547,7 +547,7 @@
                 </div>
             </a>
 
-            <!-- 2. Jatuh Tempo -->
+            <!-- 2. Lewat Jatuh Tempo -->
             <a
                 v-if="isDashModuleActive('billing') && isDashFeatureActive('dashboard_finance_enabled')"
                 v-can="'dashboard_card_stats'"
@@ -564,7 +564,7 @@
                             {{ (customerStats?.total_overdue ?? billingStats?.overdue_customers) > 0 ? 'Follow-Up' : 'Aman' }}
                         </span>
                     </div>
-                    <p class="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate mt-1">Jatuh Tempo</p>
+                    <p class="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate mt-1">Lewat Jatuh Tempo</p>
                     <p class="text-[10px] text-slate-400 truncate">{{ customerStats?.total_overdue_invoices ?? (billingStats?.overdue_invoices || 0) }} tagihan</p>
                 </div>
             </a>

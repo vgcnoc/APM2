@@ -17,12 +17,12 @@
                 </div>
             </div>
 
-            <!-- Card 2: Tagihan Jatuh Tempo -->
+            <!-- Card 2: Lewat Jatuh Tempo -->
             <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 min-w-0 gap-3 border border-slate-200/90 dark:border-slate-800 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all flex items-center justify-between">
                 <div class="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-rose-500 to-red-600"></div>
                 <div class="min-w-0">
                     <div class="flex items-center flex-wrap gap-1.5 mb-1">
-                        <p class="text-[11px] font-extrabold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Tagihan Jatuh Tempo</p>
+                        <p class="text-[11px] font-extrabold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Lewat Jatuh Tempo</p>
                         <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30">{{ activePeriodLabel }}</span>
                     </div>
                     <h3 class="text-lg sm:text-xl font-black font-mono tabular-nums text-rose-600 dark:text-rose-400 break-words leading-tight">{{ formatCurrency(stats?.total_jatuh_tempo_amount) }}</h3>
@@ -72,11 +72,11 @@
                 </button>
                 <button v-can="'invoices_tab_unpaid'" @click="filterTab('belum_lunas')" :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', filterTabVal === 'belum_lunas' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-rose-50 dark:hover:bg-slate-800']">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                    Belum Lunas (Menunggak) <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', filterTabVal === 'belum_lunas' ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-700 border border-rose-200/70']">{{ stats?.belum_lunas ?? 0 }}</span>
+                    Tunggakan Bulan Lalu <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', filterTabVal === 'belum_lunas' ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-700 border border-rose-200/70']">{{ stats?.belum_lunas ?? 0 }}</span>
                 </button>
                 <button v-can="'invoices_tab_unpaid'" @click="filterTab('jatuh_tempo')" :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', filterTabVal === 'jatuh_tempo' ? 'bg-red-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-red-50 dark:hover:bg-slate-800']">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                    Tagihan Jatuh Tempo <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', filterTabVal === 'jatuh_tempo' ? 'bg-white/20 text-white' : 'bg-red-50 text-red-700 border border-red-200/70']">{{ stats?.jatuh_tempo ?? 0 }}</span>
+                    Lewat Jatuh Tempo (Bulan Ini) <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', filterTabVal === 'jatuh_tempo' ? 'bg-white/20 text-white' : 'bg-red-50 text-red-700 border border-red-200/70']">{{ stats?.jatuh_tempo ?? 0 }}</span>
                 </button>
                 <button v-can="'invoices_tab_unpaid'" @click="filterTab('piutang')" :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', filterTabVal === 'piutang' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-amber-50 dark:hover:bg-slate-800']">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
@@ -2613,7 +2613,7 @@ const filterPeriodVal = ref(props.filters?.period || '');
 const filterStartDate = ref(props.filters?.start_date || '');
 const filterEndDate = ref(props.filters?.end_date || '');
 
-const PERIOD_FILTER_TABS = ['semua', 'belum_lunas', 'jatuh_tempo', 'piutang', 'lunas'];
+const PERIOD_FILTER_TABS = ['semua', 'belum_lunas', 'jatuh_tempo', 'piutang', 'lunas', 'stop_permanen'];
 const isPeriodFilterTab = computed(() => PERIOD_FILTER_TABS.includes(filterTabVal.value || 'semua'));
 const hasDateRangeFilter = computed(() => !!(filterStartDate.value || filterEndDate.value));
 const activePeriodLabel = computed(() => {
@@ -2672,8 +2672,8 @@ const currentBankLabel = computed(() => {
 
 const getTabTitle = (tab) => {
     const titles = {
-        jatuh_tempo: 'Tagihan Jatuh Tempo',
-        belum_lunas: 'Belum Lunas (Menunggak)',
+        jatuh_tempo: 'Lewat Jatuh Tempo (Bulan Ini)',
+        belum_lunas: 'Tunggakan Bulan Lalu',
         terisolir: 'Terisolir',
         janji_bayar: 'Janji Bayar',
         stop_sementara: 'Stop Sementara (Cuti)',
