@@ -14,7 +14,8 @@ class Invoice extends Model
     protected $fillable = [
         'company_id',
         'customer_id', 'reseller_id', 'invoice_number', 'period_month', 'period_year',
-        'amount', 'due_date', 'issued_date', 'status', 'is_prorata', 'billing_type', 'billing_cycle', 'promise_date',
+        'amount', 'due_date', 'issued_date', 'wa_invoice_sent_at', 'wa_invoice_attempts', 'wa_invoice_last_error',
+        'status', 'is_prorata', 'billing_type', 'billing_cycle', 'promise_date',
         'is_reseller_balance', 'notes',
         'customer_promise_signature', 'collector_promise_signature', 'promise_signer_name', 'promise_collector_name', 'promise_signed_at', 'promise_proof_photo',
         'payment_ref', 'payment_url', 'payment_channel', 'payment_gateway_payload'
@@ -28,6 +29,8 @@ class Invoice extends Model
             'amount' => 'integer',
             'due_date' => 'date',
             'issued_date' => 'date',
+            'wa_invoice_sent_at' => 'datetime',
+            'wa_invoice_attempts' => 'integer',
             'promise_date' => 'date',
             'promise_signed_at' => 'datetime',
             'isolation_at' => 'datetime',

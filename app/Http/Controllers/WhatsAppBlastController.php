@@ -10,6 +10,7 @@ use App\Models\Invoice;
 use App\Models\WaCampaign;
 use App\Models\WaLog;
 use App\Models\Setting;
+use App\Services\AutoInvoiceWhatsAppService;
 use App\Services\WhatsAppGatewayService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -18,10 +19,12 @@ use Illuminate\Support\Facades\DB;
 class WhatsAppBlastController extends Controller
 {
     protected WhatsAppGatewayService $waService;
+    protected AutoInvoiceWhatsAppService $autoInvoiceService;
 
-    public function __construct(WhatsAppGatewayService $waService)
+    public function __construct(WhatsAppGatewayService $waService, AutoInvoiceWhatsAppService $autoInvoiceService)
     {
         $this->waService = $waService;
+        $this->autoInvoiceService = $autoInvoiceService;
     }
 
     /**
@@ -69,6 +72,8 @@ class WhatsAppBlastController extends Controller
             'batch_pause' => (int) Setting::get('wa_batch_pause', 25),
         ];
 
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
+
         return Inertia::render('WhatsApp/Blast', [
             'areas' => $areas,
             'packages' => $packages,
@@ -76,6 +81,9 @@ class WhatsAppBlastController extends Controller
             'campaigns' => $campaigns,
             'gatewayStatus' => $gatewayStatus,
             'gatewaySettings' => $gatewaySettings,
+            'autoInvoiceConfig' => $this->autoInvoiceService->getConfig($activeCompanyId),
+            'autoInvoiceQueue' => $this->autoInvoiceService->getQueueSummary($activeCompanyId),
+            'autoInvoiceSample' => $this->autoInvoiceService->buildSampleRecipient($activeCompanyId),
         ]);
     }
 
@@ -460,5 +468,134 @@ class WhatsAppBlastController extends Controller
         Setting::set('wa_batch_pause', $request->wa_batch_pause);
 
         return back()->with('success', 'Pengaturan WhatsApp Gateway & Anti-Banned berhasil disimpan.');
+    }
+
+    /**
+     * Ambil status live antrean & sinkronisasi jadwal Auto-Invoice WhatsApp
+     */
+    public function getAutoInvoiceStatus()
+    {
+        $companyId = \App\Models\Role::resolveActiveCompanyId();
+        return response()->json([
+            'config' => $this->autoInvoiceService->getConfig($companyId),
+            'queue' => $this->autoInvoiceService->getQueueSummary($companyId),
+        ]);
+    }
+
+    /**
+     * Simpan Pengaturan Kirim Tagihan Invoice Otomatis (per perusahaan aktif)
+     */
+    public function saveAutoInvoiceSettings(Request $request)
+    {
+        $validated = $request->validate([
+            'enabled' => 'required|boolean',
+            'send_start' => ['required', 'regex:/^([01]?\d|2[0-3]):[0-5]\d$/'],
+            'send_end' => ['required', 'regex:/^([01]?\d|2[0-3]):[0-5]\d$/'],
+            'per_minute' => 'required|integer|min:1|max:15',
+            'catchup_days' => 'required|integer|min:0|max:3',
+            'include_prorata' => 'required|boolean',
+            'area_id' => 'nullable|integer|exists:areas,id',
+            'template' => 'required|string|min:10|max:3000',
+        ]);
+
+        if ($validated['send_end'] <= $validated['send_start']) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Jam selesai kirim harus lebih besar dari jam mulai kirim.',
+            ], 422);
+        }
+
+        $config = $this->autoInvoiceService->saveConfigForActiveCompany($validated);
+        $queue = $this->autoInvoiceService->getQueueSummary($config['company_id']);
+
+        return response()->json([
+            'success' => true,
+            'message' => !empty($config['enabled'])
+                ? 'Pengaturan Tagihan Invoice Otomatis disimpan & AKTIF mengikuti tanggal terbit Billing.'
+                : 'Pengaturan Tagihan Invoice Otomatis disimpan (status nonaktif).',
+            'config' => $config,
+            'queue' => $queue,
+        ]);
+    }
+
+    /**
+     * Jalankan 1 batch aman pengiriman invoice terbit hari ini secara langsung (manual trigger)
+     */
+    public function runAutoInvoiceNow(Request $request)
+    {
+        $companyId = \App\Models\Role::resolveActiveCompanyId();
+        $res = $this->autoInvoiceService->dispatchScheduledBatch(
+            onlyCompanyId: $companyId,
+            ignoreWindow: true,
+            ignoreEnabledFlag: true,
+            overrideLimit: 5,
+            sleepBetweenMessages: true
+        );
+        $queue = $this->autoInvoiceService->getQueueSummary($companyId);
+
+        if (!empty($res['skipped_gateway_offline'])) {
+            return response()->json([
+                'success' => false,
+                'message' => $res['skipped_reason'] ?? 'WhatsApp Gateway belum terhubung.',
+                'result' => $res,
+                'queue' => $queue,
+            ], 422);
+        }
+
+        $msg = ($res['sent'] > 0 || $res['failed'] > 0)
+            ? "Batch selesai: {$res['sent']} tagihan terkirim, {$res['failed']} gagal."
+            : ($res['skipped_reason'] ?? 'Tidak ada antrean tagihan terbit yang menunggu kirim.');
+
+        return response()->json([
+            'success' => true,
+            'message' => $msg,
+            'result' => $res,
+            'queue' => $queue,
+        ]);
+    }
+
+    /**
+     * Reset invoice yang gagal di jendela terbit aktif agar dicoba kirim ulang
+     */
+    public function resetAutoInvoiceFailed()
+    {
+        $companyId = \App\Models\Role::resolveActiveCompanyId();
+        $resetCount = $this->autoInvoiceService->resetFailedForCompany($companyId);
+        $queue = $this->autoInvoiceService->getQueueSummary($companyId);
+
+        return response()->json([
+            'success' => true,
+            'reset_count' => $resetCount,
+            'message' => $resetCount > 0
+                ? "{$resetCount} tagihan gagal berhasil di-reset dan masuk kembali ke antrean otomatis."
+                : 'Tidak ada tagihan gagal yang perlu di-reset pada jendela terbit saat ini.',
+            'queue' => $queue,
+        ]);
+    }
+
+    /**
+     * Uji coba kirim 1 pesan tagihan otomatis ke nomor WA admin menggunakan data invoice sampel nyata
+     */
+    public function testSendAutoInvoice(Request $request)
+    {
+        $validated = $request->validate([
+            'phone' => 'required|string|min:8|max:30',
+            'template' => 'required|string|min:10|max:3000',
+        ]);
+
+        $companyId = \App\Models\Role::resolveActiveCompanyId();
+        $sample = $this->autoInvoiceService->buildSampleRecipient($companyId);
+        $sample['phone'] = $validated['phone'];
+
+        $rendered = WhatsAppGatewayService::renderMessage($validated['template'], $sample);
+        $result = $this->waService->sendMessage($validated['phone'], $rendered);
+
+        return response()->json([
+            'success' => !empty($result['success']),
+            'message' => !empty($result['success'])
+                ? 'Contoh tagihan otomatis berhasil dikirim ke ' . $validated['phone']
+                : ($result['message'] ?? 'Gagal mengirim pesan uji coba.'),
+            'rendered_message' => $rendered,
+        ]);
     }
 }

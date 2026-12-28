@@ -234,8 +234,13 @@ class WhatsAppGatewayService
             '{id_pelanggan}' => $data['customer_id'] ?? $data['id'] ?? '-',
             '{telepon}' => $data['phone'] ?? '-',
             '{paket}' => $data['package_name'] ?? 'Internet',
-            '{tagihan}' => !empty($data['unpaid_amount']) ? 'Rp ' . number_format($data['unpaid_amount'], 0, ',', '.') : 'Rp 0',
+            '{tagihan}' => !empty($data['unpaid_amount']) ? 'Rp ' . number_format((float) $data['unpaid_amount'], 0, ',', '.') : 'Rp 0',
+            '{total_tunggakan}' => !empty($data['total_unpaid_amount'])
+                ? 'Rp ' . number_format((float) $data['total_unpaid_amount'], 0, ',', '.')
+                : (!empty($data['unpaid_amount']) ? 'Rp ' . number_format((float) $data['unpaid_amount'], 0, ',', '.') : 'Rp 0'),
             '{nomor_invoice}' => $data['invoice_number'] ?? '-',
+            '{periode}' => $data['period_label'] ?? '-',
+            '{tanggal_terbit}' => $data['issued_date'] ?? '-',
             '{jatuh_tempo}' => $data['due_date'] ?? '-',
             '{alamat}' => $data['address'] ?? '-',
             '{area}' => $data['area_name'] ?? 'Pusat',

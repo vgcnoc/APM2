@@ -1,0 +1,735 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Company;
+use App\Models\Customer;
+use App\Models\Invoice;
+use App\Models\Setting;
+use App\Models\WaCampaign;
+use App\Models\WaLog;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+
+class AutoInvoiceWhatsAppService
+{
+    public const MAX_ATTEMPTS = 3;
+
+    public function __construct(
+        protected WhatsAppGatewayService $waService
+    ) {}
+
+    /**
+     * Template pesan tagihan otomatis resmi dengan spintax anti-banned & variabel pintar.
+     */
+    public static function defaultTemplate(): string
+    {
+        return "{Halo|Hai|Selamat {salam}} Bpk/Ibu *{nama}*,\n\n"
+            . "Tagihan layanan internet *{paket}* periode *{periode}* telah terbit dengan rincian:\n"
+            . "• ID Pelanggan: `{id_pelanggan}`\n"
+            . "• No. Invoice: `{nomor_invoice}`\n"
+            . "• Tanggal Terbit: *{tanggal_terbit}*\n"
+            . "• Nominal Tagihan: *{tagihan}*\n"
+            . "• Jatuh Tempo: *{jatuh_tempo}*\n\n"
+            . "Bayar cepat & otomatis lunas (QRIS / VA / Minimarket):\n"
+            . "{link_bayar}\n\n"
+            . "Portal Pelanggan:\n"
+            . "{link_portal}\n\n"
+            . "Mohon lakukan pembayaran sebelum jatuh tempo agar layanan internet tetap lancar tanpa isolir otomatis.\n\n"
+            . "Terima kasih,\n*{perusahaan}*";
+    }
+
+    /**
+     * Baca konfigurasi Auto-Invoice WhatsApp untuk perusahaan tertentu,
+     * sekaligus sinkronisasi live dengan pengaturan tanggal terbit di Pengaturan Billing.
+     */
+    public function getConfig(?int $companyId = null): array
+    {
+        $cid = ($companyId && $companyId > 0) ? $companyId : 1;
+
+        $billingCycle = (string) Setting::forCompany($cid, 'billing_cycle', 'anniversary');
+        $billingType = (string) Setting::forCompany($cid, 'billing_type', 'prabayar');
+        $issueDay = max(1, min(28, (int) Setting::forCompany($cid, 'invoice_issue_date', '1')));
+        $isoSettings = app(BillingIsolationSchedule::class)->settings($cid);
+
+        $enabledRaw = Setting::forCompany($cid, 'wa_auto_invoice_enabled', '0');
+        $enabled = in_array(strtolower(trim((string) $enabledRaw)), ['1', 'true', 'yes', 'on'], true);
+
+        $sendStart = $this->normalizeTime((string) Setting::forCompany($cid, 'wa_auto_invoice_send_start', '08:00'), '08:00');
+        $sendEnd = $this->normalizeTime((string) Setting::forCompany($cid, 'wa_auto_invoice_send_end', '20:00'), '20:00');
+        if ($sendEnd <= $sendStart) {
+            $sendEnd = '20:00';
+            if ($sendStart >= $sendEnd) {
+                $sendStart = '08:00';
+            }
+        }
+
+        $perMinute = max(1, min(15, (int) Setting::forCompany($cid, 'wa_auto_invoice_per_minute', '5')));
+        $catchupDays = max(0, min(3, (int) Setting::forCompany($cid, 'wa_auto_invoice_catchup_days', '0')));
+        $includeProrataRaw = Setting::forCompany($cid, 'wa_auto_invoice_include_prorata', '1');
+        $includeProrata = !in_array(strtolower(trim((string) $includeProrataRaw)), ['0', 'false', 'no', 'off'], true);
+
+        $areaIdRaw = Setting::forCompany($cid, 'wa_auto_invoice_area_id', '');
+        $areaId = (is_numeric($areaIdRaw) && (int) $areaIdRaw > 0) ? (int) $areaIdRaw : null;
+
+        $template = trim((string) Setting::forCompany($cid, 'wa_auto_invoice_template', ''));
+        if ($template === '') {
+            $template = self::defaultTemplate();
+        }
+
+        $tz = config('billing.timezone', 'Asia/Jakarta');
+        $now = now()->timezone($tz);
+        $nextIssueDate = $this->computeNextIssueDate($billingCycle, $issueDay, $now);
+
+        $dueSummary = (($isoSettings['mode'] ?? 'due_days') === 'fixed_date')
+            ? 'Tanggal ' . (int) ($isoSettings['fixed_date'] ?? 20) . ' setiap bulan'
+            : ((int) ($isoSettings['due_days'] ?? 7)) . ' hari setelah terbit';
+
+        $scheduleLabel = $billingCycle === 'calendar'
+            ? "Serentak setiap tanggal {$issueDay} (Siklus Kalender)"
+            : 'Mengikuti tanggal aktivasi masing-masing pelanggan (Siklus Anniversary)';
+
+        return [
+            'company_id' => $cid,
+            'enabled' => $enabled,
+            'send_start' => $sendStart,
+            'send_end' => $sendEnd,
+            'per_minute' => $perMinute,
+            'catchup_days' => $catchupDays,
+            'include_prorata' => $includeProrata,
+            'area_id' => $areaId,
+            'template' => $template,
+            'default_template' => self::defaultTemplate(),
+            'billing_sync' => [
+                'billing_cycle' => $billingCycle,
+                'billing_type' => $billingType,
+                'invoice_issue_date' => $issueDay,
+                'due_summary' => $dueSummary,
+                'schedule_label' => $scheduleLabel,
+                'next_issue_date_formatted' => $nextIssueDate->translatedFormat('d M Y'),
+                'is_calendar_issue_today' => $billingCycle === 'calendar' && $now->day === min($issueDay, $now->daysInMonth),
+                'within_send_window' => $this->isWithinSendWindow($now, $sendStart, $sendEnd),
+                'current_time_wib' => $now->format('H:i') . ' WIB',
+            ],
+        ];
+    }
+
+    /**
+     * Simpan konfigurasi Auto-Invoice WhatsApp untuk perusahaan aktif.
+     */
+    public function saveConfigForActiveCompany(array $data): array
+    {
+        $sendStart = $this->normalizeTime((string) ($data['send_start'] ?? '08:00'), '08:00');
+        $sendEnd = $this->normalizeTime((string) ($data['send_end'] ?? '20:00'), '20:00');
+        $perMinute = max(1, min(15, (int) ($data['per_minute'] ?? 5)));
+        $catchupDays = max(0, min(3, (int) ($data['catchup_days'] ?? 0)));
+        $template = trim((string) ($data['template'] ?? ''));
+        if ($template === '') {
+            $template = self::defaultTemplate();
+        }
+
+        Setting::setForActiveCompany('wa_auto_invoice_enabled', !empty($data['enabled']) ? '1' : '0');
+        Setting::setForActiveCompany('wa_auto_invoice_send_start', $sendStart);
+        Setting::setForActiveCompany('wa_auto_invoice_send_end', $sendEnd);
+        Setting::setForActiveCompany('wa_auto_invoice_per_minute', (string) $perMinute);
+        Setting::setForActiveCompany('wa_auto_invoice_catchup_days', (string) $catchupDays);
+        Setting::setForActiveCompany('wa_auto_invoice_include_prorata', !empty($data['include_prorata']) ? '1' : '0');
+        Setting::setForActiveCompany('wa_auto_invoice_area_id', !empty($data['area_id']) ? (string) (int) $data['area_id'] : '');
+        Setting::setForActiveCompany('wa_auto_invoice_template', $template);
+
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
+        return $this->getConfig($activeCompanyId);
+    }
+
+    /**
+     * Ringkasan antrean & log pengiriman otomatis hari ini (atau jendela catch-up) untuk UI.
+     */
+    public function getQueueSummary(?int $companyId = null, ?Carbon $now = null): array
+    {
+        $cid = ($companyId && $companyId > 0) ? $companyId : 1;
+        $tz = config('billing.timezone', 'Asia/Jakarta');
+        $now = ($now ? $now->copy() : now())->timezone($tz);
+        $config = $this->getConfig($cid);
+
+        if (!Schema::hasColumn('invoices', 'wa_invoice_sent_at')) {
+            return [
+                'window_start' => $now->toDateString(),
+                'window_end' => $now->toDateString(),
+                'total_issued' => 0,
+                'sent_count' => 0,
+                'pending_count' => 0,
+                'failed_count' => 0,
+                'no_phone_count' => 0,
+                'recent_logs' => [],
+                'migration_pending' => true,
+            ];
+        }
+
+        [$startDate, $endDate] = $this->resolveIssueWindow($now, $config['catchup_days']);
+
+        $baseIssued = $this->baseWindowInvoicesQuery($cid, $startDate, $endDate, $config);
+        $totalIssued = (clone $baseIssued)->count();
+        $sentCount = (clone $baseIssued)->whereNotNull('invoices.wa_invoice_sent_at')->count();
+
+        $pendingQuery = $this->eligiblePendingInvoicesQuery($cid, $startDate, $endDate, $config);
+        $pendingCount = (clone $pendingQuery)->count();
+
+        $failedCount = (clone $baseIssued)
+            ->whereIn('invoices.status', ['unpaid', 'partial', 'overdue'])
+            ->whereNull('invoices.wa_invoice_sent_at')
+            ->where('invoices.wa_invoice_attempts', '>=', self::MAX_ATTEMPTS)
+            ->count();
+
+        $noPhoneCount = (clone $baseIssued)
+            ->whereIn('invoices.status', ['unpaid', 'partial', 'overdue'])
+            ->whereNull('invoices.wa_invoice_sent_at')
+            ->whereHas('customer', function ($cq) {
+                $cq->withoutGlobalScopes()->where(function ($sub) {
+                    $sub->whereNull('phone')->orWhere('phone', '');
+                });
+            })
+            ->count();
+
+        $recentLogs = Invoice::withoutGlobalScopes()
+            ->with(['customer' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'name', 'customer_code', 'phone')])
+            ->where('company_id', $cid)
+            ->where('is_reseller_balance', false)
+            ->where(function ($q) {
+                $q->whereNotNull('wa_invoice_sent_at')
+                  ->orWhere('wa_invoice_attempts', '>', 0);
+            })
+            ->orderByRaw('COALESCE(wa_invoice_sent_at, updated_at) DESC')
+            ->limit(15)
+            ->get([
+                'id', 'customer_id', 'invoice_number', 'amount', 'issued_date', 'due_date',
+                'status', 'wa_invoice_sent_at', 'wa_invoice_attempts', 'wa_invoice_last_error', 'updated_at',
+            ])
+            ->map(fn ($inv) => [
+                'id' => $inv->id,
+                'invoice_number' => $inv->invoice_number ?: ('INV-' . $inv->id),
+                'customer_name' => $inv->customer?->name ?? 'Pelanggan',
+                'customer_code' => $inv->customer?->customer_code ?? '-',
+                'phone' => $inv->customer?->phone ?? '-',
+                'amount' => (int) $inv->amount,
+                'issued_date' => $inv->issued_date ? Carbon::parse($inv->issued_date)->format('d M Y') : '-',
+                'status' => $inv->wa_invoice_sent_at
+                    ? 'sent'
+                    : ($inv->wa_invoice_attempts >= self::MAX_ATTEMPTS ? 'failed' : 'retrying'),
+                'attempts' => (int) $inv->wa_invoice_attempts,
+                'last_error' => $inv->wa_invoice_last_error,
+                'time_formatted' => ($inv->wa_invoice_sent_at ?: $inv->updated_at)
+                    ? Carbon::parse($inv->wa_invoice_sent_at ?: $inv->updated_at)->timezone($tz)->format('d M Y, H:i') . ' WIB'
+                    : '-',
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'window_start' => $startDate,
+            'window_end' => $endDate,
+            'total_issued' => $totalIssued,
+            'sent_count' => $sentCount,
+            'pending_count' => $pendingCount,
+            'failed_count' => $failedCount,
+            'no_phone_count' => $noPhoneCount,
+            'recent_logs' => $recentLogs,
+            'migration_pending' => false,
+        ];
+    }
+
+    /**
+     * Reset percobaan invoice gagal di jendela terbit aktif agar dicoba kirim ulang.
+     */
+    public function resetFailedForCompany(int $companyId, ?Carbon $now = null): int
+    {
+        if (!Schema::hasColumn('invoices', 'wa_invoice_sent_at')) {
+            return 0;
+        }
+
+        $tz = config('billing.timezone', 'Asia/Jakarta');
+        $now = ($now ? $now->copy() : now())->timezone($tz);
+        $config = $this->getConfig($companyId);
+        [$startDate, $endDate] = $this->resolveIssueWindow($now, $config['catchup_days']);
+
+        return $this->baseWindowInvoicesQuery($companyId, $startDate, $endDate, $config)
+            ->whereIn('invoices.status', ['unpaid', 'partial', 'overdue'])
+            ->whereNull('invoices.wa_invoice_sent_at')
+            ->where('invoices.wa_invoice_attempts', '>', 0)
+            ->update([
+                'wa_invoice_attempts' => 0,
+                'wa_invoice_last_error' => null,
+            ]);
+    }
+
+    /**
+     * Jalankan pengiriman otomatis untuk semua perusahaan aktif (dipanggil scheduler setiap menit)
+     * atau untuk 1 perusahaan spesifik (dipanggil manual trigger dari UI).
+     */
+    public function dispatchScheduledBatch(
+        ?int $onlyCompanyId = null,
+        bool $ignoreWindow = false,
+        bool $ignoreEnabledFlag = false,
+        ?int $overrideLimit = null,
+        bool $sleepBetweenMessages = true,
+        ?Carbon $now = null
+    ): array {
+        $result = [
+            'checked_companies' => 0,
+            'sent' => 0,
+            'failed' => 0,
+            'skipped_gateway_offline' => false,
+            'skipped_reason' => null,
+            'details' => [],
+        ];
+
+        if (!Schema::hasColumn('invoices', 'wa_invoice_sent_at')) {
+            $result['skipped_reason'] = 'Kolom tracking wa_invoice_sent_at belum dimigrasi.';
+            return $result;
+        }
+
+        $tz = config('billing.timezone', 'Asia/Jakarta');
+        $now = ($now ? $now->copy() : now())->timezone($tz);
+
+        $companyIds = $onlyCompanyId
+            ? [$onlyCompanyId]
+            : $this->resolveActiveCompanyIds();
+
+        // Filter perusahaan yang benar-benar memenuhi syarat sebelum menyentuh WA Gateway
+        $eligibleCompanies = [];
+        foreach ($companyIds as $cid) {
+            $cfg = $this->getConfig($cid);
+            if (!$ignoreEnabledFlag && !$cfg['enabled']) {
+                continue;
+            }
+            if (!$ignoreWindow && !$this->isWithinSendWindow($now, $cfg['send_start'], $cfg['send_end'])) {
+                continue;
+            }
+            [$startDate, $endDate] = $this->resolveIssueWindow($now, $cfg['catchup_days']);
+            $hasPending = $this->eligiblePendingInvoicesQuery($cid, $startDate, $endDate, $cfg)->exists();
+            if ($hasPending) {
+                $eligibleCompanies[] = ['company_id' => $cid, 'config' => $cfg, 'start' => $startDate, 'end' => $endDate];
+            }
+        }
+
+        $result['checked_companies'] = count($companyIds);
+        if (empty($eligibleCompanies)) {
+            $result['skipped_reason'] = 'Tidak ada antrean invoice terbit yang menunggu kirim pada jam ini.';
+            return $result;
+        }
+
+        // Cek WA Gateway online sekali sebelum kirim agar tidak membakar attempts saat WA terputus
+        $gwStatus = $this->waService->getStatus();
+        $isConnected = ($gwStatus['status'] ?? '') === 'connected' || !empty($gwStatus['connected']);
+        if (!$isConnected) {
+            $result['skipped_gateway_offline'] = true;
+            $result['skipped_reason'] = 'WhatsApp Gateway belum terhubung (' . ($gwStatus['status'] ?? 'offline') . '). Antrean tetap aman dan akan otomatis terkirim saat WA kembali online.';
+            Log::warning('[AutoInvoiceWA] ' . $result['skipped_reason']);
+            return $result;
+        }
+
+        $delayMin = max(2, min(15, (int) Setting::get('wa_anti_ban_delay_min', 5)));
+        $delayMax = max($delayMin, min(20, (int) Setting::get('wa_anti_ban_delay_max', 10)));
+        $sentSoFarInRun = 0;
+
+        foreach ($eligibleCompanies as $item) {
+            $cid = $item['company_id'];
+            $cfg = $item['config'];
+            $limit = $overrideLimit !== null ? max(1, min(20, $overrideLimit)) : $cfg['per_minute'];
+
+            $invoices = $this->eligiblePendingInvoicesQuery($cid, $item['start'], $item['end'], $cfg)
+                ->with([
+                    'customer' => fn ($q) => $q->withoutGlobalScopes()->with(['package:id,name', 'areaRef:id,name']),
+                    'payments' => fn ($q) => $q->where('status', 'verified'),
+                ])
+                ->orderBy('invoices.issued_date')
+                ->orderBy('invoices.id')
+                ->limit($limit)
+                ->get();
+
+            if ($invoices->isEmpty()) {
+                continue;
+            }
+
+            $campaign = $this->resolveDailyCampaign($cid, $now, $cfg['template']);
+
+            foreach ($invoices as $invoice) {
+                $lock = Cache::lock("wa_auto_invoice_send_{$invoice->id}", 90);
+                if (!$lock->get()) {
+                    continue;
+                }
+
+                try {
+                    // Re-verify atomic di DB: jangan pernah kirim jika baru saja lunas atau sudah terkirim proses lain
+                    $freshInv = Invoice::withoutGlobalScopes()
+                        ->where('id', $invoice->id)
+                        ->whereNull('wa_invoice_sent_at')
+                        ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+                        ->first();
+                    if (!$freshInv) {
+                        continue;
+                    }
+
+                    $customer = $invoice->customer;
+                    $phone = $this->extractPrimaryPhone($customer?->phone);
+                    if (!$customer || $phone === '') {
+                        Invoice::withoutGlobalScopes()->where('id', $invoice->id)->update([
+                            'wa_invoice_attempts' => self::MAX_ATTEMPTS,
+                            'wa_invoice_last_error' => 'Nomor WhatsApp pelanggan kosong atau tidak valid.',
+                        ]);
+                        $result['failed']++;
+                        continue;
+                    }
+
+                    // Jeda acak anti-banned antar pesan (mulai dari pesan ke-2)
+                    if ($sleepBetweenMessages && $sentSoFarInRun > 0) {
+                        sleep(random_int($delayMin, $delayMax));
+                    }
+
+                    $recipientPayload = $this->buildRecipientData($invoice, $customer, $cid);
+                    $messageText = WhatsAppGatewayService::renderMessage($cfg['template'], $recipientPayload);
+                    $sendRes = $this->waService->sendMessage($phone, $messageText);
+                    $sentSoFarInRun++;
+
+                    if (!empty($sendRes['success'])) {
+                        Invoice::withoutGlobalScopes()->where('id', $invoice->id)->update([
+                            'wa_invoice_sent_at' => now(),
+                            'wa_invoice_attempts' => (int) $freshInv->wa_invoice_attempts + 1,
+                            'wa_invoice_last_error' => null,
+                        ]);
+
+                        $this->recordWaLog($campaign, $cid, $customer, $phone, $messageText, 'sent', null);
+                        $result['sent']++;
+                        $result['details'][] = [
+                            'invoice_id' => $invoice->id,
+                            'invoice_number' => $invoice->invoice_number,
+                            'customer' => $customer->name,
+                            'phone' => $phone,
+                            'status' => 'sent',
+                        ];
+                    } else {
+                        $errMsg = mb_substr((string) ($sendRes['message'] ?? 'Gagal kirim via WhatsApp Gateway'), 0, 240);
+                        $isGatewayDownError = str_contains(strtolower($errMsg), 'belum aktif')
+                            || str_contains(strtolower($errMsg), 'koneksi ke gateway gagal')
+                            || str_contains(strtolower($errMsg), 'not connected')
+                            || str_contains(strtolower($errMsg), 'disconnected');
+
+                        if ($isGatewayDownError) {
+                            // Jangan bakar attempts jika gateway mendadak putus; stop batch agar retry bersih di menit berikutnya
+                            $result['skipped_gateway_offline'] = true;
+                            $result['skipped_reason'] = 'WA Gateway terputus saat pengiriman: ' . $errMsg;
+                            Log::warning('[AutoInvoiceWA] ' . $result['skipped_reason']);
+                            break 2;
+                        }
+
+                        Invoice::withoutGlobalScopes()->where('id', $invoice->id)->update([
+                            'wa_invoice_attempts' => (int) $freshInv->wa_invoice_attempts + 1,
+                            'wa_invoice_last_error' => $errMsg,
+                        ]);
+
+                        $this->recordWaLog($campaign, $cid, $customer, $phone, $messageText, 'failed', $errMsg);
+                        $result['failed']++;
+                        $result['details'][] = [
+                            'invoice_id' => $invoice->id,
+                            'invoice_number' => $invoice->invoice_number,
+                            'customer' => $customer->name,
+                            'phone' => $phone,
+                            'status' => 'failed',
+                            'error' => $errMsg,
+                        ];
+                    }
+                } finally {
+                    $lock->release();
+                }
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Render contoh pesan tagihan menggunakan data pelanggan/invoice nyata (atau sampel) untuk pratinjau / test send.
+     */
+    public function buildSampleRecipient(?int $companyId = null): array
+    {
+        $cid = ($companyId && $companyId > 0) ? $companyId : 1;
+        $tz = config('billing.timezone', 'Asia/Jakarta');
+        $now = now()->timezone($tz);
+
+        $sampleInv = Invoice::withoutGlobalScopes()
+            ->with(['customer' => fn ($q) => $q->withoutGlobalScopes()->with(['package:id,name', 'areaRef:id,name'])])
+            ->where('company_id', $cid)
+            ->where('is_reseller_balance', false)
+            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+            ->latest('id')
+            ->first();
+
+        if ($sampleInv && $sampleInv->customer) {
+            return $this->buildRecipientData($sampleInv, $sampleInv->customer, $cid);
+        }
+
+        return [
+            'company_id' => $cid,
+            'id' => 1,
+            'customer_id' => 'CUS-001234',
+            'name' => 'Budi Santoso',
+            'phone' => '081234567890',
+            'package_name' => 'INTERNET HEBAT 20 MBPS',
+            'area_name' => 'BC 1',
+            'address' => 'Kp. Cilandak RT 01/02',
+            'unpaid_amount' => 166500,
+            'total_unpaid_amount' => 166500,
+            'invoice_id' => null,
+            'invoice_number' => 'INV-' . $now->format('Ym') . '-0001',
+            'period_label' => $this->formatIndonesianPeriod($now->month, $now->year),
+            'issued_date' => $now->translatedFormat('d M Y'),
+            'due_date' => $now->copy()->day(min(15, $now->daysInMonth))->translatedFormat('d M Y'),
+        ];
+    }
+
+    protected function buildRecipientData(Invoice $invoice, Customer $customer, int $companyId): array
+    {
+        $remaining = $invoice->remaining > 0 ? $invoice->remaining : (int) $invoice->amount;
+        $totalUnpaid = (int) Invoice::withoutGlobalScopes()
+            ->where('customer_id', $customer->id)
+            ->where('is_reseller_balance', false)
+            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+            ->where(fn ($q) => $q->whereNull('invoice_number')->orWhere('invoice_number', 'not like', 'INV-MIG-%'))
+            ->sum('amount');
+
+        $tz = config('billing.timezone', 'Asia/Jakarta');
+        $issuedFormatted = $invoice->issued_date
+            ? Carbon::parse($invoice->issued_date)->timezone($tz)->translatedFormat('d M Y')
+            : now()->timezone($tz)->translatedFormat('d M Y');
+        $dueFormatted = $invoice->due_date
+            ? Carbon::parse($invoice->due_date)->timezone($tz)->translatedFormat('d M Y')
+            : '-';
+
+        return [
+            'type' => 'customer',
+            'company_id' => $companyId,
+            'id' => $customer->id,
+            'customer_id' => $customer->customer_code ?: (string) $customer->id,
+            'name' => $customer->name ?: 'Pelanggan',
+            'phone' => $this->extractPrimaryPhone($customer->phone),
+            'package_name' => $customer->package?->name ?? 'Paket Internet',
+            'area_name' => $customer->areaRef?->name ?? ($customer->area ?: 'Pusat'),
+            'address' => $customer->address ?: '-',
+            'unpaid_amount' => $remaining,
+            'total_unpaid_amount' => max($remaining, $totalUnpaid),
+            'invoice_id' => $invoice->id,
+            'invoice_number' => $invoice->invoice_number ?: ('INV-' . $invoice->id),
+            'period_label' => $this->formatIndonesianPeriod((int) $invoice->period_month, (int) $invoice->period_year),
+            'issued_date' => $issuedFormatted,
+            'due_date' => $dueFormatted,
+        ];
+    }
+
+    protected function baseWindowInvoicesQuery(int $companyId, string $startDate, string $endDate, array $config): Builder
+    {
+        $q = Invoice::withoutGlobalScopes()
+            ->where('invoices.company_id', $companyId)
+            ->where('invoices.is_reseller_balance', false)
+            ->where('invoices.status', '!=', 'cancelled')
+            ->where(function ($numQuery) {
+                $numQuery->whereNull('invoices.invoice_number')
+                    ->orWhere('invoices.invoice_number', 'not like', 'INV-MIG-%');
+            })
+            ->whereDate('invoices.issued_date', '>=', $startDate)
+            ->whereDate('invoices.issued_date', '<=', $endDate);
+
+        if (empty($config['include_prorata'])) {
+            $q->where(function ($pq) {
+                $pq->whereNull('invoices.is_prorata')->orWhere('invoices.is_prorata', false);
+            });
+        }
+
+        if (!empty($config['area_id'])) {
+            $areaId = (int) $config['area_id'];
+            $q->whereHas('customer', fn ($cq) => $cq->withoutGlobalScopes()->where('area_id', $areaId));
+        }
+
+        return $q;
+    }
+
+    protected function eligiblePendingInvoicesQuery(int $companyId, string $startDate, string $endDate, array $config): Builder
+    {
+        return $this->baseWindowInvoicesQuery($companyId, $startDate, $endDate, $config)
+            ->whereIn('invoices.status', ['unpaid', 'partial', 'overdue'])
+            ->whereNull('invoices.wa_invoice_sent_at')
+            ->where('invoices.wa_invoice_attempts', '<', self::MAX_ATTEMPTS)
+            ->whereHas('customer', function ($cq) {
+                $cq->withoutGlobalScopes()
+                    ->whereNotIn('status', Customer::TERMINATED_STATUSES)
+                    ->where(function ($s) {
+                        $s->whereNull('service_status')
+                          ->orWhereNotIn('service_status', ['gratis', 'free_home', 'berhenti']);
+                    })
+                    ->whereNotNull('phone')
+                    ->where('phone', '!=', '');
+            });
+    }
+
+    protected function resolveDailyCampaign(int $companyId, Carbon $now, string $template): ?WaCampaign
+    {
+        try {
+            if (!Schema::hasTable('wa_campaigns')) {
+                return null;
+            }
+            $title = 'Auto Tagihan Invoice — ' . $now->translatedFormat('d M Y');
+            $campaign = WaCampaign::withoutGlobalScopes()
+                ->where('company_id', $companyId)
+                ->where('target_type', 'auto_invoice')
+                ->where('title', $title)
+                ->first();
+
+            if (!$campaign) {
+                $campaign = WaCampaign::withoutGlobalScopes()->create([
+                    'company_id' => $companyId,
+                    'title' => $title,
+                    'target_type' => 'auto_invoice',
+                    'message' => $template,
+                    'total_recipients' => 0,
+                    'sent_count' => 0,
+                    'failed_count' => 0,
+                    'delay_seconds' => (int) Setting::get('wa_anti_ban_delay_min', 5),
+                    'status' => 'completed',
+                ]);
+            }
+
+            return $campaign;
+        } catch (\Throwable $e) {
+            Log::warning('[AutoInvoiceWA] resolveDailyCampaign warning: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    protected function recordWaLog(?WaCampaign $campaign, int $companyId, Customer $customer, string $phone, string $message, string $status, ?string $error): void
+    {
+        try {
+            if (!$campaign || !Schema::hasTable('wa_logs')) {
+                return;
+            }
+            WaLog::create([
+                'company_id' => $companyId,
+                'wa_campaign_id' => $campaign->id,
+                'recipient_name' => $customer->name ?: 'Pelanggan',
+                'recipient_phone' => $phone,
+                'recipient_type' => 'customer',
+                'recipient_id' => $customer->id,
+                'message_sent' => $message,
+                'status' => $status,
+                'error_message' => $error,
+                'sent_at' => $status === 'sent' ? now() : null,
+            ]);
+
+            $campaign->increment('total_recipients');
+            if ($status === 'sent') {
+                $campaign->increment('sent_count');
+            } else {
+                $campaign->increment('failed_count');
+            }
+        } catch (\Throwable $e) {
+            Log::warning('[AutoInvoiceWA] recordWaLog warning: ' . $e->getMessage());
+        }
+    }
+
+    protected function resolveActiveCompanyIds(): array
+    {
+        try {
+            if (Schema::hasTable('companies')) {
+                $ids = Company::query()
+                    ->where(function ($q) {
+                        $q->whereNull('status')->orWhere('status', 'active');
+                    })
+                    ->pluck('id')
+                    ->map(fn ($id) => (int) $id)
+                    ->filter(fn ($id) => $id > 0)
+                    ->values()
+                    ->all();
+                if (!empty($ids)) {
+                    return $ids;
+                }
+            }
+        } catch (\Throwable $e) {}
+
+        return [1];
+    }
+
+    protected function resolveIssueWindow(Carbon $now, int $catchupDays): array
+    {
+        $endDate = $now->toDateString();
+        $startDate = $catchupDays > 0
+            ? $now->copy()->subDays($catchupDays)->toDateString()
+            : $endDate;
+
+        return [$startDate, $endDate];
+    }
+
+    public function isWithinSendWindow(Carbon $now, string $startHm, string $endHm): bool
+    {
+        $cur = $now->format('H:i');
+        return $cur >= $startHm && $cur <= $endHm;
+    }
+
+    protected function normalizeTime(string $val, string $fallback): string
+    {
+        $val = trim($val);
+        if (preg_match('/^([01]?\d|2[0-3]):([0-5]\d)$/', $val, $m)) {
+            return str_pad($m[1], 2, '0', STR_PAD_LEFT) . ':' . $m[2];
+        }
+        return $fallback;
+    }
+
+    protected function computeNextIssueDate(string $cycle, int $issueDay, Carbon $now): Carbon
+    {
+        if ($cycle !== 'calendar') {
+            return $now->copy();
+        }
+        $thisMonthTarget = min($issueDay, $now->daysInMonth);
+        if ($now->day <= $thisMonthTarget) {
+            return $now->copy()->day($thisMonthTarget);
+        }
+        $nextMonth = $now->copy()->addMonthNoOverflow();
+        return $nextMonth->day(min($issueDay, $nextMonth->daysInMonth));
+    }
+
+    protected function extractPrimaryPhone(?string $raw): string
+    {
+        $raw = trim((string) $raw);
+        if ($raw === '') {
+            return '';
+        }
+        // Jika ada multi nomor dipisah "/" atau "," atau ";", ambil nomor pertama yang valid
+        $parts = preg_split('/[\/,;|\n]+/', $raw) ?: [$raw];
+        foreach ($parts as $part) {
+            $digits = preg_replace('/[^0-9]/', '', $part);
+            if (strlen($digits) >= 9 && strlen($digits) <= 15) {
+                if (str_starts_with($digits, '0')) {
+                    return '62' . substr($digits, 1);
+                }
+                if (str_starts_with($digits, '8')) {
+                    return '62' . $digits;
+                }
+                return $digits;
+            }
+        }
+        return '';
+    }
+
+    protected function formatIndonesianPeriod(int $month, int $year): string
+    {
+        $names = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+        if ($month >= 1 && $month <= 12 && $year > 2000) {
+            return $names[$month] . ' ' . $year;
+        }
+        return now()->timezone(config('billing.timezone', 'Asia/Jakarta'))->translatedFormat('F Y');
+    }
+}

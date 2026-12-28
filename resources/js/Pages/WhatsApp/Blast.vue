@@ -79,6 +79,23 @@
                         <span>Buat &amp; Kirim WhatsApp Blast</span>
                     </button>
 
+                    <button
+                        @click="activeTab = 'auto_invoice'"
+                        :class="activeTab === 'auto_invoice' ? 'bg-emerald-500 text-white font-extrabold shadow-md' : 'text-slate-300 hover:text-white hover:bg-white/10 font-bold'"
+                        class="px-4 py-2.5 rounded-xl text-xs transition-all flex items-center gap-2 shrink-0 cursor-pointer"
+                    >
+                        <span>🤖</span>
+                        <span>Tagihan Invoice Otomatis</span>
+                        <span
+                            class="px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase"
+                            :class="autoInvoiceEnabled
+                                ? 'bg-emerald-400/25 text-emerald-100 border border-emerald-300/40'
+                                : 'bg-white/10 text-slate-300'"
+                        >
+                            {{ autoInvoiceEnabled ? 'ON' : 'OFF' }}
+                        </span>
+                    </button>
+
                     <button 
                         v-can="'whatsapp_tab_device'"
                         @click="activeTab = 'device'" 
@@ -111,6 +128,19 @@
                     </button>
                 </div>
             </div>
+
+            <!-- ══════════════════════════════════════════════════════════════════════════ -->
+            <!-- TAB: KIRIM TAGIHAN INVOICE OTOMATIS SESUAI TANGGAL TERBIT                  -->
+            <!-- ══════════════════════════════════════════════════════════════════════════ -->
+            <AutoInvoiceTab
+                v-if="activeTab === 'auto_invoice'"
+                :initial-config="autoInvoiceConfig"
+                :initial-queue="autoInvoiceQueue"
+                :sample-recipient="autoInvoiceSample"
+                :areas="areas"
+                :default-test-phone="liveStatus.user?.phone || ''"
+                @status-changed="autoInvoiceEnabled = $event"
+            />
 
             <!-- ══════════════════════════════════════════════════════════════════════════ -->
             <!-- TAB 1: SCAN BARCODE / KONEKSI WHATSAPP                                     -->
@@ -827,6 +857,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useForm, router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import AutoInvoiceTab from '@/Components/WhatsApp/AutoInvoiceTab.vue';
 import { buildCompanyPortalUrl } from '@/Utils/companyPortalUrl';
 
 const page = usePage();
@@ -838,9 +869,19 @@ const props = defineProps({
     campaigns: Object,
     gatewayStatus: Object,
     gatewaySettings: Object,
+    autoInvoiceConfig: Object,
+    autoInvoiceQueue: Object,
+    autoInvoiceSample: Object,
 });
 
-const activeTab = ref('campaign'); // 'campaign', 'device', 'history', 'settings'
+const initialTabFromUrl = () => {
+    if (typeof window === 'undefined') return 'campaign';
+    const t = new URLSearchParams(window.location.search).get('tab');
+    return ['campaign', 'auto_invoice', 'device', 'history', 'settings'].includes(t) ? t : 'campaign';
+};
+
+const activeTab = ref(initialTabFromUrl());
+const autoInvoiceEnabled = ref(Boolean(props.autoInvoiceConfig?.enabled));
 const liveStatus = ref(props.gatewayStatus || {});
 const isRefreshingStatus = ref(false);
 const isLoggingOut = ref(false);

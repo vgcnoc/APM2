@@ -26,6 +26,11 @@ $isolationSchedule = Schedule::command('billing:suspend-overdue')
 $pendingSyncSchedule = Schedule::command('billing:sync-pending --limit=50')
     ->everyMinute()
     ->withoutOverlapping(5);
+$autoInvoiceWaSchedule = Schedule::command('billing:send-auto-invoices')
+    ->everyMinute()
+    ->timezone($billingTimezone)
+    ->withoutOverlapping(5)
+    ->runInBackground();
 
 // Only switch user via sudo when the scheduler runs as root (UID 0).
 // When cron already runs inside www-data's crontab, ->user('www-data') wraps the command in `sudo -u www-data`, which fails without sudo privileges.
@@ -39,6 +44,7 @@ if ($billingUser && $isRunningAsRoot) {
         $invoiceSchedule->user($billingUser);
         $isolationSchedule->user($billingUser);
         $pendingSyncSchedule->user($billingUser);
+        $autoInvoiceWaSchedule->user($billingUser);
     }
 }
 

@@ -1015,6 +1015,11 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/campaigns/{campaign}/complete', [\App\Http\Controllers\WhatsAppBlastController::class, 'completeCampaign'])->name('campaigns.complete');
         Route::post('/test-send', [\App\Http\Controllers\WhatsAppBlastController::class, 'testSend'])->name('test-send');
         Route::post('/settings', [\App\Http\Controllers\WhatsAppBlastController::class, 'updateSettings'])->name('settings.update');
+        Route::get('/auto-invoice/status', [\App\Http\Controllers\WhatsAppBlastController::class, 'getAutoInvoiceStatus'])->name('auto-invoice.status');
+        Route::post('/auto-invoice/settings', [\App\Http\Controllers\WhatsAppBlastController::class, 'saveAutoInvoiceSettings'])->name('auto-invoice.settings');
+        Route::post('/auto-invoice/run-now', [\App\Http\Controllers\WhatsAppBlastController::class, 'runAutoInvoiceNow'])->name('auto-invoice.run-now');
+        Route::post('/auto-invoice/reset-failed', [\App\Http\Controllers\WhatsAppBlastController::class, 'resetAutoInvoiceFailed'])->name('auto-invoice.reset-failed');
+        Route::post('/auto-invoice/test-send', [\App\Http\Controllers\WhatsAppBlastController::class, 'testSendAutoInvoice'])->name('auto-invoice.test-send');
     });
 
     // ── Master Area ──────────────────────────────

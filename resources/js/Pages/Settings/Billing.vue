@@ -233,6 +233,22 @@
                                     </div>
                                 </div>
 
+                                <!-- Info Sinkronisasi Auto-Kirim Tagihan WhatsApp -->
+                                <div class="px-4 py-3 rounded-xl bg-emerald-50/80 border border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                    <div class="flex items-center gap-2.5 text-xs text-emerald-900">
+                                        <span class="text-base leading-none">🤖</span>
+                                        <span>
+                                            <strong>Kirim Tagihan WhatsApp Otomatis</strong> mengikuti tanggal terbit di atas secara otomatis (terjadwal di jam kirim aman anti-banned).
+                                        </span>
+                                    </div>
+                                    <a
+                                        href="/whatsapp-blast?tab=auto_invoice"
+                                        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-colors shrink-0 self-start sm:self-auto"
+                                    >
+                                        Atur WA Otomatis →
+                                    </a>
+                                </div>
+
                                 <!-- Mode Jatuh Tempo & Isolir -->
                                 <div class="bg-red-50/30 p-5 rounded-xl border border-red-100 space-y-4">
                                     <div class="flex items-start gap-3">
