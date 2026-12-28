@@ -906,90 +906,124 @@ onUnmounted(() => {
         title="Kemitraan Reseller & Master Biller" 
         subtitle="Kelola dompet saldo, distributor Master Biller, jaringan loket binaan, dan kredensial login"
     >
-        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-4 pb-12">
-            <!-- Header Section -->
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                <div class="min-w-0">
-                    <div class="flex items-center gap-2 mb-1.5 flex-wrap">
-                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700/80 shadow-2xs">
-                            👑 Ekosistem Multi-Tier Reseller
-                        </span>
-                        <span class="text-xs text-slate-500 dark:text-slate-400">
-                            {{ stats.active || 0 }} Aktif &bull; {{ stats.inactive || 0 }} Nonaktif
-                        </span>
+        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-3.5 pb-10">
+            <!-- Executive Compact Action Bar -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/85 dark:border-slate-700/80 px-4 py-2.5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-8 h-8 rounded-xl bg-slate-900 dark:bg-indigo-600 text-amber-300 dark:text-white flex items-center justify-center text-sm shrink-0 shadow-2xs">
+                        👑
                     </div>
-                    <h2 class="text-xl sm:text-2xl font-black text-gray-900 dark:text-white tracking-tight">Kemitraan Reseller & Master Biller</h2>
-                    <p class="mt-0.5 text-xs sm:text-sm text-gray-600 dark:text-gray-400">Kelola dompet saldo, distributor Master Biller, jaringan loket binaan, dan kredensial login.</p>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h2 class="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight truncate">Ekosistem Multi-Tier Reseller</h2>
+                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700">
+                                <span class="text-emerald-600 dark:text-emerald-400">{{ stats.active || 0 }} Aktif</span>
+                                <span class="text-slate-300 dark:text-slate-600">&bull;</span>
+                                <span class="text-rose-500 dark:text-rose-400">{{ stats.inactive || 0 }} Nonaktif</span>
+                            </span>
+                        </div>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Dompet saldo, distributor Master Biller, jaringan loket binaan &amp; akses portal.</p>
+                    </div>
                 </div>
-                <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+                <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto shrink-0">
                     <!-- Tombol Modal Salin Link Pendaftaran Mandiri -->
                     <button 
                         type="button" 
                         @click="openShareLinkModal" 
-                        class="flex-1 sm:flex-initial justify-center px-3.5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl text-xs font-bold shadow-sm shadow-emerald-600/20 flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap"
+                        class="flex-1 sm:flex-initial justify-center px-3 py-1.5 bg-emerald-50/90 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/90 dark:border-emerald-800 rounded-xl text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap active:scale-95"
                         title="Bagikan atau salin link pendaftaran mandiri calon mitra"
                     >
-                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
-                        <span>Link Pendaftaran Mandiri</span>
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
+                        <span>Link Daftar Mandiri</span>
                     </button>
 
                     <!-- Tambah dari Booking Pelanggan -->
                     <Link 
                         href="/customers/booking" 
-                        class="flex-1 sm:flex-initial justify-center px-3.5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm shadow-blue-600/20 flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer"
+                        class="flex-1 sm:flex-initial justify-center px-3 py-1.5 bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer active:scale-95"
                         title="Daftarkan pelanggan aktif menjadi reseller dari menu Booking"
                     >
-                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                         <span>Tambah dari Booking</span>
                     </Link>
                 </div>
             </div>
 
-            <!-- 4 KPI Stats Cards -->
-            <div class="ws-kpi-compact grid grid-cols-2 xl:grid-cols-4 gap-3">
+            <!-- 4 Horizontal Split-Rail Telemetry KPI Tiles -->
+            <div class="ws-kpi-compact grid grid-cols-2 xl:grid-cols-4 gap-2.5">
                 <!-- Total Mitra -->
-                <div class="bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-slate-700 p-4.5 min-w-0 shadow-xs">
-                    <div class="flex items-center justify-between gap-2 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">
-                        <span class="truncate">Total Mitra Terdaftar</span>
-                        <div class="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold shrink-0">🏪</div>
+                <button
+                    type="button"
+                    @click="setTierFilter('all')"
+                    class="text-left cursor-pointer rounded-xl px-3 py-2 min-w-0 border transition-all duration-200 relative overflow-hidden group flex items-center gap-2.5"
+                    :class="tierFilter === 'all'
+                        ? 'bg-indigo-50/75 dark:bg-indigo-950/35 border-indigo-300 dark:border-indigo-600 ring-1 ring-indigo-500/30 shadow-xs'
+                        : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-indigo-300 dark:hover:border-indigo-600 shadow-2xs hover:shadow-sm'"
+                >
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-indigo-500 to-blue-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 leading-none truncate">Total Mitra</div>
+                        <div class="text-[16px] sm:text-[18px] font-black text-slate-900 dark:text-white tracking-tight leading-tight tabular-nums mt-0.5">{{ stats.total || 0 }}</div>
+                        <div class="text-[10px] font-semibold mt-0.5 flex items-center gap-1.5 truncate">
+                            <span class="text-emerald-600 dark:text-emerald-400">{{ stats.active || 0 }} Aktif</span>
+                            <span class="text-slate-300 dark:text-slate-600">&bull;</span>
+                            <span class="text-rose-500 dark:text-rose-400">{{ stats.inactive || 0 }} Nonaktif</span>
+                        </div>
                     </div>
-                    <div class="text-xl sm:text-2xl font-black text-gray-900 dark:text-white tracking-tight">{{ stats.total || 0 }}</div>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 flex items-center gap-1.5">
-                        <span class="text-emerald-600 dark:text-emerald-400 font-semibold">&bull; {{ stats.active || 0 }} Aktif</span>
-                        <span class="text-rose-500 dark:text-rose-400 font-semibold">&bull; {{ stats.inactive || 0 }} Nonaktif</span>
-                    </p>
-                </div>
+                    <div class="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-xs shrink-0">🏪</div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-indigo-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
+                </button>
 
                 <!-- Master Biller -->
-                <div class="bg-gradient-to-br from-amber-500/10 via-white to-white dark:from-amber-950/20 dark:via-slate-800 dark:to-slate-800 rounded-2xl border border-amber-200/80 dark:border-amber-800/60 p-4.5 min-w-0 shadow-xs">
-                    <div class="flex items-center justify-between gap-2 text-xs font-bold text-amber-800 dark:text-amber-400 uppercase tracking-wider mb-2">
-                        <span class="truncate">Master Biller / Distributor</span>
-                        <div class="w-8 h-8 rounded-xl bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 flex items-center justify-center font-bold shrink-0">👑</div>
+                <button
+                    type="button"
+                    @click="setTierFilter('master')"
+                    class="text-left cursor-pointer rounded-xl px-3 py-2 min-w-0 border transition-all duration-200 relative overflow-hidden group flex items-center gap-2.5"
+                    :class="tierFilter === 'master'
+                        ? 'bg-amber-50/85 dark:bg-amber-950/40 border-amber-400 dark:border-amber-500 ring-1 ring-amber-500/30 shadow-xs'
+                        : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-amber-300 dark:hover:border-amber-600 shadow-2xs hover:shadow-sm'"
+                >
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-amber-700/80 dark:text-amber-400 leading-none truncate">Master Biller</div>
+                        <div class="text-[16px] sm:text-[18px] font-black text-amber-700 dark:text-amber-300 tracking-tight leading-tight tabular-nums mt-0.5">{{ stats.master || 0 }}</div>
+                        <div class="text-[10px] text-slate-400 dark:text-slate-400 font-medium mt-0.5 truncate">Distributor modal binaan</div>
                     </div>
-                    <div class="text-xl sm:text-2xl font-black text-amber-700 dark:text-amber-300 tracking-tight">{{ stats.master || 0 }}</div>
-                    <p class="text-xs text-amber-600 dark:text-amber-400/80 mt-1">Distributor saldo modal binaan</p>
-                </div>
+                    <div class="w-7 h-7 rounded-lg bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-300 flex items-center justify-center text-xs shrink-0">👑</div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-amber-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
+                </button>
 
                 <!-- Reseller Biasa -->
-                <div class="bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-slate-700 p-4.5 min-w-0 shadow-xs">
-                    <div class="flex items-center justify-between gap-2 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">
-                        <span class="truncate">Mitra Loket Biasa</span>
-                        <div class="w-8 h-8 rounded-xl bg-purple-50 dark:bg-purple-950 text-purple-600 dark:text-purple-400 flex items-center justify-center font-bold shrink-0">🎫</div>
+                <button
+                    type="button"
+                    @click="setTierFilter('regular')"
+                    class="text-left cursor-pointer rounded-xl px-3 py-2 min-w-0 border transition-all duration-200 relative overflow-hidden group flex items-center gap-2.5"
+                    :class="tierFilter === 'regular'
+                        ? 'bg-violet-50/85 dark:bg-violet-950/40 border-violet-400 dark:border-violet-500 ring-1 ring-violet-500/30 shadow-xs'
+                        : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-violet-300 dark:hover:border-violet-600 shadow-2xs hover:shadow-sm'"
+                >
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-violet-500 to-purple-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 leading-none truncate">Mitra Loket Biasa</div>
+                        <div class="text-[16px] sm:text-[18px] font-black text-slate-900 dark:text-white tracking-tight leading-tight tabular-nums mt-0.5">{{ stats.regular || 0 }}</div>
+                        <div class="text-[10px] text-slate-400 dark:text-slate-400 font-medium mt-0.5 truncate">Loket voucher &amp; tagihan</div>
                     </div>
-                    <div class="text-xl sm:text-2xl font-black text-gray-900 dark:text-white tracking-tight">{{ stats.regular || 0 }}</div>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Loket penjualan voucher & tagihan</p>
-                </div>
+                    <div class="w-7 h-7 rounded-lg bg-violet-50 dark:bg-violet-950/70 text-violet-600 dark:text-violet-300 flex items-center justify-center text-xs shrink-0">🎫</div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-violet-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
+                </button>
 
-                <!-- Total Saldo Beredar -->
-                <div class="bg-gradient-to-br from-emerald-500/10 via-white to-white dark:from-emerald-950/20 dark:via-slate-800 dark:to-slate-800 rounded-2xl border border-emerald-200/80 dark:border-emerald-800/60 p-4.5 min-w-0 shadow-xs">
-                    <div class="flex items-center justify-between gap-2 text-xs font-bold text-emerald-800 dark:text-emerald-400 uppercase tracking-wider mb-2">
-                        <span class="truncate">Total Saldo Beredar</span>
-                        <div class="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center font-bold shrink-0">💰</div>
+                <!-- Total Saldo Beredar (Executive Dark Spotlight) -->
+                <div class="rounded-xl px-3 py-2 min-w-0 border bg-slate-900 dark:bg-slate-950 border-slate-800 dark:border-slate-700/90 shadow-xs relative overflow-hidden group flex items-center gap-2.5">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-emerald-400 to-teal-400 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">Total Saldo Beredar</div>
+                        <div class="text-[15px] sm:text-[17px] font-black text-white tracking-tight leading-tight tabular-nums truncate mt-0.5">
+                            Rp {{ Number(stats.total_balance || 0).toLocaleString('id-ID') }}
+                        </div>
+                        <div class="text-[10px] text-emerald-400/90 font-medium mt-0.5 truncate">Saldo aktif di dompet mitra</div>
                     </div>
-                    <div class="text-lg sm:text-xl 2xl:text-2xl font-black text-emerald-700 dark:text-emerald-300 tracking-tight break-words leading-tight">
-                        Rp {{ Number(stats.total_balance || 0).toLocaleString('id-ID') }}
-                    </div>
-                    <p class="text-xs text-emerald-600 dark:text-emerald-400/80 mt-1">Saldo aktif di dompet mitra</p>
+                    <div class="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-400/20 flex items-center justify-center text-xs shrink-0">💰</div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-emerald-400 opacity-[0.12] group-hover:opacity-[0.2] transition-opacity"></span>
                 </div>
             </div>
 
@@ -1001,33 +1035,33 @@ onUnmounted(() => {
             >
                 <template #toolbar>
                     <!-- Tier Filter Tabs -->
-                    <div class="flex items-center p-1 bg-slate-100 dark:bg-slate-900/60 rounded-xl gap-1 overflow-x-auto max-w-full overscroll-x-contain">
+                    <div class="flex items-center p-1 bg-slate-100/90 dark:bg-slate-900/70 rounded-xl gap-1 overflow-x-auto max-w-full overscroll-x-contain border border-slate-200/70 dark:border-slate-700/80">
                         <button 
                             type="button" 
                             @click="setTierFilter('all')" 
-                            :class="tierFilter === 'all' ? 'bg-white dark:bg-slate-800 text-gray-900 dark:text-white shadow-xs font-bold' : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 font-medium'"
-                            class="px-3 py-1.5 rounded-lg text-xs transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5"
+                            :class="tierFilter === 'all' ? 'bg-slate-900 dark:bg-indigo-600 text-white shadow-xs font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-semibold'"
+                            class="px-2.5 py-1 rounded-lg text-[11.5px] transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5"
                         >
                             <span>Semua Mitra</span>
-                            <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="tierFilter === 'all' ? 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200' : 'bg-slate-200/60 dark:bg-slate-800 text-slate-600'">{{ stats.total || 0 }}</span>
+                            <span class="px-1.5 py-0.5 rounded-full text-[9.5px] leading-none tabular-nums" :class="tierFilter === 'all' ? 'bg-white/20 text-white' : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'">{{ stats.total || 0 }}</span>
                         </button>
                         <button 
                             type="button" 
                             @click="setTierFilter('master')" 
-                            :class="tierFilter === 'master' ? 'bg-amber-500 text-white shadow-xs font-bold' : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 font-medium'"
-                            class="px-3 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                            :class="tierFilter === 'master' ? 'bg-amber-500 text-white shadow-xs font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-semibold'"
+                            class="px-2.5 py-1 rounded-lg text-[11.5px] transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                         >
                             <span>👑 Master Biller</span>
-                            <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="tierFilter === 'master' ? 'bg-amber-600 text-white' : 'bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-gray-300'">{{ stats.master || 0 }}</span>
+                            <span class="px-1.5 py-0.5 rounded-full text-[9.5px] leading-none tabular-nums" :class="tierFilter === 'master' ? 'bg-amber-600 text-white' : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'">{{ stats.master || 0 }}</span>
                         </button>
                         <button 
                             type="button" 
                             @click="setTierFilter('regular')" 
-                            :class="tierFilter === 'regular' ? 'bg-blue-600 text-white shadow-xs font-bold' : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 font-medium'"
-                            class="px-3 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                            :class="tierFilter === 'regular' ? 'bg-indigo-600 text-white shadow-xs font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-semibold'"
+                            class="px-2.5 py-1 rounded-lg text-[11.5px] transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                         >
                             <span>🏪 Loket Biasa</span>
-                            <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="tierFilter === 'regular' ? 'bg-blue-700 text-white' : 'bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-gray-300'">{{ stats.regular || 0 }}</span>
+                            <span class="px-1.5 py-0.5 rounded-full text-[9.5px] leading-none tabular-nums" :class="tierFilter === 'regular' ? 'bg-indigo-700 text-white' : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'">{{ stats.regular || 0 }}</span>
                         </button>
                     </div>
 
@@ -1092,23 +1126,23 @@ onUnmounted(() => {
             </CollapsibleFilterPanel>
 
             <!-- Table of Resellers -->
-            <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-xs border border-gray-100 dark:border-slate-700 overflow-hidden min-w-0">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xs border border-slate-200/85 dark:border-slate-700/80 overflow-hidden min-w-0">
                 <div class="overflow-x-auto w-full overscroll-x-contain">
-                    <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-700">
-                        <thead class="bg-slate-50/80 dark:bg-slate-900/60">
+                    <table class="min-w-full divide-y divide-slate-200/80 dark:divide-slate-700/80">
+                        <thead class="bg-slate-50/85 dark:bg-slate-900/70">
                             <tr>
-                                <th class="px-6 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Mitra &amp; Tingkatan</th>
-                                <th class="px-6 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Sponsor / Master</th>
-                                <th class="px-6 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Loket Binaan</th>
-                                <th class="px-6 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Saldo Dompet</th>
-                                <th class="px-6 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
-                                <th class="px-6 py-3.5 text-right text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Aksi</th>
+                                <th class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Mitra &amp; Tingkatan</th>
+                                <th class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Sponsor / Master</th>
+                                <th class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Loket Binaan</th>
+                                <th class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Saldo Dompet</th>
+                                <th class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Status</th>
+                                <th class="px-4 py-2.5 text-right text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Aksi</th>
                             </tr>
                         </thead>
-                        <tbody class="bg-white dark:bg-slate-800 divide-y divide-gray-100 dark:divide-slate-700">
-                            <tr v-for="reseller in resellers.data" :key="reseller.id" class="hover:bg-slate-50/60 dark:hover:bg-slate-750 transition-colors">
+                        <tbody class="bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
+                            <tr v-for="reseller in resellers.data" :key="reseller.id" class="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors">
                                 <!-- Mitra & Tingkatan -->
-                                <td class="px-6 py-4 whitespace-nowrap">
+                                <td class="px-4 py-3 whitespace-nowrap">
                                     <div class="flex items-start gap-3">
                                         <div :class="['w-9 h-9 rounded-xl flex items-center justify-center text-xs font-bold text-white shrink-0 shadow-2xs', reseller.tier === 'master' ? 'bg-gradient-to-tr from-amber-600 to-yellow-500' : getAvatarColor(reseller.customer?.name || reseller.user?.name || 'R')]">
                                             {{ reseller.tier === 'master' ? '👑' : (reseller.customer?.name || reseller.user?.name || 'R').charAt(0).toUpperCase() }}
@@ -1142,7 +1176,7 @@ onUnmounted(() => {
                                             <!-- Referral Code for Master -->
                                             <div v-if="reseller.tier === 'master' && reseller.referral_code" class="mt-1 flex items-center gap-1.5">
                                                 <span class="text-[10px] font-semibold text-gray-500 dark:text-gray-400">Ref:</span>
-                                                <code class="px-1.5 py-0.2 rounded bg-amber-50 dark:bg-amber-950/80 text-amber-900 dark:text-amber-300 font-mono text-[11px] font-bold border border-amber-200 dark:border-amber-800">{{ reseller.referral_code }}</code>
+                                                <code class="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/80 text-amber-900 dark:text-amber-300 font-mono text-[11px] font-bold border border-amber-200 dark:border-amber-800">{{ reseller.referral_code }}</code>
                                             </div>
 
                                             <div class="text-xs text-gray-500 dark:text-gray-400 mt-0.5 flex items-center gap-2 flex-wrap">
@@ -1164,22 +1198,22 @@ onUnmounted(() => {
                                 </td>
 
                                 <!-- Master / Sponsor -->
-                                <td class="px-6 py-4 whitespace-nowrap text-xs text-gray-600 dark:text-gray-300">
+                                <td class="px-4 py-3 whitespace-nowrap text-xs text-slate-600 dark:text-slate-300">
                                     <div v-if="reseller.master" class="flex flex-col">
-                                        <span class="font-bold text-gray-900 dark:text-white flex items-center gap-1">
+                                        <span class="font-bold text-slate-900 dark:text-white flex items-center gap-1">
                                             <span>👑</span>
                                             {{ reseller.master.customer?.name || reseller.master.user?.name || ('Master #' + reseller.master.id) }}
                                         </span>
-                                        <span class="text-[10px] text-gray-400 font-mono">Ref: {{ reseller.master.referral_code || '-' }}</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">Ref: {{ reseller.master.referral_code || '-' }}</span>
                                     </div>
                                     <span v-else-if="reseller.tier === 'master'" class="text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-800">
                                         Distributor Utama
                                     </span>
-                                    <span v-else class="text-gray-400 italic">Mandiri (Tanpa Sponsor)</span>
+                                    <span v-else class="text-slate-400 italic">Mandiri (Tanpa Sponsor)</span>
                                 </td>
 
                                 <!-- Loket Binaan (Downlines) -->
-                                <td class="px-6 py-4 whitespace-nowrap">
+                                <td class="px-4 py-3 whitespace-nowrap">
                                     <div v-if="reseller.tier === 'master'">
                                         <button 
                                             type="button" 
@@ -1192,12 +1226,12 @@ onUnmounted(() => {
                                             <span class="text-[10px] text-amber-600 dark:text-amber-400 underline">Lihat</span>
                                         </button>
                                     </div>
-                                    <span v-else class="text-xs text-gray-400">-</span>
+                                    <span v-else class="text-xs text-slate-400">-</span>
                                 </td>
 
                                 <!-- Saldo Dompet -->
-                                <td class="px-6 py-4 whitespace-nowrap">
-                                    <div class="text-sm font-extrabold text-gray-900 dark:text-white">
+                                <td class="px-4 py-3 whitespace-nowrap">
+                                    <div class="text-[13px] font-extrabold text-slate-900 dark:text-white tabular-nums">
                                         Rp {{ Number(reseller.balance || 0).toLocaleString('id-ID') }}
                                     </div>
                                     <div v-if="Number(reseller.balance || 0) > 0" class="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5">
@@ -1206,12 +1240,12 @@ onUnmounted(() => {
                                 </td>
 
                                 <!-- Status Akses -->
-                                <td class="px-6 py-4 whitespace-nowrap">
+                                <td class="px-4 py-3 whitespace-nowrap">
                                     <div class="flex flex-col gap-1">
-                                        <span v-if="reseller.is_active" class="px-2.5 py-0.5 inline-flex text-xs leading-5 font-bold rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 w-fit">
+                                        <span v-if="reseller.is_active" class="px-2 py-0.5 inline-flex text-[11px] leading-4 font-bold rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800 w-fit">
                                             Aktif
                                         </span>
-                                        <span v-else class="px-2.5 py-0.5 inline-flex text-xs leading-5 font-bold rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800 w-fit">
+                                        <span v-else class="px-2 py-0.5 inline-flex text-[11px] leading-4 font-bold rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-800 w-fit">
                                             Nonaktif
                                         </span>
                                         <span v-if="reseller.customer && reseller.customer.status !== 'active'" class="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
@@ -1221,7 +1255,7 @@ onUnmounted(() => {
                                 </td>
 
                                 <!-- Aksi -->
-                                <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                                <td class="px-4 py-3 whitespace-nowrap text-right text-sm font-medium">
                                     <div class="flex items-center justify-end gap-2">
                                         <!-- Tombol Cepat Isi Saldo Resmi (Arahkan ke Permintaan Isi Saldo) -->
                                         <Link
@@ -1266,15 +1300,15 @@ onUnmounted(() => {
                 </div>
                 
                 <!-- Modern Inertia Pagination -->
-                <div class="px-6 py-4 bg-gray-50/80 dark:bg-slate-900/60 border-t border-gray-100 dark:border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-                    <div class="text-gray-600 dark:text-gray-400 font-medium">
-                        Menampilkan <span class="font-bold text-gray-900 dark:text-white">{{ resellers.from || 0 }}</span> - <span class="font-bold text-gray-900 dark:text-white">{{ resellers.to || 0 }}</span> dari <span class="font-bold text-gray-900 dark:text-white">{{ resellers.total || 0 }}</span> mitra
+                <div class="px-4 py-3 bg-slate-50/80 dark:bg-slate-900/70 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs">
+                    <div class="text-slate-600 dark:text-slate-400 font-medium">
+                        Menampilkan <span class="font-bold text-slate-900 dark:text-white">{{ resellers.from || 0 }}</span> - <span class="font-bold text-slate-900 dark:text-white">{{ resellers.to || 0 }}</span> dari <span class="font-bold text-slate-900 dark:text-white">{{ resellers.total || 0 }}</span> mitra
                     </div>
                     <div v-if="resellers.links && resellers.links.length > 3" class="flex flex-wrap gap-1">
                         <template v-for="(link, p) in resellers.links" :key="p">
                             <div 
                                 v-if="link.url === null" 
-                                class="px-3 py-1.5 text-xs text-gray-400 dark:text-gray-500 border border-gray-200 dark:border-slate-700 rounded-lg bg-gray-50 dark:bg-slate-800" 
+                                class="px-2.5 py-1 text-xs text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700 rounded-lg bg-slate-50 dark:bg-slate-800" 
                                 v-html="link.label" 
                             />
                             <Link 
@@ -1282,8 +1316,8 @@ onUnmounted(() => {
                                 :href="link.url" 
                                 preserve-scroll 
                                 preserve-state 
-                                class="px-3 py-1.5 text-xs border rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors font-medium" 
-                                :class="{ 'bg-amber-500 border-amber-500 text-white font-bold': link.active, 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-700 dark:text-gray-300': !link.active }" 
+                                class="px-2.5 py-1 text-xs border rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors font-medium" 
+                                :class="{ 'bg-slate-900 dark:bg-indigo-600 border-slate-900 dark:border-indigo-600 text-white font-bold': link.active, 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300': !link.active }" 
                                 v-html="link.label" 
                             />
                         </template>
