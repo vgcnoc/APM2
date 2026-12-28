@@ -35,7 +35,7 @@
             </div>
         </template>
 
-        <div class="space-y-4" :class="{ 'print:hidden': isPrintingDetail }">
+        <div class="space-y-3.5" :class="{ 'print:hidden': isPrintingDetail }">
             <!-- Header Khusus Cetak -->
             <div class="hidden print:block border-b-2 border-gray-800 pb-3 mb-4">
                 <div class="flex items-start justify-between">
@@ -52,102 +52,106 @@
                 </div>
             </div>
 
-            <!-- 1. KPI Summary Cards -->
-            <div class="ws-kpi-compact grid grid-cols-2 lg:grid-cols-5 gap-3 print:grid-cols-5">
-                <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-gray-200/80 dark:border-slate-800 shadow-xs">
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400">Voucher Terjual</span>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">
-                            {{ summary.sell_through_rate }}%
-                        </span>
+            <!-- 1. KPI Summary Cards (Horizontal Split-Rail Telemetry) -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 print:grid-cols-5">
+                <div class="bg-white dark:bg-slate-900 rounded-xl px-3 py-2 border border-slate-200/85 dark:border-slate-800 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-indigo-400 to-violet-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">Voucher Terjual</span>
+                            <span class="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-indigo-50 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300 leading-none shrink-0">{{ summary.sell_through_rate }}%</span>
+                        </div>
+                        <div class="mt-1 text-[15px] sm:text-base font-black text-slate-900 dark:text-white tabular-nums leading-tight truncate">
+                            {{ formatNumber(summary.qty_sold) }} <span class="text-[10px] font-semibold text-slate-400">pcs</span>
+                        </div>
+                        <div class="mt-0.5 flex items-center justify-between text-[10px] text-slate-400 truncate gap-1">
+                            <span class="truncate">Gen: <strong class="text-slate-600 dark:text-slate-300">{{ formatNumber(summary.qty_generated) }}</strong></span>
+                            <span v-if="summary.qty_online > 0" class="text-emerald-600 dark:text-emerald-400 font-bold shrink-0">● {{ summary.qty_online }}</span>
+                        </div>
                     </div>
-                    <div class="mt-2 text-2xl font-black text-gray-900 dark:text-white tabular-nums">
-                        {{ formatNumber(summary.qty_sold) }} <span class="text-xs font-semibold text-gray-400">pcs</span>
-                    </div>
-                    <div class="mt-1.5 flex items-center justify-between text-[11px] text-gray-500 dark:text-slate-400">
-                        <span>Generate: <strong class="text-gray-700 dark:text-slate-200">{{ formatNumber(summary.qty_generated) }}</strong></span>
-                        <span v-if="summary.qty_online > 0" class="text-emerald-600 dark:text-emerald-400 font-bold">● {{ summary.qty_online }} Online</span>
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-indigo-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
-                <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-gray-200/80 dark:border-slate-800 shadow-xs">
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400">Omzet Terjual</span>
-                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <div class="bg-white dark:bg-slate-900 rounded-xl px-3 py-2 border border-slate-200/85 dark:border-slate-800 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-emerald-400 to-teal-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">Omzet Terjual</div>
+                        <div class="mt-1 text-[15px] sm:text-base font-black text-emerald-600 dark:text-emerald-400 tabular-nums leading-tight truncate">
+                            Rp {{ formatRupiah(summary.omzet_sold) }}
+                        </div>
+                        <div class="mt-0.5 text-[10px] text-slate-400 truncate">
+                            Potensi: <strong class="text-slate-600 dark:text-slate-300">Rp {{ formatRupiah(summary.omzet_generated) }}</strong>
+                        </div>
                     </div>
-                    <div class="mt-2 text-xl font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
-                        Rp {{ formatRupiah(summary.omzet_sold) }}
-                    </div>
-                    <div class="mt-1.5 text-[11px] text-gray-500 dark:text-slate-400">
-                        Potensi generate: <strong class="text-gray-700 dark:text-slate-200">Rp {{ formatRupiah(summary.omzet_generated) }}</strong>
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-emerald-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
-                <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-gray-200/80 dark:border-slate-800 shadow-xs">
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400">Modal ISP (Generate)</span>
-                        <span class="w-2 h-2 rounded-full bg-blue-500"></span>
+                <div class="bg-white dark:bg-slate-900 rounded-xl px-3 py-2 border border-slate-200/85 dark:border-slate-800 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-blue-400 to-indigo-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">Modal ISP</div>
+                        <div class="mt-1 text-[15px] sm:text-base font-black text-blue-600 dark:text-blue-400 tabular-nums leading-tight truncate">
+                            Rp {{ formatRupiah(summary.modal_generated) }}
+                        </div>
+                        <div class="mt-0.5 text-[10px] text-slate-400 truncate">
+                            Setor: <strong class="text-indigo-600 dark:text-indigo-300">Rp {{ formatRupiah(summary.modal_sold) }}</strong>
+                        </div>
                     </div>
-                    <div class="mt-2 text-xl font-black text-blue-700 dark:text-blue-400 tabular-nums">
-                        Rp {{ formatRupiah(summary.modal_generated) }}
-                    </div>
-                    <div class="mt-1.5 text-[11px] text-gray-500 dark:text-slate-400">
-                        Setor ke ISP: <strong class="text-indigo-700 dark:text-indigo-300">Rp {{ formatRupiah(summary.modal_sold) }}</strong>
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-blue-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
-                <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-gray-200/80 dark:border-slate-800 shadow-xs">
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400">Laba Reseller</span>
-                        <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                <div class="bg-white dark:bg-slate-900 rounded-xl px-3 py-2 border border-slate-200/85 dark:border-slate-800 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">Laba Reseller</div>
+                        <div class="mt-1 text-[15px] sm:text-base font-black text-amber-600 dark:text-amber-400 tabular-nums leading-tight truncate">
+                            Rp {{ formatRupiah(summary.profit_sold) }}
+                        </div>
+                        <div class="mt-0.5 text-[10px] text-slate-400 truncate">
+                            Aktif: <strong class="text-slate-600 dark:text-slate-300">{{ summary.active_selling_resellers }}/{{ summary.total_resellers }}</strong>
+                        </div>
                     </div>
-                    <div class="mt-2 text-xl font-black text-amber-600 dark:text-amber-400 tabular-nums">
-                        Rp {{ formatRupiah(summary.profit_sold) }}
-                    </div>
-                    <div class="mt-1.5 text-[11px] text-gray-500 dark:text-slate-400">
-                        Reseller aktif jual: <strong class="text-gray-700 dark:text-slate-200">{{ summary.active_selling_resellers }} / {{ summary.total_resellers }}</strong>
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-amber-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
-                <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-gray-200/80 dark:border-slate-800 shadow-xs">
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400">Sisa Stok Voucher</span>
-                        <span class="w-2 h-2 rounded-full bg-purple-500"></span>
+                <div class="bg-white dark:bg-slate-900 rounded-xl px-3 py-2 border border-slate-200/85 dark:border-slate-800 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0 col-span-2 sm:col-span-1">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-purple-400 to-fuchsia-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">Sisa Stok</div>
+                        <div class="mt-1 text-[15px] sm:text-base font-black text-purple-600 dark:text-purple-400 tabular-nums leading-tight truncate">
+                            {{ formatNumber(summary.qty_available) }} <span class="text-[10px] font-semibold text-slate-400">pcs</span>
+                        </div>
+                        <div class="mt-0.5 flex items-center justify-between text-[10px] text-slate-400 truncate gap-1">
+                            <span class="truncate">Rp {{ formatRupiah(summary.stock_value) }}</span>
+                            <span v-if="summary.qty_expired > 0" class="text-rose-600 font-semibold shrink-0">Exp:{{ summary.qty_expired }}</span>
+                        </div>
                     </div>
-                    <div class="mt-2 text-2xl font-black text-purple-700 dark:text-purple-400 tabular-nums">
-                        {{ formatNumber(summary.qty_available) }} <span class="text-xs font-semibold text-gray-400">pcs</span>
-                    </div>
-                    <div class="mt-1.5 flex items-center justify-between text-[11px] text-gray-500 dark:text-slate-400">
-                        <span>Nilai: <strong class="text-gray-700 dark:text-slate-200">Rp {{ formatRupiah(summary.stock_value) }}</strong></span>
-                        <span v-if="summary.qty_expired > 0" class="text-rose-600 font-semibold">Exp: {{ summary.qty_expired }}</span>
-                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-purple-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
             </div>
 
-            <!-- Banner Ringkasan Konsinyasi Belum Disetor -->
+            <!-- Banner Ringkasan Konsinyasi Belum Disetor (Compact) -->
             <div
                 v-if="Number(summary.consignment_all_unsettled_amount || 0) > 0"
-                class="rounded-2xl border border-amber-200 dark:border-amber-700/60 bg-gradient-to-r from-amber-50 via-indigo-50/60 to-white dark:from-amber-950/30 dark:via-indigo-950/20 dark:to-slate-900 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-xs print:hidden"
+                class="rounded-xl border border-amber-200/90 dark:border-amber-700/60 bg-amber-50/70 dark:bg-amber-950/30 px-3.5 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs print:hidden"
             >
-                <div class="flex items-center gap-3">
-                    <div class="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-700 flex items-center justify-center text-base shrink-0">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-7 h-7 rounded-lg bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-700 flex items-center justify-center text-sm shrink-0">
                         🤝
                     </div>
-                    <div>
-                        <div class="text-xs sm:text-sm font-black text-gray-900 dark:text-white flex flex-wrap items-center gap-1.5">
-                            <span>Konsinyasi (Titip Jual) Belum Disetor ke ISP:</span>
-                            <span class="px-2 py-0.5 rounded-lg bg-amber-600 text-white text-xs font-extrabold tabular-nums">
+                    <div class="min-w-0">
+                        <div class="text-xs font-black text-slate-900 dark:text-white flex flex-wrap items-center gap-1.5">
+                            <span>Konsinyasi Belum Disetor ke ISP:</span>
+                            <span class="px-2 py-0.5 rounded-lg bg-slate-900 dark:bg-amber-600 text-white text-[11px] font-extrabold tabular-nums">
                                 Rp {{ formatRupiah(summary.consignment_all_unsettled_amount) }}
                             </span>
                             <span class="text-[11px] font-bold text-amber-700 dark:text-amber-300">
                                 ({{ formatNumber(summary.consignment_all_unsettled_qty) }} voucher terjual)
                             </span>
                         </div>
-                        <p class="text-[11px] text-gray-600 dark:text-slate-400 mt-0.5">
-                            Klik tombol <strong>Terima Setoran</strong> pada baris reseller di bawah saat uang diterima — otomatis tercatat di Buku Kas Umum ISP tanpa selisih.
-                        </p>
                     </div>
                 </div>
+                <span class="text-[10.5px] text-slate-500 dark:text-slate-400 shrink-0">Klik <strong>Terima Setoran</strong> pada baris reseller</span>
             </div>
 
             <!-- 2. Panel Filter (Collapsible) -->
@@ -164,9 +168,9 @@
                             type="text"
                             @keyup.enter="applyFilters"
                             placeholder="Cari nama reseller / no WA..."
-                            class="w-full pl-9 pr-3 py-2 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-white text-xs focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                            class="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-slate-300/60 focus:border-slate-400"
                         />
-                        <svg class="w-4 h-4 text-gray-400 absolute left-3 top-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                        <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                     </div>
                 </template>
 
@@ -174,38 +178,38 @@
                     <button
                         type="button"
                         @click="applyFilters"
-                        class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0 transition cursor-pointer"
+                        class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-bold shrink-0 transition cursor-pointer"
                     >
                         Terapkan
                     </button>
                 </template>
 
                 <template #filters>
-                    <div class="space-y-3">
+                    <div class="space-y-2.5">
                         <!-- Baris 1: Quick Presets & Basis Tanggal -->
-                        <div class="flex flex-wrap items-center justify-between gap-2.5">
-                            <div class="flex flex-wrap items-center gap-1.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-1">
                                 <button
                                     v-for="preset in periodPresets"
                                     :key="preset.key"
                                     type="button"
                                     @click="selectPreset(preset.key)"
-                                    class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer"
+                                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer"
                                     :class="form.period === preset.key && !customDateActive
-                                        ? 'bg-indigo-600 text-white shadow-xs'
-                                        : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-700'"
+                                        ? 'bg-slate-900 text-white shadow-2xs'
+                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'"
                                 >
                                     {{ preset.label }}
                                 </button>
                             </div>
-                            <div class="flex items-center gap-1.5 bg-gray-100 dark:bg-slate-800 p-1 rounded-xl">
+                            <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl">
                                 <button
                                     type="button"
                                     @click="setDateBasis('created')"
                                     class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer"
                                     :class="form.date_basis === 'created'
-                                        ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-xs'
-                                        : 'text-gray-500 dark:text-slate-400'"
+                                        ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
+                                        : 'text-slate-500 dark:text-slate-400'"
                                 >
                                     Berdasarkan Tgl Generate
                                 </button>
@@ -214,8 +218,8 @@
                                     @click="setDateBasis('used')"
                                     class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer"
                                     :class="form.date_basis === 'used'
-                                        ? 'bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-xs'
-                                        : 'text-gray-500 dark:text-slate-400'"
+                                        ? 'bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-2xs'
+                                        : 'text-slate-500 dark:text-slate-400'"
                                 >
                                     Berdasarkan Tgl Terpakai
                                 </button>
@@ -223,47 +227,47 @@
                         </div>
 
                         <!-- Baris 2: Filter Inputs -->
-                        <form @submit.prevent="applyFilters" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        <form @submit.prevent="applyFilters" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                             <div>
-                                <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Dari Tanggal</label>
-                                <input v-model="form.start_date" type="date" @change="customDateActive = true" class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2" />
+                                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Dari Tanggal</label>
+                                <input v-model="form.start_date" type="date" @change="customDateActive = true" class="w-full rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 dark:text-white text-xs py-1.5" />
                             </div>
                             <div>
-                                <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Sampai Tanggal</label>
-                                <input v-model="form.end_date" type="date" @change="customDateActive = true" class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2" />
+                                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Sampai Tanggal</label>
+                                <input v-model="form.end_date" type="date" @change="customDateActive = true" class="w-full rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 dark:text-white text-xs py-1.5" />
                             </div>
                             <div>
-                                <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Wilayah / Area</label>
-                                <select v-model="form.area_id" class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2">
+                                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Wilayah / Area</label>
+                                <select v-model="form.area_id" class="w-full rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 dark:text-white text-xs py-1.5">
                                     <option value="">Semua Wilayah</option>
                                     <option v-for="a in areas" :key="a.id" :value="String(a.id)">{{ a.name }}</option>
                                 </select>
                             </div>
                             <div>
-                                <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Profil Paket</label>
-                                <select v-model="form.profile_id" class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2">
+                                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Profil Paket</label>
+                                <select v-model="form.profile_id" class="w-full rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 dark:text-white text-xs py-1.5">
                                     <option value="">Semua Profil</option>
                                     <option v-for="p in profiles" :key="p.id" :value="String(p.id)">{{ p.name }} (Rp {{ formatRupiah(p.price) }})</option>
                                 </select>
                             </div>
                             <div>
-                                <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Reseller</label>
-                                <select v-model="form.reseller_id" class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2">
+                                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Reseller</label>
+                                <select v-model="form.reseller_id" class="w-full rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 dark:text-white text-xs py-1.5">
                                     <option value="">Semua Reseller</option>
                                     <option v-for="r in resellerOptions" :key="r.id" :value="String(r.id)">{{ r.name }}</option>
                                 </select>
                             </div>
                             <div>
-                                <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Aktivitas</label>
-                                <select v-model="form.activity" class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2">
+                                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Aktivitas</label>
+                                <select v-model="form.activity" class="w-full rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 dark:text-white text-xs py-1.5">
                                     <option value="all">Semua Reseller</option>
                                     <option value="has_sales">Ada Penjualan / Generate</option>
                                     <option value="no_sales">Belum Ada Transaksi</option>
                                 </select>
                             </div>
                             <div>
-                                <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Urutkan</label>
-                                <select v-model="form.sort" class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2">
+                                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Urutkan</label>
+                                <select v-model="form.sort" class="w-full rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 dark:text-white text-xs py-1.5">
                                     <option value="omzet_desc">Omzet Terjual Tertinggi</option>
                                     <option value="qty_sold_desc">Keping Terjual Terbanyak</option>
                                     <option value="qty_generated_desc">Generate Terbanyak</option>
@@ -276,7 +280,7 @@
                                 </select>
                             </div>
                             <div class="flex items-end">
-                                <button type="submit" class="w-full px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer">
+                                <button type="submit" class="w-full px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer">
                                     Terapkan Filter
                                 </button>
                             </div>
@@ -285,19 +289,19 @@
                 </template>
             </CollapsibleFilterPanel>
 
-            <!-- 3. Ringkasan Penjualan per Profil Paket -->
-            <div v-if="profileSummaries.length > 0" class="bg-white dark:bg-slate-900 rounded-2xl border border-gray-200/80 dark:border-slate-800 shadow-xs p-4">
-                <div class="flex items-center justify-between mb-3">
-                    <h3 class="text-xs font-black uppercase tracking-wider text-gray-700 dark:text-slate-200">
-                        Ringkasan Penjualan per Profil Paket Voucher
+            <!-- 3. Ringkasan Penjualan per Profil Paket (Compact) -->
+            <div v-if="profileSummaries.length > 0" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/85 dark:border-slate-800 shadow-2xs p-3.5">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                        Ringkasan Penjualan per Profil Paket
                     </h3>
-                    <span class="text-[11px] text-gray-400">{{ profileSummaries.length }} profil aktif di periode ini</span>
+                    <span class="text-[10.5px] text-slate-400">{{ profileSummaries.length }} profil aktif</span>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                     <div
                         v-for="ps in profileSummaries"
                         :key="ps.profile_id"
-                        class="rounded-xl border border-gray-100 dark:border-slate-800 bg-gray-50/70 dark:bg-slate-800/50 p-3 flex flex-col justify-between"
+                        class="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 px-3 py-2 flex flex-col justify-between"
                     >
                         <div class="flex items-center justify-between gap-2">
                             <span class="text-xs font-black text-gray-900 dark:text-white truncate">{{ ps.profile_name }}</span>

@@ -1,141 +1,147 @@
 <template>
     <AppLayout title="Riwayat &amp; Mutasi Saldo Reseller" subtitle="Pantau seluruh mutasi saldo masuk &amp; keluar (voucher, loket, kasbon) dan kelola permohonan isi saldo reseller.">
-        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-4 pb-12">
+        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-3.5 pb-10">
             
-            <!-- Header Actions & Flash Messages -->
-            <div class="ws-hero-compact flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-white dark:bg-slate-800 p-4 rounded-2xl border border-gray-100 dark:border-slate-700/80 shadow-2xs min-w-0 transition-colors">
-                <div class="min-w-0">
-                    <h2 class="text-lg sm:text-xl font-black text-gray-900 dark:text-white tracking-tight flex items-center gap-2 flex-wrap">
-                        <span>💳</span>
-                        <span>Riwayat Saldo &amp; Keuangan Reseller</span>
-                    </h2>
-                    <p class="text-xs sm:text-sm text-gray-500 dark:text-slate-400 mt-1">
-                        Sistem pencatatan terintegrasi untuk saldo dompet reseller, mutasi transaksi pembelian voucher, loket biller, dan kasbon.
-                    </p>
+            <!-- Header Actions (Compact Executive Bar) -->
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 bg-white dark:bg-slate-900 px-4 py-2.5 rounded-2xl border border-slate-200/85 dark:border-slate-800 shadow-2xs min-w-0 transition-colors">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-slate-800 to-slate-950 text-indigo-400 flex items-center justify-center shadow-xs ring-1 ring-slate-200/60 dark:ring-slate-700 shrink-0 text-base">
+                        💳
+                    </div>
+                    <div class="min-w-0">
+                        <h2 class="text-sm sm:text-[15px] font-black text-slate-900 dark:text-white tracking-tight truncate">
+                            Riwayat Saldo &amp; Keuangan Reseller
+                        </h2>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            Mutasi dompet reseller, pembelian voucher, loket biller, dan kasbon
+                        </p>
+                    </div>
                 </div>
-                <div class="flex items-center gap-3 w-full sm:w-auto shrink-0">
+                <div class="flex items-center gap-2 w-full sm:w-auto shrink-0">
                     <button 
                         @click="openAddModal()" 
-                        class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white px-4 sm:px-5 py-2.5 rounded-2xl font-bold text-xs sm:text-sm shadow-lg shadow-indigo-200 dark:shadow-indigo-950/50 transition-all cursor-pointer transform active:scale-95 whitespace-nowrap"
+                        class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white px-3.5 py-2 rounded-xl font-bold text-xs shadow-xs transition-all cursor-pointer active:scale-95 whitespace-nowrap"
                     >
-                        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
-                        <span>+ Isi Saldo Manual</span>
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
+                        <span>Isi Saldo Manual</span>
                     </button>
                 </div>
             </div>
 
-            <!-- KPI Stats Cards -->
-            <div class="ws-kpi-compact grid grid-cols-2 xl:grid-cols-4 gap-3">
+            <!-- KPI Stats Cards (Horizontal Split-Rail Telemetry) -->
+            <div class="grid grid-cols-2 xl:grid-cols-4 gap-2">
                 <!-- Total Saldo Beredar -->
-                <div class="bg-gradient-to-br from-purple-500 to-indigo-600 rounded-2xl sm:rounded-3xl p-4 sm:p-5 text-white shadow-lg shadow-indigo-100 dark:shadow-indigo-950/40 relative overflow-hidden min-w-0">
-                    <div class="absolute -right-4 -bottom-4 w-24 h-24 bg-white/10 rounded-full blur-xl pointer-events-none"></div>
-                    <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-xs font-bold uppercase tracking-wider text-purple-100">Total Saldo Beredar</span>
-                        <div class="p-2 bg-white/20 backdrop-blur-md rounded-xl text-white shrink-0">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
-                        </div>
+                <div class="bg-slate-900 dark:bg-slate-800 rounded-xl px-3 py-2.5 text-white border border-slate-800 dark:border-slate-700 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2.5 min-w-0">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-violet-400 to-indigo-400 shrink-0 transition-all"></span>
+                    <div class="w-8 h-8 rounded-lg bg-white/10 text-indigo-300 flex items-center justify-center shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
                     </div>
-                    <div class="text-lg sm:text-xl 2xl:text-2xl font-black font-mono break-words leading-tight">Rp {{ formatRupiah(stats.total_saldo_beredar) }}</div>
-                    <p class="text-[11px] text-purple-100 mt-1.5">Saldo aktif di dompet {{ stats.total_resellers || resellers.length }} reseller</p>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">Total Saldo Beredar</div>
+                        <div class="text-[15px] sm:text-base font-black font-mono tabular-nums text-white leading-tight mt-1 truncate">Rp {{ formatRupiah(stats.total_saldo_beredar) }}</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5 truncate">Aktif di {{ stats.total_resellers || resellers.length }} reseller</div>
+                    </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-indigo-400 opacity-[0.10] group-hover:opacity-[0.18] transition-opacity"></div>
                 </div>
 
                 <!-- Total Saldo Masuk (Kredit) -->
-                <div class="bg-white dark:bg-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-gray-100 dark:border-slate-700/80 shadow-[0_4px_20px_rgb(0,0,0,0.02)] min-w-0 transition-colors">
-                    <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Total Saldo Masuk</span>
-                        <div class="p-2 bg-emerald-50 dark:bg-emerald-950/50 rounded-xl text-emerald-600 dark:text-emerald-400 shrink-0">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 11l5-5m0 0l5 5m-5-5v12"/></svg>
+                <div class="bg-white dark:bg-slate-900 rounded-xl px-3 py-2.5 border border-slate-200/85 dark:border-slate-800 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2.5 min-w-0">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-emerald-400 to-teal-600 shrink-0 transition-all"></span>
+                    <div class="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 11l5-5m0 0l5 5m-5-5v12"/></svg>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">Total Saldo Masuk</div>
+                        <div class="text-[15px] sm:text-base font-black font-mono tabular-nums text-emerald-600 dark:text-emerald-400 leading-tight mt-1 truncate">+ Rp {{ formatRupiah(stats.total_credit) }}</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5 truncate">
+                            <span v-if="stats.total_credit > 0">Kasbon, Tunai &amp; Gateway</span>
+                            <span v-else-if="stats.total_saldo_beredar > 0" class="text-indigo-600 dark:text-indigo-400 font-semibold">Aktif: Rp {{ formatRupiah(stats.total_saldo_beredar) }}</span>
+                            <span v-else>Belum ada saldo masuk</span>
                         </div>
                     </div>
-                    <div class="text-lg sm:text-xl 2xl:text-2xl font-black font-mono text-gray-900 dark:text-white break-words leading-tight">+ Rp {{ formatRupiah(stats.total_credit) }}</div>
-                    <p class="text-[11px] text-gray-400 dark:text-slate-400 mt-1.5 break-words">
-                        <span v-if="stats.total_credit > 0">Top Up Kasbon, Tunai &amp; Payment Gateway</span>
-                        <span v-else-if="stats.total_saldo_beredar > 0" class="text-indigo-600 dark:text-indigo-400 font-medium">Saldo aktif dompet: Rp {{ formatRupiah(stats.total_saldo_beredar) }}</span>
-                        <span v-else>Belum ada mutasi saldo masuk</span>
-                    </p>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-emerald-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
                 <!-- Total Saldo Terpakai (Debit) -->
-                <div class="bg-white dark:bg-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-gray-100 dark:border-slate-700/80 shadow-[0_4px_20px_rgb(0,0,0,0.02)] min-w-0 transition-colors">
-                    <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">Saldo Terpakai</span>
-                        <div class="p-2 bg-rose-50 dark:bg-rose-950/50 rounded-xl text-rose-600 dark:text-rose-400 shrink-0">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 13l-5 5m0 0l-5-5m5 5V6"/></svg>
+                <div class="bg-white dark:bg-slate-900 rounded-xl px-3 py-2.5 border border-slate-200/85 dark:border-slate-800 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2.5 min-w-0">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-rose-400 to-red-600 shrink-0 transition-all"></span>
+                    <div class="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 13l-5 5m0 0l-5-5m5 5V6"/></svg>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">Saldo Terpakai</div>
+                        <div class="text-[15px] sm:text-base font-black font-mono tabular-nums text-rose-600 dark:text-rose-400 leading-tight mt-1 truncate">- Rp {{ formatRupiah(stats.total_debit) }}</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5 truncate">
+                            <span v-if="stats.total_debit > 0">Voucher &amp; Tagihan Loket</span>
+                            <span v-else>Belum ada pemakaian</span>
                         </div>
                     </div>
-                    <div class="text-lg sm:text-xl 2xl:text-2xl font-black font-mono text-gray-900 dark:text-white break-words leading-tight">- Rp {{ formatRupiah(stats.total_debit) }}</div>
-                    <p class="text-[11px] text-gray-400 dark:text-slate-400 mt-1.5">
-                        <span v-if="stats.total_debit > 0">Pembelian Voucher &amp; Bayar Tagihan Loket</span>
-                        <span v-else>Belum ada pemakaian saldo voucher/loket</span>
-                    </p>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-rose-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
                 <!-- Permintaan Pending -->
-                <div class="bg-white dark:bg-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-gray-100 dark:border-slate-700/80 shadow-[0_4px_20px_rgb(0,0,0,0.02)] min-w-0 transition-colors">
-                    <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Permintaan Pending</span>
-                        <div class="p-2 bg-amber-50 dark:bg-amber-950/50 rounded-xl text-amber-600 dark:text-amber-400 shrink-0">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <div @click="switchTab('requests')" class="bg-white dark:bg-slate-900 rounded-xl px-3 py-2.5 border border-slate-200/85 dark:border-slate-800 hover:border-amber-300 shadow-2xs hover:shadow-sm transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2.5 min-w-0">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 shrink-0 transition-all"></span>
+                    <div class="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 relative">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <span v-if="stats.pending_requests_count > 0" class="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">Permintaan Pending</div>
+                        <div class="flex items-baseline gap-1.5 mt-1">
+                            <span class="text-[15px] sm:text-base font-black font-mono tabular-nums leading-none" :class="stats.pending_requests_count > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-900 dark:text-white'">{{ stats.pending_requests_count }}</span>
+                            <span class="text-[10px] font-bold text-amber-600 dark:text-amber-400">Pengajuan</span>
+                        </div>
+                        <div class="text-[10px] mt-0.5 truncate" :class="stats.pending_requests_count > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : 'text-slate-400'">
+                            <span v-if="stats.pending_requests_count > 0">Rp {{ formatRupiah(stats.pending_requests_amount) }} menunggu</span>
+                            <span v-else-if="stats.total_requests_count > 0">Selesai ({{ stats.total_requests_count }} riwayat)</span>
+                            <span v-else>Belum ada pengajuan</span>
                         </div>
                     </div>
-                    <div class="flex items-baseline gap-2 flex-wrap">
-                        <div class="text-lg sm:text-xl 2xl:text-2xl font-black font-mono text-gray-900 dark:text-white">{{ stats.pending_requests_count }}</div>
-                        <span class="text-xs font-bold text-amber-600 dark:text-amber-400">Pengajuan</span>
-                    </div>
-                    <p class="text-[11px] mt-1.5 break-words" :class="stats.pending_requests_count > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : 'text-gray-400 dark:text-slate-400'">
-                        <span v-if="stats.pending_requests_count > 0">
-                            Rp {{ formatRupiah(stats.pending_requests_amount) }} menunggu persetujuan
-                        </span>
-                        <span v-else-if="stats.total_requests_count > 0">
-                            Semua ditindaklanjuti ({{ stats.total_requests_count }} riwayat)
-                        </span>
-                        <span v-else>
-                            Belum ada pengajuan isi saldo
-                        </span>
-                    </p>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-amber-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
             </div>
 
             <!-- Tab Navigation & Filters Container -->
-            <div class="bg-white dark:bg-slate-800 rounded-2xl sm:rounded-3xl shadow-[0_4px_20px_rgb(0,0,0,0.02)] border border-gray-100 dark:border-slate-700/80 overflow-hidden min-w-0 transition-colors">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xs border border-slate-200/85 dark:border-slate-800 overflow-hidden min-w-0 transition-colors">
                 
                 <!-- Tab Headers -->
-                <div class="flex items-center justify-between border-b border-gray-100 dark:border-slate-700/80 px-3 sm:px-6 pt-3 sm:pt-4 bg-gray-50/60 dark:bg-slate-850 flex-wrap gap-2 sm:gap-4 min-w-0">
-                    <div class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto max-w-full overscroll-x-contain">
+                <div class="flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800 px-3 sm:px-4 pt-2 bg-slate-50/70 dark:bg-slate-800/50 flex-wrap gap-2 min-w-0">
+                    <div class="flex items-center gap-1 overflow-x-auto max-w-full overscroll-x-contain">
                         <button 
                             @click="switchTab('transactions')" 
-                            class="px-3.5 sm:px-5 py-2.5 sm:py-3 rounded-t-2xl font-bold text-xs sm:text-sm transition-all relative flex items-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap shrink-0"
-                            :class="activeTab === 'transactions' ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 border-t-2 border-indigo-600 dark:border-indigo-400 shadow-xs' : 'text-gray-500 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100/70 dark:hover:bg-slate-700/50'"
+                            class="px-3.5 py-2 rounded-t-xl font-bold text-xs transition-all relative flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                            :class="activeTab === 'transactions' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white border-t-2 border-slate-900 dark:border-indigo-400 shadow-2xs' : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800'"
                         >
-                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
                             <span>Mutasi Saldo (Kredit &amp; Debit)</span>
-                            <span class="text-[10px] sm:text-[11px] px-2 py-0.5 rounded-full font-black font-mono" :class="activeTab === 'transactions' ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300' : 'bg-gray-200/70 dark:bg-slate-700 text-gray-600 dark:text-slate-300'">
-                                {{ transactions.total || 0 }} Mutasi
+                            <span class="text-[10px] px-1.5 py-0.5 rounded-full font-black font-mono" :class="activeTab === 'transactions' ? 'bg-slate-900 text-white dark:bg-indigo-600' : 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300'">
+                                {{ transactions.total || 0 }}
                             </span>
                         </button>
                         <button 
                             @click="switchTab('requests')" 
-                            class="px-3.5 sm:px-5 py-2.5 sm:py-3 rounded-t-2xl font-bold text-xs sm:text-sm transition-all relative flex items-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap shrink-0"
-                            :class="activeTab === 'requests' ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 border-t-2 border-indigo-600 dark:border-indigo-400 shadow-xs' : 'text-gray-500 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100/70 dark:hover:bg-slate-700/50'"
+                            class="px-3.5 py-2 rounded-t-xl font-bold text-xs transition-all relative flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                            :class="activeTab === 'requests' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white border-t-2 border-slate-900 dark:border-indigo-400 shadow-2xs' : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800'"
                         >
-                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                             <span>Permintaan &amp; Top Up Saldo</span>
-                            <span v-if="stats.pending_requests_count > 0" class="text-[10px] sm:text-[11px] px-2 py-0.5 rounded-full font-black font-mono bg-amber-500 text-white animate-pulse">
+                            <span v-if="stats.pending_requests_count > 0" class="text-[10px] px-1.5 py-0.5 rounded-full font-black font-mono bg-amber-500 text-white animate-pulse">
                                 {{ stats.pending_requests_count }} Pending
                             </span>
-                            <span v-else class="text-[10px] sm:text-[11px] px-2 py-0.5 rounded-full font-black font-mono" :class="activeTab === 'requests' ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300' : 'bg-gray-200/70 dark:bg-slate-700 text-gray-600 dark:text-slate-300'">
-                                {{ requests.total || 0 }} Riwayat
+                            <span v-else class="text-[10px] px-1.5 py-0.5 rounded-full font-black font-mono" :class="activeTab === 'requests' ? 'bg-slate-900 text-white dark:bg-indigo-600' : 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300'">
+                                {{ requests.total || 0 }}
                             </span>
                         </button>
                     </div>
 
                     <!-- Reset Filter Button -->
-                    <div v-if="hasActiveFilters" class="pb-2">
+                    <div v-if="hasActiveFilters" class="pb-1.5">
                         <button 
                             @click="resetFilters" 
-                            class="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 px-3 py-1.5 rounded-xl transition cursor-pointer whitespace-nowrap"
+                            class="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:text-rose-700 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 px-2.5 py-1 rounded-lg transition cursor-pointer whitespace-nowrap"
                         >
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                             <span>Reset Filter</span>
                         </button>
                     </div>
@@ -230,14 +236,14 @@
                 <div v-if="activeTab === 'transactions'">
                     <div class="overflow-x-auto w-full overscroll-x-contain">
                         <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-700">
-                            <thead class="bg-gray-50/80 dark:bg-slate-900/60">
+                            <thead class="bg-slate-50/85 dark:bg-slate-900/70">
                                 <tr>
-                                    <th scope="col" class="px-6 py-4 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Waktu &amp; Tanggal</th>
-                                    <th scope="col" class="px-6 py-4 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Reseller</th>
-                                    <th scope="col" class="px-6 py-4 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Tipe</th>
-                                    <th scope="col" class="px-6 py-4 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Nominal</th>
-                                    <th scope="col" class="px-6 py-4 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Keterangan &amp; Referensi</th>
-                                    <th scope="col" class="px-6 py-4 text-right text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Aksi</th>
+                                    <th scope="col" class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Waktu &amp; Tanggal</th>
+                                    <th scope="col" class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Reseller</th>
+                                    <th scope="col" class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Tipe</th>
+                                    <th scope="col" class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Nominal</th>
+                                    <th scope="col" class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Keterangan &amp; Referensi</th>
+                                    <th scope="col" class="px-4 py-2.5 text-right text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody class="bg-white dark:bg-slate-800 divide-y divide-gray-100 dark:divide-slate-700/60">
@@ -389,15 +395,15 @@
                 <div v-else-if="activeTab === 'requests'">
                     <div class="overflow-x-auto w-full overscroll-x-contain">
                         <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-700">
-                            <thead class="bg-gray-50/80 dark:bg-slate-900/60">
+                            <thead class="bg-slate-50/85 dark:bg-slate-900/70">
                                 <tr>
-                                    <th scope="col" class="px-6 py-4 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Tanggal Pengajuan</th>
-                                    <th scope="col" class="px-6 py-4 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Reseller</th>
-                                    <th scope="col" class="px-6 py-4 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Nominal</th>
-                                    <th scope="col" class="px-6 py-4 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Metode &amp; Catatan</th>
-                                    <th scope="col" class="px-6 py-4 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Status</th>
-                                    <th scope="col" class="px-6 py-4 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Dibuat / Disetujui Oleh</th>
-                                    <th scope="col" class="px-6 py-4 text-right text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Aksi</th>
+                                    <th scope="col" class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Tanggal Pengajuan</th>
+                                    <th scope="col" class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Reseller</th>
+                                    <th scope="col" class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Nominal</th>
+                                    <th scope="col" class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Metode &amp; Catatan</th>
+                                    <th scope="col" class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Status</th>
+                                    <th scope="col" class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Dibuat / Disetujui Oleh</th>
+                                    <th scope="col" class="px-4 py-2.5 text-right text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody class="bg-white dark:bg-slate-800 divide-y divide-gray-100 dark:divide-slate-700/60">

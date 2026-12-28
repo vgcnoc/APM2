@@ -1,57 +1,67 @@
 <template>
     <AppLayout title="Laporan Keuangan Reseller" subtitle="Ringkasan kasbon, setoran, dan saldo beredar">
-        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-4 pb-12 font-sans">
+        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-3.5 pb-10 font-sans">
             
-            <!-- Dashboard Stats -->
-            <div class="ws-kpi-compact grid grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5 gap-3 print:grid-cols-5">
+            <!-- Dashboard Stats (Horizontal Split-Rail Telemetry) -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 print:grid-cols-5">
                 <!-- Saldo Beredar -->
-                <div class="bg-gradient-to-br from-indigo-500 to-indigo-600 rounded-2xl sm:rounded-3xl p-4 sm:p-5 text-white shadow-[0_8px_30px_rgb(79,70,229,0.2)] relative overflow-hidden group min-w-0">
-                    <div class="relative z-10 min-w-0">
-                        <p class="text-indigo-100 font-medium tracking-wide uppercase text-[10px] mb-1">Saldo Beredar</p>
-                        <h2 class="text-lg sm:text-xl 2xl:text-2xl font-black mb-0.5 break-words leading-tight">Rp {{ formatRupiah(stats.saldo_beredar) }}</h2>
-                        <p class="text-[11px] text-indigo-100/80 mt-1">Saldo aktif dompet mitra</p>
+                <div class="bg-white dark:bg-slate-900 rounded-xl px-3 py-2 border border-slate-200/85 dark:border-slate-800 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-indigo-400 to-violet-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">Saldo Beredar</div>
+                        <div class="text-[15px] sm:text-base font-black text-indigo-600 dark:text-indigo-400 tabular-nums leading-tight mt-1 truncate">Rp {{ formatRupiah(stats.saldo_beredar) }}</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5 truncate">Saldo aktif mitra</div>
                     </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-indigo-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
                 <!-- Total Piutang Kasbon -->
-                <div class="bg-gradient-to-br from-orange-500 to-orange-600 rounded-2xl sm:rounded-3xl p-4 sm:p-5 text-white shadow-[0_8px_30px_rgb(249,115,22,0.2)] relative overflow-hidden group min-w-0">
-                    <div class="relative z-10 min-w-0">
-                        <p class="text-orange-100 font-medium tracking-wide uppercase text-[10px] mb-1">Piutang Kasbon</p>
-                        <h2 class="text-lg sm:text-xl 2xl:text-2xl font-black mb-0.5 break-words leading-tight">Rp {{ formatRupiah(stats.piutang) }}</h2>
-                        <p class="text-[11px] text-orange-100/80 mt-1">Kasbon belum dilunasi</p>
+                <div class="bg-white dark:bg-slate-900 rounded-xl px-3 py-2 border border-slate-200/85 dark:border-slate-800 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">Piutang Kasbon</div>
+                        <div class="text-[15px] sm:text-base font-black text-amber-600 dark:text-amber-400 tabular-nums leading-tight mt-1 truncate">Rp {{ formatRupiah(stats.piutang) }}</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5 truncate">Kasbon belum lunas</div>
                     </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-amber-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
                 <!-- Total Pemasukan -->
-                <div class="bg-gradient-to-br from-green-500 to-green-600 rounded-2xl sm:rounded-3xl p-4 sm:p-5 text-white shadow-[0_8px_30px_rgb(34,197,94,0.2)] relative overflow-hidden group min-w-0">
-                    <div class="relative z-10 min-w-0">
-                        <p class="text-green-100 font-medium tracking-wide uppercase text-[10px] mb-1">Total Pemasukan</p>
-                        <h2 class="text-lg sm:text-xl 2xl:text-2xl font-black mb-0.5 break-words leading-tight">Rp {{ formatRupiah(stats.pemasukan) }}</h2>
-                        <p class="text-[11px] text-green-100/80 mt-1">Setoran kasbon, modal awal &amp; top up</p>
+                <div class="bg-white dark:bg-slate-900 rounded-xl px-3 py-2 border border-slate-200/85 dark:border-slate-800 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-emerald-400 to-teal-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">Total Pemasukan</div>
+                        <div class="text-[15px] sm:text-base font-black text-emerald-600 dark:text-emerald-400 tabular-nums leading-tight mt-1 truncate">Rp {{ formatRupiah(stats.pemasukan) }}</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5 truncate">Setoran &amp; top up</div>
                     </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-emerald-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
                 <!-- Beban Operasional Reseller -->
-                <div class="bg-gradient-to-br from-red-500 to-red-600 rounded-2xl sm:rounded-3xl p-4 sm:p-5 text-white shadow-[0_8px_30px_rgb(239,68,68,0.2)] relative overflow-hidden group min-w-0">
-                    <div class="relative z-10 min-w-0">
-                        <p class="text-red-100 font-medium tracking-wide uppercase text-[10px] mb-1">Beban Operasional Reseller</p>
-                        <h2 class="text-lg sm:text-xl 2xl:text-2xl font-black mb-0.5 break-words leading-tight">Rp {{ formatRupiah(stats.pengeluaran) }}</h2>
-                        <p class="text-[11px] text-red-100/80 mt-1">Beban khusus operasional kemitraan</p>
+                <div class="bg-white dark:bg-slate-900 rounded-xl px-3 py-2 border border-slate-200/85 dark:border-slate-800 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-rose-400 to-red-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">Beban Mitra</div>
+                        <div class="text-[15px] sm:text-base font-black text-rose-600 dark:text-rose-400 tabular-nums leading-tight mt-1 truncate">Rp {{ formatRupiah(stats.pengeluaran) }}</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5 truncate">Operasional kemitraan</div>
                     </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-rose-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></div>
                 </div>
 
                 <!-- Kas Bersih Reseller -->
                 <div 
-                    class="sm:col-span-2 xl:col-span-2 2xl:col-span-1 rounded-2xl sm:rounded-3xl p-4 sm:p-5 text-white shadow-[0_8px_30px_rgb(59,130,246,0.2)] relative overflow-hidden group ring-4 min-w-0 transition-all"
-                    :class="stats.kas_bersih >= 0 ? 'bg-gradient-to-br from-blue-500 to-blue-600 ring-blue-500/20' : 'bg-gradient-to-br from-rose-600 to-rose-700 ring-rose-500/20'"
+                    class="col-span-2 sm:col-span-1 rounded-xl px-3 py-2 border shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0"
+                    :class="stats.kas_bersih >= 0 ? 'bg-slate-900 dark:bg-slate-800 text-white border-slate-800 dark:border-slate-700' : 'bg-rose-950 text-white border-rose-800'"
                 >
-                    <div class="relative z-10 min-w-0">
-                        <p class="text-blue-100 font-medium tracking-wide uppercase text-[10px] mb-1">Kas Bersih Reseller</p>
-                        <h2 class="text-lg sm:text-xl 2xl:text-2xl font-black mb-0.5 break-words leading-tight">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full shrink-0 transition-all" :class="stats.kas_bersih >= 0 ? 'bg-gradient-to-b from-sky-400 to-emerald-400' : 'bg-gradient-to-b from-rose-400 to-red-500'"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 leading-none truncate">Kas Bersih Reseller</div>
+                        <div class="text-[15px] sm:text-base font-black text-white tabular-nums leading-tight mt-1 truncate">
                             Rp {{ formatRupiah(stats.kas_bersih) }}
-                        </h2>
-                        <p class="text-[11px] text-blue-100/80 mt-1">Pemasukan dikurangi beban mitra</p>
+                        </div>
+                        <div class="text-[10px] text-slate-400 mt-0.5 truncate">Pemasukan - beban</div>
                     </div>
+                    <div class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-sky-400 opacity-[0.10] group-hover:opacity-[0.18] transition-opacity"></div>
                 </div>
             </div>
 
@@ -69,12 +79,12 @@
                             type="text" 
                             v-model="filtersForm.search" 
                             placeholder="Cari nama reseller, kode, nomor WA, email..." 
-                            class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 pl-8 pr-7 py-2 transition"
+                            class="block w-full text-xs rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-slate-300/60 focus:border-slate-400 pl-8 pr-7 py-1.5 transition"
                         />
-                        <svg class="w-4 h-4 text-gray-400 dark:text-slate-500 absolute left-2.5 top-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                         </svg>
-                        <button v-if="filtersForm.search" @click="filtersForm.search = ''" type="button" class="absolute right-2 top-2 text-gray-400 hover:text-gray-600 dark:hover:text-slate-300 text-xs">✕</button>
+                        <button v-if="filtersForm.search" @click="filtersForm.search = ''" type="button" class="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600 text-xs">✕</button>
                     </div>
                 </template>
 
@@ -83,30 +93,30 @@
                         @click="exportCsv" 
                         type="button" 
                         title="Ekspor data hasil filter ke file CSV / Excel"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-bold transition cursor-pointer"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-bold transition cursor-pointer"
                     >
                         <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                        <span>Ekspor CSV</span>
+                        <span>CSV</span>
                     </button>
                     <button 
                         @click="printReport" 
                         type="button" 
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-300 border border-gray-200 dark:border-slate-700 text-xs font-bold transition cursor-pointer"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-bold transition cursor-pointer"
                     >
                         <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
                         <span>Cetak</span>
                     </button>
-                    <Link :href="route('reseller-requests.index')" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-xs font-bold transition">
-                        <span>💳 Mutasi Saldo</span>
+                    <Link :href="route('reseller-requests.index')" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 border border-slate-200 dark:border-slate-700 text-xs font-bold transition">
+                        <span>💳 Mutasi</span>
                     </Link>
                 </template>
 
                 <template #filters>
                     <div class="space-y-3">
                         <!-- Presets Periode -->
-                        <div class="flex flex-wrap items-center gap-1.5 pb-2 border-b border-gray-100 dark:border-slate-800">
-                            <span class="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mr-1 flex items-center gap-1">
-                                <svg class="w-3.5 h-3.5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                        <div class="flex flex-wrap items-center gap-1.5 pb-2 border-b border-slate-100 dark:border-slate-800">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1 flex items-center gap-1">
+                                <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
                                 Periode:
                             </span>
                             <button 
@@ -115,32 +125,32 @@
                                 :key="preset.id"
                                 @click="applyDatePreset(preset.id)"
                                 class="px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer"
-                                :class="activePreset === preset.id ? 'bg-indigo-600 text-white shadow-xs' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-700'"
+                                :class="activePreset === preset.id ? 'bg-slate-900 text-white shadow-2xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'"
                             >
                                 {{ preset.label }}
                             </button>
                         </div>
 
                         <!-- Filter Dropdowns & Dates -->
-                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-end">
                             <div>
-                                <label class="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">Wilayah / Area</label>
-                                <select v-model="filtersForm.area_id" @change="submitBackendFilter" class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 cursor-pointer">
+                                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Wilayah / Area</label>
+                                <select v-model="filtersForm.area_id" @change="submitBackendFilter" class="block w-full text-xs rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-slate-900 dark:text-slate-100 py-1.5 cursor-pointer">
                                     <option value="">Semua Wilayah</option>
                                     <option v-for="a in areas" :key="a.id" :value="a.id">{{ a.name }}</option>
                                 </select>
                             </div>
                             <div>
-                                <label class="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">Tipe Mitra</label>
-                                <select v-model="filtersForm.type" class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 cursor-pointer">
+                                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Tipe Mitra</label>
+                                <select v-model="filtersForm.type" class="block w-full text-xs rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-slate-900 dark:text-slate-100 py-1.5 cursor-pointer">
                                     <option value="all">Semua Tipe</option>
                                     <option value="pelanggan">Pelanggan (Loket Biller)</option>
                                     <option value="mitra_user">Mitra User (Direct)</option>
                                 </select>
                             </div>
                             <div>
-                                <label class="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">Status Keuangan</label>
-                                <select v-model="filtersForm.status" class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 cursor-pointer">
+                                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Status Keuangan</label>
+                                <select v-model="filtersForm.status" class="block w-full text-xs rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-slate-900 dark:text-slate-100 py-1.5 cursor-pointer">
                                     <option value="all">Semua Status</option>
                                     <option value="has_balance">Ada Saldo (&gt; Rp 0)</option>
                                     <option value="zero_balance">Saldo Kosong (Rp 0)</option>
@@ -149,8 +159,8 @@
                                 </select>
                             </div>
                             <div>
-                                <label class="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">Urutkan Berdasarkan</label>
-                                <select v-model="filtersForm.sort" class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 cursor-pointer">
+                                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Urutkan Berdasarkan</label>
+                                <select v-model="filtersForm.sort" class="block w-full text-xs rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-slate-900 dark:text-slate-100 py-1.5 cursor-pointer">
                                     <option value="balance_desc">Saldo Tertinggi (Bawaan)</option>
                                     <option value="balance_asc">Saldo Terendah</option>
                                     <option value="paid_desc">Total Setoran / Modal Terbanyak</option>
@@ -161,17 +171,17 @@
                             </div>
                         </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
                             <div>
-                                <label class="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">Tanggal Mulai</label>
-                                <input type="date" v-model="filtersForm.start_date" class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 py-1.5" />
+                                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Tanggal Mulai</label>
+                                <input type="date" v-model="filtersForm.start_date" class="block w-full text-xs rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-slate-900 dark:text-slate-100 py-1.5" />
                             </div>
                             <div>
-                                <label class="block text-[10.5px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">Sampai Tanggal</label>
-                                <input type="date" v-model="filtersForm.end_date" class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 py-1.5" />
+                                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Sampai Tanggal</label>
+                                <input type="date" v-model="filtersForm.end_date" class="block w-full text-xs rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-slate-900 dark:text-slate-100 py-1.5" />
                             </div>
                             <div class="flex items-center gap-2">
-                                <button @click="submitBackendFilter" type="button" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2 px-4 rounded-xl transition shadow-xs cursor-pointer">
+                                <button @click="submitBackendFilter" type="button" class="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold py-1.5 px-3.5 rounded-xl transition shadow-2xs cursor-pointer">
                                     <span>Terapkan Rentang Tanggal</span>
                                 </button>
                             </div>
@@ -180,62 +190,62 @@
                 </template>
             </CollapsibleFilterPanel>
 
-            <!-- ── RINGKASAN DINAMIS HASIL FILTER (CERDAS) ── -->
-            <div class="bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-900/50 rounded-2xl p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
-                <div class="flex flex-wrap items-center gap-2 sm:gap-4 text-indigo-950 dark:text-indigo-200 font-semibold">
-                    <span class="inline-flex items-center gap-1.5 bg-indigo-100 dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-200 px-2.5 py-1 rounded-lg text-xs font-bold">
-                        <span class="w-2 h-2 rounded-full bg-indigo-600 animate-pulse"></span>
-                        {{ filteredResellers.length }} dari {{ resellers.length }} Mitra
+            <!-- ── RINGKASAN DINAMIS HASIL FILTER (COMPACT) ── -->
+            <div class="bg-slate-50 dark:bg-slate-900/70 border border-slate-200/85 dark:border-slate-800 rounded-xl px-3.5 py-2 flex flex-col md:flex-row md:items-center justify-between gap-2 text-[11px]">
+                <div class="flex flex-wrap items-center gap-2 sm:gap-3 text-slate-700 dark:text-slate-200 font-semibold">
+                    <span class="inline-flex items-center gap-1.5 bg-slate-900 dark:bg-indigo-600 text-white px-2 py-0.5 rounded-lg text-[11px] font-bold tabular-nums">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                        {{ filteredResellers.length }} / {{ resellers.length }} Mitra
                     </span>
-                    <span class="text-gray-400 dark:text-slate-600 hidden sm:inline">&vert;</span>
-                    <span>Saldo Tersaring: <b class="text-indigo-700 dark:text-indigo-300">Rp {{ formatRupiah(filteredTotals.balance) }}</b></span>
-                    <span class="text-gray-400 dark:text-slate-600 hidden sm:inline">&vert;</span>
-                    <span>Piutang Tersaring: <b :class="filteredTotals.piutang > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-gray-600 dark:text-slate-400'">Rp {{ formatRupiah(filteredTotals.piutang) }}</b></span>
-                    <span class="text-gray-400 dark:text-slate-600 hidden sm:inline">&vert;</span>
-                    <span>Setoran/Modal: <b class="text-emerald-700 dark:text-emerald-300">Rp {{ formatRupiah(filteredTotals.total_paid) }}</b></span>
+                    <span class="text-slate-300 dark:text-slate-700 hidden sm:inline">&vert;</span>
+                    <span>Saldo: <b class="text-indigo-600 dark:text-indigo-400 tabular-nums">Rp {{ formatRupiah(filteredTotals.balance) }}</b></span>
+                    <span class="text-slate-300 dark:text-slate-700 hidden sm:inline">&vert;</span>
+                    <span>Piutang: <b class="tabular-nums" :class="filteredTotals.piutang > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'">Rp {{ formatRupiah(filteredTotals.piutang) }}</b></span>
+                    <span class="text-slate-300 dark:text-slate-700 hidden sm:inline">&vert;</span>
+                    <span>Setoran/Modal: <b class="text-emerald-600 dark:text-emerald-400 tabular-nums">Rp {{ formatRupiah(filteredTotals.total_paid) }}</b></span>
                 </div>
-                <div v-if="hasActiveFilters" class="text-[11px] text-indigo-700 dark:text-indigo-300 font-medium">
-                    Filter aktif &bull; Menampilkan data spesifik
+                <div v-if="hasActiveFilters" class="text-[10.5px] text-indigo-600 dark:text-indigo-400 font-semibold">
+                    Filter aktif
                 </div>
             </div>
 
             <!-- Tabel Reseller -->
-            <div class="bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-gray-100 dark:border-slate-800 overflow-hidden min-w-0">
-                <div class="p-4 sm:p-6 border-b border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/40 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xs border border-slate-200/85 dark:border-slate-800 overflow-hidden min-w-0">
+                <div class="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5">
                     <div>
-                        <h3 class="text-base sm:text-lg font-bold text-gray-900 dark:text-white">Rincian Per Reseller</h3>
-                        <p class="text-xs sm:text-sm text-gray-500 dark:text-slate-400">Analisis saldo dompet, kasbon, dan total uang masuk dari masing-masing mitra.</p>
+                        <h3 class="text-sm font-black text-slate-900 dark:text-white tracking-tight">Rincian Per Reseller</h3>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">Analisis saldo dompet, kasbon, dan total uang masuk dari masing-masing mitra</p>
                     </div>
 
                     <!-- Status Quick Pills -->
-                    <div class="flex flex-wrap items-center gap-1.5 print:hidden">
+                    <div class="flex flex-wrap items-center gap-1 print:hidden">
                         <button 
                             type="button"
                             @click="filtersForm.status = 'all'"
-                            class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer"
-                            :class="filtersForm.status === 'all' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-700'"
+                            class="px-2.5 py-1 rounded-xl text-[11px] font-bold transition cursor-pointer"
+                            :class="filtersForm.status === 'all' ? 'bg-slate-900 text-white shadow-2xs' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100'"
                         >
                             Semua ({{ resellers.length }})
                         </button>
                         <button 
                             type="button"
                             @click="filtersForm.status = 'has_balance'"
-                            class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1"
-                            :class="filtersForm.status === 'has_balance' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-700'"
+                            class="px-2.5 py-1 rounded-xl text-[11px] font-bold transition cursor-pointer flex items-center gap-1"
+                            :class="filtersForm.status === 'has_balance' ? 'bg-slate-900 text-white shadow-2xs' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100'"
                         >
                             <span>Ada Saldo</span>
-                            <span class="text-[10px] px-1.5 py-0.2 rounded-full" :class="filtersForm.status === 'has_balance' ? 'bg-indigo-700' : 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300'">
+                            <span class="text-[10px] px-1.5 py-0.5 rounded-full tabular-nums" :class="filtersForm.status === 'has_balance' ? 'bg-white/20 text-white' : 'bg-indigo-50 text-indigo-700'">
                                 {{ countHasBalance }}
                             </span>
                         </button>
                         <button 
                             type="button"
                             @click="filtersForm.status = 'has_piutang'"
-                            class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1"
-                            :class="filtersForm.status === 'has_piutang' ? 'bg-rose-600 text-white shadow-xs' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-700'"
+                            class="px-2.5 py-1 rounded-xl text-[11px] font-bold transition cursor-pointer flex items-center gap-1"
+                            :class="filtersForm.status === 'has_piutang' ? 'bg-rose-600 text-white shadow-2xs' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100'"
                         >
                             <span>Ada Piutang</span>
-                            <span class="text-[10px] px-1.5 py-0.2 rounded-full" :class="filtersForm.status === 'has_piutang' ? 'bg-rose-700' : 'bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300'">
+                            <span class="text-[10px] px-1.5 py-0.5 rounded-full tabular-nums" :class="filtersForm.status === 'has_piutang' ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-700'">
                                 {{ countHasPiutang }}
                             </span>
                         </button>
@@ -243,14 +253,14 @@
                 </div>
 
                 <div class="overflow-x-auto w-full overscroll-x-contain">
-                    <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-800">
-                        <thead class="bg-gray-50 dark:bg-slate-800/80">
+                    <table class="min-w-full divide-y divide-slate-200 dark:divide-slate-800">
+                        <thead class="bg-slate-50/90 dark:bg-slate-800/80">
                             <tr>
-                                <th scope="col" class="px-6 py-4 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Nama Reseller</th>
-                                <th scope="col" class="px-6 py-4 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Saldo Tersisa</th>
-                                <th scope="col" class="px-6 py-4 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Total Kasbon (Hutang)</th>
-                                <th scope="col" class="px-6 py-4 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Sisa Piutang</th>
-                                <th scope="col" class="px-6 py-4 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider" title="Total akumulasi uang masuk dari setoran kasbon lunas, top up langsung, dan modal awal kemitraan">
+                                <th scope="col" class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Nama Reseller</th>
+                                <th scope="col" class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Saldo Tersisa</th>
+                                <th scope="col" class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Kasbon (Hutang)</th>
+                                <th scope="col" class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Sisa Piutang</th>
+                                <th scope="col" class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider" title="Total akumulasi uang masuk dari setoran kasbon lunas, top up langsung, dan modal awal kemitraan">
                                     Total Setoran / Modal
                                 </th>
                             </tr>

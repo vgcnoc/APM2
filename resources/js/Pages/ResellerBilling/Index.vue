@@ -1,328 +1,319 @@
 <template>
     <AppLayout title="Penagihan Reseller" subtitle="Menu untuk Penagih menerima pembayaran kasbon deposit voucher reseller">
-        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-4 pb-12 font-sans">
+        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-3.5 pb-10 font-sans">
             
             <!-- Alert Messages -->
-            <div v-if="$page.props.flash?.success" class="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 px-4 py-3 rounded-2xl text-sm font-medium shadow-xs">
+            <div v-if="$page.props.flash?.success" class="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/90 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 px-3.5 py-2.5 rounded-xl text-xs font-semibold shadow-2xs">
                 ✅ {{ $page.props.flash.success }}
             </div>
-            <div v-if="$page.props.flash?.error" class="bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 px-4 py-3 rounded-2xl text-sm font-medium shadow-xs">
+            <div v-if="$page.props.flash?.error" class="bg-rose-50 dark:bg-rose-950/60 border border-rose-200/90 dark:border-rose-800 text-rose-800 dark:text-rose-300 px-3.5 py-2.5 rounded-xl text-xs font-semibold shadow-2xs">
                 ❌ {{ $page.props.flash.error }}
             </div>
 
-            <!-- ── 7 SYNCHRONIZED STATS CARDS RESELLER ── -->
-            <div class="ws-kpi-compact grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7 gap-2.5">
+            <!-- ── 7 SYNCHRONIZED HORIZONTAL SPLIT-RAIL TELEMETRY TILES ── -->
+            <div class="ws-kpi-compact grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7 gap-2">
                 
                 <!-- Card 1: Semua Belum Lunas -->
                 <div 
                     @click="switchTab('unpaid')"
-                    class="cursor-pointer rounded-2xl p-3.5 sm:p-4 min-w-0 border transition-all duration-200 transform hover:-translate-y-0.5 select-none"
+                    class="cursor-pointer rounded-xl px-2.5 sm:px-3 py-2 min-w-0 border transition-all duration-200 relative overflow-hidden group flex items-center gap-2 select-none"
                     :class="[
                         activeTab === 'unpaid'
-                            ? 'bg-slate-100/90 dark:bg-slate-700/70 border-slate-400 dark:border-slate-500 ring-2 ring-indigo-500 shadow-md'
-                            : 'bg-white dark:bg-slate-800 border-gray-200/80 dark:border-slate-700/80 hover:border-indigo-200 dark:hover:border-indigo-700 hover:bg-indigo-50/20 shadow-xs'
+                            ? 'bg-indigo-50/80 dark:bg-indigo-950/40 border-indigo-400 dark:border-indigo-500 ring-2 ring-indigo-500/30 shadow-sm'
+                            : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-indigo-300 dark:hover:border-indigo-600 shadow-2xs hover:shadow-sm'
                     ]"
                 >
-                    <div class="flex items-center justify-between gap-1 mb-2">
-                        <span class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5 min-w-0 truncate">
-                            <span class="w-2.5 h-2.5 rounded-full bg-indigo-500 shrink-0"></span>
-                            <span class="truncate">Semua Belum Lunas</span>
-                        </span>
-                        <span v-if="activeTab === 'unpaid'" class="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-700 shrink-0">
-                            Aktif
-                        </span>
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-indigo-500 to-violet-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-none truncate">Belum Lunas</span>
+                            <span v-if="activeTab === 'unpaid'" class="text-[8.5px] font-extrabold px-1.5 py-0.5 rounded-md bg-indigo-600 text-white leading-none shrink-0">Aktif</span>
+                        </div>
+                        <div class="text-[13.5px] sm:text-[14.5px] font-black text-slate-900 dark:text-white leading-tight tabular-nums truncate mt-0.5">
+                            Rp {{ formatRupiah(stats?.unpaid?.total || 0) }}
+                        </div>
+                        <div class="flex items-center justify-between gap-1 text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-tight mt-0.5">
+                            <span class="truncate">{{ stats?.unpaid?.count || 0 }} Tagihan</span>
+                            <span class="text-indigo-500 dark:text-indigo-400 font-bold shrink-0">&rarr;</span>
+                        </div>
                     </div>
-                    <div class="text-sm sm:text-lg xl:text-xl font-black text-gray-900 dark:text-white break-words leading-tight">
-                        Rp {{ formatRupiah(stats?.unpaid?.total || 0) }}
-                    </div>
-                    <div class="mt-2 flex flex-wrap items-center justify-between gap-1 text-[11px] sm:text-xs text-slate-600 dark:text-slate-400 font-medium">
-                        <span>{{ stats?.unpaid?.count || 0 }} Tagihan</span>
-                        <span class="text-[10px] font-bold underline">&rarr;</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-indigo-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
 
-                <!-- Card 2: Isi Saldo Hari Ini (Terpisah dari H-1 — baru order hari ini) -->
+                <!-- Card 2: Isi Saldo Hari Ini -->
                 <div 
                     @click="switchTab('issued_today')"
-                    class="cursor-pointer rounded-2xl p-3.5 sm:p-4 min-w-0 border transition-all duration-200 transform hover:-translate-y-0.5 select-none"
+                    class="cursor-pointer rounded-xl px-2.5 sm:px-3 py-2 min-w-0 border transition-all duration-200 relative overflow-hidden group flex items-center gap-2 select-none"
                     :class="[
                         activeTab === 'issued_today'
-                            ? 'bg-cyan-50/90 dark:bg-cyan-950/50 border-cyan-400 dark:border-cyan-600 ring-2 ring-cyan-500 shadow-md'
-                            : 'bg-white dark:bg-slate-800 border-gray-200/80 dark:border-slate-700/80 hover:border-cyan-200 dark:hover:border-cyan-700 hover:bg-cyan-50/20 dark:hover:bg-cyan-950/20 shadow-xs'
+                            ? 'bg-cyan-50/85 dark:bg-cyan-950/45 border-cyan-400 dark:border-cyan-500 ring-2 ring-cyan-500/30 shadow-sm'
+                            : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-cyan-300 dark:hover:border-cyan-600 shadow-2xs hover:shadow-sm'
                     ]"
                 >
-                    <div class="flex items-center justify-between gap-1 mb-2">
-                        <span class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-cyan-800 dark:text-cyan-400 flex items-center gap-1.5 min-w-0 truncate">
-                            <span class="w-2.5 h-2.5 rounded-full bg-cyan-500 shrink-0"></span>
-                            <span class="truncate">Isi Saldo Hari Ini</span>
-                        </span>
-                        <span v-if="activeTab === 'issued_today'" class="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-cyan-200/80 dark:bg-cyan-900/60 text-cyan-900 dark:text-cyan-200 border border-cyan-300 dark:border-cyan-700 shrink-0">
-                            Aktif
-                        </span>
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-cyan-500 to-teal-500 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-400 leading-none truncate">Isi Hari Ini</span>
+                            <span v-if="activeTab === 'issued_today'" class="text-[8.5px] font-extrabold px-1.5 py-0.5 rounded-md bg-cyan-600 text-white leading-none shrink-0">Aktif</span>
+                        </div>
+                        <div class="text-[13.5px] sm:text-[14.5px] font-black text-cyan-700 dark:text-cyan-300 leading-tight tabular-nums truncate mt-0.5">
+                            Rp {{ formatRupiah(stats?.issued_today?.total || 0) }}
+                        </div>
+                        <div class="flex items-center justify-between gap-1 text-[10px] text-cyan-700/80 dark:text-cyan-400/90 font-medium leading-tight mt-0.5">
+                            <span class="truncate">{{ stats?.issued_today?.count || 0 }} Order Hari Ini</span>
+                            <span class="font-bold shrink-0">&rarr;</span>
+                        </div>
                     </div>
-                    <div class="text-sm sm:text-lg xl:text-xl font-black text-cyan-700 dark:text-cyan-400 break-words leading-tight">
-                        Rp {{ formatRupiah(stats?.issued_today?.total || 0) }}
-                    </div>
-                    <div class="mt-2 flex flex-wrap items-center justify-between gap-1 text-[11px] sm:text-xs text-cyan-700 dark:text-cyan-400 font-medium">
-                        <span>{{ stats?.issued_today?.count || 0 }} Order Hari Ini</span>
-                        <span class="text-[10px] font-bold underline">&rarr;</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-cyan-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
 
-                <!-- Card 3: Berjalan / H-1 (Bukan isi saldo hari ini, belum jatuh tempo) -->
+                <!-- Card 3: Berjalan / H-1 -->
                 <div 
                     @click="switchTab('upcoming')"
-                    class="cursor-pointer rounded-2xl p-3.5 sm:p-4 min-w-0 border transition-all duration-200 transform hover:-translate-y-0.5 select-none"
+                    class="cursor-pointer rounded-xl px-2.5 sm:px-3 py-2 min-w-0 border transition-all duration-200 relative overflow-hidden group flex items-center gap-2 select-none"
                     :class="[
                         activeTab === 'upcoming'
-                            ? 'bg-sky-50/90 dark:bg-sky-950/50 border-sky-300 dark:border-sky-600 ring-2 ring-sky-500 shadow-md'
-                            : 'bg-white dark:bg-slate-800 border-gray-200/80 dark:border-slate-700/80 hover:border-sky-200 dark:hover:border-sky-700 hover:bg-sky-50/20 dark:hover:bg-sky-950/20 shadow-xs'
+                            ? 'bg-sky-50/85 dark:bg-sky-950/45 border-sky-400 dark:border-sky-500 ring-2 ring-sky-500/30 shadow-sm'
+                            : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-sky-300 dark:hover:border-sky-600 shadow-2xs hover:shadow-sm'
                     ]"
                 >
-                    <div class="flex items-center justify-between gap-1 mb-2">
-                        <span class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-sky-800 dark:text-sky-400 flex items-center gap-1.5 min-w-0 truncate">
-                            <span class="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0"></span>
-                            <span class="truncate">Berjalan / H-1</span>
-                        </span>
-                        <span v-if="activeTab === 'upcoming'" class="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-sky-200/80 dark:bg-sky-900/60 text-sky-900 dark:text-sky-200 border border-sky-300 dark:border-sky-700 shrink-0">
-                            Aktif
-                        </span>
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-sky-500 to-blue-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400 leading-none truncate">Berjalan / H-1</span>
+                            <span v-if="activeTab === 'upcoming'" class="text-[8.5px] font-extrabold px-1.5 py-0.5 rounded-md bg-sky-600 text-white leading-none shrink-0">Aktif</span>
+                        </div>
+                        <div class="text-[13.5px] sm:text-[14.5px] font-black text-sky-700 dark:text-sky-300 leading-tight tabular-nums truncate mt-0.5">
+                            Rp {{ formatRupiah(stats?.upcoming?.total || 0) }}
+                        </div>
+                        <div class="flex items-center justify-between gap-1 text-[10px] text-sky-700/80 dark:text-sky-400/90 font-medium leading-tight mt-0.5">
+                            <span class="truncate">{{ stats?.upcoming?.count || 0 }} Berjalan</span>
+                            <span v-if="(stats?.upcoming?.tomorrow_count || 0) > 0" class="text-[8.5px] font-extrabold px-1 py-0.5 rounded bg-sky-100 dark:bg-sky-900/70 text-sky-800 dark:text-sky-200 leading-none shrink-0">
+                                {{ stats.upcoming.tomorrow_count }} Besok
+                            </span>
+                            <span v-else class="font-bold shrink-0">&rarr;</span>
+                        </div>
                     </div>
-                    <div class="text-sm sm:text-lg xl:text-xl font-black text-sky-700 dark:text-sky-400 break-words leading-tight">
-                        Rp {{ formatRupiah(stats?.upcoming?.total || 0) }}
-                    </div>
-                    <div class="mt-2 flex flex-wrap items-center justify-between gap-1 text-[11px] sm:text-xs text-sky-700 dark:text-sky-400 font-medium">
-                        <span>{{ stats?.upcoming?.count || 0 }} Berjalan</span>
-                        <span v-if="(stats?.upcoming?.tomorrow_count || 0) > 0" class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-900/60 text-sky-800 dark:text-sky-200">
-                            {{ stats.upcoming.tomorrow_count }} Besok JT
-                        </span>
-                        <span v-else class="text-[10px] font-bold underline">&rarr;</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-sky-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
 
-                <!-- Card 3: Jatuh Tempo Hari Ini (Otomatis pindah di tanggal JT) -->
+                <!-- Card 4: Jatuh Tempo Hari Ini -->
                 <div 
                     @click="switchTab('due_today')"
-                    class="cursor-pointer rounded-2xl p-3.5 sm:p-4 2xl:p-5 min-w-0 border transition-all duration-200 transform hover:-translate-y-0.5 select-none"
+                    class="cursor-pointer rounded-xl px-2.5 sm:px-3 py-2 min-w-0 border transition-all duration-200 relative overflow-hidden group flex items-center gap-2 select-none"
                     :class="[
                         activeTab === 'due_today'
-                            ? 'bg-amber-50/90 dark:bg-amber-950/50 border-amber-400 dark:border-amber-600 ring-2 ring-amber-500 shadow-md'
-                            : 'bg-white dark:bg-slate-800 border-gray-200/80 dark:border-slate-700/80 hover:border-amber-300 dark:hover:border-amber-700 hover:bg-amber-50/30 dark:hover:bg-amber-950/20 shadow-xs'
+                            ? 'bg-amber-50/90 dark:bg-amber-950/45 border-amber-400 dark:border-amber-500 ring-2 ring-amber-500/30 shadow-sm'
+                            : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-amber-300 dark:hover:border-amber-600 shadow-2xs hover:shadow-sm'
                     ]"
                 >
-                    <div class="flex items-center justify-between gap-1 mb-2">
-                        <span class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-400 flex items-center gap-1.5 min-w-0 truncate">
-                            <span class="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0" :class="(stats?.due_today?.count || 0) > 0 ? 'animate-pulse' : ''"></span>
-                            <span class="truncate">Jatuh Tempo</span>
-                        </span>
-                        <span v-if="activeTab === 'due_today'" class="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-amber-200/80 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 shrink-0">
-                            Aktif
-                        </span>
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 shrink-0 transition-all" :class="(stats?.due_today?.count || 0) > 0 ? 'animate-pulse' : ''"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 leading-none truncate">Jatuh Tempo</span>
+                            <span v-if="activeTab === 'due_today'" class="text-[8.5px] font-extrabold px-1.5 py-0.5 rounded-md bg-amber-500 text-white leading-none shrink-0">Aktif</span>
+                        </div>
+                        <div class="text-[13.5px] sm:text-[14.5px] font-black text-amber-700 dark:text-amber-300 leading-tight tabular-nums truncate mt-0.5">
+                            Rp {{ formatRupiah(stats?.due_today?.total || 0) }}
+                        </div>
+                        <div class="flex items-center justify-between gap-1 text-[10px] text-amber-700/80 dark:text-amber-400/90 font-medium leading-tight mt-0.5">
+                            <span class="truncate">{{ stats?.due_today?.count || 0 }} Tagih Hari Ini</span>
+                            <span class="font-bold shrink-0">&rarr;</span>
+                        </div>
                     </div>
-                    <div class="text-sm sm:text-lg xl:text-xl font-black text-amber-700 dark:text-amber-400 break-words leading-tight">
-                        Rp {{ formatRupiah(stats?.due_today?.total || 0) }}
-                    </div>
-                    <div class="mt-2 flex flex-wrap items-center justify-between gap-1 text-[11px] sm:text-xs text-amber-700 dark:text-amber-400 font-medium">
-                        <span>{{ stats?.due_today?.count || 0 }} Tagih Hari Ini</span>
-                        <span class="text-[10px] font-bold underline">&rarr;</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-amber-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
 
-                <!-- Card 4: Menunggak (Otomatis setelah lewat tanggal jatuh tempo) -->
+                <!-- Card 5: Menunggak -->
                 <div 
                     @click="switchTab('overdue')"
-                    class="cursor-pointer rounded-2xl p-3.5 sm:p-4 2xl:p-5 min-w-0 border transition-all duration-200 transform hover:-translate-y-0.5 select-none"
+                    class="cursor-pointer rounded-xl px-2.5 sm:px-3 py-2 min-w-0 border transition-all duration-200 relative overflow-hidden group flex items-center gap-2 select-none"
                     :class="[
                         activeTab === 'overdue'
-                            ? 'bg-rose-50/90 dark:bg-rose-950/50 border-rose-300 dark:border-rose-600 ring-2 ring-rose-500 shadow-md'
-                            : 'bg-white dark:bg-slate-800 border-gray-200/80 dark:border-slate-700/80 hover:border-rose-200 dark:hover:border-rose-700 hover:bg-rose-50/20 dark:hover:bg-rose-950/20 shadow-xs'
+                            ? 'bg-rose-50/90 dark:bg-rose-950/45 border-rose-400 dark:border-rose-500 ring-2 ring-rose-500/30 shadow-sm'
+                            : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-rose-300 dark:hover:border-rose-600 shadow-2xs hover:shadow-sm'
                     ]"
                 >
-                    <div class="flex items-center justify-between gap-1 mb-2">
-                        <span class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-rose-800 dark:text-rose-400 flex items-center gap-1.5 min-w-0 truncate">
-                            <span class="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" :class="(stats?.overdue?.count || 0) > 0 ? 'animate-pulse' : ''"></span>
-                            <span class="truncate">Menunggak</span>
-                        </span>
-                        <span v-if="activeTab === 'overdue'" class="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-rose-200/80 dark:bg-rose-900/60 text-rose-900 dark:text-rose-200 border border-rose-300 dark:border-rose-700 shrink-0">
-                            Aktif
-                        </span>
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-rose-500 to-red-600 shrink-0 transition-all" :class="(stats?.overdue?.count || 0) > 0 ? 'animate-pulse' : ''"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400 leading-none truncate">Menunggak</span>
+                            <span v-if="activeTab === 'overdue'" class="text-[8.5px] font-extrabold px-1.5 py-0.5 rounded-md bg-rose-600 text-white leading-none shrink-0">Aktif</span>
+                        </div>
+                        <div class="text-[13.5px] sm:text-[14.5px] font-black text-rose-700 dark:text-rose-300 leading-tight tabular-nums truncate mt-0.5">
+                            Rp {{ formatRupiah(stats?.overdue?.total || 0) }}
+                        </div>
+                        <div class="flex items-center justify-between gap-1 text-[10px] text-rose-700/80 dark:text-rose-400/90 font-medium leading-tight mt-0.5">
+                            <span class="truncate">{{ stats?.overdue?.count || 0 }} Lewat Tempo</span>
+                            <span class="font-bold shrink-0">&rarr;</span>
+                        </div>
                     </div>
-                    <div class="text-sm sm:text-lg xl:text-xl font-black text-rose-700 dark:text-rose-400 break-words leading-tight">
-                        Rp {{ formatRupiah(stats?.overdue?.total || 0) }}
-                    </div>
-                    <div class="mt-2 flex flex-wrap items-center justify-between gap-1 text-[11px] sm:text-xs text-rose-700 dark:text-rose-400 font-medium">
-                        <span>{{ stats?.overdue?.count || 0 }} Lewat Tempo</span>
-                        <span class="text-[10px] font-bold underline">&rarr;</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-rose-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
 
-                <!-- Card 5: Sudah Lunas (Klik untuk aktifkan tab Sudah Lunas) -->
+                <!-- Card 6: Sudah Lunas -->
                 <div 
                     @click="switchTab('paid')"
-                    class="cursor-pointer rounded-2xl p-3.5 sm:p-4 2xl:p-5 min-w-0 border transition-all duration-200 transform hover:-translate-y-0.5 select-none"
+                    class="cursor-pointer rounded-xl px-2.5 sm:px-3 py-2 min-w-0 border transition-all duration-200 relative overflow-hidden group flex items-center gap-2 select-none"
                     :class="[
                         activeTab === 'paid'
-                            ? 'bg-emerald-50/90 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-600 ring-2 ring-emerald-500 shadow-md'
-                            : 'bg-white dark:bg-slate-800 border-gray-200/80 dark:border-slate-700/80 hover:border-emerald-200 dark:hover:border-emerald-700 hover:bg-emerald-50/20 dark:hover:bg-emerald-950/20 shadow-xs'
+                            ? 'bg-emerald-50/90 dark:bg-emerald-950/45 border-emerald-400 dark:border-emerald-500 ring-2 ring-emerald-500/30 shadow-sm'
+                            : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-emerald-300 dark:hover:border-emerald-600 shadow-2xs hover:shadow-sm'
                     ]"
                 >
-                    <div class="flex items-center justify-between gap-1 mb-2">
-                        <span class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400 flex items-center gap-1.5 min-w-0 truncate">
-                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
-                            <span class="truncate">Sudah Lunas</span>
-                        </span>
-                        <span v-if="activeTab === 'paid'" class="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-200/80 dark:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 shrink-0">
-                            Aktif
-                        </span>
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-emerald-500 to-teal-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 leading-none truncate">Sudah Lunas</span>
+                            <span v-if="activeTab === 'paid'" class="text-[8.5px] font-extrabold px-1.5 py-0.5 rounded-md bg-emerald-600 text-white leading-none shrink-0">Aktif</span>
+                        </div>
+                        <div class="text-[13.5px] sm:text-[14.5px] font-black text-emerald-700 dark:text-emerald-300 leading-tight tabular-nums truncate mt-0.5">
+                            Rp {{ formatRupiah(stats?.paid?.total || 0) }}
+                        </div>
+                        <div class="flex items-center justify-between gap-1 text-[10px] text-emerald-700/80 dark:text-emerald-400/90 font-medium leading-tight mt-0.5">
+                            <span class="truncate">{{ stats?.paid?.count || 0 }} Lunas</span>
+                            <span class="font-bold shrink-0">&rarr;</span>
+                        </div>
                     </div>
-                    <div class="text-sm sm:text-lg xl:text-xl font-black text-emerald-700 dark:text-emerald-400 break-words leading-tight">
-                        Rp {{ formatRupiah(stats?.paid?.total || 0) }}
-                    </div>
-                    <div class="mt-2 flex flex-wrap items-center justify-between gap-1 text-[11px] sm:text-xs text-emerald-700 dark:text-emerald-400 font-medium">
-                        <span>{{ stats?.paid?.count || 0 }} Lunas</span>
-                        <span class="text-[10px] font-bold underline">&rarr;</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-emerald-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
 
-                <!-- Card 6: Uang Diterima Hari Ini (Permanen / Real-time Today Metric) -->
-                <div class="rounded-2xl p-3.5 sm:p-4 2xl:p-5 min-w-0 border bg-gradient-to-br from-indigo-50/90 via-blue-50/80 to-white dark:from-slate-800 dark:via-slate-800/90 dark:to-indigo-950/40 border-indigo-200/80 dark:border-slate-700 shadow-xs">
-                    <div class="flex items-center justify-between gap-1 mb-2">
-                        <span class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-indigo-900 dark:text-indigo-300 flex items-center gap-1.5 min-w-0 truncate">
-                            <svg class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                            <span class="truncate">Hari Ini</span>
-                        </span>
-                        <span class="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shrink-0">
-                            {{ new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) }}
-                        </span>
-                    </div>
-                    <div class="text-sm sm:text-lg xl:text-xl font-black text-indigo-900 dark:text-white break-words leading-tight">
-                        Rp {{ formatRupiah(stats?.today?.verified_amount || 0) }}
-                    </div>
-                    <div class="mt-2 flex flex-col gap-0.5 text-[11px] sm:text-xs text-indigo-700 dark:text-indigo-400 font-medium">
-                        <div class="flex flex-wrap items-center justify-between gap-1">
-                            <span>{{ stats?.today?.verified_count || 0 }} Setoran</span>
-                            <span v-if="stats?.today?.pending_amount > 0" class="text-[9px] text-amber-800 dark:text-amber-300 font-bold bg-amber-100 dark:bg-amber-950/60 px-1 py-0.2 rounded border border-amber-200 dark:border-amber-800">
+                <!-- Card 7: Uang Diterima Hari Ini (Executive Dark Spotlight) -->
+                <div class="rounded-xl px-2.5 sm:px-3 py-2 min-w-0 border bg-slate-900 dark:bg-slate-950 border-slate-800 dark:border-slate-700/90 shadow-xs relative overflow-hidden group flex items-center gap-2 col-span-2 sm:col-span-1">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-indigo-400 to-cyan-400 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-300 leading-none truncate">Kas Hari Ini</span>
+                            <span class="text-[8.5px] font-bold px-1.5 py-0.5 rounded-md bg-white/10 text-indigo-200 border border-white/10 leading-none shrink-0">
+                                {{ new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) }}
+                            </span>
+                        </div>
+                        <div class="text-[13.5px] sm:text-[14.5px] font-black text-white leading-tight tabular-nums truncate mt-0.5">
+                            Rp {{ formatRupiah(stats?.today?.verified_amount || 0) }}
+                        </div>
+                        <div class="flex items-center justify-between gap-1 text-[10px] text-slate-400 font-medium leading-tight mt-0.5">
+                            <span class="truncate">{{ stats?.today?.verified_count || 0 }} Setoran</span>
+                            <span v-if="stats?.today?.pending_amount > 0" class="text-[8.5px] text-amber-200 font-bold bg-amber-500/20 px-1 py-0.5 rounded border border-amber-400/30 leading-none shrink-0 tabular-nums">
                                 +{{ formatRupiah(stats.today.pending_amount) }}
                             </span>
                         </div>
                     </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-indigo-400 opacity-[0.12] group-hover:opacity-[0.2] transition-opacity"></span>
                 </div>
 
             </div>
 
-            <!-- ── ALUR OTOMATIS PENAGIHAN KASBON (LIVE PIPELINE) ── -->
-            <div class="bg-gradient-to-r from-sky-50/80 via-amber-50/70 to-rose-50/80 dark:from-slate-800 dark:via-slate-800 dark:to-slate-800 rounded-2xl border border-slate-200/90 dark:border-slate-700 p-3 shadow-2xs">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-                    <div class="flex items-center gap-2">
-                        <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-black shadow-2xs">⚡</span>
-                        <div>
-                            <h4 class="text-xs font-black uppercase tracking-wider text-gray-800 dark:text-white">Alur Otomatis Penagihan Kasbon (Real-Time WIB)</h4>
-                            <p class="text-[11px] text-gray-500 dark:text-slate-400">Otomatis berpindah tahap saat pergantian hari pukul 00:00 WIB sesuai tanggal jatuh tempo yang diset Admin</p>
+            <!-- ── ALUR OTOMATIS PENAGIHAN KASBON (COMPACT EXECUTIVE PIPELINE) ── -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/85 dark:border-slate-700/80 px-3.5 py-2.5 shadow-2xs">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 mb-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="inline-flex items-center justify-center w-5 h-5 rounded-md bg-slate-900 dark:bg-indigo-600 text-white text-[10px] font-black shrink-0">⚡</span>
+                        <div class="min-w-0 flex flex-wrap items-baseline gap-x-2">
+                            <h4 class="text-[11px] font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">Alur Otomatis Penagihan (WIB)</h4>
+                            <span class="text-[10.5px] text-slate-400 dark:text-slate-500 truncate hidden md:inline">Perpindahan status otomatis pukul 00:00 WIB sesuai tanggal jatuh tempo</span>
                         </div>
                     </div>
-                    <span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-white/90 dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-slate-700 self-start sm:self-center">
-                        📅 Hari Ini: {{ formatShortIndoDate(stats?.today_date) }}
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 self-start sm:self-center shrink-0">
+                        📅 {{ formatShortIndoDate(stats?.today_date) }}
                     </span>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
                     <!-- Step 1: Isi Saldo Hari Ini -->
                     <button
                         type="button"
                         @click="switchTab('issued_today')"
-                        class="text-left rounded-xl p-3 border transition-all cursor-pointer flex items-start justify-between gap-2"
+                        class="text-left rounded-xl px-2.5 py-2 border transition-all cursor-pointer flex items-center justify-between gap-2 group"
                         :class="activeTab === 'issued_today'
-                            ? 'bg-white dark:bg-slate-900 border-cyan-400 ring-2 ring-cyan-400/50 shadow-sm'
-                            : 'bg-white/80 dark:bg-slate-900/60 border-cyan-200/80 dark:border-slate-700 hover:border-cyan-400'"
+                            ? 'bg-cyan-50/70 dark:bg-cyan-950/40 border-cyan-400 ring-1 ring-cyan-400/50 shadow-2xs'
+                            : 'bg-slate-50/60 dark:bg-slate-800/60 border-slate-200/75 dark:border-slate-700/80 hover:border-cyan-300 hover:bg-white dark:hover:bg-slate-800'"
                     >
-                        <div class="min-w-0">
-                            <div class="flex items-center gap-1.5 text-[11px] font-extrabold text-cyan-800 dark:text-cyan-300">
-                                <span class="px-1.5 py-0.5 rounded bg-cyan-100 dark:bg-cyan-900/60 text-[10px]">1</span>
-                                <span>🆕 Isi Saldo Hari Ini</span>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5 text-[10.5px] font-bold text-cyan-800 dark:text-cyan-300">
+                                <span class="w-4 h-4 inline-flex items-center justify-center rounded-md bg-cyan-100 dark:bg-cyan-900/70 text-[9.5px] font-black shrink-0">1</span>
+                                <span class="truncate">Isi Saldo Hari Ini</span>
                             </div>
-                            <div class="text-base font-black text-cyan-700 dark:text-cyan-400 mt-1 tabular-nums">
-                                {{ stats?.issued_today?.count || 0 }} Tagihan &bull; Rp {{ formatRupiah(stats?.issued_today?.total || 0) }}
+                            <div class="text-[13px] font-black text-slate-900 dark:text-white mt-0.5 tabular-nums truncate">
+                                {{ stats?.issued_today?.count || 0 }} Tagihan <span class="text-slate-300 dark:text-slate-600 font-normal">&bull;</span> <span class="text-cyan-700 dark:text-cyan-400">Rp {{ formatRupiah(stats?.issued_today?.total || 0) }}</span>
                             </div>
-                            <div class="mt-1.5 text-[10px] font-semibold" :class="(stats?.issued_today?.count || 0) > 0 ? 'text-cyan-700 dark:text-cyan-300' : 'text-gray-400 dark:text-slate-500'">
-                                {{ (stats?.issued_today?.count || 0) > 0 ? 'Isi saldo hari ini — besok masuk H-1 / Jatuh Tempo' : 'Belum ada isi saldo kasbon baru hari ini' }}
+                            <div class="mt-0.5 text-[9.5px] font-medium truncate" :class="(stats?.issued_today?.count || 0) > 0 ? 'text-cyan-700 dark:text-cyan-300' : 'text-slate-400 dark:text-slate-500'">
+                                {{ (stats?.issued_today?.count || 0) > 0 ? 'Baru isi hari ini — mulai ditagih besok' : 'Belum ada order kasbon hari ini' }}
                             </div>
                         </div>
-                        <span class="text-cyan-400 font-black text-base shrink-0 hidden xl:inline">&rarr;</span>
+                        <span class="text-slate-300 dark:text-slate-600 group-hover:text-cyan-500 font-bold text-xs shrink-0 hidden xl:inline transition-colors">&rarr;</span>
                     </button>
 
                     <!-- Step 2: Berjalan / H-1 -->
                     <button
                         type="button"
                         @click="switchTab('upcoming')"
-                        class="text-left rounded-xl p-3 border transition-all cursor-pointer flex items-start justify-between gap-2"
+                        class="text-left rounded-xl px-2.5 py-2 border transition-all cursor-pointer flex items-center justify-between gap-2 group"
                         :class="activeTab === 'upcoming'
-                            ? 'bg-white dark:bg-slate-900 border-sky-400 ring-2 ring-sky-400/50 shadow-sm'
-                            : 'bg-white/80 dark:bg-slate-900/60 border-sky-200/80 dark:border-slate-700 hover:border-sky-400'"
+                            ? 'bg-sky-50/70 dark:bg-sky-950/40 border-sky-400 ring-1 ring-sky-400/50 shadow-2xs'
+                            : 'bg-slate-50/60 dark:bg-slate-800/60 border-slate-200/75 dark:border-slate-700/80 hover:border-sky-300 hover:bg-white dark:hover:bg-slate-800'"
                     >
-                        <div class="min-w-0">
-                            <div class="flex items-center gap-1.5 text-[11px] font-extrabold text-sky-800 dark:text-sky-300">
-                                <span class="px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-900/60 text-[10px]">2</span>
-                                <span>⏰ Berjalan / H-1</span>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5 text-[10.5px] font-bold text-sky-800 dark:text-sky-300">
+                                <span class="w-4 h-4 inline-flex items-center justify-center rounded-md bg-sky-100 dark:bg-sky-900/70 text-[9.5px] font-black shrink-0">2</span>
+                                <span class="truncate">Berjalan / H-1</span>
                             </div>
-                            <div class="text-base font-black text-gray-900 dark:text-white mt-1 tabular-nums">
-                                {{ stats?.upcoming?.count || 0 }} Tagihan &bull; Rp {{ formatRupiah(stats?.upcoming?.total || 0) }}
+                            <div class="text-[13px] font-black text-slate-900 dark:text-white mt-0.5 tabular-nums truncate">
+                                {{ stats?.upcoming?.count || 0 }} Tagihan <span class="text-slate-300 dark:text-slate-600 font-normal">&bull;</span> <span class="text-sky-700 dark:text-sky-400">Rp {{ formatRupiah(stats?.upcoming?.total || 0) }}</span>
                             </div>
-                            <div class="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10px] font-bold">
-                                <span v-if="(stats?.upcoming?.tomorrow_count || 0) > 0" class="px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 border border-sky-300/80 dark:border-sky-800">
-                                    ⏰ {{ stats.upcoming.tomorrow_count }} Besok Jatuh Tempo (Rp {{ formatRupiah(stats.upcoming.tomorrow_total || 0) }})
+                            <div class="mt-0.5 text-[9.5px] font-semibold truncate">
+                                <span v-if="(stats?.upcoming?.tomorrow_count || 0) > 0" class="text-sky-700 dark:text-sky-300">
+                                    ⏰ {{ stats.upcoming.tomorrow_count }} Besok JT (Rp {{ formatRupiah(stats.upcoming.tomorrow_total || 0) }})
                                 </span>
-                                <span v-else class="text-gray-400 dark:text-slate-500 font-medium">
-                                    Tagihan hari sebelumnya menjelang jatuh tempo
+                                <span v-else class="text-slate-400 dark:text-slate-500 font-medium">
+                                    Tagihan hari sebelumnya menjelang JT
                                 </span>
                             </div>
                         </div>
-                        <span class="text-sky-400 font-black text-base shrink-0 hidden xl:inline">&rarr;</span>
+                        <span class="text-slate-300 dark:text-slate-600 group-hover:text-sky-500 font-bold text-xs shrink-0 hidden xl:inline transition-colors">&rarr;</span>
                     </button>
 
                     <!-- Step 3: Jatuh Tempo Hari Ini -->
                     <button
                         type="button"
                         @click="switchTab('due_today')"
-                        class="text-left rounded-xl p-3 border transition-all cursor-pointer flex items-start justify-between gap-2"
+                        class="text-left rounded-xl px-2.5 py-2 border transition-all cursor-pointer flex items-center justify-between gap-2 group"
                         :class="activeTab === 'due_today'
-                            ? 'bg-white dark:bg-slate-900 border-amber-400 ring-2 ring-amber-400/50 shadow-sm'
-                            : 'bg-white/80 dark:bg-slate-900/60 border-amber-200/80 dark:border-slate-700 hover:border-amber-400'"
+                            ? 'bg-amber-50/75 dark:bg-amber-950/40 border-amber-400 ring-1 ring-amber-400/50 shadow-2xs'
+                            : 'bg-slate-50/60 dark:bg-slate-800/60 border-slate-200/75 dark:border-slate-700/80 hover:border-amber-300 hover:bg-white dark:hover:bg-slate-800'"
                     >
-                        <div class="min-w-0">
-                            <div class="flex items-center gap-1.5 text-[11px] font-extrabold text-amber-800 dark:text-amber-300">
-                                <span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-[10px]">3</span>
-                                <span>🔔 Jatuh Tempo Hari Ini</span>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5 text-[10.5px] font-bold text-amber-800 dark:text-amber-300">
+                                <span class="w-4 h-4 inline-flex items-center justify-center rounded-md bg-amber-100 dark:bg-amber-900/70 text-[9.5px] font-black shrink-0">3</span>
+                                <span class="truncate">Jatuh Tempo Hari Ini</span>
                             </div>
-                            <div class="text-base font-black text-amber-700 dark:text-amber-400 mt-1 tabular-nums">
-                                {{ stats?.due_today?.count || 0 }} Tagihan &bull; Rp {{ formatRupiah(stats?.due_today?.total || 0) }}
+                            <div class="text-[13px] font-black text-slate-900 dark:text-white mt-0.5 tabular-nums truncate">
+                                {{ stats?.due_today?.count || 0 }} Tagihan <span class="text-slate-300 dark:text-slate-600 font-normal">&bull;</span> <span class="text-amber-700 dark:text-amber-400">Rp {{ formatRupiah(stats?.due_today?.total || 0) }}</span>
                             </div>
-                            <div class="mt-1.5 text-[10px] font-semibold" :class="(stats?.due_today?.count || 0) > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-gray-400 dark:text-slate-500'">
-                                {{ (stats?.due_today?.count || 0) > 0 ? '⚡ Wajib ditagih hari ini sebelum lewat jatuh tempo!' : 'Belum ada tagihan yang jatuh tempo hari ini' }}
+                            <div class="mt-0.5 text-[9.5px] font-semibold truncate" :class="(stats?.due_today?.count || 0) > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-slate-400 dark:text-slate-500'">
+                                {{ (stats?.due_today?.count || 0) > 0 ? '⚡ Wajib ditagih sebelum lewat JT' : 'Belum ada jatuh tempo hari ini' }}
                             </div>
                         </div>
-                        <span class="text-amber-400 font-black text-base shrink-0 hidden xl:inline">&rarr;</span>
+                        <span class="text-slate-300 dark:text-slate-600 group-hover:text-amber-500 font-bold text-xs shrink-0 hidden xl:inline transition-colors">&rarr;</span>
                     </button>
 
                     <!-- Step 4: Menunggak -->
                     <button
                         type="button"
                         @click="switchTab('overdue')"
-                        class="text-left rounded-xl p-3 border transition-all cursor-pointer flex items-start justify-between gap-2"
+                        class="text-left rounded-xl px-2.5 py-2 border transition-all cursor-pointer flex items-center justify-between gap-2 group"
                         :class="activeTab === 'overdue'
-                            ? 'bg-white dark:bg-slate-900 border-rose-400 ring-2 ring-rose-400/50 shadow-sm'
-                            : 'bg-white/80 dark:bg-slate-900/60 border-rose-200/80 dark:border-slate-700 hover:border-rose-400'"
+                            ? 'bg-rose-50/75 dark:bg-rose-950/40 border-rose-400 ring-1 ring-rose-400/50 shadow-2xs'
+                            : 'bg-slate-50/60 dark:bg-slate-800/60 border-slate-200/75 dark:border-slate-700/80 hover:border-rose-300 hover:bg-white dark:hover:bg-slate-800'"
                     >
-                        <div class="min-w-0">
-                            <div class="flex items-center gap-1.5 text-[11px] font-extrabold text-rose-800 dark:text-rose-300">
-                                <span class="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/60 text-[10px]">4</span>
-                                <span>🚨 Menunggak (Lewat Tempo)</span>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5 text-[10.5px] font-bold text-rose-800 dark:text-rose-300">
+                                <span class="w-4 h-4 inline-flex items-center justify-center rounded-md bg-rose-100 dark:bg-rose-900/70 text-[9.5px] font-black shrink-0">4</span>
+                                <span class="truncate">Menunggak (Lewat Tempo)</span>
                             </div>
-                            <div class="text-base font-black text-rose-700 dark:text-rose-400 mt-1 tabular-nums">
-                                {{ stats?.overdue?.count || 0 }} Tagihan &bull; Rp {{ formatRupiah(stats?.overdue?.total || 0) }}
+                            <div class="text-[13px] font-black text-slate-900 dark:text-white mt-0.5 tabular-nums truncate">
+                                {{ stats?.overdue?.count || 0 }} Tagihan <span class="text-slate-300 dark:text-slate-600 font-normal">&bull;</span> <span class="text-rose-700 dark:text-rose-400">Rp {{ formatRupiah(stats?.overdue?.total || 0) }}</span>
                             </div>
-                            <div class="mt-1.5 text-[10px] font-semibold" :class="(stats?.overdue?.count || 0) > 0 ? 'text-rose-600 dark:text-rose-300' : 'text-emerald-600 dark:text-emerald-400'">
-                                {{ (stats?.overdue?.count || 0) > 0 ? '🚨 Otomatis naik status setelah melewati tanggal jatuh tempo' : '✓ Tidak ada tagihan menunggak' }}
+                            <div class="mt-0.5 text-[9.5px] font-semibold truncate" :class="(stats?.overdue?.count || 0) > 0 ? 'text-rose-600 dark:text-rose-300' : 'text-emerald-600 dark:text-emerald-400'">
+                                {{ (stats?.overdue?.count || 0) > 0 ? '🚨 Otomatis naik setelah lewat JT' : '✓ Tidak ada tagihan menunggak' }}
                             </div>
                         </div>
                     </button>
@@ -357,7 +348,7 @@
                     <button
                         type="button"
                         @click="openPrintList('print')"
-                        class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all shadow-xs inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95"
+                        class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition-all shadow-xs inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95"
                         :title="activeTab === 'resellers' ? 'Cetak lembar penagihan & transaksi reseller' : 'Cetak daftar tagihan kasbon reseller'"
                     >
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
@@ -423,12 +414,12 @@
             </CollapsibleFilterPanel>
 
             <!-- ── TABLE SECTION RESELLER ── -->
-            <div class="bg-white dark:bg-slate-800 rounded-3xl shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-gray-100 dark:border-slate-700/80 overflow-hidden min-w-0 transition-colors">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xs border border-slate-200/85 dark:border-slate-700/80 overflow-hidden min-w-0 transition-colors">
                 <!-- Table Header with Clean Professional Grouped Tabs -->
-                <div class="p-4 sm:p-5 border-b border-gray-100 dark:border-slate-700/80 bg-gray-50/60 dark:bg-slate-850 flex flex-col gap-3.5">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0">
+                <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/80 flex flex-col gap-2.5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 min-w-0">
                         <div class="min-w-0">
-                            <h3 class="text-base sm:text-lg font-extrabold text-gray-900 dark:text-white flex flex-wrap items-center gap-2 tracking-tight">
+                            <h3 class="text-sm sm:text-[15px] font-extrabold text-slate-900 dark:text-white flex flex-wrap items-center gap-2 tracking-tight">
                                 <span>
                                     {{ activeTab === 'resellers'
                                         ? 'Data Reseller Bertransaksi'
