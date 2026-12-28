@@ -106,6 +106,11 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/mitra-monitoring', [MitraMonitoringController::class, 'index'])->name('mitra-monitoring.index');
     Route::get('/mitra-monitoring/api', [MitraMonitoringController::class, 'api'])->name('mitra-monitoring.api');
     Route::get('/mitra-monitoring/downtime', [MitraMonitoringController::class, 'downtime'])->name('mitra-monitoring.downtime');
+    Route::get('/mitra-monitoring/alert-settings', [MitraMonitoringController::class, 'alertSettings'])->name('mitra-monitoring.alert-settings');
+    Route::post('/mitra-monitoring/alert-settings', [MitraMonitoringController::class, 'saveAlertSettings'])->name('mitra-monitoring.alert-settings.save');
+    Route::post('/mitra-monitoring/alert-test', [MitraMonitoringController::class, 'testAlert'])->name('mitra-monitoring.alert-test');
+    Route::get('/mitra-monitoring/alert-wa-groups', [MitraMonitoringController::class, 'waGroups'])->name('mitra-monitoring.alert-wa-groups');
+    Route::post('/mitra-monitoring/alert-tg-discover', [MitraMonitoringController::class, 'tgDiscoverChats'])->name('mitra-monitoring.alert-tg-discover');
     Route::get('/mitra-monitoring/nas/{nasId}/interfaces', [MitraMonitoringController::class, 'interfaces'])
         ->whereNumber('nasId')
         ->name('mitra-monitoring.nas-interfaces');

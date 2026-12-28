@@ -2,10 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\Company;
 use App\Models\User;
 use App\Services\DowntimeRecorderService;
+use App\Services\NocAlertService;
 use App\Services\RouterTrafficService;
+use App\Services\TelegramBotService;
+use App\Services\WhatsAppGatewayService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -32,6 +36,7 @@ class MitraMonitoringController extends Controller
         );
 
         $pollMeta = $request->user()?->getNocPollSyncMeta('mitra_poll_sec', 15) ?? ['poll_sec' => 15, 'ver' => 0];
+        $alertCfg = app(NocAlertService::class)->getConfig(true);
 
         return Inertia::render('MitraMonitoring/Index', [
             'initialSnapshot' => $snapshot,
@@ -39,6 +44,11 @@ class MitraMonitoringController extends Controller
             'initialPollInterval' => (int) ($pollMeta['poll_sec'] ?? 15),
             'initialPollVersion' => (int) ($pollMeta['ver'] ?? 0),
             'canScanPorts' => $this->hasHoldingPermission($request->user(), 'mitra_monitoring_port_scan'),
+            'initialAlertSummary' => [
+                'enabled' => (bool) $alertCfg['enabled'],
+                'wa_enabled' => (bool) $alertCfg['wa_enabled'],
+                'tg_enabled' => (bool) $alertCfg['tg_enabled'],
+            ],
         ]);
     }
 
@@ -103,6 +113,184 @@ class MitraMonitoringController extends Controller
             $scopedIds,
             $companyNames
         ));
+    }
+
+    /**
+     * Ambil pengaturan notifikasi otomatis NOC (WhatsApp & Telegram), status WA Gateway, daftar router, & riwayat pengiriman.
+     */
+    public function alertSettings(
+        Request $request,
+        NocAlertService $alertService,
+        WhatsAppGatewayService $waGateway
+    ): JsonResponse {
+        $this->authorizeHoldingAccess($request->user(), 'menu_mitra_monitoring');
+
+        $waStatus = $waGateway->getStatus();
+
+        return response()->json([
+            'config' => $alertService->getConfig(true),
+            'wa_status' => [
+                'connected' => !empty($waStatus['connected']),
+                'status' => $waStatus['status'] ?? 'offline',
+                'user' => $waStatus['user'] ?? null,
+                'message' => $waStatus['message'] ?? null,
+            ],
+            'routers' => $alertService->listAllRoutersForMute(),
+            'logs' => $alertService->getDeliveryLogs(),
+        ]);
+    }
+
+    /**
+     * Simpan pengaturan notifikasi otomatis NOC (WhatsApp & Telegram).
+     */
+    public function saveAlertSettings(Request $request, NocAlertService $alertService): JsonResponse
+    {
+        $this->authorizeHoldingAccess($request->user(), 'menu_mitra_monitoring');
+
+        $validated = $request->validate([
+            'enabled' => 'required|boolean',
+            'scope' => 'required|in:all,mitra,holding',
+            'wa_enabled' => 'required|boolean',
+            'wa_targets_raw' => 'nullable|string|max:5000',
+            'tg_enabled' => 'required|boolean',
+            'tg_bot_token' => 'nullable|string|max:255',
+            'clear_tg_bot_token' => 'nullable|boolean',
+            'tg_chat_ids_raw' => 'nullable|string|max:5000',
+            'confirm_seconds' => 'required|integer|min:0|max:600',
+            'reminder_minutes' => 'required|integer|min:0|max:1440',
+            'send_recovery' => 'required|boolean',
+            'include_radius_only' => 'required|boolean',
+            'notify_mitra_owner' => 'required|boolean',
+            'muted_nas_ids' => 'nullable|array',
+            'muted_nas_ids.*' => 'integer|min:1',
+        ]);
+
+        // Validasi format Chat ID Telegram bila diisi
+        $tgChats = NocAlertService::parseTargetList((string) ($validated['tg_chat_ids_raw'] ?? ''));
+        foreach ($tgChats as $cid) {
+            if (TelegramBotService::parseTarget($cid) === null) {
+                return response()->json([
+                    'message' => "Format Chat ID Telegram tidak valid: '{$cid}'. Gunakan angka (contoh: -1001234567890 atau -1001234567890:12) atau @username channel.",
+                ], 422);
+            }
+        }
+
+        $saved = $alertService->saveConfig($validated);
+
+        try {
+            AuditLog::create([
+                'user_id' => $request->user()?->id,
+                'action' => 'update_noc_alert_settings',
+                'model_type' => 'Setting',
+                'model_id' => 0,
+                'description' => sprintf(
+                    'Memperbarui pengaturan notifikasi otomatis NOC (Aktif: %s, WA: %s, Telegram: %s, Scope: %s, Konfirmasi: %ds)',
+                    $saved['enabled'] ? 'YA' : 'TIDAK',
+                    $saved['wa_enabled'] ? 'ON' : 'OFF',
+                    $saved['tg_enabled'] ? 'ON' : 'OFF',
+                    $saved['scope'],
+                    $saved['confirm_seconds']
+                ),
+                'ip_address' => $request->ip(),
+            ]);
+        } catch (\Throwable $e) {
+            // Non-fatal
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Pengaturan notifikasi otomatis NOC (WA & Telegram) berhasil disimpan.',
+            'config' => $saved,
+        ]);
+    }
+
+    /**
+     * Kirim pesan uji coba notifikasi NOC (WhatsApp / Telegram / Keduanya).
+     */
+    public function testAlert(Request $request, NocAlertService $alertService): JsonResponse
+    {
+        $this->authorizeHoldingAccess($request->user(), 'menu_mitra_monitoring');
+
+        $validated = $request->validate([
+            'channel' => 'required|in:whatsapp,telegram,both',
+            'wa_targets_raw' => 'nullable|string|max:5000',
+            'tg_bot_token' => 'nullable|string|max:255',
+            'tg_chat_ids_raw' => 'nullable|string|max:5000',
+        ]);
+
+        $override = [];
+        if ($request->has('wa_targets_raw')) {
+            $override['wa_targets_raw'] = (string) ($validated['wa_targets_raw'] ?? '');
+        }
+        if ($request->has('tg_chat_ids_raw')) {
+            $override['tg_chat_ids_raw'] = (string) ($validated['tg_chat_ids_raw'] ?? '');
+        }
+        if (!empty($validated['tg_bot_token'])) {
+            $override['tg_bot_token'] = (string) $validated['tg_bot_token'];
+        }
+
+        $result = $alertService->sendTestAlert($validated['channel'], $override);
+
+        return response()->json([
+            'success' => (bool) $result['any_success'],
+            'deliveries' => $result['deliveries'],
+            'logs' => $alertService->getDeliveryLogs(),
+        ]);
+    }
+
+    /**
+     * Ambil daftar Grup WhatsApp dari WA Gateway untuk dipilih sebagai tujuan alert NOC.
+     */
+    public function waGroups(Request $request, WhatsAppGatewayService $waGateway): JsonResponse
+    {
+        $this->authorizeHoldingAccess($request->user(), 'menu_mitra_monitoring');
+
+        return response()->json($waGateway->getGroups());
+    }
+
+    /**
+     * Verifikasi Bot Token Telegram & auto-deteksi Chat ID terbaru (grup/pribadi/forum topic).
+     */
+    public function tgDiscoverChats(
+        Request $request,
+        NocAlertService $alertService,
+        TelegramBotService $telegramBot
+    ): JsonResponse {
+        $this->authorizeHoldingAccess($request->user(), 'menu_mitra_monitoring');
+
+        $token = trim((string) $request->input('tg_bot_token', ''));
+        if ($token === '') {
+            $cfg = $alertService->getConfig(false);
+            $token = trim((string) ($cfg['tg_bot_token'] ?? ''));
+        }
+
+        if ($token === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Masukkan Bot Token Telegram dari @BotFather terlebih dahulu.',
+                'bot' => null,
+                'chats' => [],
+            ], 422);
+        }
+
+        $me = $telegramBot->getMe($token);
+        if (empty($me['success'])) {
+            return response()->json([
+                'success' => false,
+                'message' => $me['message'] ?? 'Bot Token tidak valid.',
+                'bot' => null,
+                'chats' => [],
+            ], 422);
+        }
+
+        $recent = $telegramBot->getRecentChats($token);
+
+        return response()->json([
+            'success' => true,
+            'bot' => $me['bot'],
+            'chats' => $recent['chats'] ?? [],
+            'warning' => empty($recent['success']) ? ($recent['message'] ?? null) : null,
+        ]);
     }
 
     /**

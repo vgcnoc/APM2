@@ -36,12 +36,24 @@ let connectedAt = null;
 let reconnectTimer = null;
 
 /**
- * Format nomor HP ke format WhatsApp JID Indonesia
- * contoh: 08123456789 -> 628123456789@s.whatsapp.net
+ * Format nomor HP atau JID Grup ke format WhatsApp JID
+ * contoh:
+ *   08123456789       -> 628123456789@s.whatsapp.net
+ *   120363xxxx@g.us   -> 120363xxxx@g.us (Grup WhatsApp)
  */
 function formatToJid(number) {
     if (!number) return null;
-    let clean = String(number).replace(/[^0-9]/g, '');
+    const raw = String(number).trim();
+    if (!raw) return null;
+
+    // Izinkan langsung JID Grup (@g.us) atau JID Personal (@s.whatsapp.net / @lid)
+    if (/@(g\.us|s\.whatsapp\.net|lid)$/i.test(raw)) {
+        const safeJid = raw.replace(/\s+/g, '');
+        return safeJid.length > 6 ? safeJid : null;
+    }
+
+    let clean = raw.replace(/[^0-9]/g, '');
+    if (!clean) return null;
     if (clean.startsWith('0')) {
         clean = '62' + clean.slice(1);
     } else if (clean.startsWith('8')) {
@@ -178,6 +190,40 @@ app.get('/api/status', (req, res) => {
         connected_at: connectedAt,
         engine: 'Baileys Multi-Device Engine (Free & Open Source)',
     });
+});
+
+// 2b. Daftar Grup WhatsApp yang diikuti (untuk pilihan grup alert NOC)
+app.get('/api/groups', async (req, res) => {
+    if (connectionState !== 'connected' || !sock) {
+        return res.status(503).json({
+            success: false,
+            message: 'WhatsApp Gateway belum terhubung.',
+            groups: [],
+        });
+    }
+
+    try {
+        const participating = await sock.groupFetchAllParticipating();
+        const groups = Object.values(participating || {})
+            .map((g) => ({
+                id: g.id,
+                subject: g.subject || g.id,
+                participants: Array.isArray(g.participants) ? g.participants.length : 0,
+            }))
+            .sort((a, b) => a.subject.localeCompare(b.subject));
+
+        return res.json({
+            success: true,
+            groups,
+        });
+    } catch (error) {
+        console.error('[WA-Gateway] Gagal mengambil daftar grup:', error.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Gagal memuat daftar grup WhatsApp: ' + error.message,
+            groups: [],
+        });
+    }
 });
 
 // 3. Kirim Pesan (Teks & Gambar)

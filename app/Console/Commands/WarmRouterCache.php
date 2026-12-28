@@ -55,7 +55,13 @@ class WarmRouterCache extends Command
 
         try {
             // Rekam bucket RRD MRTG multi-mitra setiap menit menggunakan cache probe NAS yang baru dipanaskan
-            $trafficService->getMitraConnectionsSnapshot(false);
+            $mitraSnapshot = $trafficService->getMitraConnectionsSnapshot(false, null, true);
+            // Evaluasi & kirim notifikasi otomatis WA / Telegram bila ada router DOWN / PULIH (non-blocking terhadap web UI)
+            try {
+                app(\App\Services\NocAlertService::class)->evaluateSnapshot($mitraSnapshot);
+            } catch (Throwable $alertEx) {
+                $this->warn('NOC alert dispatch warning: ' . $alertEx->getMessage());
+            }
         } catch (Throwable $e) {
             $this->warn('Mitra MRTG RRD warm failed: ' . $e->getMessage());
         }

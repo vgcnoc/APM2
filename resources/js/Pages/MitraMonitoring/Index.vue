@@ -103,6 +103,25 @@
                         🔊 Tes
                     </button>
 
+                    <!-- WA & Telegram Auto Alert Settings Button -->
+                    <button
+                        type="button"
+                        @click="showAlertSettingsModal = true"
+                        class="px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border transition inline-flex items-center gap-1.5 cursor-pointer active:scale-95"
+                        :class="alertSummary.enabled && (alertSummary.wa_enabled || alertSummary.tg_enabled)
+                            ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/40 shadow-2xs'
+                            : 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'"
+                        title="Atur notifikasi otomatis WhatsApp & Telegram saat router/mitra DOWN atau PULIH"
+                    >
+                        <span
+                            class="w-2 h-2 rounded-full"
+                            :class="alertSummary.enabled && (alertSummary.wa_enabled || alertSummary.tg_enabled)
+                                ? 'bg-emerald-500 animate-pulse'
+                                : 'bg-slate-400'"
+                        ></span>
+                        <span>{{ alertSummary.enabled && (alertSummary.wa_enabled || alertSummary.tg_enabled) ? 'WA/TG: ON' : 'Notif WA/TG' }}</span>
+                    </button>
+
                     <div class="flex items-center bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/70 dark:border-slate-700/80 text-[11px] font-bold">
                         <span class="px-2 text-slate-500 dark:text-slate-400">Poll:</span>
                         <button
@@ -1265,6 +1284,13 @@
                 </button>
             </div>
         </div>
+
+        <!-- ═══ 9. MODAL PENGATURAN NOTIFIKASI OTOMATIS NOC (WHATSAPP & TELEGRAM) ═══ -->
+        <NocAlertSettingsModal
+            :open="showAlertSettingsModal"
+            @close="showAlertSettingsModal = false"
+            @updated="onAlertSummaryUpdated"
+        />
     </AppLayout>
 </template>
 
@@ -1275,6 +1301,7 @@ import axios from 'axios';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import InterfaceTrafficChart from '@/Components/InterfaceTrafficChart.vue';
+import NocAlertSettingsModal from '@/Components/NocAlertSettingsModal.vue';
 import { useNocPollSync } from '@/Composables/useNocPollSync';
 import {
     initNocAudioContext,
@@ -1302,6 +1329,14 @@ const props = defineProps({
         type: Boolean,
         default: true,
     },
+    initialAlertSummary: {
+        type: Object,
+        default: () => ({
+            enabled: false,
+            wa_enabled: false,
+            tg_enabled: false,
+        }),
+    },
     initialPollInterval: {
         type: Number,
         default: 15,
@@ -1316,6 +1351,21 @@ const snapshot = shallowRef({ ...props.initialSnapshot });
 const includeHolding = ref(props.initialIncludeHolding);
 const isRefreshing = ref(false);
 const lastUpdated = ref(props.initialSnapshot?.last_updated || new Date().toLocaleTimeString('id-ID'));
+
+// Auto Alert WA & Telegram Modal State
+const showAlertSettingsModal = ref(false);
+const alertSummary = ref({
+    enabled: Boolean(props.initialAlertSummary?.enabled),
+    wa_enabled: Boolean(props.initialAlertSummary?.wa_enabled),
+    tg_enabled: Boolean(props.initialAlertSummary?.tg_enabled),
+});
+const onAlertSummaryUpdated = (summary) => {
+    alertSummary.value = {
+        enabled: Boolean(summary?.enabled),
+        wa_enabled: Boolean(summary?.wa_enabled),
+        tg_enabled: Boolean(summary?.tg_enabled),
+    };
+};
 
 // MRTG UI State
 const selectedMrtgTarget = ref('all'); // 'all' | 'mitra:<id>' | 'nas:<id>'

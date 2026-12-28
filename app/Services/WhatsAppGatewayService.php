@@ -123,6 +123,36 @@ class WhatsAppGatewayService
     }
 
     /**
+     * Ambil daftar Grup WhatsApp yang diikuti oleh akun WA Gateway (untuk pilihan grup alert NOC).
+     */
+    public function getGroups(): array
+    {
+        $url = $this->getGatewayUrl();
+        try {
+            $response = Http::connectTimeout(4)->timeout(10)->get("{$url}/api/groups");
+            $data = $response->json();
+            if ($response->successful() && !empty($data['success'])) {
+                return [
+                    'success' => true,
+                    'groups' => is_array($data['groups'] ?? null) ? $data['groups'] : [],
+                ];
+            }
+
+            return [
+                'success' => false,
+                'message' => $data['message'] ?? 'Endpoint daftar grup belum tersedia di WA Gateway (restart service wa-gateway jika baru di-update).',
+                'groups' => [],
+            ];
+        } catch (\Throwable $e) {
+            return [
+                'success' => false,
+                'message' => 'Tidak dapat menghubungi WA Gateway: ' . $e->getMessage(),
+                'groups' => [],
+            ];
+        }
+    }
+
+    /**
      * Smart Salam Waktu Indonesia (Pagi / Siang / Sore / Malam)
      */
     public static function getTimeGreeting(): string
