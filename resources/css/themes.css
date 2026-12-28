@@ -1,31 +1,31 @@
 /* ==========================================================================
-   VIZBILL MULTI-THEME DESIGN ENGINE (7 PREMIUM THEMES: 1 DARK + 6 LIGHT)
+   VIZBILL MULTI-THEME DESIGN ENGINE (8 PREMIUM THEMES: 1 DARK + 7 LIGHT)
    Single Source of Truth for Workspace, Admin, Affiliate, Client & Customer UI.
    Screen-only: printed documents (invoices, receipts, reports) stay crisp white.
    ========================================================================== */
 
 @media screen {
-    /* ── 1. MIDNIGHT COBALT (Gelap - Biru Safir Pekat & Neon Elektrik) ───── */
+    /* ── 1. HITAM EKSEKUTIF (Gelap - Hitam Obsidian Korporat & Elegan) ──── */
     html[data-theme="midnight-cobalt"] {
-        --ws-canvas: #060c1e;
-        --ws-shell: #0b1530;
-        --ws-surface: #0f1c3d;
-        --ws-subtle: #0a142d;
-        --ws-raised: #182b59;
-        --ws-hover: #213870;
-        --ws-border: #253f7a;
-        --ws-heading: #eff6ff;
-        --ws-text: #cbdcf7;
-        --ws-muted: #829ec9;
-        --ws-accent: #3b82f6;
-        --ws-accent-2: #60a5fa;
-        --ws-accent-soft: rgba(59, 130, 246, 0.18);
-        --ws-accent-text: #60a5fa;
-        --ws-accent-glow: rgba(59, 130, 246, 0.30);
-        --ws-accent-gradient: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
-        --ws-shadow: 0 6px 24px rgba(2, 6, 20, 0.5), 0 1px 0 rgba(96, 165, 250, 0.06) inset;
-        --ws-focus: 0 0 0 3px rgba(59, 130, 246, 0.28);
-        --ws-welcome-bg: linear-gradient(110deg, #132654 0%, #0d1a38 65%, #162b5c 100%);
+        --ws-canvas: #050608;
+        --ws-shell: #090a0e;
+        --ws-surface: #0f1115;
+        --ws-subtle: #0a0c10;
+        --ws-raised: #171920;
+        --ws-hover: #20232c;
+        --ws-border: #262932;
+        --ws-heading: #fafafa;
+        --ws-text: #d4d4d8;
+        --ws-muted: #8b8d98;
+        --ws-accent: #52525b;
+        --ws-accent-2: #a1a1aa;
+        --ws-accent-soft: rgba(255, 255, 255, 0.08);
+        --ws-accent-text: #f4f4f5;
+        --ws-accent-glow: rgba(255, 255, 255, 0.16);
+        --ws-accent-gradient: linear-gradient(135deg, #27272a 0%, #3f3f46 100%);
+        --ws-shadow: 0 8px 28px rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+        --ws-focus: 0 0 0 3px rgba(212, 212, 216, 0.22);
+        --ws-welcome-bg: linear-gradient(110deg, #14161c 0%, #0d0f14 60%, #161820 100%);
     }
 
     /* ── 7. ARCTIC CLEAN (Terang - Putih Bersih Minimalis & Biru Laut) ───── */
@@ -601,7 +601,7 @@
     }
 
     html.dark body:not(.auth-device-scale) .apm-switch-thumb {
-        background: #eef5ff;
+        background: #fafafa;
     }
 
     html.dark .apm-brand-name {
@@ -878,6 +878,103 @@
         color: #ffffff !important;
         border-color: rgba(255, 255, 255, 0.13) !important;
         box-shadow: inset 3px 0 0 var(--ws-accent, #818cf8);
+    }
+
+    /* ── Hitam Eksekutif (Full Dark Mode Neutral Obsidian Overrides) ─────── */
+    html[data-theme="midnight-cobalt"] body:not(.auth-device-scale) :is(.dark\:bg-slate-950, .dark\:bg-gray-950) {
+        background-color: var(--ws-canvas) !important;
+    }
+    html[data-theme="midnight-cobalt"] body:not(.auth-device-scale) :is(
+        .dark\:bg-slate-900,
+        .dark\:bg-gray-900,
+        [class~="dark:bg-slate-900/95"],
+        [class~="dark:bg-slate-900/90"],
+        [class~="dark:bg-slate-900/80"],
+        [class~="dark:bg-slate-900/75"],
+        [class~="dark:bg-slate-900/70"],
+        [class~="dark:bg-slate-900/60"],
+        [class~="dark:bg-slate-900/50"],
+        [class~="dark:bg-gray-900/90"],
+        [class~="dark:bg-gray-900/80"],
+        [class~="dark:bg-gray-900/50"]
+    ) {
+        background-color: var(--ws-surface) !important;
+    }
+    html[data-theme="midnight-cobalt"] body:not(.auth-device-scale) :is(
+        .dark\:bg-slate-800,
+        .dark\:bg-gray-800,
+        [class~="dark:bg-slate-800/90"],
+        [class~="dark:bg-slate-800/80"],
+        [class~="dark:bg-slate-800/70"],
+        [class~="dark:bg-slate-800/60"],
+        [class~="dark:bg-slate-800/50"],
+        [class~="dark:bg-slate-800/40"],
+        [class~="dark:bg-gray-800/80"],
+        [class~="dark:bg-gray-800/50"]
+    ) {
+        background-color: var(--ws-raised) !important;
+    }
+    html[data-theme="midnight-cobalt"] body:not(.auth-device-scale) :is(
+        .dark\:border-slate-800,
+        .dark\:border-slate-700,
+        .dark\:border-gray-800,
+        .dark\:border-gray-700
+    ) {
+        border-color: var(--ws-border) !important;
+    }
+    html[data-theme="midnight-cobalt"] body:not(.auth-device-scale) :is(
+        .dark\:divide-slate-800,
+        .dark\:divide-slate-700,
+        .dark\:divide-gray-800
+    ) > :not([hidden]) ~ :not([hidden]) {
+        border-color: var(--ws-border) !important;
+    }
+    html[data-theme="midnight-cobalt"] .workspace-ui .btn-primary {
+        background: linear-gradient(180deg, #3f3f46 0%, #27272a 100%) !important;
+        border-color: #52525b !important;
+        color: #ffffff !important;
+        box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+    }
+    html[data-theme="midnight-cobalt"] .workspace-ui .btn-primary:hover {
+        background: linear-gradient(180deg, #52525b 0%, #3f3f46 100%) !important;
+        border-color: #71717a !important;
+        filter: none;
+    }
+    html[data-theme="midnight-cobalt"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active,
+    html[data-theme="midnight-cobalt"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav :is(a, button).lux-nav-active,
+    html[data-theme="midnight-cobalt"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav [data-active="true"].lux-nav-active,
+    html[data-theme="midnight-cobalt"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav [aria-current="page"].lux-nav-active {
+        background: linear-gradient(90deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.03) 100%) !important;
+        color: #ffffff !important;
+        box-shadow: inset 3px 0 0 #e4e4e7, inset 0 0 0 1px rgba(255, 255, 255, 0.14) !important;
+    }
+    html[data-theme="midnight-cobalt"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active > div,
+    html[data-theme="midnight-cobalt"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active svg {
+        color: #ffffff !important;
+        stroke: #ffffff !important;
+    }
+    html[data-theme="midnight-cobalt"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active > span.rounded-full,
+    html[data-theme="midnight-cobalt"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sub-active span.rounded-full {
+        background-color: #e4e4e7 !important;
+    }
+    html[data-theme="midnight-cobalt"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav a[aria-current="page"].lux-sub-active,
+    html[data-theme="midnight-cobalt"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sub-active {
+        background: rgba(255, 255, 255, 0.085) !important;
+        color: #ffffff !important;
+        box-shadow: inset 2px 0 0 #d4d4d8 !important;
+    }
+    html[data-theme="midnight-cobalt"] .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp[aria-expanded="true"] span.lux-group-count {
+        background: rgba(255, 255, 255, 0.12) !important;
+        color: #fafafa !important;
+        border-color: rgba(255, 255, 255, 0.20) !important;
+    }
+    html[data-theme="midnight-cobalt"] .workspace-ui .dash-hero-banner {
+        background: linear-gradient(135deg, #14161d 0%, #0b0d12 58%, #181b23 100%) !important;
+        border-color: rgba(255, 255, 255, 0.11) !important;
+        box-shadow: 0 14px 32px -12px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+    }
+    html[data-theme="midnight-cobalt"] .sales-sidebar .sales-nav-link.is-active {
+        box-shadow: inset 3px 0 0 #e4e4e7 !important;
     }
 }
 

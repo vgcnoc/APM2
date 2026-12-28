@@ -210,8 +210,8 @@
                                 class="text-[10px] font-bold px-2 py-0.5 rounded-md shrink-0"
                                 :style="theme.mode === 'dark'
                                     ? {
-                                        backgroundColor: 'rgba(139, 92, 246, 0.18)',
-                                        color: isDarkMode ? '#c4b5fd' : '#6d28d9',
+                                        backgroundColor: isDarkMode ? 'rgba(255, 255, 255, 0.11)' : 'rgba(24, 24, 27, 0.10)',
+                                        color: isDarkMode ? '#f4f4f5' : '#18181b',
                                     }
                                     : {
                                         backgroundColor: 'rgba(245, 158, 11, 0.18)',

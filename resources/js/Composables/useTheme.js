@@ -18,26 +18,26 @@ export const AVAILABLE_THEMES = [
     // ── 1 MODE GELAP ──────────────────────────────────────────────────────
     {
         id: 'midnight-cobalt',
-        name: 'Midnight Cobalt',
+        name: 'Hitam Eksekutif',
         mode: 'dark',
         modeLabel: 'Gelap',
-        description: 'Biru safir pekat & neon elektrik',
+        description: 'Hitam obsidian pekat, korporat & elegan',
         preview: {
-            canvas: '#060c1e',
-            sidebar: '#0c1733',
-            topbar: '#101e42',
-            card: '#12224a',
-            border: '#243e78',
-            accent: '#3b82f6',
-            accent2: '#60a5fa',
-            pill1: '#60a5fa',
-            pill2: '#36558f',
-            pill3: '#253b66',
-            text: '#eff6ff',
+            canvas: '#050608',
+            sidebar: '#0a0b0f',
+            topbar: '#0e1015',
+            card: '#14171f',
+            border: '#2c303a',
+            accent: '#71717a',
+            accent2: '#e4e4e7',
+            pill1: '#e4e4e7',
+            pill2: '#71717a',
+            pill3: '#27272a',
+            text: '#f4f4f5',
         },
     },
 
-    // ── 6 MODE TERANG ─────────────────────────────────────────────────────
+    // ── 7 MODE TERANG ─────────────────────────────────────────────────────
     {
         id: 'arctic-clean',
         name: 'Arctic Clean',

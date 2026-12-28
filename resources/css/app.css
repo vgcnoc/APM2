@@ -25,7 +25,7 @@ html {
 
 @media screen {
     html.dark {
-        background-color: var(--apm-canvas, #060b16) !important;
+        background-color: var(--apm-canvas, #050608) !important;
         color-scheme: dark;
     }
 }
@@ -61,8 +61,8 @@ a, button, select, input, textarea, [role="button"] {
 @media screen {
     html.dark body {
         @apply text-gray-100;
-        background-color: var(--apm-canvas, #060b16) !important;
-        color: var(--apm-text, #f1f7ff) !important;
+        background-color: var(--apm-canvas, #050608) !important;
+        color: var(--apm-text, #fafafa) !important;
     }
 }
 
