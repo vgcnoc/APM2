@@ -372,7 +372,7 @@
                         <div class="kpi-sub">{{ $stats['promise']['count'] ?? 0 }} Pelanggan</div>
                     </td>
                     <td class="kpi-box" style="width: 16.66%; border-left: 3px solid #e11d48;">
-                        <div class="kpi-label">JATUH TEMPO</div>
+                        <div class="kpi-label">LEWAT JATUH TEMPO</div>
                         <div class="kpi-val">Rp {{ number_format($stats['overdue']['total'] ?? 0, 0, ',', '.') }}</div>
                         <div class="kpi-sub">{{ $stats['overdue']['count'] ?? 0 }} Lewat Tempo</div>
                     </td>

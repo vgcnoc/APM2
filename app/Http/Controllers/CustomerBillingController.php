@@ -1400,8 +1400,18 @@ class CustomerBillingController extends Controller
                 if ($request->filled('end_date')) {
                     $q->whereDate('due_date', '<=', $request->end_date);
                 }
-                $q->whereIn('status', ['unpaid', 'partial'])
-                    ->where('due_date', '<', Carbon::today());
+                $billingTz = config('billing.timezone', 'Asia/Jakarta');
+                $billingTodayStr = Carbon::today($billingTz)->toDateString();
+                $dbNow = now()->copy()->setTimezone(config('app.timezone', 'UTC'));
+                $q->whereIn('status', ['unpaid', 'overdue'])
+                  ->where(function ($dueQ) use ($dbNow, $billingTodayStr) {
+                      $dueQ->where(fn ($sub) => $sub->whereNotNull('isolation_at')->where('isolation_at', '<=', $dbNow))
+                           ->orWhere(fn ($sub) => $sub->whereNull('isolation_at')->whereDate('due_date', '<', $billingTodayStr));
+                  })
+                  ->where(function ($sq) use ($billingTodayStr) {
+                      $sq->whereNull('promise_date')
+                         ->orWhereDate('promise_date', '<', $billingTodayStr);
+                  });
             } elseif ($tabType === 'partial') {
                 if ($request->filled('start_date')) {
                     $q->whereDate('due_date', '>=', $request->start_date);
@@ -1635,7 +1645,7 @@ class CustomerBillingController extends Controller
             'unpaid' => 'Belum Lunas',
             'partial' => 'Bayar Sebagian (Cicilan)',
             'promise' => 'Janji Bayar',
-            'overdue' => 'Jatuh Tempo (Lewat Tempo)',
+            'overdue' => 'Lewat Jatuh Tempo',
             'paid' => 'Sudah Lunas',
         ];
         $activeTabLabel = $tabLabels[$activeTab] ?? 'Belum Lunas';

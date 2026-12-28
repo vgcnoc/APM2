@@ -208,7 +208,7 @@
                         <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-purple-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                     </div>
 
-                    <!-- Card 4: Jatuh Tempo (Nunggak) -->
+                    <!-- Card 4: Lewat Jatuh Tempo (Nunggak) -->
                     <div 
                         @click="switchTab('overdue')"
                         class="cursor-pointer rounded-xl px-2.5 sm:px-3 py-2 min-w-0 border transition-all duration-200 relative overflow-hidden group flex items-center gap-2 select-none"
@@ -221,7 +221,7 @@
                         <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-rose-500 to-red-600 shrink-0 transition-all" :class="(stats?.overdue?.count || 0) > 0 ? 'animate-pulse' : ''"></span>
                         <div class="min-w-0 flex-1">
                             <div class="flex items-center justify-between gap-1">
-                                <span class="text-[9.5px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400 leading-none truncate">Jatuh Tempo</span>
+                                <span class="text-[9.5px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400 leading-none truncate">Lewat Jatuh Tempo</span>
                                 <span v-if="activeTab === 'overdue'" class="text-[8.5px] font-extrabold px-1.5 py-0.5 rounded-md bg-rose-600 text-white leading-none shrink-0">Aktif</span>
                             </div>
                             <div class="text-[14px] sm:text-[15px] font-black text-rose-700 dark:text-rose-300 leading-tight tabular-nums truncate mt-0.5">
@@ -473,7 +473,7 @@
                                     activeTab === 'unpaid' ? 'Belum Lunas' : 
                                     activeTab === 'partial' ? 'Bayar Sebagian' :
                                     activeTab === 'promise' ? 'Janji Bayar' :
-                                    activeTab === 'overdue' ? 'Jatuh Tempo' : 'Sudah Lunas' 
+                                    activeTab === 'overdue' ? 'Lewat Jatuh Tempo' : 'Sudah Lunas' 
                                 }}
                             </span>
                         </h3>
@@ -519,7 +519,7 @@
                             @click="switchTab('overdue')" 
                             class="px-2.5 py-1 text-[11.5px] font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                             :class="activeTab === 'overdue' ? 'bg-rose-600 text-white shadow-2xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'">
-                            <span>Jatuh Tempo</span>
+                            <span>Lewat Jatuh Tempo</span>
                             <span class="px-1.5 py-0.5 rounded-full text-[9.5px] leading-none tabular-nums" :class="activeTab === 'overdue' ? 'bg-white/20 text-white' : 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300'">
                                 {{ stats?.overdue?.count || 0 }}
                             </span>
