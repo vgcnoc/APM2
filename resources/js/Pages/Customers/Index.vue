@@ -1,224 +1,178 @@
 <template>
     <AppLayout :title="isolirOnly ? 'Pelanggan Isolir' : 'Data Pelanggan'" :subtitle="isolirOnly ? 'Daftar pelanggan yang layanannya sedang diisolir' : 'Kelola semua data pelanggan ISP'">
-        <!-- STATS SECTION FOR ISOLIR -->
-        <div v-if="isolirOnly" v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+        <!-- STATS SECTION FOR ISOLIR (Horizontal Split-Rail Telemetry Tiles) -->
+        <div v-if="isolirOnly" v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-3.5">
             <!-- Total Pelanggan Isolir -->
-            <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs hover:shadow-md transition-all duration-200 flex items-center justify-between gap-3">
-                <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-rose-500 to-red-500"></div>
-                <div class="flex items-center gap-3.5 min-w-0">
-                    <div class="w-11 h-11 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-500/30 flex items-center justify-center shrink-0">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zM10 11V7a2 2 0 114 0v4H10z"/></svg>
+            <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-xl border border-slate-200/85 dark:border-slate-700/80 px-3 py-2.5 shadow-2xs hover:shadow-sm transition-all duration-200 flex items-center gap-2.5 group">
+                <span class="w-1 h-9 group-hover:h-11 rounded-full bg-gradient-to-b from-rose-500 to-red-600 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1.5">
+                        <p class="text-[9.5px] text-rose-700 dark:text-rose-400 font-bold uppercase tracking-wider leading-none truncate">Pelanggan Isolir</p>
+                        <span :class="['inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[8.5px] font-extrabold border leading-none shrink-0', (isolirSummary?.total_isolir ?? 0) === 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-300']">
+                            <span :class="['w-1.5 h-1.5 rounded-full', (isolirSummary?.total_isolir ?? 0) === 0 ? 'bg-emerald-500' : 'bg-rose-500 animate-pulse']"></span>
+                            {{ (isolirSummary?.total_isolir ?? 0) === 0 ? 'Aman' : 'Tindak Lanjut' }}
+                        </span>
                     </div>
-                    <div class="min-w-0">
-                        <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Total Pelanggan Isolir</p>
-                        <h3 class="text-2xl font-black text-slate-900 dark:text-white mt-0.5 tabular-nums">{{ isolirSummary?.total_isolir ?? stats?.total?.value ?? 0 }}</h3>
-                        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Isolir tunggakan / manual</p>
+                    <h3 class="text-[18px] font-black text-slate-900 dark:text-white leading-tight mt-0.5 tabular-nums">{{ isolirSummary?.total_isolir ?? stats?.total?.value ?? 0 }}</h3>
+                    <div class="flex items-center justify-between gap-1 text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        <span class="truncate">Isolir tunggakan / manual</span>
+                        <Link
+                            v-if="(isolirSummary?.total_cuti ?? 0) > 0"
+                            href="/customers?status=stop_sementara"
+                            class="font-bold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0"
+                        >
+                            +{{ isolirSummary.total_cuti }} Cuti &rarr;
+                        </Link>
                     </div>
                 </div>
-                <div class="flex flex-col items-end gap-1.5 shrink-0">
-                    <span :class="['inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10.5px] font-extrabold border', (isolirSummary?.total_isolir ?? 0) === 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-300']">
-                        <span :class="['w-1.5 h-1.5 rounded-full', (isolirSummary?.total_isolir ?? 0) === 0 ? 'bg-emerald-500' : 'bg-rose-500 animate-pulse']"></span>
-                        {{ (isolirSummary?.total_isolir ?? 0) === 0 ? 'Aman / Normal' : 'Perlu Tindak Lanjut' }}
-                    </span>
-                    <Link
-                        v-if="(isolirSummary?.total_cuti ?? 0) > 0"
-                        href="/customers?status=stop_sementara"
-                        class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline transition-colors"
-                    >
-                        + {{ isolirSummary.total_cuti }} Cuti Sementara &rarr;
-                    </Link>
-                </div>
+                <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-rose-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
             </div>
 
-            <!-- Total Tunggakan Isolir -->
-            <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs hover:shadow-md transition-all duration-200 flex items-center justify-between gap-3">
-                <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-amber-400 to-orange-500"></div>
-                <div class="flex items-center gap-3.5 min-w-0">
-                    <div class="w-11 h-11 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-200/70 dark:border-amber-500/30 flex items-center justify-center shrink-0">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                    </div>
-                    <div class="min-w-0">
-                        <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Tunggakan Jatuh Tempo</p>
-                        <h3 class="text-2xl font-black text-slate-900 dark:text-white mt-0.5 tabular-nums font-mono">{{ formatRupiah(isolirSummary?.total_tunggakan ?? 0) }}</h3>
-                        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                            <template v-if="(isolirSummary?.total_tagihan_berjalan ?? 0) > (isolirSummary?.total_tunggakan ?? 0)">
-                                Total berjalan: {{ formatRupiah(isolirSummary?.total_tagihan_berjalan ?? 0) }}
-                            </template>
-                            <template v-else>
-                                Total tunggakan jatuh tempo
-                            </template>
-                        </p>
-                    </div>
+            <!-- Total Tunggakan Isolir (Executive Dark Spotlight) -->
+            <div class="relative overflow-hidden bg-slate-900 dark:bg-slate-950 rounded-xl border border-slate-800 dark:border-slate-700/90 px-3 py-2.5 shadow-xs transition-all duration-200 flex items-center gap-2.5 group">
+                <span class="w-1 h-9 group-hover:h-11 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <p class="text-[9.5px] text-amber-300/90 font-bold uppercase tracking-wider leading-none truncate">Tunggakan Jatuh Tempo</p>
+                    <h3 class="text-[17px] sm:text-[18px] font-black text-white leading-tight mt-0.5 tabular-nums truncate">{{ formatRupiah(isolirSummary?.total_tunggakan ?? 0) }}</h3>
+                    <p class="text-[10px] text-slate-400 mt-0.5 truncate">
+                        <template v-if="(isolirSummary?.total_tagihan_berjalan ?? 0) > (isolirSummary?.total_tunggakan ?? 0)">
+                            Total berjalan: {{ formatRupiah(isolirSummary?.total_tagihan_berjalan ?? 0) }}
+                        </template>
+                        <template v-else>
+                            Total tunggakan jatuh tempo
+                        </template>
+                    </p>
                 </div>
+                <span class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-amber-400 opacity-[0.12] group-hover:opacity-[0.2] transition-opacity"></span>
             </div>
 
             <!-- Pelanggan Aktif Normal -->
-            <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs hover:shadow-md transition-all duration-200 flex items-center justify-between gap-3">
-                <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500"></div>
-                <div class="flex items-center gap-3.5 min-w-0">
-                    <div class="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-500/30 flex items-center justify-center shrink-0">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+            <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-xl border border-slate-200/85 dark:border-slate-700/80 px-3 py-2.5 shadow-2xs hover:shadow-sm transition-all duration-200 flex items-center gap-2.5 group">
+                <span class="w-1 h-9 group-hover:h-11 rounded-full bg-gradient-to-b from-emerald-500 to-teal-500 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1.5">
+                        <p class="text-[9.5px] text-emerald-700 dark:text-emerald-400 font-bold uppercase tracking-wider leading-none truncate">Aktif Normal</p>
+                        <Link href="/customers" class="px-2 py-0.5 rounded-md bg-slate-900 dark:bg-indigo-600 text-[9.5px] font-bold text-white hover:bg-slate-800 transition-colors shrink-0">
+                            Semua &rarr;
+                        </Link>
                     </div>
-                    <div class="min-w-0">
-                        <p class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Pelanggan Aktif Normal</p>
-                        <h3 class="text-2xl font-black text-slate-900 dark:text-white mt-0.5 tabular-nums">{{ isolirSummary?.total_active ?? 0 }}</h3>
-                        <p class="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5">Layanan berjalan lancar</p>
-                    </div>
+                    <h3 class="text-[18px] font-black text-emerald-700 dark:text-emerald-300 leading-tight mt-0.5 tabular-nums">{{ isolirSummary?.total_active ?? 0 }}</h3>
+                    <p class="text-[10px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">Layanan berjalan lancar</p>
                 </div>
-                <div class="flex flex-col items-end shrink-0">
-                    <Link href="/customers" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 text-xs font-bold text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 transition-colors inline-flex items-center gap-1">
-                        <span>Lihat Semua</span> &rarr;
-                    </Link>
-                </div>
+                <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-emerald-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
             </div>
         </div>
 
-        <!-- STATS SECTION FOR ALL CUSTOMERS (EXECUTIVE KPI STRIP) -->
-        <div v-if="stats && !isolirOnly" v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-            <!-- 1. Total Pelanggan -->
+        <!-- STATS SECTION FOR ALL CUSTOMERS (4 Horizontal Split-Rail Telemetry Tiles) -->
+        <div v-if="stats && !isolirOnly" v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-2 lg:grid-cols-4 gap-2.5 mb-3.5">
+            <!-- 1. Total Pelanggan (Executive Dark Spotlight) -->
             <div 
                 @click="setQuickStatus('')" 
-                class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl border p-4 sm:p-5 cursor-pointer transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 group"
-                :class="!filterStatus ? 'ring-2 ring-indigo-500/35 border-indigo-400 dark:border-indigo-500 shadow-sm' : 'border-slate-200/80 dark:border-slate-800 hover:border-indigo-300 shadow-xs'"
+                class="relative overflow-hidden bg-slate-900 dark:bg-slate-950 rounded-xl border px-3 py-2 cursor-pointer transition-all duration-200 flex items-center gap-2.5 group select-none"
+                :class="!filterStatus ? 'border-indigo-400 ring-2 ring-indigo-500/35 shadow-sm' : 'border-slate-800 dark:border-slate-700/90 hover:border-indigo-400/70 shadow-xs'"
                 title="Tampilkan Semua Pelanggan"
             >
-                <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-indigo-500 to-blue-500"></div>
-                <div class="flex items-start justify-between gap-3">
-                    <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/30 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
-                            </svg>
-                        </div>
-                        <div class="min-w-0">
-                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Pelanggan</p>
-                            <h3 class="text-2xl font-black text-slate-900 dark:text-white mt-0.5 tabular-nums">{{ stats.total.value }}</h3>
-                        </div>
-                    </div>
-                    <div class="flex flex-col items-end shrink-0">
-                        <span :class="['inline-flex items-center gap-0.5 px-2 py-0.5 rounded-lg text-[11px] font-extrabold tabular-nums border', stats.total.growth >= 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 border-rose-200/70 dark:bg-rose-500/15 dark:text-rose-300']">
+                <span class="w-1 h-9 group-hover:h-11 rounded-full bg-gradient-to-b from-indigo-400 to-sky-400 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <p class="text-[9.5px] font-bold uppercase tracking-wider text-slate-300 leading-none truncate">Total Pelanggan</p>
+                        <span :class="['inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-extrabold tabular-nums leading-none shrink-0', stats.total.growth >= 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300']">
                             <span v-if="stats.total.growth > 0">↗</span>
                             <span v-else-if="stats.total.growth < 0">↘</span>
                             {{ Math.abs(stats.total.growth) }}%
                         </span>
-                        <span class="text-[10px] text-slate-400 mt-1">Dari bulan lalu</span>
+                    </div>
+                    <h3 class="text-[18px] font-black text-white leading-tight mt-0.5 tabular-nums">{{ stats.total.value }}</h3>
+                    <div class="mt-0.5 flex items-center justify-between text-[10px] text-slate-400 font-medium">
+                        <span class="truncate">Seluruh status</span>
+                        <span class="font-bold text-indigo-300 shrink-0">{{ !filterStatus ? 'Aktif' : 'Filter →' }}</span>
                     </div>
                 </div>
-                <div class="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px]">
-                    <span class="text-slate-400 font-medium">Seluruh status terdaftar</span>
-                    <span class="font-bold text-indigo-600 dark:text-indigo-400">{{ !filterStatus ? 'Aktif' : 'Filter →' }}</span>
-                </div>
+                <span class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-indigo-400 opacity-[0.12] group-hover:opacity-[0.2] transition-opacity"></span>
             </div>
 
             <!-- 2. Pelanggan Aktif -->
             <div 
                 @click="setQuickStatus('active')" 
-                class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl border p-4 sm:p-5 cursor-pointer transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 group"
-                :class="filterStatus === 'active' ? 'ring-2 ring-emerald-500/35 border-emerald-400 dark:border-emerald-500 shadow-sm' : 'border-slate-200/80 dark:border-slate-800 hover:border-emerald-300 shadow-xs'"
+                class="relative overflow-hidden rounded-xl border px-3 py-2 cursor-pointer transition-all duration-200 flex items-center gap-2.5 group select-none"
+                :class="filterStatus === 'active' ? 'bg-emerald-50/85 dark:bg-emerald-950/45 ring-2 ring-emerald-500/30 border-emerald-400 dark:border-emerald-500 shadow-sm' : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-emerald-300 shadow-2xs hover:shadow-sm'"
                 title="Filter Pelanggan Aktif"
             >
-                <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500"></div>
-                <div class="flex items-start justify-between gap-3">
-                    <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-500/30 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/>
-                            </svg>
-                        </div>
-                        <div class="min-w-0">
-                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pelanggan Aktif</p>
-                            <h3 class="text-2xl font-black text-emerald-700 dark:text-emerald-300 mt-0.5 tabular-nums">{{ stats.active.value }}</h3>
-                        </div>
+                <span class="w-1 h-9 group-hover:h-11 rounded-full bg-gradient-to-b from-emerald-500 to-teal-500 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <p class="text-[9.5px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 leading-none truncate">Pelanggan Aktif</p>
+                        <span :class="['inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-extrabold tabular-nums leading-none shrink-0', stats.active.growth >= 0 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300']">
+                            <span v-if="stats.active.growth > 0">↗</span>
+                            <span v-else-if="stats.active.growth < 0">↘</span>
+                            {{ Math.abs(stats.active.growth) }}%
+                        </span>
                     </div>
-                    <span :class="['inline-flex items-center gap-0.5 px-2 py-0.5 rounded-lg text-[11px] font-extrabold tabular-nums border shrink-0', stats.active.growth >= 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 border-rose-200/70 dark:bg-rose-500/15 dark:text-rose-300']">
-                        <span v-if="stats.active.growth > 0">↗</span>
-                        <span v-else-if="stats.active.growth < 0">↘</span>
-                        {{ Math.abs(stats.active.growth) }}%
-                    </span>
-                </div>
-                <div class="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
-                    <div class="flex items-center justify-between text-[11px]">
-                        <span class="text-slate-400 font-medium">Proporsi aktif</span>
-                        <span class="font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">{{ stats.active.percentage }}%</span>
+                    <div class="flex items-baseline justify-between gap-1 mt-0.5">
+                        <h3 class="text-[18px] font-black text-emerald-700 dark:text-emerald-300 leading-tight tabular-nums">{{ stats.active.value }}</h3>
+                        <span class="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">{{ stats.active.percentage }}%</span>
                     </div>
-                    <div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div class="mt-1 w-full h-1 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                         <div class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500" :style="{ width: `${Math.min(100, Number(stats.active.percentage || 0))}%` }"></div>
                     </div>
                 </div>
+                <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-emerald-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
             </div>
 
             <!-- 3. Pelanggan Pending -->
             <div 
                 @click="setQuickStatus('pending')" 
-                class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl border p-4 sm:p-5 cursor-pointer transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 group"
-                :class="isPendingActive ? 'ring-2 ring-amber-500/35 border-amber-400 dark:border-amber-500 shadow-sm' : 'border-slate-200/80 dark:border-slate-800 hover:border-amber-300 shadow-xs'"
+                class="relative overflow-hidden rounded-xl border px-3 py-2 cursor-pointer transition-all duration-200 flex items-center gap-2.5 group select-none"
+                :class="isPendingActive ? 'bg-amber-50/85 dark:bg-amber-950/45 ring-2 ring-amber-500/30 border-amber-400 dark:border-amber-500 shadow-sm' : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-amber-300 shadow-2xs hover:shadow-sm'"
                 title="Filter Pelanggan Pending (Booking/Survey/Pasang)"
             >
-                <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-amber-400 to-orange-500"></div>
-                <div class="flex items-start justify-between gap-3">
-                    <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-200/70 dark:border-amber-500/30 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                            </svg>
-                        </div>
-                        <div class="min-w-0">
-                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pelanggan Pending</p>
-                            <h3 class="text-2xl font-black text-amber-600 dark:text-amber-400 mt-0.5 tabular-nums">{{ stats.pending.value }}</h3>
-                        </div>
+                <span class="w-1 h-9 group-hover:h-11 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <p class="text-[9.5px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 leading-none truncate">Pending PSB</p>
+                        <span :class="['inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-extrabold tabular-nums leading-none shrink-0', stats.pending.growth >= 0 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300']">
+                            <span v-if="stats.pending.growth > 0">↗</span>
+                            <span v-else-if="stats.pending.growth < 0">↘</span>
+                            {{ Math.abs(stats.pending.growth) }}%
+                        </span>
                     </div>
-                    <span :class="['inline-flex items-center gap-0.5 px-2 py-0.5 rounded-lg text-[11px] font-extrabold tabular-nums border shrink-0', stats.pending.growth >= 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 border-rose-200/70 dark:bg-rose-500/15 dark:text-rose-300']">
-                        <span v-if="stats.pending.growth > 0">↗</span>
-                        <span v-else-if="stats.pending.growth < 0">↘</span>
-                        {{ Math.abs(stats.pending.growth) }}%
-                    </span>
-                </div>
-                <div class="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
-                    <div class="flex items-center justify-between text-[11px]">
-                        <span class="text-slate-400 font-medium">Antrean PSB</span>
-                        <span class="font-extrabold text-amber-600 dark:text-amber-400 tabular-nums">{{ stats.pending.percentage }}%</span>
+                    <div class="flex items-baseline justify-between gap-1 mt-0.5">
+                        <h3 class="text-[18px] font-black text-amber-600 dark:text-amber-400 leading-tight tabular-nums">{{ stats.pending.value }}</h3>
+                        <span class="text-[10px] font-extrabold text-amber-600 dark:text-amber-400 tabular-nums">{{ stats.pending.percentage }}%</span>
                     </div>
-                    <div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div class="mt-1 w-full h-1 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                         <div class="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-500" :style="{ width: `${Math.min(100, Math.max(stats.pending.value > 0 ? 4 : 0, Number(stats.pending.percentage || 0)))}%` }"></div>
                     </div>
                 </div>
+                <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-amber-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
             </div>
 
             <!-- 4. Pelanggan Nonaktif -->
             <div 
                 @click="setQuickStatus('inactive')"
-                class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl border p-4 sm:p-5 cursor-pointer transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 group"
-                :class="isInactiveActive ? 'ring-2 ring-rose-500/35 border-rose-400 dark:border-rose-500 shadow-sm' : 'border-slate-200/80 dark:border-slate-800 hover:border-rose-300 shadow-xs'"
+                class="relative overflow-hidden rounded-xl border px-3 py-2 cursor-pointer transition-all duration-200 flex items-center gap-2.5 group select-none"
+                :class="isInactiveActive ? 'bg-rose-50/85 dark:bg-rose-950/45 ring-2 ring-rose-500/30 border-rose-400 dark:border-rose-500 shadow-sm' : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-rose-300 shadow-2xs hover:shadow-sm'"
                 title="Filter Pelanggan Nonaktif (Isolir / Disable)"
             >
-                <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-rose-500 to-pink-500"></div>
-                <div class="flex items-start justify-between gap-3">
-                    <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-500/30 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z"/>
-                            </svg>
-                        </div>
-                        <div class="min-w-0">
-                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pelanggan Nonaktif</p>
-                            <h3 class="text-2xl font-black text-rose-600 dark:text-rose-400 mt-0.5 tabular-nums">{{ stats.inactive.value }}</h3>
-                        </div>
+                <span class="w-1 h-9 group-hover:h-11 rounded-full bg-gradient-to-b from-rose-500 to-pink-600 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <p class="text-[9.5px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400 leading-none truncate">Nonaktif / Isolir</p>
+                        <span :class="['inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-extrabold tabular-nums leading-none shrink-0', stats.inactive.growth <= 0 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300']">
+                            <span v-if="stats.inactive.growth > 0">↗</span>
+                            <span v-else-if="stats.inactive.growth < 0">↘</span>
+                            {{ Math.abs(stats.inactive.growth) }}%
+                        </span>
                     </div>
-                    <span :class="['inline-flex items-center gap-0.5 px-2 py-0.5 rounded-lg text-[11px] font-extrabold tabular-nums border shrink-0', stats.inactive.growth <= 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 border-rose-200/70 dark:bg-rose-500/15 dark:text-rose-300']">
-                        <span v-if="stats.inactive.growth > 0">↗</span>
-                        <span v-else-if="stats.inactive.growth < 0">↘</span>
-                        {{ Math.abs(stats.inactive.growth) }}%
-                    </span>
-                </div>
-                <div class="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
-                    <div class="flex items-center justify-between text-[11px]">
-                        <span class="text-slate-400 font-medium">Isolir / Disable</span>
-                        <span class="font-extrabold text-rose-600 dark:text-rose-400 tabular-nums">{{ stats.inactive.percentage }}%</span>
+                    <div class="flex items-baseline justify-between gap-1 mt-0.5">
+                        <h3 class="text-[18px] font-black text-rose-600 dark:text-rose-400 leading-tight tabular-nums">{{ stats.inactive.value }}</h3>
+                        <span class="text-[10px] font-extrabold text-rose-600 dark:text-rose-400 tabular-nums">{{ stats.inactive.percentage }}%</span>
                     </div>
-                    <div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div class="mt-1 w-full h-1 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                         <div class="h-full rounded-full bg-gradient-to-r from-rose-500 to-pink-500 transition-all duration-500" :style="{ width: `${Math.min(100, Math.max(stats.inactive.value > 0 ? 4 : 0, Number(stats.inactive.percentage || 0)))}%` }"></div>
                     </div>
                 </div>
+                <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-rose-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
             </div>
         </div>
 

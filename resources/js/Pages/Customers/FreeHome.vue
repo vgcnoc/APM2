@@ -1,151 +1,129 @@
 <template>
     <AppLayout title="Pelanggan Free Home" subtitle="Manajemen pelanggan Voucher Rumahan ONT (Non-PPPoE & Non-Invoice)">
-        <div class="max-w-7xl mx-auto space-y-6 pb-12 font-sans">
+        <div class="max-w-7xl mx-auto space-y-3.5 pb-10 font-sans">
             <CustomerCategoryTabs />
             
             <!-- Alert Messages -->
-            <div v-if="$page.props.flash?.success" class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-2xl text-sm font-medium shadow-sm flex items-center gap-2">
-                <span class="text-lg">✅</span>
+            <div v-if="$page.props.flash?.success" class="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/90 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 px-3.5 py-2.5 rounded-xl text-xs font-semibold shadow-2xs flex items-center gap-2">
+                <span>✅</span>
                 <span>{{ $page.props.flash.success }}</span>
             </div>
-            <div v-if="$page.props.flash?.error" class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-2xl text-sm font-medium shadow-sm flex items-center gap-2">
-                <span class="text-lg">❌</span>
+            <div v-if="$page.props.flash?.error" class="bg-rose-50 dark:bg-rose-950/60 border border-rose-200/90 dark:border-rose-800 text-rose-800 dark:text-rose-300 px-3.5 py-2.5 rounded-xl text-xs font-semibold shadow-2xs flex items-center gap-2">
+                <span>❌</span>
                 <span>{{ $page.props.flash.error }}</span>
             </div>
 
-            <!-- Top Header & Action -->
-            <div class="ws-hero-compact flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-amber-600 via-orange-600 to-rose-600 p-5 rounded-2xl text-white shadow-lg relative overflow-hidden">
-                <div class="absolute -right-8 -bottom-8 w-48 h-48 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
-                <div class="relative z-10 space-y-1">
-                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-xs font-bold uppercase tracking-wider text-amber-100 border border-white/20">
-                        <span>🏠</span> Voucher Rumahan ONT • Bebas Tagihan
+            <!-- Executive Compact Action Bar -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/85 dark:border-slate-700/80 px-4 py-2.5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center text-sm shrink-0 shadow-2xs">🏠</div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h2 class="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight truncate">Pelanggan Free Home</h2>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800">Voucher ONT • Non-Invoice</span>
+                        </div>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Modem ONT rumahan tanpa PPPoE RADIUS dan bebas tagihan rutin bulanan.</p>
                     </div>
-                    <h2 class="text-2xl sm:text-3xl font-black tracking-tight text-white">Data Pelanggan Free Home</h2>
-                    <p class="text-xs sm:text-sm text-amber-100 max-w-xl leading-relaxed">
-                        Layanan internet berbasis Voucher Rumahan menggunakan ONT stabil tanpa sinkronisasi PPPoE RADIUS dan bebas dari invoice tagihan bulanan.
-                    </p>
                 </div>
-                <div class="relative z-10 flex items-center gap-2">
+                <div class="flex items-center gap-2 shrink-0">
                     <Link 
                         v-can="'customers_all_create'"
                         :href="route('customers.create', { service_status: 'free_home' })"
-                        class="inline-flex items-center gap-2 bg-white text-orange-800 hover:bg-orange-50 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md transition-all hover:shadow-lg cursor-pointer"
+                        class="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 dark:bg-amber-600 dark:hover:bg-amber-500 text-white px-3 py-1.5 rounded-xl font-bold text-xs shadow-xs transition-all active:scale-95 cursor-pointer whitespace-nowrap"
                     >
-                        <svg class="w-4 h-4 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-                        <span>+ Booking Pelanggan Free Home</span>
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                        <span>Booking Free Home</span>
                     </Link>
                 </div>
             </div>
 
-            <!-- ── 4 RINGKASAN METRIK CERDAS ── -->
-            <div v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <!-- ── 4 HORIZONTAL SPLIT-RAIL TELEMETRY TILES ── -->
+            <div v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-2 lg:grid-cols-4 gap-2.5">
                 
-                <!-- Card 1: Total Pelanggan Free Home -->
+                <!-- Card 1: Total Pelanggan Free Home (Executive Dark Spotlight) -->
                 <div 
                     @click="filterCard('all')"
                     :class="[
-                        'rounded-2xl p-5 border shadow-sm transition-all cursor-pointer select-none',
+                        'rounded-xl px-3 py-2 border transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2.5 select-none bg-slate-900 dark:bg-slate-950',
                         !filterForm.status && !filterForm.has_ont && !filterForm.has_odp
-                            ? 'bg-gradient-to-br from-amber-50 to-orange-50/60 border-amber-400 ring-2 ring-amber-300/70 shadow-amber-50'
-                            : 'bg-white hover:border-amber-300 hover:shadow-sm'
+                            ? 'border-amber-400 ring-2 ring-amber-500/35 shadow-sm'
+                            : 'border-slate-800 dark:border-slate-700/90 hover:border-amber-400/70 shadow-xs'
                     ]"
                     title="Klik untuk tampilkan semua pelanggan Free Home"
                 >
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-amber-800 flex items-center gap-1.5">
-                            <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
-                            Total Free Home
-                        </span>
-                        <span class="text-xs bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full font-bold">Voucher ONT</span>
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-300 leading-none truncate">Total Free Home</span>
+                            <span class="text-[8.5px] bg-white/10 text-amber-200 px-1.5 py-0.5 rounded font-bold leading-none shrink-0">ONT</span>
+                        </div>
+                        <div class="text-[18px] font-black text-white leading-tight tabular-nums mt-0.5">{{ stats.total || 0 }}</div>
+                        <div class="text-[10px] text-amber-300/85 font-medium truncate mt-0.5">Bebas Invoice Rutin</div>
                     </div>
-                    <div class="text-3xl font-black text-gray-900">
-                        {{ stats.total || 0 }}
-                    </div>
-                    <div class="mt-2 text-xs text-gray-500 font-medium flex items-center justify-between">
-                        <span>Bebas Invoice Rutin</span>
-                        <span class="text-amber-600 font-bold">Terdaftar</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-amber-400 opacity-[0.12] group-hover:opacity-[0.2] transition-opacity"></span>
                 </div>
 
                 <!-- Card 2: Layanan Aktif -->
                 <div 
                     @click="filterCard('active')"
                     :class="[
-                        'rounded-2xl p-5 border shadow-sm transition-all cursor-pointer select-none',
+                        'rounded-xl px-3 py-2 border transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2.5 select-none',
                         filterForm.status === 'active'
-                            ? 'bg-gradient-to-br from-emerald-50 to-emerald-100/60 border-emerald-400 ring-2 ring-emerald-300/70 shadow-emerald-50'
-                            : 'bg-white hover:border-emerald-300 hover:shadow-sm'
+                            ? 'bg-emerald-50/85 dark:bg-emerald-950/45 border-emerald-400 ring-2 ring-emerald-500/30 shadow-sm'
+                            : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-emerald-300 shadow-2xs hover:shadow-sm'
                     ]"
                     title="Klik untuk filter pelanggan Aktif (klik lagi untuk reset)"
                 >
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
-                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                            Pelanggan Aktif
-                        </span>
-                        <span class="text-xs bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full font-bold">Siap Pakai</span>
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-emerald-500 to-teal-500 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 leading-none truncate">Pelanggan Aktif</span>
+                            <span class="text-[8.5px] bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 px-1.5 py-0.5 rounded font-bold leading-none shrink-0">{{ stats.total > 0 ? Math.round((stats.active / stats.total) * 100) : 0 }}%</span>
+                        </div>
+                        <div class="text-[18px] font-black text-emerald-700 dark:text-emerald-300 leading-tight tabular-nums mt-0.5">{{ stats.active || 0 }}</div>
+                        <div class="text-[10px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5">Siap pakai aktif</div>
                     </div>
-                    <div class="text-3xl font-black text-gray-900">
-                        {{ stats.active || 0 }}
-                    </div>
-                    <div class="mt-2 text-xs text-gray-500 font-medium flex items-center justify-between">
-                        <span>{{ stats.total > 0 ? Math.round((stats.active / stats.total) * 100) : 0 }}% dari total Free Home</span>
-                        <span class="text-emerald-600 font-bold">Aktif</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-emerald-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
 
                 <!-- Card 3: Terpasang ONT -->
                 <div 
                     @click="filterCard('ont')"
                     :class="[
-                        'rounded-2xl p-5 border shadow-sm transition-all cursor-pointer select-none',
+                        'rounded-xl px-3 py-2 border transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2.5 select-none',
                         filterForm.has_ont === 'yes'
-                            ? 'bg-gradient-to-br from-blue-50 to-blue-100/60 border-blue-400 ring-2 ring-blue-300/70 shadow-blue-50'
-                            : 'bg-white hover:border-blue-300 hover:shadow-sm'
+                            ? 'bg-sky-50/85 dark:bg-sky-950/45 border-sky-400 ring-2 ring-sky-500/30 shadow-sm'
+                            : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-sky-300 shadow-2xs hover:shadow-sm'
                     ]"
                     title="Klik untuk filter yang terpasang ONT (klik lagi untuk reset)"
                 >
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-blue-700 flex items-center gap-1.5">
-                            <span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
-                            Terpasang ONT
-                        </span>
-                        <span class="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full font-bold">Modem Rumahan</span>
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-sky-500 to-blue-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400 leading-none truncate">Terpasang ONT</div>
+                        <div class="text-[18px] font-black text-sky-700 dark:text-sky-300 leading-tight tabular-nums mt-0.5">{{ stats.installed_ont || 0 }}</div>
+                        <div class="text-[10px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5">Modem di lokasi</div>
                     </div>
-                    <div class="text-3xl font-black text-blue-700">
-                        {{ stats.installed_ont || 0 }}
-                    </div>
-                    <div class="mt-2 text-xs text-gray-500 font-medium flex items-center justify-between">
-                        <span>Modem di lokasi pelanggan</span>
-                        <span class="text-blue-600 font-bold">Terpasang</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-sky-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
 
                 <!-- Card 4: Terhubung ODP -->
                 <div 
                     @click="filterCard('odp')"
                     :class="[
-                        'rounded-2xl p-5 border shadow-sm transition-all cursor-pointer select-none',
+                        'rounded-xl px-3 py-2 border transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2.5 select-none',
                         filterForm.has_odp === 'yes'
-                            ? 'bg-gradient-to-br from-indigo-50 to-indigo-100/60 border-indigo-400 ring-2 ring-indigo-300/70 shadow-indigo-50'
-                            : 'bg-white hover:border-indigo-300 hover:shadow-sm'
+                            ? 'bg-indigo-50/85 dark:bg-indigo-950/45 border-indigo-400 ring-2 ring-indigo-500/30 shadow-sm'
+                            : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-indigo-300 shadow-2xs hover:shadow-sm'
                     ]"
                     title="Klik untuk filter yang terhubung ke ODP (klik lagi untuk reset)"
                 >
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-700 flex items-center gap-1.5">
-                            <span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
-                            Terhubung ke ODP
-                        </span>
-                        <span class="text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full font-bold">Distribusi</span>
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-indigo-500 to-violet-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400 leading-none truncate">Terhubung ODP</div>
+                        <div class="text-[18px] font-black text-indigo-700 dark:text-indigo-300 leading-tight tabular-nums mt-0.5">{{ stats.with_odp || 0 }}</div>
+                        <div class="text-[10px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5">Jalur dropcore fiber</div>
                     </div>
-                    <div class="text-3xl font-black text-indigo-700">
-                        {{ stats.with_odp || 0 }}
-                    </div>
-                    <div class="mt-2 text-xs text-gray-500 font-medium flex items-center justify-between">
-                        <span>Jalur kabel dropcore ODP</span>
-                        <span class="text-indigo-600 font-bold">Fiber Optik</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-indigo-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
 
             </div>
@@ -218,19 +196,19 @@
             </div>
 
             <!-- ── TABEL DAFTAR PELANGGAN FREE HOME ── -->
-            <div class="bg-white rounded-3xl shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-gray-100 overflow-hidden">
-                <div class="p-6 border-b border-gray-100 bg-gray-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div>
-                        <h3 class="text-lg font-bold text-gray-900 flex items-center gap-2">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xs border border-slate-200/85 dark:border-slate-700/80 overflow-hidden">
+                <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div class="min-w-0">
+                        <h3 class="text-sm sm:text-[15px] font-extrabold text-slate-900 dark:text-white flex items-center gap-2 tracking-tight">
                             <span>🏠</span> Daftar Pelanggan Free Home (Voucher Rumahan)
                         </h3>
-                        <p class="text-xs text-gray-500 mt-0.5">Pelanggan internet menggunakan modem ONT rumahan tanpa akun RADIUS PPPoE dan bebas penagihan rutin.</p>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Modem ONT rumahan tanpa akun RADIUS PPPoE dan bebas penagihan rutin.</p>
                     </div>
                     
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2 shrink-0">
                         <Link 
                             :href="route('customers.index')" 
-                            class="inline-flex items-center gap-1.5 text-xs font-bold text-gray-600 hover:text-gray-900 bg-white border border-gray-200 px-3 py-1.5 rounded-xl shadow-xs transition"
+                            class="inline-flex items-center gap-1 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 rounded-xl shadow-2xs transition"
                         >
                             <span>Semua Pelanggan &rarr;</span>
                         </Link>

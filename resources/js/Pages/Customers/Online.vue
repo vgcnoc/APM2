@@ -1,13 +1,13 @@
 <template>
     <AppLayout title="Status Koneksi Pelanggan" subtitle="Pusat Kendali & Monitoring Real-Time Sesi Konektivitas Pelanggan (PPPoE & Hotspot)">
-        <!-- Top Toolbar: NOC Status & Auto-Refresh Controls -->
-        <div class="mb-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div class="flex items-center gap-2">
+        <!-- Top Executive NOC Bar: Status & Auto-Refresh Controls -->
+        <div class="mb-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/85 dark:border-slate-700/80 px-3.5 py-2 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2 flex-wrap min-w-0">
                 <span :class="[
-                    'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border shadow-xs transition-colors',
+                    'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold border transition-colors',
                     (stats.online > 0 || (stats.isolir_online ?? 0) > 0)
-                        ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                        : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                        ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200/90 dark:border-emerald-800'
+                        : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200/90 dark:border-amber-800'
                 ]">
                     <span class="relative flex h-2 w-2">
                         <span v-if="stats.online > 0 || (stats.isolir_online ?? 0) > 0" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
@@ -19,24 +19,24 @@
                             : 'RADIUS STANDBY' }}
                     </span>
                 </span>
-                <span class="text-xs text-gray-400 dark:text-gray-500">|</span>
-                <span class="text-xs text-gray-500 dark:text-gray-400 font-medium">
+                <span class="text-xs text-slate-300 dark:text-slate-600 hidden sm:inline">|</span>
+                <span class="text-[11.5px] text-slate-500 dark:text-slate-400 font-medium">
                     Kesehatan Jaringan: 
-                    <strong :class="stats.health_rate >= 80 ? 'text-emerald-600 dark:text-emerald-400' : (stats.health_rate >= 50 ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400')">
+                    <strong class="tabular-nums" :class="stats.health_rate >= 80 ? 'text-emerald-600 dark:text-emerald-400' : (stats.health_rate >= 50 ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400')">
                         {{ stats.health_rate }}%
                     </strong>
                 </span>
             </div>
 
             <!-- Bulk Kick, Auto Refresh & Manual Reload -->
-            <div class="flex items-center flex-wrap gap-2 self-start md:self-auto">
+            <div class="flex items-center flex-wrap gap-1.5 self-start md:self-auto shrink-0">
                 <button
                     v-if="canKick"
                     id="btn-open-bulk-kick"
                     type="button"
                     @click="openBulkKickModal()"
                     :disabled="(stats.online + (stats.isolir_online ?? 0)) === 0 && selectedIds.length === 0"
-                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 shadow-sm shadow-rose-500/20 transition-all disabled:opacity-45 disabled:cursor-not-allowed focus:outline-none focus:ring-0 select-none cursor-pointer"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-2xs transition-all disabled:opacity-45 disabled:cursor-not-allowed focus:outline-none focus:ring-0 select-none cursor-pointer active:scale-95"
                     title="Buka Pusat Kendali Kick Massal Cerdas"
                 >
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -45,7 +45,7 @@
                     <span>Kick Massal</span>
                     <span
                         v-if="selectedIds.length > 0"
-                        class="ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-black bg-white/25 text-white"
+                        class="ml-0.5 px-1.5 py-0.5 rounded-full text-[9.5px] font-black bg-white/25 text-white leading-none"
                     >
                         {{ selectedIds.length }}
                     </span>
@@ -55,12 +55,12 @@
                     type="button"
                     @click="toggleAutoRefresh"
                     :class="[
-                        'inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all duration-200 shadow-sm focus:outline-none focus:ring-0 select-none cursor-pointer',
+                        'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all duration-200 shadow-2xs focus:outline-none focus:ring-0 select-none cursor-pointer',
                         autoRefreshEnabled && !autoRefreshPaused
-                            ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300/90 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
                             : (autoRefreshEnabled && autoRefreshPaused
                                 ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300'
-                                : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700')
+                                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700')
                     ]"
                     :title="autoRefreshPaused ? 'Auto refresh dijeda sementara saat memilih / kick massal' : (autoRefreshEnabled ? 'Klik untuk mematikan auto refresh' : 'Klik untuk mengaktifkan auto refresh tiap 30 detik')"
                 >
@@ -69,8 +69,8 @@
                         <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                     </span>
                     <span v-else-if="autoRefreshEnabled && autoRefreshPaused" class="w-2 h-2 rounded-full bg-amber-500"></span>
-                    <span v-else class="w-2 h-2 rounded-full bg-gray-400"></span>
-                    <span>
+                    <span v-else class="w-2 h-2 rounded-full bg-slate-400"></span>
+                    <span class="tabular-nums">
                         {{ !autoRefreshEnabled ? 'Auto: Off' : (autoRefreshPaused ? 'Auto NOC (Dijeda)' : `Auto NOC (${countdown}s)`) }}
                     </span>
                 </button>
@@ -80,7 +80,7 @@
                     type="button"
                     @click="refreshData(false)"
                     :disabled="refreshing"
-                    class="btn-secondary bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 font-medium text-xs py-1.5 px-3 rounded-lg shadow-sm flex items-center gap-1.5 transition-colors disabled:opacity-50 focus:outline-none focus:ring-0 select-none cursor-pointer"
+                    class="bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white font-bold text-xs py-1.5 px-2.5 rounded-xl shadow-2xs flex items-center gap-1.5 transition-all disabled:opacity-50 focus:outline-none focus:ring-0 select-none cursor-pointer active:scale-95"
                 >
                     <svg class="w-3.5 h-3.5" :class="{ 'animate-spin': refreshing }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
@@ -90,189 +90,172 @@
             </div>
         </div>
 
-        <!-- 5 Interactive Top KPI Metric Cards -->
-        <div v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-4">
+        <!-- 5 Interactive Horizontal Split-Rail Telemetry KPI Tiles -->
+        <div v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 mb-3">
             <!-- Card 1: Status Online -->
             <div
                 @click="filterCardStatus('online')"
                 :class="[
-                    'group relative rounded-2xl p-4 border transition-all duration-200 cursor-pointer overflow-hidden',
+                    'group relative rounded-xl px-3 py-2 border transition-all duration-200 cursor-pointer overflow-hidden flex items-center gap-2.5 select-none',
                     filterStatus === 'online'
-                        ? 'bg-gradient-to-br from-emerald-50 to-emerald-100/50 dark:from-emerald-950/70 dark:to-emerald-900/40 border-emerald-400 dark:border-emerald-600 ring-2 ring-emerald-300/60 dark:ring-emerald-700/60 shadow-md shadow-emerald-50 dark:shadow-none'
-                        : 'bg-white dark:bg-gray-800 hover:bg-emerald-50/30 dark:hover:bg-emerald-950/20 border-gray-200 dark:border-gray-700 hover:border-emerald-300 dark:hover:border-emerald-600 hover:shadow-sm'
+                        ? 'bg-emerald-50/85 dark:bg-emerald-950/50 border-emerald-400 dark:border-emerald-500 ring-2 ring-emerald-500/30 shadow-sm'
+                        : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-emerald-300 dark:hover:border-emerald-600 shadow-2xs hover:shadow-sm'
                 ]"
             >
-                <div class="flex items-center justify-between mb-1.5">
-                    <span class="text-[11px] uppercase tracking-wider font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-                        <span class="relative flex h-2 w-2">
-                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                            <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-emerald-400 to-teal-500 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-[9.5px] uppercase tracking-wider font-bold text-emerald-700 dark:text-emerald-400 leading-none flex items-center gap-1 truncate">
+                            <span class="relative flex h-1.5 w-1.5 shrink-0">
+                                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                                <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
+                            </span>
+                            Online
                         </span>
-                        Online
-                    </span>
-                    <div class="w-8 h-8 rounded-xl bg-emerald-100/70 dark:bg-emerald-900/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center group-hover:scale-105 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/>
-                        </svg>
+                        <span class="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/></svg>
+                        </span>
+                    </div>
+                    <div class="flex items-baseline gap-1 mt-0.5">
+                        <span class="text-[17px] sm:text-[18px] font-black text-emerald-700 dark:text-emerald-300 tracking-tight leading-tight tabular-nums">{{ stats.online }}</span>
+                        <span class="text-[10px] font-semibold text-emerald-600/80 dark:text-emerald-500">sesi</span>
+                    </div>
+                    <div class="text-[9.5px] text-emerald-700/85 dark:text-emerald-400 font-medium truncate leading-tight mt-0.5">
+                        {{ stats.health_rate }}% Aktif
+                        <span v-if="(stats.isolir_online ?? 0) > 0" class="text-amber-600 dark:text-amber-400 font-bold">• +{{ stats.isolir_online }} isolir</span>
                     </div>
                 </div>
-                <div class="flex items-baseline gap-1.5">
-                    <span class="text-2xl font-black text-emerald-700 dark:text-emerald-400 tracking-tight">{{ stats.online }}</span>
-                    <span class="text-[11px] font-semibold text-emerald-600/80 dark:text-emerald-500">sesi</span>
-                </div>
-                <div class="mt-1 flex items-center justify-between text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
-                    <span>
-                        {{ stats.health_rate }}% Aktif
-                        <span v-if="(stats.isolir_online ?? 0) > 0" class="text-amber-600 dark:text-amber-400 font-bold">
-                            • +{{ stats.isolir_online }} isolir
-                        </span>
-                    </span>
-                    <span class="opacity-0 group-hover:opacity-100 transition-opacity font-bold">Filter &rarr;</span>
-                </div>
+                <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-emerald-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
             </div>
 
             <!-- Card 2: Status Offline -->
             <div
                 @click="filterCardStatus('offline')"
                 :class="[
-                    'group relative rounded-2xl p-4 border transition-all duration-200 cursor-pointer overflow-hidden',
+                    'group relative rounded-xl px-3 py-2 border transition-all duration-200 cursor-pointer overflow-hidden flex items-center gap-2.5 select-none',
                     filterStatus === 'offline'
-                        ? 'bg-gradient-to-br from-rose-50 to-rose-100/50 dark:from-rose-950/70 dark:to-rose-900/40 border-rose-400 dark:border-rose-600 ring-2 ring-rose-300/60 dark:ring-rose-700/60 shadow-md shadow-rose-50 dark:shadow-none'
-                        : 'bg-white dark:bg-gray-800 hover:bg-rose-50/30 dark:hover:bg-rose-950/20 border-gray-200 dark:border-gray-700 hover:border-rose-300 dark:hover:border-rose-600 hover:shadow-sm'
+                        ? 'bg-rose-50/85 dark:bg-rose-950/50 border-rose-400 dark:border-rose-500 ring-2 ring-rose-500/30 shadow-sm'
+                        : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-rose-300 dark:hover:border-rose-600 shadow-2xs hover:shadow-sm'
                 ]"
             >
-                <div class="flex items-center justify-between mb-1.5">
-                    <span class="text-[11px] uppercase tracking-wider font-bold text-rose-700 dark:text-rose-400 flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-rose-500"></span>
-                        Offline
-                    </span>
-                    <div class="w-8 h-8 rounded-xl bg-rose-100/70 dark:bg-rose-900/60 text-rose-600 dark:text-rose-400 flex items-center justify-center group-hover:scale-105 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 5.636a9 9 0 010 12.728m0 0l-2.829-2.829m2.829 2.829L21 21M15.536 8.464a5 5 0 010 7.072m0 0l-2.829-2.829m-4.243 4.243a9 9 0 01-12.728 0m0 0l2.829-2.829m-2.829 2.829L3 21m2.828-5.657a5 5 0 010-7.072m0 0l2.829 2.829m0 0l4.242 4.243"/>
-                        </svg>
+                <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-rose-500 to-red-600 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-[9.5px] uppercase tracking-wider font-bold text-rose-700 dark:text-rose-400 leading-none truncate">Offline</span>
+                        <span class="w-6 h-6 rounded-lg bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 5.636a9 9 0 010 12.728m0 0l-2.829-2.829m2.829 2.829L21 21M15.536 8.464a5 5 0 010 7.072m0 0l-2.829-2.829m-4.243 4.243a9 9 0 01-12.728 0m0 0l2.829-2.829m-2.829 2.829L3 21m2.828-5.657a5 5 0 010-7.072m0 0l2.829 2.829m0 0l4.242 4.243"/></svg>
+                        </span>
+                    </div>
+                    <div class="flex items-baseline gap-1 mt-0.5">
+                        <span class="text-[17px] sm:text-[18px] font-black text-rose-700 dark:text-rose-300 tracking-tight leading-tight tabular-nums">{{ stats.offline }}</span>
+                        <span class="text-[10px] font-semibold text-rose-600/80 dark:text-rose-500">pelanggan</span>
+                    </div>
+                    <div class="text-[9.5px] text-rose-600/85 dark:text-rose-400 font-medium truncate leading-tight mt-0.5">
+                        {{ stats.total > 0 ? (100 - stats.health_rate).toFixed(1) : 0 }}% Perlu Cek
                     </div>
                 </div>
-                <div class="flex items-baseline gap-1.5">
-                    <span class="text-2xl font-black text-rose-700 dark:text-rose-400 tracking-tight">{{ stats.offline }}</span>
-                    <span class="text-[11px] font-semibold text-rose-600/80 dark:text-rose-500">pelanggan</span>
-                </div>
-                <div class="mt-1 flex items-center justify-between text-[10px] text-rose-600 dark:text-rose-400 font-medium">
-                    <span>{{ stats.total > 0 ? (100 - stats.health_rate).toFixed(1) : 0 }}% Perlu Cek</span>
-                    <span class="opacity-0 group-hover:opacity-100 transition-opacity font-bold">Filter &rarr;</span>
-                </div>
+                <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-rose-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
             </div>
 
             <!-- Card 3: PPPoE Count -->
             <div
                 @click="filterCardMode('pppoe')"
                 :class="[
-                    'group relative rounded-2xl p-4 border transition-all duration-200 cursor-pointer overflow-hidden',
+                    'group relative rounded-xl px-3 py-2 border transition-all duration-200 cursor-pointer overflow-hidden flex items-center gap-2.5 select-none',
                     filterMode === 'pppoe'
-                        ? 'bg-gradient-to-br from-indigo-50 to-indigo-100/50 dark:from-indigo-950/70 dark:to-indigo-900/40 border-indigo-400 dark:border-indigo-600 ring-2 ring-indigo-300/60 dark:ring-indigo-700/60 shadow-md shadow-indigo-50 dark:shadow-none'
-                        : 'bg-white dark:bg-gray-800 hover:bg-indigo-50/30 dark:hover:bg-indigo-950/20 border-gray-200 dark:border-gray-700 hover:border-indigo-300 dark:hover:border-indigo-600 hover:shadow-sm'
+                        ? 'bg-indigo-50/85 dark:bg-indigo-950/50 border-indigo-400 dark:border-indigo-500 ring-2 ring-indigo-500/30 shadow-sm'
+                        : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-indigo-300 dark:hover:border-indigo-600 shadow-2xs hover:shadow-sm'
                 ]"
             >
-                <div class="flex items-center justify-between mb-1.5">
-                    <span class="text-[11px] uppercase tracking-wider font-bold text-indigo-700 dark:text-indigo-400 flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
-                        PPPoE
-                    </span>
-                    <div class="w-8 h-8 rounded-xl bg-indigo-100/70 dark:bg-indigo-900/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center group-hover:scale-105 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
-                        </svg>
+                <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-indigo-500 to-blue-600 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-[9.5px] uppercase tracking-wider font-bold text-indigo-700 dark:text-indigo-400 leading-none truncate">PPPoE</span>
+                        <span class="w-6 h-6 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                        </span>
                     </div>
+                    <div class="flex items-baseline gap-1 mt-0.5">
+                        <span class="text-[17px] sm:text-[18px] font-black text-indigo-700 dark:text-indigo-300 tracking-tight leading-tight tabular-nums">{{ stats.pppoe_count }}</span>
+                        <span class="text-[10px] font-semibold text-indigo-600/80 dark:text-indigo-500">pelanggan</span>
+                    </div>
+                    <div class="text-[9.5px] text-slate-400 dark:text-slate-400 font-medium truncate leading-tight mt-0.5">Broadband Rumahan</div>
                 </div>
-                <div class="flex items-baseline gap-1.5">
-                    <span class="text-2xl font-black text-indigo-700 dark:text-indigo-400 tracking-tight">{{ stats.pppoe_count }}</span>
-                    <span class="text-[11px] font-semibold text-indigo-600/80 dark:text-indigo-500">pelanggan</span>
-                </div>
-                <div class="mt-1 flex items-center justify-between text-[10px] text-indigo-600 dark:text-indigo-400 font-medium">
-                    <span>Broadband Rumahan</span>
-                    <span class="opacity-0 group-hover:opacity-100 transition-opacity font-bold">Filter &rarr;</span>
-                </div>
+                <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-indigo-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
             </div>
 
             <!-- Card 4: Hotspot Count -->
             <div
                 @click="filterCardMode('hotspot')"
                 :class="[
-                    'group relative rounded-2xl p-4 border transition-all duration-200 cursor-pointer overflow-hidden',
+                    'group relative rounded-xl px-3 py-2 border transition-all duration-200 cursor-pointer overflow-hidden flex items-center gap-2.5 select-none',
                     filterMode === 'hotspot'
-                        ? 'bg-gradient-to-br from-amber-50 to-amber-100/50 dark:from-amber-950/70 dark:to-amber-900/40 border-amber-400 dark:border-amber-600 ring-2 ring-amber-300/60 dark:ring-amber-700/60 shadow-md shadow-amber-50 dark:shadow-none'
-                        : 'bg-white dark:bg-gray-800 hover:bg-amber-50/30 dark:hover:bg-amber-950/20 border-gray-200 dark:border-gray-700 hover:border-amber-300 dark:hover:border-amber-600 hover:shadow-sm'
+                        ? 'bg-amber-50/85 dark:bg-amber-950/50 border-amber-400 dark:border-amber-500 ring-2 ring-amber-500/30 shadow-sm'
+                        : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-amber-300 dark:hover:border-amber-600 shadow-2xs hover:shadow-sm'
                 ]"
             >
-                <div class="flex items-center justify-between mb-1.5">
-                    <span class="text-[11px] uppercase tracking-wider font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-                        Hotspot
-                    </span>
-                    <div class="w-8 h-8 rounded-xl bg-amber-100/70 dark:bg-amber-900/60 text-amber-600 dark:text-amber-400 flex items-center justify-center group-hover:scale-105 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
-                        </svg>
+                <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-[9.5px] uppercase tracking-wider font-bold text-amber-700 dark:text-amber-400 leading-none truncate">Hotspot</span>
+                        <span class="w-6 h-6 rounded-lg bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                        </span>
                     </div>
+                    <div class="flex items-baseline gap-1 mt-0.5">
+                        <span class="text-[17px] sm:text-[18px] font-black text-amber-700 dark:text-amber-300 tracking-tight leading-tight tabular-nums">{{ stats.hotspot_count }}</span>
+                        <span class="text-[10px] font-semibold text-amber-600/80 dark:text-amber-500">pelanggan</span>
+                    </div>
+                    <div class="text-[9.5px] text-slate-400 dark:text-slate-400 font-medium truncate leading-tight mt-0.5">Login Member</div>
                 </div>
-                <div class="flex items-baseline gap-1.5">
-                    <span class="text-2xl font-black text-amber-700 dark:text-amber-400 tracking-tight">{{ stats.hotspot_count }}</span>
-                    <span class="text-[11px] font-semibold text-amber-600/80 dark:text-amber-500">pelanggan</span>
-                </div>
-                <div class="mt-1 flex items-center justify-between text-[10px] text-amber-600 dark:text-amber-400 font-medium">
-                    <span>Login Member</span>
-                    <span class="opacity-0 group-hover:opacity-100 transition-opacity font-bold">Filter &rarr;</span>
-                </div>
+                <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-amber-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
             </div>
 
-            <!-- Card 5: Total Pelanggan (Reset) -->
+            <!-- Card 5: Total Pelanggan (Executive Dark Spotlight / Reset) -->
             <div
                 @click="resetAllFilters"
                 :class="[
-                    'group relative rounded-2xl p-4 border transition-all duration-200 cursor-pointer overflow-hidden col-span-2 sm:col-span-1',
+                    'group relative rounded-xl px-3 py-2 border transition-all duration-200 cursor-pointer overflow-hidden flex items-center gap-2.5 select-none col-span-2 sm:col-span-1 bg-slate-900 dark:bg-slate-950',
                     filterStatus === 'all' && filterMode === 'all' && !filterArea && !filterPackage
-                        ? 'bg-gradient-to-br from-slate-50 to-blue-50 dark:from-slate-800 dark:to-blue-950/60 border-blue-400 dark:border-blue-600 ring-2 ring-blue-300/60 dark:ring-blue-700/60 shadow-md shadow-blue-50 dark:shadow-none'
-                        : 'bg-white dark:bg-gray-800 hover:bg-slate-50 dark:hover:bg-gray-700/50 border-gray-200 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-600 hover:shadow-sm'
+                        ? 'border-sky-400 ring-2 ring-sky-500/35 shadow-sm'
+                        : 'border-slate-800 dark:border-slate-700/90 hover:border-sky-500/60 shadow-xs'
                 ]"
             >
-                <div class="flex items-center justify-between mb-1.5">
-                    <span class="text-[11px] uppercase tracking-wider font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-slate-500"></span>
-                        Semua
-                    </span>
-                    <div class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center group-hover:scale-105 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
-                        </svg>
+                <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-sky-400 to-indigo-400 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-[9.5px] uppercase tracking-wider font-bold text-slate-300 leading-none truncate">Semua</span>
+                        <span class="w-6 h-6 rounded-lg bg-white/10 text-sky-300 border border-white/10 flex items-center justify-center shrink-0">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        </span>
                     </div>
+                    <div class="flex items-baseline gap-1 mt-0.5">
+                        <span class="text-[17px] sm:text-[18px] font-black text-white tracking-tight leading-tight tabular-nums">{{ stats.total }}</span>
+                        <span class="text-[10px] font-semibold text-slate-400">terdaftar</span>
+                    </div>
+                    <div class="text-[9.5px] text-sky-300/85 font-medium truncate leading-tight mt-0.5">Non-Voucher • Reset</div>
                 </div>
-                <div class="flex items-baseline gap-1.5">
-                    <span class="text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">{{ stats.total }}</span>
-                    <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">terdaftar</span>
-                </div>
-                <div class="mt-1 flex items-center justify-between text-[10px] text-slate-600 dark:text-slate-400 font-medium">
-                    <span>Non-Voucher</span>
-                    <span class="opacity-0 group-hover:opacity-100 transition-opacity font-bold">Reset &rarr;</span>
-                </div>
+                <span class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-sky-400 opacity-[0.12] group-hover:opacity-[0.2] transition-opacity"></span>
             </div>
         </div>
 
         <!-- Segmented Control Bar: Status Tabs & Mode Pills -->
-        <div class="mb-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-white dark:bg-gray-800 p-2 rounded-2xl border border-gray-200/80 dark:border-gray-700 shadow-sm">
+        <div class="mb-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2 bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-2xl border border-slate-200/85 dark:border-slate-700/80 shadow-2xs">
             <!-- Left: Status Segmented Tabs -->
-            <div class="flex items-center gap-1 bg-gray-100/80 dark:bg-gray-900/80 p-1 rounded-xl">
+            <div class="flex items-center gap-1 bg-slate-100/90 dark:bg-slate-800 p-1 rounded-xl overflow-x-auto">
                 <button
                     id="tab-status-all"
                     type="button"
                     @click="filterStatusTab('all')"
                     :class="[
-                        'px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all duration-200 flex items-center gap-1.5 focus:outline-none focus:ring-0 select-none cursor-pointer',
+                        'px-2.5 py-1 text-[11.5px] font-bold rounded-lg transition-all duration-200 flex items-center gap-1.5 focus:outline-none focus:ring-0 select-none cursor-pointer whitespace-nowrap',
                         filterStatus === 'all'
-                            ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 shadow-sm'
-                            : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-white/50 dark:hover:bg-gray-800/50'
+                            ? 'bg-slate-900 dark:bg-indigo-600 text-white shadow-2xs'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                     ]"
                 >
                     <span>Semua Sesi</span>
-                    <span :class="['px-1.5 py-0.5 rounded-full text-[10px] font-black', filterStatus === 'all' ? 'bg-slate-100 dark:bg-gray-700 text-slate-700 dark:text-gray-300' : 'bg-gray-200/60 dark:bg-gray-800 text-gray-600 dark:text-gray-400']">
+                    <span :class="['px-1.5 py-0.5 rounded-full text-[9.5px] font-black leading-none tabular-nums', filterStatus === 'all' ? 'bg-white/20 text-white' : 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300']">
                         {{ stats.tab_total ?? stats.total }}
                     </span>
                 </button>

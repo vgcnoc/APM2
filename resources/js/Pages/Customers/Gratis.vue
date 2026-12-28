@@ -1,163 +1,148 @@
 <template>
     <AppLayout title="Pelanggan Gratis" subtitle="Manajemen pelanggan non-berbayar, fasilitas kantor, kompensasi jalur & CSR">
-        <div class="max-w-7xl mx-auto space-y-6 pb-12 font-sans">
+        <div class="max-w-7xl mx-auto space-y-3.5 pb-10 font-sans">
             <CustomerCategoryTabs />
             
             <!-- Alert Messages -->
-            <div v-if="$page.props.flash?.success" class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-2xl text-sm font-medium shadow-sm flex items-center gap-2">
-                <span class="text-lg">✅</span>
+            <div v-if="$page.props.flash?.success" class="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/90 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 px-3.5 py-2.5 rounded-xl text-xs font-semibold shadow-2xs flex items-center gap-2">
+                <span>✅</span>
                 <span>{{ $page.props.flash.success }}</span>
             </div>
-            <div v-if="$page.props.flash?.error" class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-2xl text-sm font-medium shadow-sm flex items-center gap-2">
-                <span class="text-lg">❌</span>
+            <div v-if="$page.props.flash?.error" class="bg-rose-50 dark:bg-rose-950/60 border border-rose-200/90 dark:border-rose-800 text-rose-800 dark:text-rose-300 px-3.5 py-2.5 rounded-xl text-xs font-semibold shadow-2xs flex items-center gap-2">
+                <span>❌</span>
                 <span>{{ $page.props.flash.error }}</span>
             </div>
 
-            <!-- Top Header & Action -->
-            <div class="ws-hero-compact flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-700 p-5 rounded-2xl text-white shadow-lg relative overflow-hidden">
-                <div class="absolute -right-8 -bottom-8 w-44 h-44 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
-                <div class="relative z-10 space-y-1">
-                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-xs font-bold uppercase tracking-wider text-emerald-100 border border-white/20">
-                        <span>🎁</span> Bebas Tagihan & Invoice
+            <!-- Executive Compact Action Bar -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/85 dark:border-slate-700/80 px-4 py-2.5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-sm shrink-0 shadow-2xs">🎁</div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h2 class="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight truncate">Pelanggan Gratis (CSR &amp; Kompensasi)</h2>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800">Bebas Invoice</span>
+                        </div>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Otomatis dibebaskan dari penerbitan tagihan billing bulanan.</p>
                     </div>
-                    <h2 class="text-2xl sm:text-3xl font-black tracking-tight text-white">Data Pelanggan Gratis</h2>
-                    <p class="text-xs sm:text-sm text-emerald-100 max-w-xl">
-                        Seluruh pelanggan di menu ini otomatis dibebaskan dari penerbitan invoice billing bulanan secara cerdas dan tersistem.
-                    </p>
                 </div>
-                <div class="relative z-10 flex items-center gap-2">
+                <div class="flex items-center gap-2 shrink-0">
                     <Link 
                         v-can="'customers_all_create'"
                         :href="route('customers.create', { service_status: 'gratis' })"
-                        class="inline-flex items-center gap-2 bg-white text-emerald-800 hover:bg-emerald-50 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md transition-all hover:shadow-lg cursor-pointer"
+                        class="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-3 py-1.5 rounded-xl font-bold text-xs shadow-xs transition-all active:scale-95 cursor-pointer whitespace-nowrap"
                     >
-                        <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-                        <span>+ Booking Pelanggan Gratis</span>
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                        <span>Booking Pelanggan Gratis</span>
                     </Link>
                 </div>
             </div>
 
-            <!-- ── 4 RINGKASAN METRIK CERDAS ── -->
-            <div v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <!-- ── 4 HORIZONTAL SPLIT-RAIL TELEMETRY TILES ── -->
+            <div v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-2 lg:grid-cols-4 gap-2.5">
                 
                 <!-- Card 1: Total Pelanggan Gratis -->
                 <div 
                     @click="selectCardFilter('all')"
-                    class="bg-white rounded-2xl p-5 border transition-all cursor-pointer hover:shadow-md hover:scale-[1.01]"
-                    :class="!filterForm.status && !filterForm.connection_status ? 'ring-2 ring-emerald-500 border-emerald-400 bg-emerald-50/20' : 'border-emerald-100 hover:border-emerald-300'"
+                    class="rounded-xl px-3 py-2 border transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2.5 select-none"
+                    :class="!filterForm.status && !filterForm.connection_status ? 'bg-emerald-50/85 dark:bg-emerald-950/45 ring-2 ring-emerald-500/30 border-emerald-400 shadow-sm' : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-emerald-300 shadow-2xs hover:shadow-sm'"
                 >
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
-                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                            Total Pelanggan Gratis
-                        </span>
-                        <span class="text-xs bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full font-bold">100% Free</span>
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-emerald-500 to-teal-500 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 leading-none truncate">Total Gratis</span>
+                            <span class="text-[8.5px] bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 px-1.5 py-0.5 rounded font-bold leading-none shrink-0">100% Free</span>
+                        </div>
+                        <div class="text-[18px] font-black text-slate-900 dark:text-white leading-tight tabular-nums mt-0.5">{{ stats.total || 0 }}</div>
+                        <div class="text-[10px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5">Bebas Invoice Bulanan</div>
                     </div>
-                    <div class="text-3xl font-black text-gray-900">
-                        {{ stats.total || 0 }}
-                    </div>
-                    <div class="mt-2 text-xs text-gray-500 font-medium flex items-center justify-between">
-                        <span>Bebas dari Invoice Bulanan</span>
-                        <span class="text-emerald-600 font-bold">Terdaftar</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-emerald-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
 
                 <!-- Card 2: Layanan Aktif -->
                 <div 
                     @click="selectCardFilter('active')"
-                    class="bg-white rounded-2xl p-5 border transition-all cursor-pointer hover:shadow-md hover:scale-[1.01]"
-                    :class="filterForm.status === 'active' ? 'ring-2 ring-teal-500 border-teal-400 bg-teal-50/20' : 'border-emerald-100 hover:border-emerald-300'"
+                    class="rounded-xl px-3 py-2 border transition-all cursor-pointer relative overflow-hidden group flex items-center gap-2.5 select-none"
+                    :class="filterForm.status === 'active' ? 'bg-teal-50/85 dark:bg-teal-950/45 ring-2 ring-teal-500/30 border-teal-400 shadow-sm' : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-teal-300 shadow-2xs hover:shadow-sm'"
                 >
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-teal-700 flex items-center gap-1.5">
-                            <span class="w-2.5 h-2.5 rounded-full bg-teal-500"></span>
-                            Pelanggan Aktif
-                        </span>
-                        <span class="text-xs bg-teal-50 text-teal-700 px-2 py-0.5 rounded-full font-bold">Status Aktif</span>
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-teal-400 to-cyan-500 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400 leading-none truncate">Pelanggan Aktif</span>
+                            <span class="text-[8.5px] bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 px-1.5 py-0.5 rounded font-bold leading-none shrink-0">{{ stats.total > 0 ? Math.round((stats.active / stats.total) * 100) : 0 }}%</span>
+                        </div>
+                        <div class="text-[18px] font-black text-teal-700 dark:text-teal-300 leading-tight tabular-nums mt-0.5">{{ stats.active || 0 }}</div>
+                        <div class="text-[10px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5">Status aktif terhubung</div>
                     </div>
-                    <div class="text-3xl font-black text-gray-900">
-                        {{ stats.active || 0 }}
-                    </div>
-                    <div class="mt-2 text-xs text-gray-500 font-medium flex items-center justify-between">
-                        <span>{{ stats.total > 0 ? Math.round((stats.active / stats.total) * 100) : 0 }}% Dari total gratis</span>
-                        <span class="text-teal-600 font-bold">Terhubung</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-teal-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
 
                 <!-- Card 3: Total Bandwidth -->
-                <div class="bg-white rounded-2xl p-5 border border-emerald-100 shadow-sm transition-all">
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-700 flex items-center gap-1.5">
-                            <span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
-                            Total Bandwidth Alokasi
-                        </span>
-                        <span class="text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full font-bold">Kapasitas</span>
+                <div class="bg-white dark:bg-slate-900 rounded-xl px-3 py-2 border border-slate-200/85 dark:border-slate-700/80 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2.5">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-indigo-500 to-blue-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400 leading-none truncate">Alokasi Bandwidth</div>
+                        <div class="text-[18px] font-black text-indigo-700 dark:text-indigo-300 leading-tight tabular-nums mt-0.5">
+                            {{ stats.total_bandwidth || 0 }} <span class="text-[11px] font-bold text-slate-400">Mbps</span>
+                        </div>
+                        <div class="text-[10px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5">Kapasitas pipa jaringan</div>
                     </div>
-                    <div class="text-3xl font-black text-indigo-700">
-                        {{ stats.total_bandwidth || 0 }} <span class="text-sm font-bold text-gray-500">Mbps</span>
-                    </div>
-                    <div class="mt-2 text-xs text-gray-500 font-medium flex items-center justify-between">
-                        <span>Alokasi pipa jaringan</span>
-                        <span class="text-indigo-600 font-bold">Dedicated/Up</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-indigo-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
 
-                <!-- Card 4: Nilai CSR Bulanan -->
-                <div class="bg-white rounded-2xl p-5 border border-emerald-100 shadow-sm transition-all">
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-purple-700 flex items-center gap-1.5">
-                            <span class="w-2.5 h-2.5 rounded-full bg-purple-500"></span>
-                            Valuasi CSR / Bulan
-                        </span>
-                        <span class="text-xs bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full font-bold">CSR Value</span>
+                <!-- Card 4: Nilai CSR Bulanan (Executive Dark Spotlight) -->
+                <div class="bg-slate-900 dark:bg-slate-950 rounded-xl px-3 py-2 border border-slate-800 dark:border-slate-700/90 shadow-xs relative overflow-hidden group flex items-center gap-2.5">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-purple-400 to-fuchsia-400 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-300 leading-none truncate">Valuasi CSR / Bln</span>
+                            <span class="text-[8.5px] bg-white/10 text-purple-200 px-1.5 py-0.5 rounded font-bold leading-none shrink-0">CSR</span>
+                        </div>
+                        <div class="text-[16px] sm:text-[17px] font-black text-white leading-tight tabular-nums truncate mt-0.5">
+                            Rp {{ formatRupiah(stats.monthly_csr_value || 0) }}
+                        </div>
+                        <div class="text-[10px] text-purple-300/85 font-medium truncate mt-0.5">Nilai paket digratiskan</div>
                     </div>
-                    <div class="text-2xl sm:text-3xl font-black text-purple-700 truncate">
-                        Rp {{ formatRupiah(stats.monthly_csr_value || 0) }}
-                    </div>
-                    <div class="mt-2 text-xs text-gray-500 font-medium flex items-center justify-between">
-                        <span>Nilai paket digratiskan</span>
-                        <span class="text-purple-600 font-bold">Per Bulan</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-purple-400 opacity-[0.12] group-hover:opacity-[0.2] transition-opacity"></span>
                 </div>
 
             </div>
 
             <!-- ── 2. TABS STATUS KONEKSI (SEMUA / ONLINE / OFFLINE) ── -->
-            <div class="flex items-center gap-2 bg-white p-2 rounded-2xl shadow-sm border border-gray-100 overflow-x-auto">
+            <div class="flex items-center gap-1.5 bg-white dark:bg-slate-900 p-1.5 rounded-2xl shadow-2xs border border-slate-200/85 dark:border-slate-700/80 overflow-x-auto">
                 <button 
                     @click="selectCardFilter('all')"
-                    class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer"
-                    :class="!filterForm.connection_status && !filterForm.status ? 'bg-emerald-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100'"
+                    class="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer"
+                    :class="!filterForm.connection_status && !filterForm.status ? 'bg-slate-900 dark:bg-emerald-600 text-white shadow-2xs' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
                 >
-                    <span>📋</span> Semua Pelanggan Gratis
-                    <span class="px-2 py-0.5 rounded-full text-[11px] font-black"
-                        :class="!filterForm.connection_status && !filterForm.status ? 'bg-white text-emerald-700' : 'bg-gray-100 text-gray-700'">
+                    <span>📋</span> Semua Gratis
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none tabular-nums"
+                        :class="!filterForm.connection_status && !filterForm.status ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'">
                         {{ stats.total || 0 }}
                     </span>
                 </button>
 
                 <button 
                     @click="selectCardFilter('online')"
-                    class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer"
-                    :class="filterForm.connection_status === 'online' ? 'bg-emerald-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100'"
+                    class="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer"
+                    :class="filterForm.connection_status === 'online' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
                 >
-                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                    Pelanggan Online
-                    <span class="px-2 py-0.5 rounded-full text-[11px] font-black"
-                        :class="filterForm.connection_status === 'online' ? 'bg-white text-emerald-700' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    Online
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none tabular-nums"
+                        :class="filterForm.connection_status === 'online' ? 'bg-white/20 text-white' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'">
                         {{ stats.online || 0 }}
                     </span>
                 </button>
 
                 <button 
                     @click="selectCardFilter('offline')"
-                    class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer"
-                    :class="filterForm.connection_status === 'offline' ? 'bg-rose-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100'"
+                    class="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer"
+                    :class="filterForm.connection_status === 'offline' ? 'bg-rose-600 text-white shadow-2xs' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'"
                 >
-                    <span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span>
-                    Pelanggan Offline
-                    <span class="px-2 py-0.5 rounded-full text-[11px] font-black"
-                        :class="filterForm.connection_status === 'offline' ? 'bg-white text-rose-700' : 'bg-rose-50 text-rose-700 border border-rose-200'">
+                    <span class="w-2 h-2 rounded-full bg-rose-400"></span>
+                    Offline
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none tabular-nums"
+                        :class="filterForm.connection_status === 'offline' ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-700 border border-rose-200'">
                         {{ stats.offline || 0 }}
                     </span>
                 </button>

@@ -1,172 +1,147 @@
 <template>
     <AppLayout title="Pelanggan Stop Permanen" subtitle="Manajemen pelanggan yang dinonaktifkan permanen, penarikan perangkat ONT, pemutihan piutang & reaktivasi.">
         
-        <!-- Flash Alert / Info Banner -->
-        <div v-if="stats.pending_ont > 0" class="mb-6 p-4 rounded-2xl bg-amber-50/80 border border-amber-200/80 flex items-start sm:items-center justify-between gap-4 text-amber-900 shadow-sm animate-fade-in-up">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <!-- Flash Alert / Info Banner (Compact) -->
+        <div v-if="stats.pending_ont > 0" class="mb-3 px-3.5 py-2.5 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/90 dark:border-amber-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-amber-900 dark:text-amber-200 shadow-2xs">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-7 h-7 rounded-lg bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
                     </svg>
                 </div>
-                <div>
-                    <h4 class="font-bold text-sm text-amber-900">Perhatian Inventaris: {{ stats.pending_ont }} Perangkat ONT Belum Ditarik</h4>
-                    <p class="text-xs text-amber-700 mt-0.5">Terdapat {{ stats.pending_ont }} pelanggan yang statusnya telah berhenti namun perangkat modem ONT belum dikembalikan ke stok gudang.</p>
+                <div class="min-w-0">
+                    <h4 class="font-extrabold text-xs text-amber-900 dark:text-amber-200">Perhatian Inventaris: {{ stats.pending_ont }} Perangkat ONT Belum Ditarik</h4>
+                    <p class="text-[11px] text-amber-700 dark:text-amber-300/80 truncate">Modem ONT pelanggan berhenti belum dikembalikan ke stok gudang.</p>
                 </div>
             </div>
             <button 
                 @click="filterCard('ont')" 
-                class="px-3.5 py-1.5 font-semibold text-xs rounded-xl transition-all shadow-sm shrink-0 whitespace-nowrap cursor-pointer flex items-center gap-1.5"
-                :class="currentOntStatus === 'pending' ? 'bg-amber-800 text-white ring-2 ring-amber-400' : 'bg-amber-600 hover:bg-amber-700 text-white'"
+                class="px-3 py-1.5 font-bold text-xs rounded-xl transition-all shadow-2xs shrink-0 whitespace-nowrap cursor-pointer flex items-center gap-1.5"
+                :class="currentOntStatus === 'pending' ? 'bg-slate-900 text-white ring-2 ring-amber-400' : 'bg-amber-600 hover:bg-amber-700 text-white'"
             >
-                <span>{{ currentOntStatus === 'pending' ? '✓ Menampilkan Daftar ONT' : 'Tampilkan Daftar ONT' }}</span>
+                <span>{{ currentOntStatus === 'pending' ? '✓ Daftar ONT Aktif' : 'Tampilkan Daftar ONT' }}</span>
             </button>
         </div>
 
-        <!-- KPI Statistik Ringkasan -->
-        <div v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+        <!-- 4 Horizontal Split-Rail Telemetry KPI Tiles -->
+        <div v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-2 lg:grid-cols-4 gap-2.5 mb-3.5">
             <!-- 1. Total Terminated -->
             <div 
                 @click="filterCard('all')"
                 :class="[
-                    'glass-card p-5 animate-fade-in-up border transition-all cursor-pointer select-none',
+                    'rounded-xl px-3 py-2 border transition-all cursor-pointer select-none relative overflow-hidden group flex items-center gap-2.5',
                     isCardActive('all')
-                        ? 'bg-gradient-to-br from-rose-50 to-rose-100/60 border-rose-400 ring-2 ring-rose-300/70 shadow-sm shadow-rose-50'
-                        : 'border-slate-200/80 hover:border-rose-300 hover:shadow-md'
+                        ? 'bg-rose-50/85 dark:bg-rose-950/45 border-rose-400 ring-2 ring-rose-500/30 shadow-sm'
+                        : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-rose-300 shadow-2xs hover:shadow-sm'
                 ]"
-                style="animation-delay: 0.05s"
                 title="Klik untuk tampilkan semua pelanggan stop (reset filter status)"
             >
-                <div class="flex items-center justify-between">
-                    <div>
-                        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Total Stop Permanen</p>
-                        <h3 class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ stats.total }}</h3>
-                        <p class="text-[11px] text-slate-500 mt-1">Pelanggan dihentikan resmi</p>
-                    </div>
-                    <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shadow-inner">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/>
-                        </svg>
-                    </div>
+                <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-rose-500 to-red-600 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <p class="text-[9.5px] font-bold text-rose-700 dark:text-rose-400 uppercase tracking-wider leading-none truncate">Total Stop Permanen</p>
+                    <h3 class="text-[18px] font-black text-slate-900 dark:text-white leading-tight tabular-nums mt-0.5">{{ stats.total }}</h3>
+                    <p class="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">Pelanggan dihentikan resmi</p>
                 </div>
+                <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-rose-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
             </div>
 
             <!-- 2. Berhenti Bulan Ini -->
             <div 
                 @click="filterCard('this_month')"
                 :class="[
-                    'glass-card p-5 animate-fade-in-up border transition-all cursor-pointer select-none',
+                    'rounded-xl px-3 py-2 border transition-all cursor-pointer select-none relative overflow-hidden group flex items-center gap-2.5',
                     currentPeriod === 'this_month'
-                        ? 'bg-gradient-to-br from-blue-50 to-blue-100/60 border-blue-400 ring-2 ring-blue-300/70 shadow-sm shadow-blue-50'
-                        : 'border-slate-200/80 hover:border-blue-300 hover:shadow-md'
+                        ? 'bg-sky-50/85 dark:bg-sky-950/45 border-sky-400 ring-2 ring-sky-500/30 shadow-sm'
+                        : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-sky-300 shadow-2xs hover:shadow-sm'
                 ]"
-                style="animation-delay: 0.1s"
                 :title="'Klik untuk filter berhenti bulan ' + currentMonthName + ' (klik lagi untuk batalkan)'"
             >
-                <div class="flex items-center justify-between">
-                    <div>
-                        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Berhenti Bulan Ini</p>
-                        <h3 class="text-2xl sm:text-3xl font-extrabold text-slate-900">{{ stats.this_month }}</h3>
-                        <p class="text-[11px] text-slate-500 mt-1">Bulan {{ currentMonthName }}</p>
-                    </div>
-                    <div class="w-10 h-10 rounded-xl flex items-center justify-center shadow-inner" :class="currentPeriod === 'this_month' ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-700'">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-                        </svg>
-                    </div>
+                <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-sky-500 to-blue-600 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <p class="text-[9.5px] font-bold text-sky-700 dark:text-sky-400 uppercase tracking-wider leading-none truncate">Berhenti Bulan Ini</p>
+                    <h3 class="text-[18px] font-black text-slate-900 dark:text-white leading-tight tabular-nums mt-0.5">{{ stats.this_month }}</h3>
+                    <p class="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">Bulan {{ currentMonthName }}</p>
                 </div>
+                <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-sky-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
             </div>
 
             <!-- 3. ONT Belum Ditarik -->
             <div 
                 @click="filterCard('ont')"
                 :class="[
-                    'glass-card p-5 animate-fade-in-up border transition-all cursor-pointer select-none',
+                    'rounded-xl px-3 py-2 border transition-all cursor-pointer select-none relative overflow-hidden group flex items-center gap-2.5',
                     currentOntStatus === 'pending'
-                        ? 'bg-gradient-to-br from-amber-50 to-amber-100/60 border-amber-400 ring-2 ring-amber-300/70 shadow-sm shadow-amber-50'
-                        : 'border-slate-200/80 hover:border-amber-300 hover:shadow-md'
+                        ? 'bg-amber-50/85 dark:bg-amber-950/45 border-amber-400 ring-2 ring-amber-500/30 shadow-sm'
+                        : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-amber-300 shadow-2xs hover:shadow-sm'
                 ]"
-                style="animation-delay: 0.15s"
                 title="Klik untuk filter ONT belum ditarik (klik lagi untuk batalkan)"
             >
-                <div class="flex items-center justify-between">
-                    <div>
-                        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">ONT Belum Ditarik</p>
-                        <h3 class="text-2xl sm:text-3xl font-extrabold" :class="stats.pending_ont > 0 ? 'text-amber-600' : 'text-slate-900'">{{ stats.pending_ont }}</h3>
-                        <p class="text-[11px] text-slate-500 mt-1">Masih terpasang di lokasi</p>
-                    </div>
-                    <div class="w-12 h-12 rounded-2xl" :class="currentOntStatus === 'pending' || stats.pending_ont > 0 ? 'bg-amber-100 text-amber-700' : 'bg-emerald-50 text-emerald-600'" flex items-center justify-center shadow-inner>
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/>
-                        </svg>
-                    </div>
+                <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 shrink-0 transition-all" :class="stats.pending_ont > 0 ? 'animate-pulse' : ''"></span>
+                <div class="min-w-0 flex-1">
+                    <p class="text-[9.5px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider leading-none truncate">ONT Belum Ditarik</p>
+                    <h3 class="text-[18px] font-black leading-tight tabular-nums mt-0.5" :class="stats.pending_ont > 0 ? 'text-amber-600 dark:text-amber-300' : 'text-slate-900 dark:text-white'">{{ stats.pending_ont }}</h3>
+                    <p class="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">Masih terpasang di lokasi</p>
                 </div>
+                <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-amber-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
             </div>
 
-            <!-- 4. Total Sisa Piutang -->
+            <!-- 4. Total Sisa Piutang (Executive Dark Spotlight) -->
             <div 
                 @click="filterCard('piutang')"
                 :class="[
-                    'glass-card p-5 animate-fade-in-up border transition-all cursor-pointer select-none',
+                    'rounded-xl px-3 py-2 border transition-all cursor-pointer select-none relative overflow-hidden group flex items-center gap-2.5 bg-slate-900 dark:bg-slate-950',
                     currentBillingStatus === 'unpaid'
-                        ? 'bg-gradient-to-br from-rose-50 to-rose-100/60 border-rose-400 ring-2 ring-rose-300/70 shadow-sm shadow-rose-50'
-                        : 'border-slate-200/80 hover:border-indigo-300 hover:shadow-md'
+                        ? 'border-rose-400 ring-2 ring-rose-500/40 shadow-sm'
+                        : 'border-slate-800 dark:border-slate-700/90 hover:border-rose-400/70 shadow-xs'
                 ]"
-                style="animation-delay: 0.2s"
                 title="Klik untuk filter tagihan belum lunas (klik lagi untuk batalkan)"
             >
-                <div class="flex items-center justify-between">
-                    <div>
-                        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Total Sisa Piutang</p>
-                        <h3 class="text-xl sm:text-2xl font-extrabold" :class="stats.total_piutang > 0 ? 'text-rose-600' : 'text-emerald-600'">
-                            {{ formatRupiah(stats.total_piutang) }}
-                        </h3>
-                        <p class="text-[11px] text-slate-500 mt-1">Tagihan belum lunas / diputihkan</p>
-                    </div>
-                    <div class="w-12 h-12 rounded-2xl" :class="currentBillingStatus === 'unpaid' ? 'bg-rose-100 text-rose-700' : 'bg-indigo-50 text-indigo-600'" flex items-center justify-center shadow-inner>
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/>
-                        </svg>
-                    </div>
+                <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-rose-400 to-pink-500 shrink-0 transition-all"></span>
+                <div class="min-w-0 flex-1">
+                    <p class="text-[9.5px] font-bold text-slate-300 uppercase tracking-wider leading-none truncate">Total Sisa Piutang</p>
+                    <h3 class="text-[16px] sm:text-[17px] font-black leading-tight tabular-nums truncate mt-0.5" :class="stats.total_piutang > 0 ? 'text-rose-300' : 'text-emerald-300'">
+                        {{ formatRupiah(stats.total_piutang) }}
+                    </h3>
+                    <p class="text-[10px] text-slate-400 truncate mt-0.5">Tagihan belum lunas / putih</p>
                 </div>
+                <span class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-rose-400 opacity-[0.12] group-hover:opacity-[0.2] transition-opacity"></span>
             </div>
         </div>
 
-        <!-- TAB KATEGORI KONTRAK STOP PERMANEN -->
-        <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200/80 shadow-xs mb-6">
-            <div class="flex flex-wrap items-center gap-2">
+        <!-- TAB KATEGORI KONTRAK STOP PERMANEN (Compact) -->
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-slate-900 px-3 py-2 rounded-2xl border border-slate-200/85 dark:border-slate-700/80 shadow-2xs mb-3.5">
+            <div class="flex flex-wrap items-center gap-1.5">
                 <!-- Tab 1: Semua Stop -->
                 <button
                     type="button"
                     @click="setTab('all')"
-                    class="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                    class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer"
                     :class="currentTab === 'all'
-                        ? 'bg-slate-900 text-white shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'"
+                        ? 'bg-slate-900 dark:bg-indigo-600 text-white shadow-2xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'"
                 >
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
-                    <span>Semua Pelanggan Stop</span>
+                    <span>Semua Stop</span>
                     <span 
-                        class="px-2 py-0.5 rounded-full text-[10px] font-extrabold"
-                        :class="currentTab === 'all' ? 'bg-white/20 text-white' : 'bg-slate-200/70 text-slate-700'"
+                        class="px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold leading-none tabular-nums"
+                        :class="currentTab === 'all' ? 'bg-white/20 text-white' : 'bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-300'"
                     >
                         {{ stats.total || 0 }}
                     </span>
                 </button>
 
-                <!-- Tab 2: Berhenti < 4 Bulan (Stop Dini / Potong Gaji) -->
+                <!-- Tab 2: Berhenti < 4 Bulan -->
                 <button
                     type="button"
                     @click="setTab('under_4_months')"
-                    class="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border"
+                    class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border"
                     :class="currentTab === 'under_4_months'
-                        ? 'bg-amber-500 border-amber-600 text-white shadow-sm shadow-amber-500/20'
-                        : 'border-amber-200 text-amber-800 bg-amber-50/70 hover:bg-amber-100/70'"
+                        ? 'bg-amber-500 border-amber-600 text-white shadow-2xs'
+                        : 'border-amber-200/80 dark:border-amber-800 text-amber-800 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/40 hover:bg-amber-100/70'"
                 >
-                    <span class="text-sm">⚠️</span>
-                    <span>Berhenti &lt; 4 Bulan (Stop Dini)</span>
+                    <span>⚠️</span>
+                    <span>Stop Dini (&lt; 4 Bln)</span>
                     <span 
-                        class="px-2 py-0.5 rounded-full text-[10px] font-black"
+                        class="px-1.5 py-0.5 rounded-full text-[9.5px] font-black leading-none tabular-nums"
                         :class="currentTab === 'under_4_months' ? 'bg-white text-amber-800' : 'bg-amber-200/80 text-amber-900'"
                     >
                         {{ stats.under_4_months || 0 }}
@@ -177,15 +152,15 @@
                 <button
                     type="button"
                     @click="setTab('above_4_months')"
-                    class="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border"
+                    class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border"
                     :class="currentTab === 'above_4_months'
-                        ? 'bg-emerald-600 border-emerald-700 text-white shadow-sm shadow-emerald-600/20'
-                        : 'border-emerald-200 text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100/70'"
+                        ? 'bg-emerald-600 border-emerald-700 text-white shadow-2xs'
+                        : 'border-emerald-200/80 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/40 hover:bg-emerald-100/70'"
                 >
-                    <span class="text-sm">✅</span>
-                    <span>Lulus Kontrak (&ge; 4 Bulan)</span>
+                    <span>✅</span>
+                    <span>Lulus Kontrak (&ge; 4 Bln)</span>
                     <span 
-                        class="px-2 py-0.5 rounded-full text-[10px] font-black"
+                        class="px-1.5 py-0.5 rounded-full text-[9.5px] font-black leading-none tabular-nums"
                         :class="currentTab === 'above_4_months' ? 'bg-white text-emerald-800' : 'bg-emerald-200/80 text-emerald-900'"
                     >
                         {{ stats.above_4_months || 0 }}
@@ -194,9 +169,9 @@
             </div>
 
             <!-- Info Batas Kontrak -->
-            <div class="text-[11px] text-slate-500 flex items-center gap-1.5 font-medium px-2">
-                <span class="inline-block w-2 h-2 rounded-full bg-amber-400"></span>
-                <span>Standar Minimal Kontrak: <strong>4 Bulan</strong></span>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 font-medium px-1.5">
+                <span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                <span>Min. Kontrak: <strong>4 Bulan</strong></span>
             </div>
         </div>
 

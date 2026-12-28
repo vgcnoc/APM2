@@ -1,179 +1,140 @@
 <template>
     <AppLayout title="Pelanggan Berbayar" subtitle="Manajemen pelanggan internet reguler, pemantauan tagihan & status layanan realtime">
-        <div class="max-w-7xl mx-auto space-y-6 pb-12 font-sans">
+        <div class="max-w-7xl mx-auto space-y-3.5 pb-10 font-sans">
             <CustomerCategoryTabs />
             
             <!-- Alert Flash Messages -->
-            <div v-if="$page.props.flash?.success" class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-2xl text-sm font-medium shadow-2xs flex items-center gap-2">
-                <span class="text-lg">✅</span>
+            <div v-if="$page.props.flash?.success" class="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/90 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 px-3.5 py-2.5 rounded-xl text-xs font-semibold shadow-2xs flex items-center gap-2">
+                <span>✅</span>
                 <span>{{ $page.props.flash.success }}</span>
             </div>
-            <div v-if="$page.props.flash?.error" class="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-2xl text-sm font-medium shadow-2xs flex items-center gap-2">
-                <span class="text-lg">❌</span>
+            <div v-if="$page.props.flash?.error" class="bg-rose-50 dark:bg-rose-950/60 border border-rose-200/90 dark:border-rose-800 text-rose-800 dark:text-rose-300 px-3.5 py-2.5 rounded-xl text-xs font-semibold shadow-2xs flex items-center gap-2">
+                <span>❌</span>
                 <span>{{ $page.props.flash.error }}</span>
             </div>
 
-            <!-- Header Banner Mewah & Informatif -->
-            <div class="ws-hero-compact flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-blue-700 via-indigo-700 to-teal-700 p-5 rounded-2xl text-white shadow-lg relative overflow-hidden">
-                <div class="absolute -right-8 -bottom-8 w-52 h-52 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
-                <div class="relative z-10 space-y-1.5">
-                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-xs font-bold uppercase tracking-wider text-blue-100 border border-white/20">
-                        <span>⭐</span> Pelanggan Berlangganan & Tagihan
+            <!-- Executive Compact Action Bar -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/85 dark:border-slate-700/80 px-4 py-2.5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-8 h-8 rounded-xl bg-slate-900 dark:bg-indigo-600 text-amber-300 dark:text-white flex items-center justify-center text-sm shrink-0 shadow-2xs">⭐</div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h2 class="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight truncate">Pelanggan Berbayar</h2>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800">
+                                Periode: {{ currentPeriod.label }}
+                            </span>
+                        </div>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Status invoice reguler, audit tunggakan, dan sesi VizBillRadius.</p>
                     </div>
-                    <h2 class="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-center gap-2.5">
-                        <span>Data Pelanggan Berbayar</span>
-                        <span class="text-sm font-normal text-blue-200 px-2.5 py-0.5 rounded-full bg-white/10 border border-white/10">
-                            Periode: {{ currentPeriod.label }}
-                        </span>
-                    </h2>
-                    <p class="text-xs sm:text-sm text-blue-100 max-w-2xl leading-relaxed">
-                        Pusat kendali pelanggan internet reguler berbayar dengan integrasi status penagihan invoice, audit tunggakan, dan pemantauan sesi VizBillRadius.
-                    </p>
                 </div>
-                <div class="relative z-10 flex flex-wrap items-center gap-2.5 shrink-0">
+                <div class="flex items-center gap-2 flex-wrap shrink-0">
                     <Link 
                         :href="route('invoices.index')"
-                        class="inline-flex items-center gap-2 bg-white/15 hover:bg-white/25 text-white px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm border border-white/20 backdrop-blur-md transition-all shadow-sm"
+                        class="inline-flex items-center gap-1.5 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-1.5 rounded-xl font-bold text-xs border border-slate-200/90 dark:border-slate-700 transition-all shadow-2xs"
                         title="Buka Menu Manajemen Invoice"
                     >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                         <span>Invoice Tagihan</span>
                     </Link>
                     <Link 
                         :href="route('customers.create')"
-                        class="inline-flex items-center gap-2 bg-white text-indigo-900 hover:bg-blue-50 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                        class="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white px-3 py-1.5 rounded-xl font-bold text-xs shadow-xs transition-all active:scale-95 cursor-pointer"
                     >
-                        <svg class="w-4 h-4 text-indigo-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                         <span>Tambah Pelanggan</span>
                     </Link>
                 </div>
             </div>
 
-            <!-- ── 6 CARD METRIK CERDAS RINGKASAN PEMBAYARAN ── -->
-            <div class="ws-kpi-compact grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <!-- ── 6 HORIZONTAL SPLIT-RAIL TELEMETRY TILES ── -->
+            <div class="ws-kpi-compact grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
                 
-                <!-- Card 1: Total Pelanggan Berbayar -->
-                <div class="bg-white dark:bg-slate-900/90 rounded-2xl p-4 border border-blue-100 dark:border-slate-800 shadow-xs hover:border-blue-300 dark:hover:border-blue-700 transition-all flex flex-col justify-between">
-                    <div>
-                        <div class="flex items-center justify-between mb-2">
-                            <span class="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 flex items-center gap-1.5">
-                                <span class="w-2 h-2 rounded-full bg-blue-500"></span>
-                                Pelanggan Berbayar
-                            </span>
-                            <span class="text-[10px] bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 px-2 py-0.5 rounded-full font-bold">Total</span>
-                        </div>
-                        <div class="text-2xl font-black text-gray-900 dark:text-white">
+                <!-- Card 1: Total Pelanggan Berbayar (Executive Dark Spotlight) -->
+                <div class="bg-slate-900 dark:bg-slate-950 rounded-xl px-2.5 sm:px-3 py-2 border border-slate-800 dark:border-slate-700/90 shadow-xs relative overflow-hidden group flex items-center gap-2 min-w-0">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-blue-400 to-indigo-400 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-300 leading-none truncate">Berbayar</div>
+                        <div class="text-[16px] font-black text-white leading-tight tabular-nums mt-0.5">
                             {{ Number(stats.total || 0).toLocaleString('id-ID') }}
                         </div>
+                        <div class="text-[9.5px] text-sky-300/90 font-semibold leading-tight mt-0.5 truncate tabular-nums">
+                            Potensi {{ formatShortRupiah(stats.total_potential) }}
+                        </div>
                     </div>
-                    <div class="mt-2 text-[11px] text-gray-500 dark:text-gray-400 font-medium border-t border-gray-100 dark:border-slate-800 pt-1.5 flex items-center justify-between gap-1">
-                        <span class="truncate">Potensi:</span>
-                        <span class="text-blue-700 dark:text-blue-400 font-bold font-mono whitespace-nowrap">{{ formatShortRupiah(stats.total_potential) }}</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-blue-400 opacity-[0.12] group-hover:opacity-[0.2] transition-opacity"></span>
                 </div>
 
-                <!-- Card 2: Lunas Periode Ini (Paid) -->
-                <div class="bg-white dark:bg-slate-900/90 rounded-2xl p-4 border border-emerald-100 dark:border-slate-800 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700 transition-all flex flex-col justify-between">
-                    <div>
-                        <div class="flex items-center justify-between mb-2">
-                            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                                Sudah Bayar (Lunas)
-                            </span>
-                            <span class="text-[10px] bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full font-bold">Paid</span>
-                        </div>
-                        <div class="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+                <!-- Card 2: Lunas Periode Ini -->
+                <div class="bg-white dark:bg-slate-900 rounded-xl px-2.5 sm:px-3 py-2 border border-slate-200/85 dark:border-slate-700/80 hover:border-emerald-300 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-emerald-500 to-teal-500 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 leading-none truncate">Lunas (Paid)</div>
+                        <div class="text-[16px] font-black text-emerald-700 dark:text-emerald-300 leading-tight tabular-nums mt-0.5">
                             {{ Number(stats.paid_count || 0).toLocaleString('id-ID') }}
                         </div>
+                        <div class="text-[9.5px] text-slate-500 dark:text-slate-400 font-semibold leading-tight mt-0.5 truncate tabular-nums">
+                            {{ formatShortRupiah(stats.paid_amount) }}
+                        </div>
                     </div>
-                    <div class="mt-2 text-[11px] text-gray-500 dark:text-gray-400 font-medium border-t border-gray-100 dark:border-slate-800 pt-1.5 flex items-center justify-between gap-1">
-                        <span class="truncate">Diterima:</span>
-                        <span class="text-emerald-700 dark:text-emerald-400 font-bold font-mono whitespace-nowrap">{{ formatShortRupiah(stats.paid_amount) }}</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-emerald-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
 
-                <!-- Card 3: Belum Bayar (Unpaid) -->
-                <div class="bg-white dark:bg-slate-900/90 rounded-2xl p-4 border border-amber-100 dark:border-slate-800 shadow-xs hover:border-amber-300 dark:hover:border-amber-700 transition-all flex flex-col justify-between">
-                    <div>
-                        <div class="flex items-center justify-between mb-2">
-                            <span class="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
-                                <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-                                Menunggu Bayar
-                            </span>
-                            <span class="text-[10px] bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-bold">Unpaid</span>
-                        </div>
-                        <div class="text-2xl font-black text-amber-600 dark:text-amber-400">
+                <!-- Card 3: Belum Bayar -->
+                <div class="bg-white dark:bg-slate-900 rounded-xl px-2.5 sm:px-3 py-2 border border-slate-200/85 dark:border-slate-700/80 hover:border-amber-300 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 leading-none truncate">Belum Bayar</div>
+                        <div class="text-[16px] font-black text-amber-600 dark:text-amber-300 leading-tight tabular-nums mt-0.5">
                             {{ Number(stats.unpaid_count || 0).toLocaleString('id-ID') }}
                         </div>
+                        <div class="text-[9.5px] text-slate-500 dark:text-slate-400 font-semibold leading-tight mt-0.5 truncate tabular-nums">
+                            {{ formatShortRupiah(stats.unpaid_amount) }}<span v-if="Number(stats.partial_amount || 0) > 0" class="text-blue-600"> +{{ Number(stats.partial_count || 0) }} cicil</span>
+                        </div>
                     </div>
-                    <div class="mt-2 text-[11px] text-gray-500 dark:text-gray-400 font-medium border-t border-gray-100 dark:border-slate-800 pt-1.5 flex items-center justify-between gap-1">
-                        <span class="truncate">Nominal:</span>
-                        <span class="text-amber-700 dark:text-amber-400 font-bold font-mono whitespace-nowrap">{{ formatShortRupiah(stats.unpaid_amount) }}</span>
-                    </div>
-                    <div v-if="Number(stats.partial_amount || 0) > 0" class="mt-1 text-[10px] text-blue-700 dark:text-blue-400 font-semibold flex items-center justify-between gap-1">
-                        <span class="truncate">Sisa cicilan ({{ Number(stats.partial_count || 0).toLocaleString('id-ID') }}):</span>
-                        <span class="font-mono whitespace-nowrap">{{ formatShortRupiah(stats.partial_amount) }}</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-amber-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
 
                 <!-- Card 4: Menunggak / Overdue -->
-                <div class="bg-white dark:bg-slate-900/90 rounded-2xl p-4 border border-rose-100 dark:border-slate-800 shadow-xs hover:border-rose-300 dark:hover:border-rose-700 transition-all flex flex-col justify-between">
-                    <div>
-                        <div class="flex items-center justify-between mb-2">
-                            <span class="text-[11px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
-                                <span class="w-2 h-2 rounded-full bg-rose-500"></span>
-                                Lewat Jatuh Tempo
-                            </span>
-                            <span class="text-[10px] bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 px-2 py-0.5 rounded-full font-bold">Overdue</span>
-                        </div>
-                        <div class="text-2xl font-black text-rose-600 dark:text-rose-400">
+                <div class="bg-white dark:bg-slate-900 rounded-xl px-2.5 sm:px-3 py-2 border border-slate-200/85 dark:border-slate-700/80 hover:border-rose-300 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-rose-500 to-red-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400 leading-none truncate">Jatuh Tempo</div>
+                        <div class="text-[16px] font-black text-rose-600 dark:text-rose-300 leading-tight tabular-nums mt-0.5">
                             {{ Number(stats.overdue_count || 0).toLocaleString('id-ID') }}
                         </div>
+                        <div class="text-[9.5px] text-slate-500 dark:text-slate-400 font-semibold leading-tight mt-0.5 truncate tabular-nums">
+                            {{ formatShortRupiah(stats.overdue_amount) }}
+                        </div>
                     </div>
-                    <div class="mt-2 text-[11px] text-gray-500 dark:text-gray-400 font-medium border-t border-gray-100 dark:border-slate-800 pt-1.5 flex items-center justify-between gap-1">
-                        <span class="truncate">Piutang:</span>
-                        <span class="text-rose-700 dark:text-rose-400 font-bold font-mono whitespace-nowrap">{{ formatShortRupiah(stats.overdue_amount) }}</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-rose-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
 
-                <!-- Card 5: Terisolir (Suspended) -->
-                <div class="bg-white dark:bg-slate-900/90 rounded-2xl p-4 border border-purple-100 dark:border-slate-800 shadow-xs hover:border-purple-300 dark:hover:border-purple-700 transition-all flex flex-col justify-between">
-                    <div>
-                        <div class="flex items-center justify-between mb-2">
-                            <span class="text-[11px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400 flex items-center gap-1.5">
-                                <span class="w-2 h-2 rounded-full bg-purple-500"></span>
-                                Pelanggan Terisolir
-                            </span>
-                            <span class="text-[10px] bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 px-2 py-0.5 rounded-full font-bold">Isolir</span>
-                        </div>
-                        <div class="text-2xl font-black text-purple-600 dark:text-purple-400">
+                <!-- Card 5: Terisolir -->
+                <div class="bg-white dark:bg-slate-900 rounded-xl px-2.5 sm:px-3 py-2 border border-slate-200/85 dark:border-slate-700/80 hover:border-purple-300 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-purple-500 to-fuchsia-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-purple-700 dark:text-purple-400 leading-none truncate">Terisolir</div>
+                        <div class="text-[16px] font-black text-purple-600 dark:text-purple-300 leading-tight tabular-nums mt-0.5">
                             {{ Number(stats.suspended_count || 0).toLocaleString('id-ID') }}
                         </div>
+                        <div class="text-[9.5px] text-slate-500 dark:text-slate-400 font-medium leading-tight mt-0.5 truncate">Layanan Diblokir</div>
                     </div>
-                    <div class="mt-2 text-[11px] text-gray-500 dark:text-gray-400 font-medium border-t border-gray-100 dark:border-slate-800 pt-1.5 flex items-center justify-between gap-1">
-                        <span class="truncate">Layanan:</span>
-                        <span class="text-purple-700 dark:text-purple-400 font-bold whitespace-nowrap">Diblokir</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-purple-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
 
                 <!-- Card 6: Sesi Jaringan (RADIUS) -->
-                <div class="bg-white dark:bg-slate-900/90 rounded-2xl p-4 border border-teal-100 dark:border-slate-800 shadow-xs hover:border-teal-300 dark:hover:border-teal-700 transition-all flex flex-col justify-between">
-                    <div>
-                        <div class="flex items-center justify-between mb-2">
-                            <span class="text-[11px] font-bold uppercase tracking-wider text-teal-600 dark:text-teal-400 flex items-center gap-1.5">
-                                <span class="w-2 h-2 rounded-full bg-teal-500 animate-pulse"></span>
-                                Sesi Online (PPPoE)
-                            </span>
-                            <span class="text-[10px] bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 px-2 py-0.5 rounded-full font-bold">Radius</span>
-                        </div>
-                        <div class="text-2xl font-black text-teal-600 dark:text-teal-400">
+                <div class="bg-white dark:bg-slate-900 rounded-xl px-2.5 sm:px-3 py-2 border border-slate-200/85 dark:border-slate-700/80 hover:border-teal-300 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0">
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-teal-400 to-cyan-500 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400 leading-none truncate">Online PPPoE</div>
+                        <div class="text-[16px] font-black text-teal-600 dark:text-teal-300 leading-tight tabular-nums mt-0.5">
                             {{ Number(stats.online_count || 0).toLocaleString('id-ID') }}
                         </div>
+                        <div class="text-[9.5px] text-rose-600 dark:text-rose-400 font-semibold leading-tight mt-0.5 truncate tabular-nums">
+                            Offline: {{ Number(stats.offline_count || 0).toLocaleString('id-ID') }}
+                        </div>
                     </div>
-                    <div class="mt-2 text-[11px] text-gray-500 dark:text-gray-400 font-medium border-t border-gray-100 dark:border-slate-800 pt-1.5 flex items-center justify-between gap-1">
-                        <span class="truncate">Offline:</span>
-                        <span class="text-rose-600 dark:text-rose-400 font-bold font-mono whitespace-nowrap">{{ Number(stats.offline_count || 0).toLocaleString('id-ID') }}</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-teal-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
 
             </div>
