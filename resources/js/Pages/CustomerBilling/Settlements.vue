@@ -1,136 +1,136 @@
 <template>
     <AppLayout title="Pelunasan Pelanggan" subtitle="Verifikasi penerimaan setoran penagih & bukti transfer pelanggan">
-        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-5 sm:space-y-6 pb-12 font-sans">
+        <div class="w-full max-w-7xl mx-auto min-w-0 space-y-3.5 pb-10 font-sans">
 
             <!-- Alert Messages -->
-            <div v-if="$page.props.flash?.success" class="bg-green-50 dark:bg-emerald-950/50 border border-green-200 dark:border-emerald-800 text-green-700 dark:text-emerald-300 px-4 py-3 rounded-2xl text-sm font-medium shadow-sm flex items-center gap-2">
+            <div v-if="$page.props.flash?.success" class="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/90 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 px-3.5 py-2.5 rounded-xl text-xs font-semibold shadow-2xs flex items-center gap-2">
                 <span>✅</span>
                 <span>{{ $page.props.flash.success }}</span>
             </div>
-            <div v-if="$page.props.flash?.error" class="bg-red-50 dark:bg-rose-950/50 border border-red-200 dark:border-rose-800 text-red-700 dark:text-rose-300 px-4 py-3 rounded-2xl text-sm font-medium shadow-sm flex items-center gap-2">
+            <div v-if="$page.props.flash?.error" class="bg-rose-50 dark:bg-rose-950/60 border border-rose-200/90 dark:border-rose-800 text-rose-800 dark:text-rose-300 px-3.5 py-2.5 rounded-xl text-xs font-semibold shadow-2xs flex items-center gap-2">
                 <span>❌</span>
                 <span>{{ $page.props.flash.error }}</span>
             </div>
 
-            <!-- ── 4 RINGKASAN STATISTIK CARDS (SEMUA INTERAKTIF & SINKRON 1:1 DENGAN TABEL) ── -->
-            <div class="ws-kpi-compact grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+            <!-- ── 4 HORIZONTAL SPLIT-RAIL TELEMETRY TILES (SINKRON 1:1 DENGAN TABEL) ── -->
+            <div class="ws-kpi-compact grid grid-cols-2 xl:grid-cols-4 gap-2.5">
 
                 <!-- Card 1: Menunggu Validasi -->
                 <div
                     @click="selectCardShortcut('pending')"
-                    class="cursor-pointer rounded-2xl p-4 sm:p-5 min-w-0 border transition-all duration-200 transform hover:-translate-y-0.5 select-none"
+                    class="cursor-pointer rounded-xl px-3 py-2 min-w-0 border transition-all duration-200 relative overflow-hidden group flex items-center gap-2.5 select-none"
                     :class="[
                         activeTab === 'pending'
-                            ? 'bg-amber-50/90 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 ring-2 ring-amber-500 shadow-md'
-                            : 'bg-white dark:bg-slate-900 border-gray-200/80 dark:border-slate-800 hover:border-amber-200 dark:hover:border-amber-800 hover:bg-amber-50/20 shadow-xs'
+                            ? 'bg-amber-50/85 dark:bg-amber-950/45 border-amber-400 dark:border-amber-500 ring-2 ring-amber-500/30 shadow-sm'
+                            : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-amber-300 dark:hover:border-amber-600 shadow-2xs hover:shadow-sm'
                     ]"
                 >
-                    <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 flex items-center gap-1.5 min-w-0 truncate">
-                            <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
-                            <span class="truncate">Menunggu Validasi</span>
-                        </span>
-                        <span v-if="activeTab === 'pending'" class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-amber-200 dark:bg-amber-900 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 shrink-0">
-                            Aktif
-                        </span>
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 shrink-0 transition-all" :class="(stats?.pending_count || 0) > 0 ? 'animate-pulse' : ''"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 leading-none truncate">Menunggu Validasi</span>
+                            <span v-if="activeTab === 'pending'" class="text-[8.5px] font-extrabold px-1.5 py-0.5 rounded-md bg-amber-500 text-white leading-none shrink-0">Aktif</span>
+                        </div>
+                        <div class="text-[15px] sm:text-[16px] font-black text-amber-700 dark:text-amber-300 leading-tight tabular-nums truncate mt-0.5">
+                            Rp {{ formatRupiah(stats?.pending_amount || 0) }}
+                        </div>
+                        <div class="mt-0.5 flex items-center justify-between gap-1 text-[10px] text-amber-700/85 dark:text-amber-400 font-medium leading-tight">
+                            <span class="truncate">{{ stats?.pending_count || 0 }} Setoran Menunggu</span>
+                            <span class="font-bold shrink-0">&rarr;</span>
+                        </div>
                     </div>
-                    <div class="text-lg sm:text-xl 2xl:text-2xl font-black text-amber-700 dark:text-amber-400 break-words leading-tight">
-                        Rp {{ formatRupiah(stats?.pending_amount || 0) }}
-                    </div>
-                    <div class="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-xs text-amber-800 dark:text-amber-300 font-semibold">
-                        <span>{{ stats?.pending_count || 0 }} Setoran Menunggu</span>
-                        <span class="text-xs">&rarr;</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-amber-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
 
-                <!-- Card 2: Tervalidasi Hari Ini (Berdasarkan Tanggal Terima Hari Ini) -->
+                <!-- Card 2: Tervalidasi Hari Ini -->
                 <div
                     @click="selectCardShortcut('today')"
-                    class="cursor-pointer rounded-2xl p-4 sm:p-5 min-w-0 border transition-all duration-200 transform hover:-translate-y-0.5 select-none"
+                    class="cursor-pointer rounded-xl px-3 py-2 min-w-0 border transition-all duration-200 relative overflow-hidden group flex items-center gap-2.5 select-none"
                     :class="[
                         isTodayShortcutActive
-                            ? 'bg-sky-50/90 dark:bg-sky-950/40 border-sky-300 dark:border-sky-700 ring-2 ring-sky-500 shadow-md'
-                            : 'bg-white dark:bg-slate-900 border-gray-200/80 dark:border-slate-800 hover:border-sky-200 dark:hover:border-sky-800 hover:bg-sky-50/20 shadow-xs'
+                            ? 'bg-sky-50/85 dark:bg-sky-950/45 border-sky-400 dark:border-sky-500 ring-2 ring-sky-500/30 shadow-sm'
+                            : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-sky-300 dark:hover:border-sky-600 shadow-2xs hover:shadow-sm'
                     ]"
                 >
-                    <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-sky-800 dark:text-sky-300 flex items-center gap-1.5 min-w-0 truncate">
-                            <span class="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0"></span>
-                            <span class="truncate">Tervalidasi Hari Ini</span>
-                        </span>
-                        <span
-                            class="text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0 border"
-                            :class="isTodayShortcutActive ? 'bg-sky-200 dark:bg-sky-900 text-sky-900 dark:text-sky-200 border-sky-300 dark:border-sky-700' : 'bg-sky-100 dark:bg-sky-950 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-800'"
-                        >
-                            {{ isTodayShortcutActive ? 'Aktif' : 'Hari Ini' }}
-                        </span>
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-sky-500 to-blue-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400 leading-none truncate">Tervalidasi Hari Ini</span>
+                            <span
+                                class="text-[8.5px] font-bold px-1.5 py-0.5 rounded-md leading-none shrink-0 border"
+                                :class="isTodayShortcutActive ? 'bg-sky-600 text-white border-sky-600' : 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800'"
+                            >
+                                {{ isTodayShortcutActive ? 'Aktif' : 'Hari Ini' }}
+                            </span>
+                        </div>
+                        <div class="text-[15px] sm:text-[16px] font-black text-sky-700 dark:text-sky-300 leading-tight tabular-nums truncate mt-0.5">
+                            Rp {{ formatRupiah(stats?.today_verified_amount || 0) }}
+                        </div>
+                        <div class="mt-0.5 flex items-center justify-between gap-1 text-[10px] text-sky-700/85 dark:text-sky-400 font-medium leading-tight">
+                            <span class="truncate">{{ stats?.today_verified_count || 0 }} Setoran Masuk</span>
+                            <span class="font-bold shrink-0">&rarr;</span>
+                        </div>
                     </div>
-                    <div class="text-lg sm:text-xl 2xl:text-2xl font-black text-sky-700 dark:text-sky-400 break-words leading-tight">
-                        Rp {{ formatRupiah(stats?.today_verified_amount || 0) }}
-                    </div>
-                    <div class="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-xs text-sky-800 dark:text-sky-300 font-semibold">
-                        <span>{{ stats?.today_verified_count || 0 }} Setoran Masuk</span>
-                        <span class="text-sky-500 text-xs">&rarr;</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-sky-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
 
                 <!-- Card 3: Tervalidasi Bulan Ini -->
                 <div
                     @click="selectCardShortcut('month')"
-                    class="cursor-pointer rounded-2xl p-4 sm:p-5 min-w-0 border transition-all duration-200 transform hover:-translate-y-0.5 select-none"
+                    class="cursor-pointer rounded-xl px-3 py-2 min-w-0 border transition-all duration-200 relative overflow-hidden group flex items-center gap-2.5 select-none"
                     :class="[
                         isMonthShortcutActive
-                            ? 'bg-indigo-50/90 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-700 ring-2 ring-indigo-500 shadow-md'
-                            : 'bg-white dark:bg-slate-900 border-gray-200/80 dark:border-slate-800 hover:border-indigo-200 dark:hover:border-indigo-800 hover:bg-indigo-50/20 shadow-xs'
+                            ? 'bg-indigo-50/85 dark:bg-indigo-950/45 border-indigo-400 dark:border-indigo-500 ring-2 ring-indigo-500/30 shadow-sm'
+                            : 'bg-white dark:bg-slate-900 border-slate-200/85 dark:border-slate-700/80 hover:border-indigo-300 dark:hover:border-indigo-600 shadow-2xs hover:shadow-sm'
                     ]"
                 >
-                    <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-800 dark:text-indigo-300 flex items-center gap-1.5 min-w-0 truncate">
-                            <span class="w-2.5 h-2.5 rounded-full bg-indigo-500 shrink-0"></span>
-                            <span class="truncate">Tervalidasi Bulan Ini</span>
-                        </span>
-                        <span
-                            class="text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0 border"
-                            :class="isMonthShortcutActive ? 'bg-indigo-200 dark:bg-indigo-900 text-indigo-900 dark:text-indigo-200 border-indigo-300 dark:border-indigo-700' : 'bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'"
-                        >
-                            {{ isMonthShortcutActive ? 'Aktif' : 'Bulan Ini' }}
-                        </span>
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-indigo-500 to-violet-600 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400 leading-none truncate">Tervalidasi Bulan Ini</span>
+                            <span
+                                class="text-[8.5px] font-bold px-1.5 py-0.5 rounded-md leading-none shrink-0 border"
+                                :class="isMonthShortcutActive ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'"
+                            >
+                                {{ isMonthShortcutActive ? 'Aktif' : 'Bulan Ini' }}
+                            </span>
+                        </div>
+                        <div class="text-[15px] sm:text-[16px] font-black text-indigo-700 dark:text-indigo-300 leading-tight tabular-nums truncate mt-0.5">
+                            Rp {{ formatRupiah(stats?.month_verified_amount || 0) }}
+                        </div>
+                        <div class="mt-0.5 flex items-center justify-between gap-1 text-[10px] text-indigo-700/85 dark:text-indigo-400 font-medium leading-tight">
+                            <span class="truncate">{{ stats?.month_verified_count || 0 }} Setoran Masuk</span>
+                            <span class="font-bold shrink-0">&rarr;</span>
+                        </div>
                     </div>
-                    <div class="text-lg sm:text-xl 2xl:text-2xl font-black text-indigo-700 dark:text-indigo-400 break-words leading-tight">
-                        Rp {{ formatRupiah(stats?.month_verified_amount || 0) }}
-                    </div>
-                    <div class="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-xs text-indigo-800 dark:text-indigo-300 font-semibold">
-                        <span>{{ stats?.month_verified_count || 0 }} Setoran Masuk</span>
-                        <span class="text-indigo-500 text-xs">&rarr;</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-indigo-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
 
-                <!-- Card 4: Total Tervalidasi -->
+                <!-- Card 4: Total Tervalidasi (Executive Dark Spotlight) -->
                 <div
                     @click="selectCardShortcut('verified_all')"
-                    class="cursor-pointer rounded-2xl p-4 sm:p-5 min-w-0 border transition-all duration-200 transform hover:-translate-y-0.5 select-none"
+                    class="cursor-pointer rounded-xl px-3 py-2 min-w-0 border transition-all duration-200 relative overflow-hidden group flex items-center gap-2.5 select-none bg-slate-900 dark:bg-slate-950"
                     :class="[
                         activeTab === 'verified' && !isTodayShortcutActive && !isMonthShortcutActive
-                            ? 'bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 ring-2 ring-emerald-500 shadow-md'
-                            : 'bg-white dark:bg-slate-900 border-gray-200/80 dark:border-slate-800 hover:border-emerald-200 dark:hover:border-emerald-800 hover:bg-emerald-50/20 shadow-xs'
+                            ? 'border-emerald-400 ring-2 ring-emerald-500/40 shadow-sm'
+                            : 'border-slate-800 dark:border-slate-700/90 hover:border-emerald-500/60 shadow-xs'
                     ]"
                 >
-                    <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5 min-w-0 truncate">
-                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
-                            <span class="truncate">Total Tervalidasi</span>
-                        </span>
-                        <span v-if="activeTab === 'verified' && !isTodayShortcutActive && !isMonthShortcutActive" class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-200 dark:bg-emerald-900 text-emerald-900 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 shrink-0">
-                            Aktif
-                        </span>
+                    <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-emerald-400 to-teal-400 shrink-0 transition-all"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-300 leading-none truncate">Total Tervalidasi</span>
+                            <span v-if="activeTab === 'verified' && !isTodayShortcutActive && !isMonthShortcutActive" class="text-[8.5px] font-extrabold px-1.5 py-0.5 rounded-md bg-emerald-500 text-white leading-none shrink-0">Aktif</span>
+                        </div>
+                        <div class="text-[15px] sm:text-[16px] font-black text-white leading-tight tabular-nums truncate mt-0.5">
+                            Rp {{ formatRupiah(stats?.total_verified_amount || 0) }}
+                        </div>
+                        <div class="mt-0.5 flex items-center justify-between gap-1 text-[10px] text-emerald-300/90 font-medium leading-tight">
+                            <span class="truncate">{{ stats?.total_verified_count || 0 }} Masuk Kas</span>
+                            <span class="font-bold shrink-0">&rarr;</span>
+                        </div>
                     </div>
-                    <div class="text-lg sm:text-xl 2xl:text-2xl font-black text-emerald-700 dark:text-emerald-400 break-words leading-tight">
-                        Rp {{ formatRupiah(stats?.total_verified_amount || 0) }}
-                    </div>
-                    <div class="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-xs text-emerald-800 dark:text-emerald-300 font-semibold">
-                        <span>{{ stats?.total_verified_count || 0 }} Masuk Kas</span>
-                        <span class="text-xs">&rarr;</span>
-                    </div>
+                    <span class="pointer-events-none absolute -right-3 -bottom-3 w-12 h-12 rounded-full bg-emerald-400 opacity-[0.12] group-hover:opacity-[0.2] transition-opacity"></span>
                 </div>
 
             </div>
@@ -184,7 +184,7 @@
                     <button
                         type="button"
                         @click="openExportSettlements('print')"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white shadow-xs transition-all cursor-pointer whitespace-nowrap"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white shadow-xs transition-all cursor-pointer whitespace-nowrap active:scale-95"
                         title="Cetak (Print) Daftar Setoran Pelanggan"
                     >
                         <span>🖨️ Print</span>
@@ -288,7 +288,7 @@
                             <button
                                 @click="applyFilters"
                                 type="button"
-                                class="flex-1 inline-flex items-center justify-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2 px-3 rounded-xl transition shadow-xs cursor-pointer"
+                                class="flex-1 inline-flex items-center justify-center gap-1 bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-bold py-2 px-3 rounded-xl transition shadow-xs cursor-pointer"
                                 title="Terapkan Filter"
                             >
                                 <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
@@ -309,11 +309,11 @@
             </CollapsibleFilterPanel>
 
             <!-- ── TABEL DAFTAR SETORAN ── -->
-            <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-gray-100 dark:border-slate-800 overflow-hidden min-w-0">
-                <div class="p-4 sm:p-6 border-b border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-900/60 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xs border border-slate-200/85 dark:border-slate-700/80 overflow-hidden min-w-0">
+                <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/80 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
                     <div class="min-w-0">
-                        <h3 class="text-base sm:text-lg font-bold text-gray-900 dark:text-slate-100">Validasi Setoran &amp; Bukti Transfer Pelanggan</h3>
-                        <p class="text-xs sm:text-sm text-gray-500 dark:text-slate-400">
+                        <h3 class="text-sm sm:text-[15px] font-extrabold text-slate-900 dark:text-slate-100 tracking-tight">Validasi Setoran &amp; Bukti Transfer Pelanggan</h3>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                             <template v-if="can_approve">
                                 Setoran penagih lapangan &amp; unggahan bukti transfer mandiri pelanggan (Client Area) diverifikasi di sini.
                             </template>
@@ -323,17 +323,17 @@
                         </p>
                     </div>
 
-                    <div class="flex bg-gray-200/70 dark:bg-slate-800 p-1 rounded-xl w-full lg:w-auto max-w-full overflow-x-auto overscroll-x-contain gap-1">
+                    <div class="flex bg-slate-100/90 dark:bg-slate-800 p-1 rounded-xl w-full lg:w-auto max-w-full overflow-x-auto overscroll-x-contain gap-1 border border-slate-200/70 dark:border-slate-700">
                         <button
                             type="button"
                             @click="switchTab('pending')"
-                            class="px-3.5 sm:px-4 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap text-center flex-1 lg:flex-none flex items-center justify-center gap-2 cursor-pointer shrink-0"
-                            :class="activeTab === 'pending' ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-sm' : 'text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-slate-200'"
+                            class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all whitespace-nowrap text-center flex-1 lg:flex-none flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                            :class="activeTab === 'pending' ? 'bg-slate-900 dark:bg-indigo-600 text-white shadow-2xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'"
                         >
                             <span>Menunggu Validasi</span>
                             <span
-                                class="px-2 py-0.5 rounded-full text-[10px] font-black"
-                                :class="activeTab === 'pending' ? 'bg-amber-100 dark:bg-amber-900/70 text-amber-800 dark:text-amber-200' : 'bg-gray-300/80 dark:bg-slate-700 text-gray-700 dark:text-slate-300'"
+                                class="px-1.5 py-0.5 rounded-full text-[9.5px] font-black leading-none tabular-nums"
+                                :class="activeTab === 'pending' ? 'bg-amber-400/25 text-amber-200' : 'bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-300'"
                             >
                                 {{ stats?.pending_count || 0 }}
                             </span>
@@ -341,13 +341,13 @@
                         <button
                             type="button"
                             @click="switchTab('verified')"
-                            class="px-3.5 sm:px-4 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap text-center flex-1 lg:flex-none flex items-center justify-center gap-2 cursor-pointer shrink-0"
-                            :class="activeTab === 'verified' ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-sm' : 'text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-slate-200'"
+                            class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all whitespace-nowrap text-center flex-1 lg:flex-none flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                            :class="activeTab === 'verified' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'"
                         >
                             <span>Sudah Tervalidasi</span>
                             <span
-                                class="px-2 py-0.5 rounded-full text-[10px] font-black"
-                                :class="activeTab === 'verified' ? 'bg-emerald-100 dark:bg-emerald-900/70 text-emerald-800 dark:text-emerald-200' : 'bg-gray-300/80 dark:bg-slate-700 text-gray-700 dark:text-slate-300'"
+                                class="px-1.5 py-0.5 rounded-full text-[9.5px] font-black leading-none tabular-nums"
+                                :class="activeTab === 'verified' ? 'bg-white/20 text-white' : 'bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-300'"
                             >
                                 {{ stats?.total_verified_count || 0 }}
                             </span>
@@ -356,14 +356,14 @@
                 </div>
 
                 <div class="overflow-x-auto w-full overscroll-x-contain">
-                    <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-800">
-                        <thead class="bg-gray-50 dark:bg-slate-800/70">
+                    <table class="min-w-full divide-y divide-slate-200/80 dark:divide-slate-800">
+                        <thead class="bg-slate-50/85 dark:bg-slate-900/70">
                             <tr>
-                                <th scope="col" class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Tanggal Terima</th>
-                                <th scope="col" class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Pelanggan / Invoice</th>
-                                <th scope="col" class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Penagih &amp; Metode</th>
-                                <th scope="col" class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Rincian Pembayaran</th>
-                                <th scope="col" class="px-5 py-3.5 text-right text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Aksi</th>
+                                <th scope="col" class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Tanggal Terima</th>
+                                <th scope="col" class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Pelanggan / Invoice</th>
+                                <th scope="col" class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Penagih &amp; Metode</th>
+                                <th scope="col" class="px-4 py-2.5 text-left text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Rincian Pembayaran</th>
+                                <th scope="col" class="px-4 py-2.5 text-right text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Aksi</th>
                             </tr>
                         </thead>
                         <tbody class="bg-white dark:bg-slate-900 divide-y divide-gray-200 dark:divide-slate-800">
