@@ -566,216 +566,241 @@
             </div>
         </Teleport>
 
-        <!-- Modal Detail Pelanggan (Instalasi) -->
+        <!-- Modal Detail Pelanggan (Instalasi — Executive Modern Bento) -->
         <Teleport to="body">
-            <div v-if="showDetailModal && detailCustomer" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-                <div class="absolute inset-0 bg-black/60 backdrop-blur-sm cursor-pointer" @click="closeDetailModal"></div>
-                <div class="relative bg-white border border-gray-200 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto animate-fade-in-up">
-                    <div class="sticky top-0 bg-white/90 backdrop-blur-xl border-b border-gray-200 px-6 py-4 flex items-center justify-between z-10">
-                        <h3 class="text-lg font-bold text-gray-900 flex items-center gap-2">
-                            <span class="p-1.5 rounded-lg bg-indigo-500/20 text-indigo-500">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-                            </span>
-                            Detail Instalasi Pelanggan
-                        </h3>
-                        <button @click="closeDetailModal" class="text-gray-500 hover:text-gray-900 transition-colors bg-gray-50 hover:bg-white p-2 rounded-xl">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                        </button>
+            <div v-if="showDetailModal && detailCustomer" class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
+                <div class="absolute inset-0 bg-slate-950/70 backdrop-blur-md cursor-pointer" @click="closeDetailModal"></div>
+                <div class="relative bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-fade-in-up">
+                    <!-- Executive Dark Hero Header -->
+                    <div class="relative overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 px-5 sm:px-6 py-4 sm:py-5 shrink-0 border-b border-white/10">
+                        <div class="pointer-events-none absolute -right-12 -top-12 w-44 h-44 rounded-full bg-emerald-500/20 blur-2xl"></div>
+                        <div class="pointer-events-none absolute -left-10 -bottom-14 w-36 h-36 rounded-full bg-teal-500/15 blur-2xl"></div>
+                        <div class="relative flex items-start justify-between gap-3">
+                            <div class="flex items-center gap-3.5 min-w-0">
+                                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white font-black text-sm flex items-center justify-center shadow-lg shadow-emerald-950/50 ring-2 ring-white/15 shrink-0">
+                                    {{ (detailCustomer.name || 'P').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() }}
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="flex items-center flex-wrap gap-1.5 mb-1">
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-emerald-400/15 text-emerald-300 border border-emerald-400/25">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                                            Detail Instalasi Pelanggan
+                                        </span>
+                                        <span v-if="detailCustomer.customer_code" class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-white/10 text-slate-200 border border-white/15">
+                                            {{ detailCustomer.customer_code }}
+                                        </span>
+                                    </div>
+                                    <h3 class="text-base sm:text-lg font-extrabold text-white truncate leading-tight">
+                                        {{ detailCustomer.name }}
+                                    </h3>
+                                    <div class="flex items-center flex-wrap gap-x-3 gap-y-1 mt-1 text-[11px] text-slate-300/90">
+                                        <span class="inline-flex items-center gap-1">
+                                            <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                            <strong class="text-white">{{ detailCustomer.area || '-' }}</strong>
+                                        </span>
+                                        <span v-if="detailCustomer.ont?.rx_power" class="text-white/25">•</span>
+                                        <span v-if="detailCustomer.ont?.rx_power" class="font-mono font-bold text-emerald-300">RX {{ detailCustomer.ont.rx_power }} dBm</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <button @click="closeDetailModal" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer" title="Tutup">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M6 18L18 6M6 6l12 12"/></svg>
+                            </button>
+                        </div>
                     </div>
-                    
-                    <div class="p-6 space-y-6">
-                        <!-- Info Utama -->
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <div class="space-y-1">
-                                <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Nama Lengkap</p>
-                                <p class="text-sm text-gray-900 font-medium">{{ detailCustomer.name }}</p>
+
+                    <!-- Scrollable Bento Content -->
+                    <div class="p-4 sm:p-5 space-y-3.5 overflow-y-auto flex-1 bg-slate-50/70 dark:bg-slate-950/60">
+                        <!-- Row 1: Kontak & Paket -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div class="bg-white dark:bg-slate-900 rounded-2xl p-3.5 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1">Telepon / WhatsApp</p>
+                                    <p class="text-sm font-bold font-mono text-slate-900 dark:text-white truncate">{{ detailCustomer.phone || '-' }}</p>
+                                </div>
+                                <a
+                                    v-if="detailCustomer.phone"
+                                    :href="`https://wa.me/${String(detailCustomer.phone).replace(/[^0-9]/g, '').replace(/^0/, '62')}`"
+                                    target="_blank"
+                                    class="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 transition-colors"
+                                >
+                                    <span>WA</span>
+                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                                </a>
                             </div>
-                            <div class="space-y-1">
-                                <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Telepon / WhatsApp</p>
-                                <p class="text-sm text-gray-900">{{ detailCustomer.phone }}</p>
-                            </div>
-                            <div class="space-y-1">
-                                <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Area / Wilayah</p>
-                                <p class="text-sm text-gray-900 font-medium">
-                                    <span class="inline-flex px-2 py-1 bg-blue-500/20 text-blue-500 rounded-md border border-blue-500/30">
-                                        {{ detailCustomer.area || '-' }}
-                                    </span>
-                                </p>
-                            </div>
-                            <div class="space-y-1">
-                                <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Paket / Layanan</p>
-                                <p class="text-sm text-gray-900 font-medium">
-                                    <span v-if="detailCustomer.service_status === 'free_home'" class="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-500/20 text-amber-700 rounded-md border border-amber-500/30 font-bold">
+
+                            <div class="bg-white dark:bg-slate-900 rounded-2xl p-3.5 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex flex-col justify-center">
+                                <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1.5">Paket / Layanan</p>
+                                <div>
+                                    <span v-if="detailCustomer.service_status === 'free_home'" class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 rounded-lg border border-amber-200 dark:border-amber-500/30 text-xs font-extrabold">
                                         <span>🏠</span> Free Home
                                     </span>
-                                    <span v-else-if="detailCustomer.service_status === 'gratis'" class="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-500/20 text-emerald-700 rounded-md border border-emerald-500/30 font-bold">
+                                    <span v-else-if="detailCustomer.service_status === 'gratis'" class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 rounded-lg border border-emerald-200 dark:border-emerald-500/30 text-xs font-extrabold">
                                         <span>🎁</span> Gratis
                                     </span>
-                                    <span v-else class="inline-flex px-2 py-1 bg-purple-500/20 text-purple-500 rounded-md border border-purple-500/30">
+                                    <span v-else class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 rounded-lg border border-violet-200/90 dark:border-violet-500/30 text-xs font-extrabold">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-violet-500"></span>
                                         {{ detailCustomer.package?.name || 'Belum dipilih' }}
                                     </span>
-                                </p>
+                                </div>
                             </div>
                         </div>
 
-                        <!-- Alamat -->
-                        <div class="space-y-1">
-                            <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Alamat Lengkap</p>
-                            <p class="text-sm text-gray-600 leading-relaxed">{{ detailCustomer.address }}</p>
-                            <div v-if="detailCustomer.latitude || detailCustomer.longitude" class="mt-2 flex flex-col gap-1.5">
-                                <div class="flex flex-wrap items-center gap-1.5 font-mono text-xs">
-                                    <span class="bg-gray-100 text-gray-800 px-2 py-0.5 rounded border border-gray-200">Lat: {{ detailCustomer.latitude || '-' }}</span>
-                                    <span class="bg-gray-100 text-gray-800 px-2 py-0.5 rounded border border-gray-200">Long: {{ detailCustomer.longitude || '-' }}</span>
+                        <!-- Row 2: Alamat & Koordinat -->
+                        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-3">
+                            <div class="flex items-start gap-2.5">
+                                <div class="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-500/20 flex items-center justify-center shrink-0 mt-0.5">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
                                 </div>
-                                <a v-if="detailCustomer.latitude && detailCustomer.longitude" :href="`https://www.google.com/maps?q=${detailCustomer.latitude},${detailCustomer.longitude}`" target="_blank" class="text-xs bg-gray-100 hover:bg-gray-200 text-gray-900 px-3 py-1.5 rounded-lg transition-colors inline-flex items-center gap-1.5 self-start">
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500">Alamat Lengkap</p>
+                                    <p class="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 leading-relaxed mt-0.5">{{ detailCustomer.address || '-' }}</p>
+                                </div>
+                            </div>
+
+                            <div v-if="detailCustomer.latitude || detailCustomer.longitude" class="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+                                    <span class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700">Lat {{ detailCustomer.latitude || '-' }}</span>
+                                    <span class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700">Lng {{ detailCustomer.longitude || '-' }}</span>
+                                </div>
+                                <a v-if="detailCustomer.latitude && detailCustomer.longitude" :href="`https://www.google.com/maps?q=${detailCustomer.latitude},${detailCustomer.longitude}`" target="_blank" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-500/30 transition-colors">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
                                     Buka Lokasi di Maps
                                 </a>
                             </div>
                         </div>
 
-                        <hr class="border-gray-100">
-
-                        <!-- Data Instalasi -->
-                        <div class="space-y-4">
-                            <h4 class="text-sm font-bold text-gray-900 flex items-center gap-2">
-                                <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 002-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
-                                Data Instalasi & Jaringan
+                        <!-- Row 3: Data Instalasi & Jaringan -->
+                        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-3.5">
+                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-2">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                                Data Instalasi &amp; Jaringan
                             </h4>
-                            <div v-if="detailCustomer.ont" class="space-y-6">
+
+                            <div v-if="detailCustomer.ont" class="space-y-3.5">
                                 <!-- Info Penugasan Pasang -->
-                                <div class="bg-indigo-50/70 p-4 rounded-xl border border-indigo-100">
-                                    <p class="text-xs font-semibold text-indigo-800 uppercase tracking-wider mb-2">Info Penugasan Pasang</p>
-                                    <div class="flex justify-between items-center py-2 border-b border-indigo-100/50 last:border-0">
-                                        <span class="text-sm text-gray-500 font-medium">Teknisi</span>
-                                        <span class="text-sm font-semibold text-gray-900 text-right">{{ getAssignedTechnicians(detailCustomer, 'installation') }}</span>
+                                <div class="rounded-xl p-3.5 bg-indigo-50/70 dark:bg-indigo-500/10 border border-indigo-200/70 dark:border-indigo-500/25 border-l-[3px] border-l-indigo-500 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <div>
+                                        <p class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">Teknisi Pasang</p>
+                                        <p class="text-xs font-bold text-slate-900 dark:text-white mt-0.5">{{ getAssignedTechnicians(detailCustomer, 'installation') }}</p>
                                     </div>
-                                    <div class="flex justify-between items-center py-2 border-b border-indigo-100/50 last:border-0">
-                                        <span class="text-sm text-gray-500 font-medium">Tanggal Pasang</span>
-                                        <span class="text-sm font-semibold text-gray-900 text-right">
+                                    <div>
+                                        <p class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">Tanggal Pasang</p>
+                                        <p class="text-xs font-bold text-slate-900 dark:text-white mt-0.5">
                                             {{ formatDate(detailCustomer.technician_schedules?.find(s => s.type === 'installation')?.scheduled_date) }}
-                                            <span v-if="detailCustomer.technician_schedules?.find(s => s.type === 'installation')?.scheduled_time" class="text-xs text-indigo-600 ml-1">
+                                            <span v-if="detailCustomer.technician_schedules?.find(s => s.type === 'installation')?.scheduled_time" class="font-mono text-[11px] text-indigo-600 dark:text-indigo-300 ml-1">
                                                 ({{ String(detailCustomer.technician_schedules.find(s => s.type === 'installation').scheduled_time).substring(0, 5) }} WIB)
                                             </span>
-                                        </span>
+                                        </p>
                                     </div>
                                 </div>
-                                
+
                                 <!-- Catatan Tambahan Penugasan -->
-                                <div v-if="installationNotes" class="bg-blue-50/70 p-3.5 rounded-xl border border-blue-100 flex items-start gap-2.5">
-                                    <svg class="w-4 h-4 text-blue-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                <div v-if="installationNotes" class="rounded-xl p-3 bg-sky-50/80 dark:bg-sky-500/10 border border-sky-200/70 dark:border-sky-500/25 border-l-[3px] border-l-sky-500 flex items-start gap-2.5">
+                                    <svg class="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                     <div>
-                                        <p class="text-xs font-bold text-blue-900 mb-0.5">Catatan Tambahan Penugasan</p>
-                                        <p class="text-xs text-blue-800 whitespace-pre-line">{{ installationNotes }}</p>
+                                        <p class="text-[10px] font-extrabold uppercase tracking-wider text-sky-800 dark:text-sky-300 mb-0.5">Catatan Penugasan</p>
+                                        <p class="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-line">{{ installationNotes }}</p>
                                     </div>
                                 </div>
-                                
+
                                 <!-- Kebutuhan Material -->
-                                <div v-if="hardwareItems.length > 0" class="bg-amber-50/70 p-4 rounded-xl border border-amber-100">
-                                    <p class="text-xs font-semibold text-amber-800 uppercase tracking-wider mb-3">Kebutuhan Material (Telah Dipasang)</p>
-                                    <div class="space-y-2">
-                                        <div v-for="item in hardwareItems" :key="item.id" class="text-sm text-gray-700 bg-white p-3 rounded-lg border border-amber-200 shadow-sm flex items-center justify-between">
-                                            <div>
-                                                <span class="text-xs text-gray-500 font-medium block mb-1">{{ item.type }}</span>
-                                                <span class="font-bold text-gray-900">{{ item.name }}</span>
+                                <div v-if="hardwareItems.length > 0" class="rounded-xl p-3.5 bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200/70 dark:border-amber-500/25 space-y-2">
+                                    <p class="text-[10px] font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300">Material Terpasang ({{ hardwareItems.length }})</p>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <div v-for="item in hardwareItems" :key="item.id" class="bg-white dark:bg-slate-900 px-3 py-2 rounded-xl border border-amber-200/80 dark:border-slate-700 flex items-center justify-between gap-2">
+                                            <div class="min-w-0">
+                                                <span class="text-[10px] text-slate-400 font-semibold block truncate">{{ item.type }}</span>
+                                                <span class="text-xs font-bold text-slate-900 dark:text-white truncate block">{{ item.name }}</span>
                                             </div>
-                                            <div class="text-emerald-600 font-bold flex items-center gap-1 text-sm">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                                                Dipasang
-                                            </div>
+                                            <span class="shrink-0 text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 px-2 py-0.5 rounded-md border border-emerald-200/80 dark:border-emerald-500/30">
+                                                ✓ Pasang
+                                            </span>
                                         </div>
                                     </div>
                                 </div>
 
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div class="space-y-2">
-                                        <div class="flex justify-between items-center py-2 border-b border-gray-100">
-                                            <span class="text-sm text-gray-500 font-medium">Waktu Mulai</span>
-                                            <span class="text-sm font-semibold text-gray-900 text-right">{{ detailCustomer.ont?.start_time || '-' }}</span>
-                                        </div>
-                                        <div class="flex justify-between items-center py-2 border-b border-gray-100">
-                                            <span class="text-sm text-gray-500 font-medium">Waktu Selesai</span>
-                                            <span class="text-sm font-semibold text-gray-900 text-right">{{ detailCustomer.ont?.end_time || '-' }}</span>
-                                        </div>
-                                        <div class="flex justify-between items-center py-2 border-b border-gray-100">
-                                            <span class="text-sm text-gray-500 font-medium">Redaman Saat Ini</span>
-                                            <span class="text-sm font-bold font-mono text-right" :class="signalClass(detailCustomer.ont?.rx_power)">
-                                                {{ detailCustomer.ont?.rx_power ? `${detailCustomer.ont.rx_power} dBm` : '-' }}
-                                            </span>
-                                        </div>
-                                        <div v-if="detailCustomer.ont?.initial_rx_power" class="flex justify-between items-center py-2 border-b border-gray-100">
-                                            <span class="text-sm text-gray-500 font-medium">Redaman Awal Instalasi</span>
-                                            <span class="text-sm font-mono font-semibold text-blue-700 text-right">
-                                                {{ detailCustomer.ont.initial_rx_power }} dBm
-                                            </span>
-                                        </div>
+                                <!-- Telemetry Grid Optik & Perangkat -->
+                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                    <div class="rounded-xl p-2.5 bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70">
+                                        <p class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Waktu Mulai</p>
+                                        <p class="text-xs font-bold font-mono text-slate-900 dark:text-white mt-0.5 truncate">{{ detailCustomer.ont?.start_time || '-' }}</p>
                                     </div>
-                                    <div class="space-y-2">
-                                        <div class="flex justify-between items-center py-2 border-b border-gray-100">
-                                            <span class="text-sm text-gray-500 font-medium">Port ODP</span>
-                                            <span class="text-sm font-semibold text-gray-900 text-right">Port {{ detailCustomer.ont?.port_number || '-' }}</span>
-                                        </div>
-                                        <div class="flex justify-between items-center py-2 border-b border-gray-100">
-                                            <span class="text-sm text-gray-500 font-medium">VLAN Layanan</span>
-                                            <span class="text-sm font-bold text-indigo-700 text-right">
-                                                {{ detailCustomer.ont?.vlan_id ? 'VLAN ' + detailCustomer.ont.vlan_id : (detailCustomer.ont?.hotspot_vlan_id ? 'HS ' + detailCustomer.ont.hotspot_vlan_id : '-') }}
-                                            </span>
-                                        </div>
-                                        <div class="flex justify-between items-center py-2 border-b border-gray-100">
-                                            <span class="text-sm text-gray-500 font-medium">Serial Number (Auto)</span>
-                                            <span class="text-sm font-semibold text-gray-900 text-right">{{ detailCustomer.ont?.serial_number || '-' }}</span>
-                                        </div>
-                                        <div v-if="detailCustomer.ont?.last_rx_ticket_ref" class="flex justify-between items-center py-2 border-b border-gray-100">
-                                            <span class="text-sm text-gray-500 font-medium">Update Pasca Gangguan</span>
-                                            <span class="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 text-right">
-                                                Tiket {{ detailCustomer.ont.last_rx_ticket_ref }}
-                                            </span>
-                                        </div>
+                                    <div class="rounded-xl p-2.5 bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70">
+                                        <p class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Waktu Selesai</p>
+                                        <p class="text-xs font-bold font-mono text-slate-900 dark:text-white mt-0.5 truncate">{{ detailCustomer.ont?.end_time || '-' }}</p>
+                                    </div>
+                                    <div class="rounded-xl p-2.5 bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70">
+                                        <p class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Redaman Kini</p>
+                                        <p class="text-xs font-black font-mono mt-0.5" :class="signalClass(detailCustomer.ont?.rx_power)">
+                                            {{ detailCustomer.ont?.rx_power ? `${detailCustomer.ont.rx_power} dBm` : '-' }}
+                                        </p>
+                                    </div>
+                                    <div class="rounded-xl p-2.5 bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70">
+                                        <p class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Port ODP</p>
+                                        <p class="text-xs font-bold font-mono text-slate-900 dark:text-white mt-0.5">Port {{ detailCustomer.ont?.port_number || '-' }}</p>
+                                    </div>
+                                    <div class="rounded-xl p-2.5 bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70">
+                                        <p class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">VLAN Layanan</p>
+                                        <p class="text-xs font-extrabold font-mono text-indigo-700 dark:text-indigo-300 mt-0.5">
+                                            {{ detailCustomer.ont?.vlan_id ? 'VLAN ' + detailCustomer.ont.vlan_id : (detailCustomer.ont?.hotspot_vlan_id ? 'HS ' + detailCustomer.ont.hotspot_vlan_id : '-') }}
+                                        </p>
+                                    </div>
+                                    <div class="rounded-xl p-2.5 bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 col-span-2 sm:col-span-2">
+                                        <p class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Serial Number (Auto)</p>
+                                        <p class="text-xs font-bold font-mono text-slate-900 dark:text-white mt-0.5 truncate">{{ detailCustomer.ont?.serial_number || '-' }}</p>
+                                    </div>
+                                    <div v-if="detailCustomer.ont?.initial_rx_power" class="rounded-xl p-2.5 bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70">
+                                        <p class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Redaman Awal</p>
+                                        <p class="text-xs font-bold font-mono text-sky-700 dark:text-sky-300 mt-0.5">{{ detailCustomer.ont.initial_rx_power }} dBm</p>
+                                    </div>
+                                    <div v-if="detailCustomer.ont?.last_rx_ticket_ref" class="rounded-xl p-2.5 bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200/70 dark:border-emerald-500/25 col-span-2 sm:col-span-4 flex items-center justify-between">
+                                        <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">Update Pasca Gangguan</span>
+                                        <span class="text-xs font-extrabold font-mono text-emerald-700 dark:text-emerald-300">Tiket {{ detailCustomer.ont.last_rx_ticket_ref }}</span>
                                     </div>
                                 </div>
-                                
-                                <div class="pt-4 border-t border-gray-200">
-                                    <p class="text-xs text-gray-500 mb-3 uppercase font-semibold">Hasil Dokumentasi Lapangan:</p>
-                                    <div class="flex gap-4 overflow-x-auto pb-2">
-                                        <div v-if="detailCustomer.ont?.photo_odp" class="shrink-0 group relative">
-                                            <img :src="`/storage/${detailCustomer.ont.photo_odp}`" class="h-28 w-28 object-cover rounded-lg border border-gray-200" />
-                                            <div class="absolute bottom-0 left-0 right-0 bg-black/60 p-1 rounded-b-lg text-[10px] text-center text-white truncate pointer-events-none">Foto ODP</div>
-                                        </div>
-                                        <div v-if="detailCustomer.ont?.photo_installation" class="shrink-0 group relative">
-                                            <img :src="`/storage/${detailCustomer.ont.photo_installation}`" class="h-28 w-28 object-cover rounded-lg border border-gray-200" />
-                                            <div class="absolute bottom-0 left-0 right-0 bg-black/60 p-1 rounded-b-lg text-[10px] text-center text-white truncate pointer-events-none">Foto Instalasi</div>
-                                        </div>
-                                        <div v-if="detailCustomer.ont?.photo_ont" class="shrink-0 group relative">
-                                            <img :src="`/storage/${detailCustomer.ont.photo_ont}`" class="h-28 w-28 object-cover rounded-lg border border-gray-200" />
-                                            <div class="absolute bottom-0 left-0 right-0 bg-black/60 p-1 rounded-b-lg text-[10px] text-center text-white truncate pointer-events-none">Foto ONT</div>
-                                        </div>
-                                        <div v-if="detailCustomer.ont?.photo_customer" class="shrink-0 group relative">
-                                            <img :src="`/storage/${detailCustomer.ont.photo_customer}`" class="h-28 w-28 object-cover rounded-lg border border-gray-200" />
-                                            <div class="absolute bottom-0 left-0 right-0 bg-black/60 p-1 rounded-b-lg text-[10px] text-center text-white truncate pointer-events-none">Foto Selfie</div>
-                                        </div>
-                                        <div v-if="detailCustomer.ont?.photo_redaman" class="shrink-0 group relative">
-                                            <img :src="`/storage/${detailCustomer.ont.photo_redaman}`" class="h-28 w-28 object-cover rounded-lg border border-gray-200" />
-                                            <div class="absolute bottom-0 left-0 right-0 bg-black/60 p-1 rounded-b-lg text-[10px] text-center text-white truncate pointer-events-none">Foto Redaman</div>
-                                        </div>
+
+                                <!-- Hasil Dokumentasi Lapangan -->
+                                <div v-if="detailCustomer.ont?.photo_odp || detailCustomer.ont?.photo_installation || detailCustomer.ont?.photo_ont || detailCustomer.ont?.photo_customer || detailCustomer.ont?.photo_redaman" class="pt-3 border-t border-slate-100 dark:border-slate-800">
+                                    <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2.5">Hasil Dokumentasi Lapangan</p>
+                                    <div class="flex gap-2.5 overflow-x-auto pb-1.5">
+                                        <a v-if="detailCustomer.ont?.photo_odp" :href="`/storage/${detailCustomer.ont.photo_odp}`" target="_blank" class="shrink-0 group relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 block">
+                                            <img :src="`/storage/${detailCustomer.ont.photo_odp}`" class="h-24 w-24 object-cover transition-transform duration-300 group-hover:scale-105" />
+                                            <div class="absolute inset-x-0 bottom-0 bg-slate-950/70 py-1 px-1.5 text-[10px] font-bold text-center text-white truncate">Foto ODP</div>
+                                        </a>
+                                        <a v-if="detailCustomer.ont?.photo_installation" :href="`/storage/${detailCustomer.ont.photo_installation}`" target="_blank" class="shrink-0 group relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 block">
+                                            <img :src="`/storage/${detailCustomer.ont.photo_installation}`" class="h-24 w-24 object-cover transition-transform duration-300 group-hover:scale-105" />
+                                            <div class="absolute inset-x-0 bottom-0 bg-slate-950/70 py-1 px-1.5 text-[10px] font-bold text-center text-white truncate">Foto Instalasi</div>
+                                        </a>
+                                        <a v-if="detailCustomer.ont?.photo_ont" :href="`/storage/${detailCustomer.ont.photo_ont}`" target="_blank" class="shrink-0 group relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 block">
+                                            <img :src="`/storage/${detailCustomer.ont.photo_ont}`" class="h-24 w-24 object-cover transition-transform duration-300 group-hover:scale-105" />
+                                            <div class="absolute inset-x-0 bottom-0 bg-slate-950/70 py-1 px-1.5 text-[10px] font-bold text-center text-white truncate">Foto ONT</div>
+                                        </a>
+                                        <a v-if="detailCustomer.ont?.photo_customer" :href="`/storage/${detailCustomer.ont.photo_customer}`" target="_blank" class="shrink-0 group relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 block">
+                                            <img :src="`/storage/${detailCustomer.ont.photo_customer}`" class="h-24 w-24 object-cover transition-transform duration-300 group-hover:scale-105" />
+                                            <div class="absolute inset-x-0 bottom-0 bg-slate-950/70 py-1 px-1.5 text-[10px] font-bold text-center text-white truncate">Foto Selfie</div>
+                                        </a>
+                                        <a v-if="detailCustomer.ont?.photo_redaman" :href="`/storage/${detailCustomer.ont.photo_redaman}`" target="_blank" class="shrink-0 group relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 block">
+                                            <img :src="`/storage/${detailCustomer.ont.photo_redaman}`" class="h-24 w-24 object-cover transition-transform duration-300 group-hover:scale-105" />
+                                            <div class="absolute inset-x-0 bottom-0 bg-slate-950/70 py-1 px-1.5 text-[10px] font-bold text-center text-white truncate">Foto Redaman</div>
+                                        </a>
                                     </div>
                                 </div>
 
                                 <!-- Dokumentasi Foto Instalasi (Legacy) -->
-                                <div v-if="detailCustomer.ont.photos && detailCustomer.ont.photos.length > 0 && !detailCustomer.ont.photo_odp" class="pt-4 border-t border-gray-200">
-                                    <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-3">Dokumentasi Laporan (Lama)</p>
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 sm:grid-cols-3 gap-3">
-                                        <div v-for="(photo, idx) in detailCustomer.ont.photos" :key="idx" class="relative group rounded-lg overflow-hidden border border-gray-200 shadow-sm bg-gray-100 aspect-square">
-                                            <img :src="`/storage/${photo.path}`" :alt="photo.label" class="w-full h-full object-cover" />
-                                            
-                                            <!-- Overlay -->
-                                            <div class="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-2">
-                                                <p class="text-xs text-white font-medium truncate drop-shadow-md">{{ photo.label }}</p>
-                                                <div class="flex gap-2">
-                                                    <a :href="`/storage/${photo.path}`" target="_blank" class="flex-1 bg-white/20 hover:bg-white/40 text-white rounded p-1.5 flex justify-center items-center backdrop-blur-sm transition-colors" title="Lihat Penuh">
-                                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                <div v-if="detailCustomer.ont.photos && detailCustomer.ont.photos.length > 0 && !detailCustomer.ont.photo_odp" class="pt-3 border-t border-slate-100 dark:border-slate-800">
+                                    <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2.5">Dokumentasi Laporan (Lama)</p>
+                                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                                        <div v-for="(photo, idx) in detailCustomer.ont.photos" :key="idx" class="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-2xs bg-slate-100 dark:bg-slate-800 aspect-square">
+                                            <img :src="`/storage/${photo.path}`" :alt="photo.label" class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                                            <div class="absolute inset-0 bg-slate-950/65 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-2">
+                                                <p class="text-[11px] text-white font-bold truncate drop-shadow">{{ photo.label }}</p>
+                                                <div class="flex gap-1.5">
+                                                    <a :href="`/storage/${photo.path}`" target="_blank" class="flex-1 bg-white/20 hover:bg-white/35 text-white rounded-lg p-1.5 flex justify-center items-center backdrop-blur-sm transition-colors" title="Lihat Penuh">
+                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
                                                     </a>
-                                                    <a :href="`/storage/${photo.path}`" download class="flex-1 bg-blue-600/80 hover:bg-blue-600 text-white rounded p-1.5 flex justify-center items-center backdrop-blur-sm transition-colors" title="Download">
-                                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                                                    <a :href="`/storage/${photo.path}`" download class="flex-1 bg-sky-500/85 hover:bg-sky-500 text-white rounded-lg p-1.5 flex justify-center items-center backdrop-blur-sm transition-colors" title="Download">
+                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
                                                     </a>
                                                 </div>
                                             </div>
@@ -784,27 +809,28 @@
                                 </div>
                             </div>
 
-                            <div v-else-if="detailCustomer.technician_schedules?.filter(s => s.type === 'installation').length" class="bg-blue-50/50 rounded-xl p-4 border border-blue-100">
+                            <div v-else-if="detailCustomer.technician_schedules?.filter(s => s.type === 'installation').length" class="rounded-xl p-3.5 bg-sky-50/80 dark:bg-sky-500/10 border border-sky-200/80 dark:border-sky-500/25 border-l-[3px] border-l-sky-500">
                                 <div class="flex gap-3 items-start">
-                                    <div class="p-2 bg-blue-100 text-blue-600 rounded-lg shrink-0">
-                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                                    <div class="w-8 h-8 rounded-xl bg-sky-100 dark:bg-sky-500/20 text-sky-600 dark:text-sky-300 flex items-center justify-center shrink-0">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
                                     </div>
-                                    <div>
-                                        <h5 class="text-sm font-semibold text-gray-900 mb-1">Telah Dijadwalkan (Belum Ada Laporan)</h5>
-                                        <p class="text-sm text-gray-600">Teknisi: <strong class="text-gray-900">{{ getAssignedTechnicians(detailCustomer, 'installation') }}</strong></p>
-                                        <p class="text-sm text-gray-600">Waktu: <strong class="text-gray-900">{{ formatDate(detailCustomer.technician_schedules.find(s => s.type === 'installation')?.scheduled_date) }} ({{ String(detailCustomer.technician_schedules.find(s => s.type === 'installation')?.scheduled_time || '10:00').substring(0, 5) }} WIB)</strong></p>
+                                    <div class="min-w-0 text-xs space-y-0.5">
+                                        <h5 class="font-extrabold text-slate-900 dark:text-white">Telah Dijadwalkan (Belum Ada Laporan)</h5>
+                                        <p class="text-slate-600 dark:text-slate-300">Teknisi: <strong class="text-slate-900 dark:text-white">{{ getAssignedTechnicians(detailCustomer, 'installation') }}</strong></p>
+                                        <p class="text-slate-600 dark:text-slate-300">Waktu: <strong class="font-mono text-slate-900 dark:text-white">{{ formatDate(detailCustomer.technician_schedules.find(s => s.type === 'installation')?.scheduled_date) }} ({{ String(detailCustomer.technician_schedules.find(s => s.type === 'installation')?.scheduled_time || '10:00').substring(0, 5) }} WIB)</strong></p>
                                     </div>
                                 </div>
                             </div>
 
-                            <div v-else class="text-sm text-gray-500 italic p-4 bg-gray-50 border border-gray-200 rounded-xl text-center">
+                            <div v-else class="text-xs text-slate-400 italic p-4 bg-slate-50/70 dark:bg-slate-800/40 border border-dashed border-slate-200 dark:border-slate-700 rounded-xl text-center">
                                 Belum ada data instalasi.
                             </div>
                         </div>
                     </div>
-                    
-                    <div class="sticky bottom-0 bg-white/90 backdrop-blur-xl border-t border-gray-200 px-6 py-4 flex justify-end items-center">
-                        <button @click="closeDetailModal" class="px-5 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-900 rounded-xl text-sm font-medium transition-colors">
+
+                    <!-- Sticky Executive Footer -->
+                    <div class="bg-white dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 px-4 sm:px-5 py-3.5 flex justify-end items-center shrink-0">
+                        <button @click="closeDetailModal" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer">
                             Tutup
                         </button>
                     </div>

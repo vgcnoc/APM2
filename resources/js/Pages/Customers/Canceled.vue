@@ -171,137 +171,156 @@
             </template>
         </DataTable>
 
-        <!-- Modal Detail Pelanggan -->
+        <!-- Modal Detail Pelanggan (Executive Modern Bento) -->
         <Teleport to="body">
-            <div v-if="showDetailModal && selectedCustomer" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-                <div class="absolute inset-0 bg-black/60 backdrop-blur-sm cursor-pointer" @click="closeDetailModal"></div>
-                <div class="relative bg-white border border-gray-200 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto animate-fade-in-up">
-                    <div class="sticky top-0 bg-white/95 backdrop-blur-xl border-b border-gray-200 px-6 py-4 flex items-center justify-between z-10">
-                        <h3 class="text-lg font-bold text-gray-900 flex items-center gap-2">
-                            <span class="p-1.5 rounded-lg bg-red-100 text-red-600">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                                </svg>
-                            </span>
-                            Detail Pelanggan Dibatalkan
-                        </h3>
-                        <button @click="closeDetailModal" class="text-gray-500 hover:text-gray-900 transition-colors bg-gray-50 hover:bg-gray-100 p-2 rounded-xl">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                        </button>
+            <div v-if="showDetailModal && selectedCustomer" class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
+                <div class="absolute inset-0 bg-slate-950/70 backdrop-blur-md cursor-pointer" @click="closeDetailModal"></div>
+                <div class="relative bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-fade-in-up">
+                    <!-- Executive Dark Hero Header -->
+                    <div class="relative overflow-hidden bg-gradient-to-br from-slate-950 via-rose-950/90 to-slate-950 px-5 sm:px-6 py-4 sm:py-5 shrink-0 border-b border-white/10">
+                        <div class="pointer-events-none absolute -right-12 -top-12 w-44 h-44 rounded-full bg-rose-500/20 blur-2xl"></div>
+                        <div class="pointer-events-none absolute -left-10 -bottom-14 w-36 h-36 rounded-full bg-amber-500/10 blur-2xl"></div>
+                        <div class="relative flex items-start justify-between gap-3">
+                            <div class="flex items-center gap-3.5 min-w-0">
+                                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-rose-500 to-red-700 text-white font-black text-sm flex items-center justify-center shadow-lg shadow-rose-950/50 ring-2 ring-white/15 shrink-0">
+                                    {{ (selectedCustomer.name || 'P').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() }}
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="flex items-center flex-wrap gap-1.5 mb-1">
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-rose-400/15 text-rose-300 border border-rose-400/25">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+                                            Detail Pelanggan Dibatalkan
+                                        </span>
+                                        <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-white/10 text-slate-200 border border-white/15">
+                                            {{ selectedCustomer.customer_code }}
+                                        </span>
+                                    </div>
+                                    <h3 class="text-base sm:text-lg font-extrabold text-white truncate leading-tight">
+                                        {{ selectedCustomer.name }}
+                                    </h3>
+                                    <div class="flex items-center flex-wrap gap-x-3 gap-y-1 mt-1 text-[11px] text-slate-300/90">
+                                        <span>Area: <strong class="text-white">{{ selectedCustomer.area || selectedCustomer.area_model?.name || '-' }}</strong></span>
+                                        <span class="text-white/25">•</span>
+                                        <span>Batal: <strong class="text-rose-200">{{ formatDate(selectedCustomer.cancel_date || selectedCustomer.updated_at) }}</strong></span>
+                                    </div>
+                                </div>
+                            </div>
+                            <button @click="closeDetailModal" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer" title="Tutup">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M6 18L18 6M6 6l12 12"/></svg>
+                            </button>
+                        </div>
                     </div>
 
-                    <div class="p-6 space-y-6">
+                    <!-- Scrollable Bento Content -->
+                    <div class="p-4 sm:p-5 space-y-3.5 overflow-y-auto flex-1 bg-slate-50/70 dark:bg-slate-950/60">
                         <!-- Box Alasan Pembatalan Utama -->
-                        <div class="bg-red-50 border border-red-200 rounded-xl p-4">
+                        <div class="rounded-2xl p-4 bg-rose-50/90 dark:bg-rose-500/10 border border-rose-200/80 dark:border-rose-500/30 border-l-[4px] border-l-rose-500">
                             <div class="flex items-start gap-3">
-                                <div class="p-2 bg-red-100 text-red-600 rounded-lg shrink-0 mt-0.5">
-                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                <div class="w-8 h-8 rounded-xl bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-300 flex items-center justify-center shrink-0 mt-0.5">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
                                 </div>
-                                <div>
-                                    <div class="flex items-center gap-2">
-                                        <h4 class="text-sm font-bold text-red-900">Alasan Pembatalan</h4>
-                                        <span :class="['px-2 py-0.5 rounded text-[10px] font-bold', getCancelInfo(selectedCustomer).badgeClass]">
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center flex-wrap gap-2">
+                                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-rose-900 dark:text-rose-200">Alasan Pembatalan</h4>
+                                        <span :class="['px-2 py-0.5 rounded-md text-[10px] font-bold', getCancelInfo(selectedCustomer).badgeClass]">
                                             {{ getCancelInfo(selectedCustomer).label }}
                                         </span>
                                     </div>
-                                    <p class="text-sm text-red-700 mt-1 whitespace-pre-line">
+                                    <p class="text-xs sm:text-sm text-rose-800 dark:text-rose-200/90 mt-1 whitespace-pre-line leading-relaxed">
                                         {{ selectedCustomer.cancel_reason || (selectedCustomer.status === 'terminated' ? 'Hasil survey: Tidak layak (Unfeasible)' : 'Dibatalkan tanpa keterangan.') }}
-                                    </p>
-                                    <p class="text-xs text-red-500 mt-2 font-mono">
-                                        Tanggal Batal: {{ formatDate(selectedCustomer.cancel_date || selectedCustomer.updated_at) }}
                                     </p>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- Data Utama -->
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div class="space-y-1">
-                                <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Nama Pelanggan</p>
-                                <p class="text-sm text-gray-900 font-semibold">{{ selectedCustomer.name }}</p>
+                        <!-- Bento Grid Identitas & Layanan -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div class="bg-white dark:bg-slate-900 rounded-2xl p-3.5 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-2">
+                                <div class="min-w-0">
+                                    <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Nomor Telepon / WA</p>
+                                    <p class="text-sm font-bold font-mono text-slate-900 dark:text-white truncate mt-0.5">{{ selectedCustomer.phone || '-' }}</p>
+                                </div>
+                                <a
+                                    v-if="selectedCustomer.phone"
+                                    :href="`https://wa.me/${String(selectedCustomer.phone).replace(/[^0-9]/g, '').replace(/^0/, '62')}`"
+                                    target="_blank"
+                                    class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 transition-colors"
+                                >
+                                    WA ↗
+                                </a>
                             </div>
-                            <div class="space-y-1">
-                                <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Kode Pelanggan</p>
-                                <p class="text-sm font-mono text-gray-700 font-medium">{{ selectedCustomer.customer_code }}</p>
-                            </div>
-                            <div class="space-y-1">
-                                <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Nomor Telepon / WA</p>
-                                <p class="text-sm text-gray-900">{{ selectedCustomer.phone || '-' }}</p>
-                            </div>
-                            <div class="space-y-1">
-                                <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Email</p>
-                                <p class="text-sm text-gray-900">{{ selectedCustomer.email || '-' }}</p>
-                            </div>
-                            <div class="space-y-1">
-                                <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Area / Wilayah</p>
-                                <p class="text-sm text-gray-900 font-medium">
-                                    <span class="inline-flex px-2 py-0.5 bg-gray-100 text-gray-700 rounded-md text-xs">
-                                        {{ selectedCustomer.area || selectedCustomer.area_model?.name || '-' }}
-                                    </span>
-                                </p>
-                            </div>
-                            <div class="space-y-1">
-                                <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Paket Langganan</p>
-                                <p class="text-sm text-gray-900 font-medium">
-                                    <span class="inline-flex px-2 py-0.5 bg-purple-50 text-purple-600 rounded-md text-xs font-semibold border border-purple-100">
+
+                            <div class="bg-white dark:bg-slate-900 rounded-2xl p-3.5 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex flex-col justify-center">
+                                <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Paket Langganan</p>
+                                <div>
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 rounded-lg text-xs font-extrabold border border-violet-200/80 dark:border-violet-500/30">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-violet-500"></span>
                                         {{ selectedCustomer.package?.name || 'Belum dipilih' }}
                                     </span>
-                                </p>
+                                </div>
                             </div>
-                            <div class="space-y-1">
-                                <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Marketing / Sales</p>
-                                <p class="text-sm text-gray-900">{{ selectedCustomer.sales?.name || '-' }}</p>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <div class="bg-white dark:bg-slate-900 rounded-2xl p-3 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+                                <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Email</p>
+                                <p class="text-xs font-bold text-slate-900 dark:text-white truncate mt-0.5">{{ selectedCustomer.email || '-' }}</p>
                             </div>
-                            <div class="space-y-1">
-                                <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Tanggal Registrasi</p>
-                                <p class="text-sm text-gray-900">{{ formatDate(selectedCustomer.registration_date) }}</p>
+                            <div class="bg-white dark:bg-slate-900 rounded-2xl p-3 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+                                <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Marketing / Sales</p>
+                                <p class="text-xs font-bold text-slate-900 dark:text-white truncate mt-0.5">{{ selectedCustomer.sales?.name || '-' }}</p>
+                            </div>
+                            <div class="bg-white dark:bg-slate-900 rounded-2xl p-3 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+                                <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Tanggal Registrasi</p>
+                                <p class="text-xs font-bold font-mono text-slate-900 dark:text-white mt-0.5">{{ formatDate(selectedCustomer.registration_date) }}</p>
                             </div>
                         </div>
 
                         <!-- Alamat -->
-                        <div class="space-y-1">
-                            <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Alamat Lengkap</p>
-                            <div class="bg-gray-50 rounded-xl p-3 border border-gray-200 text-sm text-gray-700">
+                        <div class="bg-white dark:bg-slate-900 rounded-2xl p-3.5 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+                            <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Alamat Lengkap</p>
+                            <p class="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
                                 {{ selectedCustomer.address || 'Tidak ada alamat.' }}
-                            </div>
+                            </p>
                         </div>
 
                         <!-- Foto KTP & Catatan -->
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div class="space-y-1">
-                                <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Foto KTP</p>
-                                <div v-if="selectedCustomer.identity_photo" class="mt-1 relative group overflow-hidden rounded-xl border border-gray-200">
-                                    <img :src="`/storage/${selectedCustomer.identity_photo}`" alt="Foto KTP" class="w-full h-auto max-h-48 object-cover" />
-                                    <div class="absolute inset-0 bg-gray-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                        <a :href="`/storage/${selectedCustomer.identity_photo}`" target="_blank" class="px-3 py-1.5 bg-white/80 hover:bg-white rounded-lg text-xs font-medium text-gray-900 transition-colors">Lihat Foto</a>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div class="bg-white dark:bg-slate-900 rounded-2xl p-3.5 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex flex-col">
+                                <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">Foto KTP</p>
+                                <div v-if="selectedCustomer.identity_photo" class="relative group overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 flex-1">
+                                    <img :src="`/storage/${selectedCustomer.identity_photo}`" alt="Foto KTP" class="w-full h-40 object-cover transition-transform duration-300 group-hover:scale-105" />
+                                    <div class="absolute inset-0 bg-slate-950/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                        <a :href="`/storage/${selectedCustomer.identity_photo}`" target="_blank" class="px-3 py-1.5 bg-white/95 hover:bg-white rounded-xl text-xs font-bold text-slate-900 shadow-md transition-colors">Lihat Foto ↗</a>
                                     </div>
                                 </div>
-                                <div v-else class="bg-gray-50 rounded-xl p-4 border border-gray-200 text-xs text-gray-400 italic text-center">
+                                <div v-else class="flex-1 min-h-[96px] rounded-xl border border-dashed border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 flex items-center justify-center text-xs text-slate-400 italic">
                                     Tidak ada foto KTP
                                 </div>
                             </div>
-                            <div class="space-y-1">
-                                <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Catatan Tambahan</p>
-                                <div class="bg-gray-50 rounded-xl p-3 border border-gray-200 text-xs text-gray-600 min-h-[80px]">
+                            <div class="bg-white dark:bg-slate-900 rounded-2xl p-3.5 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex flex-col">
+                                <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">Catatan Tambahan</p>
+                                <div class="flex-1 min-h-[96px] rounded-xl p-3 bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 border-l-[3px] border-l-rose-400 text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
                                     {{ selectedCustomer.notes || 'Tidak ada catatan.' }}
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    <div class="sticky bottom-0 bg-white/95 backdrop-blur-xl border-t border-gray-200 px-6 py-4 flex items-center justify-between">
-                        <button 
+                    <!-- Sticky Executive Footer -->
+                    <div class="bg-white dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 px-4 sm:px-5 py-3.5 flex items-center justify-between gap-2.5 shrink-0">
+                        <button
                             v-if="canRestore"
-                            @click="closeDetailModal(); openRestoreModal(selectedCustomer)" 
-                            class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm rounded-xl transition-colors flex items-center gap-2 shadow-sm shadow-emerald-200"
+                            @click="closeDetailModal(); openRestoreModal(selectedCustomer)"
+                            class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-colors flex items-center gap-1.5 shadow-sm cursor-pointer"
                         >
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
                             </svg>
                             Kembalikan ke Booking
                         </button>
                         <div v-else></div>
-                        <button @click="closeDetailModal" class="px-5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-sm font-medium transition-colors">
+                        <button @click="closeDetailModal" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer">
                             Tutup
                         </button>
                     </div>
