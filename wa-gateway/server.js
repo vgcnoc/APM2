@@ -34,6 +34,64 @@ let connectionState = 'disconnected'; // 'disconnected', 'scan_qr', 'connecting'
 let connectedUser = null;
 let connectedAt = null;
 let reconnectTimer = null;
+let isStarting = false;
+let lastDisconnectCode = null;
+let sessionWritable = true;
+let sessionError = null;
+
+/**
+ * Pastikan folder sesi dapat dibuat dan ditulis oleh user proses saat ini.
+ */
+function ensureSessionDirWritable() {
+    try {
+        if (!fs.existsSync(SESSIONS_DIR)) {
+            fs.mkdirSync(SESSIONS_DIR, { recursive: true });
+        }
+        const probeFile = path.join(SESSIONS_DIR, '.write_probe');
+        fs.writeFileSync(probeFile, 'ok');
+        fs.unlinkSync(probeFile);
+        sessionWritable = true;
+        sessionError = null;
+        return true;
+    } catch (err) {
+        sessionWritable = false;
+        sessionError = `Folder sesi WA tidak dapat ditulis (${err.code || 'IO_ERROR'}): ${SESSIONS_DIR}. Jalankan perbaikan izin folder di server.`;
+        console.error('[WA-Gateway] ' + sessionError, err.message);
+        return false;
+    }
+}
+
+/**
+ * Tutup dan bersihkan listener socket lama agar tidak terjadi ghost reconnect / socket ganda.
+ */
+function teardownOldSocket() {
+    if (!sock) return;
+    try {
+        sock.ev.removeAllListeners('connection.update');
+        sock.ev.removeAllListeners('creds.update');
+    } catch (ignore) {}
+    try {
+        sock.end();
+    } catch (ignore) {}
+    sock = null;
+}
+
+/**
+ * Jadwalkan reconnect tunggal (anti double timer)
+ */
+function scheduleReconnect(delayMs, reason = '') {
+    if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+    }
+    reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        if (reason) {
+            console.log(`[WA-Gateway] Mencoba menghubungkan kembali (${reason})...`);
+        }
+        startWASocket();
+    }, delayMs);
+}
 
 /**
  * Format nomor HP atau JID Grup ke format WhatsApp JID
@@ -66,10 +124,25 @@ function formatToJid(number) {
  * Inisialisasi WhatsApp Baileys Socket
  */
 async function startWASocket() {
+    if (isStarting) {
+        return;
+    }
+    isStarting = true;
+
     try {
-        if (!fs.existsSync(SESSIONS_DIR)) {
-            fs.mkdirSync(SESSIONS_DIR, { recursive: true });
+        if (reconnectTimer) {
+            clearTimeout(reconnectTimer);
+            reconnectTimer = null;
         }
+
+        if (!ensureSessionDirWritable()) {
+            connectionState = 'disconnected';
+            isStarting = false;
+            scheduleReconnect(15000, 'retry cek izin folder sesi');
+            return;
+        }
+
+        teardownOldSocket();
 
         const { state, saveCreds } = await useMultiFileAuthState(SESSIONS_DIR);
         const { version, isLatest } = await fetchLatestBaileysVersion();
@@ -77,7 +150,7 @@ async function startWASocket() {
         connectionState = 'connecting';
         console.log(`[WA-Gateway] Memulai Baileys v${version.join('.')} (Latest: ${isLatest})...`);
 
-        sock = makeWASocket({
+        const currentSock = makeWASocket({
             version,
             logger,
             printQRInTerminal: false,
@@ -88,12 +161,28 @@ async function startWASocket() {
             connectTimeoutMs: 60000,
             defaultQueryTimeoutMs: 60000,
         });
+        sock = currentSock;
 
-        // Simpan pembaruan kredensial sesi
-        sock.ev.on('creds.update', saveCreds);
+        // Simpan pembaruan kredensial sesi secara aman (anti unhandled rejection)
+        currentSock.ev.on('creds.update', async () => {
+            try {
+                await saveCreds();
+                sessionWritable = true;
+                sessionError = null;
+            } catch (err) {
+                sessionWritable = false;
+                sessionError = `Gagal menyimpan sesi WA (${err.code || 'WRITE_ERROR'}): ${err.message}`;
+                console.error('[WA-Gateway] ' + sessionError);
+            }
+        });
 
         // Pantau perubahan status koneksi
-        sock.ev.on('connection.update', async (update) => {
+        currentSock.ev.on('connection.update', async (update) => {
+            // Abaikan event dari socket lama yang sudah digantikan
+            if (sock !== currentSock) {
+                return;
+            }
+
             const { connection, lastDisconnect, qr } = update;
 
             // Jika menerima QR code baru
@@ -110,38 +199,43 @@ async function startWASocket() {
 
             if (connection === 'close') {
                 const statusCode = lastDisconnect?.error?.output?.statusCode;
-                const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
+                lastDisconnectCode = statusCode ?? null;
+                const isLoggedOut = statusCode === DisconnectReason.loggedOut || statusCode === 401;
+                const isRestartRequired = statusCode === DisconnectReason.restartRequired || statusCode === 515;
+                const isBadSession = statusCode === DisconnectReason.badSession || statusCode === 405;
 
-                console.log(`[WA-Gateway] Koneksi ditutup (Kode: ${statusCode}). Reconnect: ${shouldReconnect}`);
+                console.log(`[WA-Gateway] Koneksi ditutup (Kode: ${statusCode}). LoggedOut: ${isLoggedOut}, RestartReq: ${isRestartRequired}`);
 
-                connectionState = 'disconnected';
                 connectedUser = null;
                 qrRaw = null;
                 qrImageBase64 = null;
 
-                if (statusCode === DisconnectReason.loggedOut) {
-                    console.log('[WA-Gateway] Perangkat telah logout. Menghapus sesi lama...');
+                if (isLoggedOut || isBadSession) {
+                    connectionState = 'disconnected';
+                    console.log('[WA-Gateway] Sesi tidak valid / logout. Menghapus sesi lama & membuat QR baru...');
                     clearSession();
-                    setTimeout(startWASocket, 2000);
-                } else if (shouldReconnect) {
-                    if (reconnectTimer) clearTimeout(reconnectTimer);
-                    reconnectTimer = setTimeout(() => {
-                        console.log('[WA-Gateway] Mencoba menghubungkan kembali...');
-                        startWASocket();
-                    }, 5000);
+                    scheduleReconnect(2000, 'sesi baru setelah logout/invalid');
+                } else if (isRestartRequired) {
+                    // Kode 515 adalah restart normal setelah scan QR berhasil -> reconnect cepat!
+                    connectionState = 'connecting';
+                    scheduleReconnect(1000, 'stream restart 515 pasca-pairing');
+                } else {
+                    connectionState = 'disconnected';
+                    scheduleReconnect(4000, `reconnect kode ${statusCode ?? 'unknown'}`);
                 }
             } else if (connection === 'open') {
                 console.log('[WA-Gateway] Terhubung ke WhatsApp!');
                 connectionState = 'connected';
+                lastDisconnectCode = null;
                 qrRaw = null;
                 qrImageBase64 = null;
                 connectedAt = new Date().toISOString();
 
-                const jid = sock.user?.id || '';
+                const jid = currentSock.user?.id || '';
                 const cleanPhone = jid.split(':')[0] || jid.split('@')[0];
                 connectedUser = {
                     phone: cleanPhone,
-                    name: sock.user?.name || 'WhatsApp Admin',
+                    name: currentSock.user?.name || 'WhatsApp Admin',
                     jid: jid,
                 };
                 console.log(`[WA-Gateway] Sesi aktif untuk nomor: ${cleanPhone}`);
@@ -150,7 +244,9 @@ async function startWASocket() {
     } catch (error) {
         console.error('[WA-Gateway] Fatal error saat inisialisasi Baileys:', error);
         connectionState = 'disconnected';
-        setTimeout(startWASocket, 7000);
+        scheduleReconnect(7000, 'recovery fatal init');
+    } finally {
+        isStarting = false;
     }
 }
 
@@ -175,6 +271,7 @@ app.get('/health', (req, res) => {
     res.json({
         status: 'ok',
         uptime: Math.round(process.uptime()),
+        session_writable: sessionWritable,
         timestamp: new Date().toISOString(),
     });
 });
@@ -188,6 +285,9 @@ app.get('/api/status', (req, res) => {
         qr_image: connectionState === 'scan_qr' ? qrImageBase64 : null,
         qr_raw: connectionState === 'scan_qr' ? qrRaw : null,
         connected_at: connectedAt,
+        session_writable: sessionWritable,
+        session_error: sessionError,
+        last_disconnect_code: lastDisconnectCode,
         engine: 'Baileys Multi-Device Engine (Free & Open Source)',
     });
 });
@@ -291,13 +391,14 @@ app.post('/api/logout', async (req, res) => {
                 await sock.logout();
             } catch (ignore) {}
         }
+        teardownOldSocket();
         clearSession();
         connectionState = 'disconnected';
         connectedUser = null;
         qrRaw = null;
         qrImageBase64 = null;
 
-        setTimeout(startWASocket, 1500);
+        scheduleReconnect(1500, 'manual logout');
 
         return res.json({
             success: true,
@@ -314,12 +415,11 @@ app.post('/api/logout', async (req, res) => {
 // 5. Restart service / socket
 app.post('/api/restart', async (req, res) => {
     try {
-        if (sock) {
-            try {
-                sock.end();
-            } catch (ignore) {}
-        }
-        setTimeout(startWASocket, 1000);
+        teardownOldSocket();
+        connectionState = 'connecting';
+        qrRaw = null;
+        qrImageBase64 = null;
+        scheduleReconnect(800, 'manual restart');
         return res.json({
             success: true,
             message: 'Layanan WhatsApp Gateway sedang direstart...',

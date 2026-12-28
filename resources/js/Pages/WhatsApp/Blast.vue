@@ -27,11 +27,13 @@
                                 :class="{
                                     'bg-emerald-500/20 text-emerald-400 border border-emerald-400/40 animate-pulse': liveStatus.status === 'connected',
                                     'bg-amber-500/20 text-amber-400 border border-amber-400/40 animate-bounce': liveStatus.status === 'scan_qr',
-                                    'bg-rose-500/20 text-rose-400 border border-rose-400/40': liveStatus.status === 'offline' || liveStatus.status === 'disconnected',
+                                    'bg-sky-500/20 text-sky-300 border border-sky-400/40 animate-pulse': liveStatus.status === 'connecting',
+                                    'bg-rose-500/20 text-rose-400 border border-rose-400/40': liveStatus.status === 'offline' || liveStatus.status === 'disconnected' || liveStatus.status === 'error',
                                 }"
                             >
                                 <span v-if="liveStatus.status === 'connected'">📱</span>
                                 <span v-else-if="liveStatus.status === 'scan_qr'">📷</span>
+                                <span v-else-if="liveStatus.status === 'connecting'">🔄</span>
                                 <span v-else>⚠️</span>
                             </div>
                             <div>
@@ -39,10 +41,11 @@
                                     :class="{
                                         'text-emerald-300': liveStatus.status === 'connected',
                                         'text-amber-300': liveStatus.status === 'scan_qr',
-                                        'text-rose-300': liveStatus.status === 'offline' || liveStatus.status === 'disconnected',
+                                        'text-sky-300': liveStatus.status === 'connecting',
+                                        'text-rose-300': liveStatus.status === 'offline' || liveStatus.status === 'disconnected' || liveStatus.status === 'error',
                                     }"
                                 >
-                                    {{ liveStatus.status === 'connected' ? '● TERHUBUNG (ONLINE)' : (liveStatus.status === 'scan_qr' ? '● SCAN BARCODE' : '○ DISCONNECTED') }}
+                                    {{ liveStatus.status === 'connected' ? '● TERHUBUNG (ONLINE)' : (liveStatus.status === 'scan_qr' ? '● SCAN BARCODE' : (liveStatus.status === 'connecting' ? '● MENGHUBUNGKAN...' : '○ DISCONNECTED')) }}
                                 </div>
                                 <div class="text-sm font-extrabold text-white font-mono mt-0.5">
                                     {{ liveStatus.user?.phone ? '+' + liveStatus.user.phone : 'Belum Ada Perangkat' }}
@@ -117,6 +120,15 @@
                     
                     <!-- Left: QR Barcode Card -->
                     <div class="lg:col-span-7 bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-100 flex flex-col items-center text-center">
+                        <!-- Alert jika folder sesi server tidak writable -->
+                        <div
+                            v-if="liveStatus.session_writable === false"
+                            class="w-full mb-4 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs text-left"
+                        >
+                            <p class="font-extrabold">⚠️ Izin Folder Sesi WA Gateway Bermasalah</p>
+                            <p class="mt-0.5 text-[11px]">{{ liveStatus.session_error || 'Folder sesi tidak dapat ditulis sehingga hasil scan barcode tidak tersimpan.' }}</p>
+                        </div>
+
                         <!-- Kondisi 1: Siap Scan Barcode -->
                         <template v-if="liveStatus.status === 'scan_qr' && liveStatus.qr_image">
                             <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-bold border border-amber-200 mb-4">
@@ -133,6 +145,25 @@
                                     <svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
                                     <span>Auto-refresh aktif setiap pergantian kode</span>
                                 </div>
+                            </div>
+
+                            <div class="mt-5 flex items-center justify-center gap-2">
+                                <button
+                                    type="button"
+                                    @click="refreshStatus(false)"
+                                    :disabled="isRefreshingStatus"
+                                    class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                                >
+                                    ↻ Segarkan Status
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="restartDevice"
+                                    :disabled="isRestarting"
+                                    class="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                                >
+                                    {{ isRestarting ? 'Mereset Socket...' : '⚡ Reset / Buat Barcode Baru' }}
+                                </button>
                             </div>
                         </template>
 
@@ -184,17 +215,38 @@
 
                         <!-- Kondisi 3: Layanan Offline / Menghubungkan -->
                         <template v-else>
-                            <div class="w-16 h-16 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-3xl mb-4">
-                                ⏳
-                            </div>
-                            <h2 class="text-lg font-black text-slate-900">Menyiapkan Sesi Barcode...</h2>
-                            <p class="text-xs text-slate-500 mt-1 max-w-md">Layanan sedang menginisialisasi soket WhatsApp Baileys. Barcode akan muncul dalam hitungan detik.</p>
-                            <button 
-                                @click="refreshStatus(true)" 
-                                class="mt-5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-colors"
+                            <div
+                                class="w-16 h-16 rounded-2xl flex items-center justify-center text-3xl mb-4"
+                                :class="liveStatus.status === 'offline' || liveStatus.status === 'error'
+                                    ? 'bg-rose-50 text-rose-600'
+                                    : 'bg-sky-50 text-sky-600'"
                             >
-                                Segarkan Barcode
-                            </button>
+                                {{ liveStatus.status === 'offline' || liveStatus.status === 'error' ? '⚠️' : '⏳' }}
+                            </div>
+                            <h2 class="text-lg font-black text-slate-900">
+                                {{ liveStatus.status === 'offline' || liveStatus.status === 'error'
+                                    ? 'WA Gateway Tidak Terjangkau'
+                                    : (liveStatus.status === 'connecting' ? 'Menyambungkan Sesi WhatsApp...' : 'Menyiapkan Sesi Barcode...') }}
+                            </h2>
+                            <p class="text-xs text-slate-500 mt-1 max-w-md">
+                                {{ liveStatus.message || 'Layanan sedang menginisialisasi soket WhatsApp Baileys. Jika baru selesai scan barcode, tunggu beberapa detik hingga status berubah Terhubung.' }}
+                            </p>
+                            <div class="mt-5 flex items-center justify-center gap-2">
+                                <button 
+                                    @click="refreshStatus(true)" 
+                                    class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer"
+                                >
+                                    Segarkan Status
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="restartDevice"
+                                    :disabled="isRestarting"
+                                    class="px-4 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                    {{ isRestarting ? 'Mereset...' : '⚡ Restart Socket' }}
+                                </button>
+                            </div>
                         </template>
                     </div>
 
@@ -792,10 +844,12 @@ const activeTab = ref('campaign'); // 'campaign', 'device', 'history', 'settings
 const liveStatus = ref(props.gatewayStatus || {});
 const isRefreshingStatus = ref(false);
 const isLoggingOut = ref(false);
+const isRestarting = ref(false);
 
 let statusPollInterval = null;
 
 const refreshStatus = async (showNotification = false) => {
+    if (isRefreshingStatus.value && !showNotification) return;
     isRefreshingStatus.value = true;
     try {
         const response = await axios.get(route('whatsapp-blast.status'));
@@ -807,6 +861,18 @@ const refreshStatus = async (showNotification = false) => {
         liveStatus.value = { status: 'offline', message: 'Gateway Offline' };
     } finally {
         isRefreshingStatus.value = false;
+    }
+};
+
+const restartDevice = async () => {
+    isRestarting.value = true;
+    try {
+        await axios.post(route('whatsapp-blast.restart'));
+        setTimeout(() => refreshStatus(false), 1800);
+    } catch (e) {
+        alert('Gagal me-restart socket WA: ' + (e.response?.data?.message || e.message));
+    } finally {
+        isRestarting.value = false;
     }
 };
 
@@ -947,12 +1013,6 @@ const renderedPreview = computed(() => {
         area_name: 'Cabang Timur',
     };
 
-    // Replace Spintax for preview (ambil opsi pertama)
-    let text = raw.replace(/\{([^{}]*)\}/g, (match, p1) => {
-        const parts = p1.split('|');
-        return parts[0];
-    });
-
     const sampleCompanyId = sample.company_id || null;
     const samplePayUrl = sample.invoice_id
         ? buildCompanyPortalUrl(page.props, sampleCompanyId, `/payment-gateway/pay/${sample.invoice_id}`)
@@ -981,9 +1041,17 @@ const renderedPreview = computed(() => {
         '{link_isolir}': sampleIsolirUrl,
     };
 
+    // 1. Ganti variabel pintar terlebih dahulu (sama seperti WhatsAppGatewayService::renderMessage)
+    let text = raw;
     for (const [k, v] of Object.entries(vars)) {
-        text = text.replaceAll(k, v);
+        text = text.replaceAll(k, String(v ?? ''));
     }
+
+    // 2. Baru proses Spintax {opsi1|opsi2} (hanya yang mengandung pemisah |)
+    text = text.replace(/\{([^{}]*\|[^{}]*)\}/g, (match, p1) => {
+        const parts = p1.split('|');
+        return parts[0];
+    });
     return text;
 });
 
