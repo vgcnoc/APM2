@@ -79,9 +79,9 @@ const choose = (key) => {
 </script>
 
 <template>
-    <div class="mb-5 bg-white dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-700/70 rounded-2xl shadow-xs overflow-hidden">
+    <div class="mb-3 bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 rounded-2xl shadow-2xs overflow-hidden">
         <div
-            class="flex items-stretch gap-1 px-2 pt-1.5 border-b border-slate-200/80 dark:border-slate-800 overflow-x-auto"
+            class="flex items-center gap-1 p-1.5 overflow-x-auto"
             style="scrollbar-width: thin;"
             role="tablist"
             aria-label="Tab Pemisah Kanal Voucher"
@@ -94,23 +94,22 @@ const choose = (key) => {
                 :aria-selected="modelValue === tab.key"
                 @click="choose(tab.key)"
                 :class="modelValue === tab.key
-                    ? [tab.activeBorder, tab.activeBg, tab.activeText, 'font-extrabold border-b-2']
-                    : 'border-b-2 border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/50 font-semibold'"
-                class="flex items-center gap-2 px-4 py-3 text-xs sm:text-[13px] whitespace-nowrap rounded-t-xl transition-all cursor-pointer shrink-0"
+                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 font-semibold'"
+                class="flex items-center gap-2 px-3 py-1.5 text-xs whitespace-nowrap rounded-xl transition-all cursor-pointer shrink-0"
             >
-                <span aria-hidden="true">{{ tab.icon }}</span>
                 <span>{{ tab.label }}</span>
                 <span
                     :class="modelValue === tab.key
-                        ? tab.badgeActive
+                        ? 'bg-white/20 dark:bg-slate-900/15 text-white dark:text-slate-900'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'"
-                    class="px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums transition-colors"
+                    class="px-1.5 py-0.5 rounded-md text-[10px] font-bold tabular-nums transition-colors"
                 >
                     {{ Number(tab.count || 0).toLocaleString('id-ID') }}
                 </span>
             </button>
         </div>
-        <div v-if="subtitle" class="px-4 py-1.5 bg-slate-50/70 dark:bg-slate-900/60 text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+        <div v-if="subtitle" class="px-3.5 py-1.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 text-[11px] text-slate-500 dark:text-slate-400 font-medium">
             {{ subtitle }}
         </div>
     </div>

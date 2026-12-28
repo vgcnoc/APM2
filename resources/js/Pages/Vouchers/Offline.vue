@@ -19,16 +19,16 @@
                 </Link>
             </div>
         </div>
-        <!-- Summary -->
-        <div class="ws-kpi-compact flex flex-wrap items-center gap-3 mb-4">
-            <div class="relative overflow-hidden bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700/70 rounded-2xl px-5 py-3.5 shadow-xs flex items-center gap-3.5">
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-slate-400 to-indigo-400"></div>
-                <div class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 flex items-center justify-center">
+        <!-- Summary (Executive Compact) -->
+        <div class="flex flex-wrap items-center gap-3 mb-3">
+            <div class="relative overflow-hidden bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 rounded-2xl px-4 py-2.5 shadow-2xs flex items-center gap-3">
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-slate-500 to-indigo-500"></div>
+                <div class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 5.636a9 9 0 010 12.728M5.636 18.364a9 9 0 010-12.728M12 12h.01"/></svg>
                 </div>
                 <div>
-                    <p class="text-[10.5px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">Total Voucher Offline</p>
-                    <p class="text-xl font-extrabold text-slate-900 dark:text-white leading-tight tabular-nums">{{ offlineUsers.length }}</p>
+                    <p class="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">Total Voucher Offline</p>
+                    <p class="text-lg font-black text-slate-900 dark:text-white leading-tight tabular-nums">{{ offlineUsers.length }}</p>
                 </div>
             </div>
         </div>
@@ -43,8 +43,8 @@
             :clientSidePagination="true"
         >
             <template #actions>
-                <button id="btn-refresh-offline" @click="refresh" class="btn-secondary bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium text-sm py-2 px-4 rounded-lg shadow-sm flex items-center gap-2">
-                    <svg class="w-4 h-4" :class="{ 'animate-spin': refreshing }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <button id="btn-refresh-offline" @click="refresh" class="bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs py-1.5 px-3.5 rounded-xl shadow-2xs flex items-center gap-1.5 transition cursor-pointer">
+                    <svg class="w-3.5 h-3.5" :class="{ 'animate-spin': refreshing }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
                     </svg>
                     Refresh

@@ -1,28 +1,29 @@
 <template>
     <AppLayout title="Data Voucher Gratis" subtitle="Kelola dan generate voucher hotspot gratis">
 
-        <!-- EXECUTIVE KPI STATS CARDS -->
-        <div v-if="can('voucher_free_card_stats')" class="ws-kpi-compact grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
+        <!-- EXECUTIVE KPI STATS CARDS (COMPACT CORPORATE) -->
+        <div v-if="can('voucher_free_card_stats')" class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 mb-3">
             <!-- Card 1: Total Voucher Gratis -->
             <div 
                 @click="filterByStatus('')" 
-                :class="currentTab === 'vouchers' && statusFilter === '' && !search ? 'ring-2 ring-emerald-500 border-emerald-500 bg-emerald-50/30' : 'border-gray-200 bg-white hover:border-emerald-300 hover:shadow-md'"
-                class="border rounded-2xl p-4 shadow-xs transition-all duration-200 cursor-pointer relative overflow-hidden group flex flex-col justify-between"
+                :class="currentTab === 'vouchers' && statusFilter === '' && !search ? 'ring-2 ring-emerald-500/30 border-emerald-400' : 'border-slate-200/85 dark:border-slate-800 hover:border-slate-300 hover:shadow-sm'"
+                class="bg-white dark:bg-slate-900 border rounded-2xl p-3 shadow-2xs transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between"
             >
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500"></div>
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs font-bold text-emerald-800 uppercase tracking-wider">Total Voucher Gratis</span>
-                    <div class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Voucher Gratis</span>
+                    <div class="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"/>
                         </svg>
                     </div>
                 </div>
-                <div class="mt-3">
-                    <div class="text-2xl font-black text-gray-900 tracking-tight">
+                <div class="mt-1.5">
+                    <div class="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight tabular-nums leading-tight">
                         {{ Number(stats?.total || 0).toLocaleString('id-ID') }}
                     </div>
-                    <div class="text-[11px] text-emerald-700 font-semibold mt-0.5 flex items-center gap-1">
-                        <span>🎁 Kuota Bebas Biaya (Rp 0)</span>
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
+                        Kuota Bebas Biaya (Rp 0)
                     </div>
                 </div>
             </div>
@@ -30,23 +31,24 @@
             <!-- Card 2: Tersedia -->
             <div 
                 @click="filterByStatus('available')" 
-                :class="currentTab === 'vouchers' && statusFilter === 'available' ? 'ring-2 ring-blue-500 border-blue-500 bg-blue-50/30' : 'border-gray-200 bg-white hover:border-blue-300 hover:shadow-md'"
-                class="border rounded-2xl p-4 shadow-xs transition-all duration-200 cursor-pointer relative overflow-hidden group flex flex-col justify-between"
+                :class="currentTab === 'vouchers' && statusFilter === 'available' ? 'ring-2 ring-sky-500/30 border-sky-400' : 'border-slate-200/85 dark:border-slate-800 hover:border-slate-300 hover:shadow-sm'"
+                class="bg-white dark:bg-slate-900 border rounded-2xl p-3 shadow-2xs transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between"
             >
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-sky-500 to-blue-600"></div>
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs font-bold text-blue-700 uppercase tracking-wider">Tersedia</span>
-                    <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Tersedia</span>
+                    <div class="w-7 h-7 rounded-lg bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                         </svg>
                     </div>
                 </div>
-                <div class="mt-3">
-                    <div class="text-2xl font-black text-blue-900 tracking-tight">
+                <div class="mt-1.5">
+                    <div class="text-lg sm:text-xl font-black text-sky-600 dark:text-sky-400 tracking-tight tabular-nums leading-tight">
                         {{ Number(stats?.available || 0).toLocaleString('id-ID') }}
                     </div>
-                    <div class="text-[11px] text-blue-600 font-medium mt-0.5">
-                        Siap dibagikan & login
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
+                        Siap dibagikan &amp; login
                     </div>
                 </div>
             </div>
@@ -54,41 +56,42 @@
             <!-- Card 3: Digunakan & Online -->
             <div 
                 @click="filterByStatus('used')" 
-                :class="currentTab === 'vouchers' && statusFilter === 'used' ? 'ring-2 ring-purple-500 border-purple-500 bg-purple-50/30' : 'border-gray-200 bg-white hover:border-purple-300 hover:shadow-md'"
-                class="border rounded-2xl p-4 shadow-xs transition-all duration-200 cursor-pointer relative overflow-hidden group flex flex-col justify-between"
+                :class="currentTab === 'vouchers' && statusFilter === 'used' ? 'ring-2 ring-violet-500/30 border-violet-400' : 'border-slate-200/85 dark:border-slate-800 hover:border-slate-300 hover:shadow-sm'"
+                class="bg-white dark:bg-slate-900 border rounded-2xl p-3 shadow-2xs transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between"
             >
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-violet-500 to-purple-500"></div>
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs font-bold text-purple-700 uppercase tracking-wider">Digunakan</span>
-                    <div class="w-8 h-8 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Digunakan</span>
+                    <div class="w-7 h-7 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
                         </svg>
                     </div>
                 </div>
-                <div class="mt-3">
-                    <div class="text-2xl font-black text-purple-900 tracking-tight">
+                <div class="mt-1.5">
+                    <div class="text-lg sm:text-xl font-black text-violet-600 dark:text-violet-400 tracking-tight tabular-nums leading-tight">
                         {{ Number(stats?.used || 0).toLocaleString('id-ID') }}
                     </div>
-                    <div class="text-[11px] font-semibold mt-1 flex items-center gap-1.5 flex-wrap">
+                    <div class="mt-1 flex items-center gap-1 flex-wrap">
                         <button 
                             type="button"
                             @click.stop="filterByStatus('online')"
-                            :class="currentTab === 'vouchers' && statusFilter === 'online' ? 'bg-emerald-600 text-white shadow-2xs font-bold' : 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'"
-                            class="px-2 py-0.5 rounded-md flex items-center gap-1 text-[10px] transition-all cursor-pointer"
+                            :class="currentTab === 'vouchers' && statusFilter === 'online' ? 'bg-emerald-600 text-white font-bold' : 'bg-emerald-50 text-emerald-700 border border-emerald-200/70 hover:bg-emerald-100'"
+                            class="px-1.5 py-0.5 rounded-md flex items-center gap-1 text-[10px] font-semibold transition-all cursor-pointer tabular-nums"
                             title="Filter Hanya Voucher Online"
                         >
                             <span class="w-1.5 h-1.5 rounded-full" :class="currentTab === 'vouchers' && statusFilter === 'online' ? 'bg-white' : 'bg-emerald-500 animate-pulse'"></span>
-                            {{ Number(stats?.online || 0) }} Online
+                            {{ Number(stats?.online || 0) }} On
                         </button>
                         <button 
                             type="button"
                             @click.stop="filterByStatus('offline')"
-                            :class="currentTab === 'vouchers' && statusFilter === 'offline' ? 'bg-rose-600 text-white shadow-2xs font-bold' : 'bg-rose-100 text-rose-800 hover:bg-rose-200'"
-                            class="px-2 py-0.5 rounded-md flex items-center gap-1 text-[10px] transition-all cursor-pointer"
+                            :class="currentTab === 'vouchers' && statusFilter === 'offline' ? 'bg-rose-600 text-white font-bold' : 'bg-rose-50 text-rose-700 border border-rose-200/70 hover:bg-rose-100'"
+                            class="px-1.5 py-0.5 rounded-md flex items-center gap-1 text-[10px] font-semibold transition-all cursor-pointer tabular-nums"
                             title="Filter Hanya Voucher Offline"
                         >
                             <span class="w-1.5 h-1.5 rounded-full" :class="currentTab === 'vouchers' && statusFilter === 'offline' ? 'bg-white' : 'bg-rose-500'"></span>
-                            {{ Number(stats?.offline || 0) }} Offline
+                            {{ Number(stats?.offline || 0) }} Off
                         </button>
                     </div>
                 </div>
@@ -97,22 +100,23 @@
             <!-- Card 4: Expired -->
             <div 
                 @click="switchTab('expired')" 
-                :class="currentTab === 'expired' ? 'ring-2 ring-rose-500 border-rose-500 bg-rose-50/40 shadow-sm' : 'border-gray-200 bg-white hover:border-rose-300 hover:shadow-md'"
-                class="border rounded-2xl p-4 shadow-xs transition-all duration-200 cursor-pointer relative overflow-hidden group flex flex-col justify-between"
+                :class="currentTab === 'expired' ? 'ring-2 ring-rose-500/30 border-rose-400' : 'border-slate-200/85 dark:border-slate-800 hover:border-slate-300 hover:shadow-sm'"
+                class="bg-white dark:bg-slate-900 border rounded-2xl p-3 shadow-2xs transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between"
             >
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-rose-500 to-red-500"></div>
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs font-bold text-rose-700 uppercase tracking-wider">Expired</span>
-                    <div class="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Expired</span>
+                    <div class="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
                         </svg>
                     </div>
                 </div>
-                <div class="mt-3">
-                    <div class="text-2xl font-black text-rose-900 tracking-tight">
+                <div class="mt-1.5">
+                    <div class="text-lg sm:text-xl font-black text-rose-600 dark:text-rose-400 tracking-tight tabular-nums leading-tight">
                         {{ Number(stats?.expired || 0).toLocaleString('id-ID') }}
                     </div>
-                    <div class="text-[11px] text-rose-600 font-medium mt-0.5">
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
                         Durasi masa aktif habis
                     </div>
                 </div>
@@ -122,66 +126,64 @@
             <div 
                 v-if="can('voucher_free_tab_customers')"
                 @click="switchTab('customers')" 
-                :class="currentTab === 'customers' ? 'ring-2 ring-indigo-500 border-indigo-500 bg-indigo-50/30' : 'border-gray-200 bg-white hover:border-indigo-300 hover:shadow-md'"
-                class="border rounded-2xl p-4 shadow-xs transition-all duration-200 cursor-pointer relative overflow-hidden group flex flex-col justify-between col-span-2 sm:col-span-1 lg:col-span-1"
+                :class="currentTab === 'customers' ? 'ring-2 ring-indigo-500/30 border-indigo-400' : 'border-slate-200/85 dark:border-slate-800 hover:border-slate-300 hover:shadow-sm'"
+                class="bg-white dark:bg-slate-900 border rounded-2xl p-3 shadow-2xs transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between col-span-2 sm:col-span-1 lg:col-span-1"
             >
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 to-blue-500"></div>
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs font-bold text-indigo-700 uppercase tracking-wider">Pelanggan ONT</span>
-                    <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Pelanggan ONT</span>
+                    <div class="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/>
                         </svg>
                     </div>
                 </div>
-                <div class="mt-3">
-                    <div class="text-2xl font-black text-indigo-900 tracking-tight">
+                <div class="mt-1.5">
+                    <div class="text-lg sm:text-xl font-black text-indigo-600 dark:text-indigo-400 tracking-tight tabular-nums leading-tight">
                         {{ Number(stats?.customer_count || 0).toLocaleString('id-ID') }}
                     </div>
-                    <div class="text-[11px] font-semibold mt-1 flex items-center gap-1.5 flex-wrap">
+                    <div class="mt-1 flex items-center gap-1 flex-wrap">
                         <button 
                             type="button"
                             @click.stop="filterCustomerByConnection('online')"
-                            :class="currentTab === 'customers' && connectionStatusFilter === 'online' ? 'bg-emerald-600 text-white shadow-2xs font-bold' : 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'"
-                            class="px-2 py-0.5 rounded-md flex items-center gap-1 text-[10px] transition-all cursor-pointer"
+                            :class="currentTab === 'customers' && connectionStatusFilter === 'online' ? 'bg-emerald-600 text-white font-bold' : 'bg-emerald-50 text-emerald-700 border border-emerald-200/70 hover:bg-emerald-100'"
+                            class="px-1.5 py-0.5 rounded-md flex items-center gap-1 text-[10px] font-semibold transition-all cursor-pointer tabular-nums"
                             title="Filter Pelanggan ONT Online"
                         >
                             <span class="w-1.5 h-1.5 rounded-full" :class="currentTab === 'customers' && connectionStatusFilter === 'online' ? 'bg-white' : 'bg-emerald-500 animate-pulse'"></span>
-                            {{ Number(stats?.ont_online || 0) }} Online
+                            {{ Number(stats?.ont_online || 0) }} On
                         </button>
                         <button 
                             type="button"
                             @click.stop="filterCustomerByConnection('offline')"
-                            :class="currentTab === 'customers' && connectionStatusFilter === 'offline' ? 'bg-rose-600 text-white shadow-2xs font-bold' : 'bg-rose-100 text-rose-800 hover:bg-rose-200'"
-                            class="px-2 py-0.5 rounded-md flex items-center gap-1 text-[10px] transition-all cursor-pointer"
+                            :class="currentTab === 'customers' && connectionStatusFilter === 'offline' ? 'bg-rose-600 text-white font-bold' : 'bg-rose-50 text-rose-700 border border-rose-200/70 hover:bg-rose-100'"
+                            class="px-1.5 py-0.5 rounded-md flex items-center gap-1 text-[10px] font-semibold transition-all cursor-pointer tabular-nums"
                             title="Filter Pelanggan ONT Offline"
                         >
                             <span class="w-1.5 h-1.5 rounded-full" :class="currentTab === 'customers' && connectionStatusFilter === 'offline' ? 'bg-white' : 'bg-rose-500'"></span>
-                            {{ Number(stats?.ont_offline || 0) }} Offline
+                            {{ Number(stats?.ont_offline || 0) }} Off
                         </button>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- MAIN SUB-TAB NAVIGATION & ACTION BUTTONS -->
-        <div class="mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-2.5 rounded-2xl border border-gray-200 shadow-2xs">
+        <!-- MAIN SUB-TAB NAVIGATION & ACTION BUTTONS (COMPACT EXECUTIVE) -->
+        <div class="mb-3 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2.5 bg-white dark:bg-slate-900 p-1.5 rounded-2xl border border-slate-200/85 dark:border-slate-800 shadow-2xs">
             <!-- Tab Buttons -->
-            <div class="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
+            <div class="flex items-center gap-1 w-full sm:w-auto overflow-x-auto pb-0.5 sm:pb-0">
                 <button 
                     v-if="can('voucher_free_tab_generated') || can('menu_vouchers_free')"
                     @click="switchTab('vouchers')"
                     :class="currentTab === 'vouchers' 
-                        ? 'bg-emerald-600 text-white shadow-xs font-bold' 
-                        : 'text-gray-600 hover:text-emerald-700 hover:bg-emerald-50/60 font-semibold'"
-                    class="px-4 py-2 rounded-xl text-xs sm:text-sm flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer"
+                        ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold shadow-2xs' 
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100/80 font-semibold'"
+                    class="px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer"
                 >
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z"/>
-                    </svg>
-                    <span>Voucher Gratis (Hasil Generate)</span>
+                    <span>Voucher Gratis</span>
                     <span 
-                        :class="currentTab === 'vouchers' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-700'"
-                        class="px-2 py-0.5 text-[11px] font-bold rounded-full"
+                        :class="currentTab === 'vouchers' ? 'bg-white/20 text-white dark:bg-slate-900/15 dark:text-slate-900' : 'bg-slate-100 text-slate-600'"
+                        class="px-1.5 py-0.5 text-[10px] font-bold rounded-md tabular-nums"
                     >
                         {{ Number(stats?.total || 0).toLocaleString('id-ID') }}
                     </span>
@@ -191,17 +193,14 @@
                     v-if="can('voucher_free_tab_customers')"
                     @click="switchTab('customers')"
                     :class="currentTab === 'customers' 
-                        ? 'bg-indigo-600 text-white shadow-xs font-bold' 
-                        : 'text-gray-600 hover:text-indigo-700 hover:bg-indigo-50/60 font-semibold'"
-                    class="px-4 py-2 rounded-xl text-xs sm:text-sm flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer"
+                        ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold shadow-2xs' 
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100/80 font-semibold'"
+                    class="px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer"
                 >
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
-                    </svg>
-                    <span>Hotspot Pelanggan ONT (Aktivasi)</span>
+                    <span>Hotspot Pelanggan ONT</span>
                     <span 
-                        :class="currentTab === 'customers' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-700'"
-                        class="px-2 py-0.5 text-[11px] font-bold rounded-full"
+                        :class="currentTab === 'customers' ? 'bg-white/20 text-white dark:bg-slate-900/15 dark:text-slate-900' : 'bg-slate-100 text-slate-600'"
+                        class="px-1.5 py-0.5 text-[10px] font-bold rounded-md tabular-nums"
                     >
                         {{ Number(stats?.customer_count || 0).toLocaleString('id-ID') }}
                     </span>
@@ -211,34 +210,31 @@
                 <button 
                     @click="switchTab('expired')"
                     :class="currentTab === 'expired' 
-                        ? 'bg-rose-600 text-white shadow-xs font-bold' 
-                        : 'text-gray-600 hover:text-rose-700 hover:bg-rose-50/60 font-semibold'"
-                    class="px-4 py-2 rounded-xl text-xs sm:text-sm flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer"
+                        ? 'bg-rose-600 text-white font-bold shadow-2xs' 
+                        : 'text-slate-600 dark:text-slate-400 hover:text-rose-700 hover:bg-rose-50/70 font-semibold'"
+                    class="px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer"
                 >
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                    </svg>
                     <span>Voucher Expired</span>
                     <span 
-                        :class="currentTab === 'expired' ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-800'"
-                        class="px-2 py-0.5 text-[11px] font-bold rounded-full"
+                        :class="currentTab === 'expired' ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-700'"
+                        class="px-1.5 py-0.5 text-[10px] font-bold rounded-md tabular-nums"
                     >
                         {{ Number(stats?.expired || 0).toLocaleString('id-ID') }}
                     </span>
                 </button>
             </div>
 
-            <!-- Action Buttons (Print & Generate / Expired Actions) -->
-            <div class="flex items-center gap-2 w-full sm:w-auto justify-end flex-wrap">
+            <!-- Action Buttons -->
+            <div class="flex items-center gap-1.5 w-full sm:w-auto justify-end flex-wrap">
                 <!-- EXPIRED TAB ACTIONS -->
                 <template v-if="currentTab === 'expired'">
                     <button 
                         @click="triggerCheckExpired"
                         :disabled="checkingExpired"
-                        class="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-xs flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                        class="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer"
                         title="Audit & sinkronkan voucher yang durasi masa aktifnya sudah habis"
                     >
-                        <svg class="w-4 h-4" :class="{ 'animate-spin': checkingExpired }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="w-3.5 h-3.5 text-amber-600" :class="{ 'animate-spin': checkingExpired }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
                         </svg>
                         <span>{{ checkingExpired ? 'Memeriksa...' : 'Cek Masa Aktif' }}</span>
@@ -247,63 +243,60 @@
                     <button 
                         v-if="selectedVouchers.length > 0 && can('vouchers_free_delete')" 
                         @click="bulkDelete" 
-                        class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-xs flex items-center gap-2 transition-colors animate-fade-in cursor-pointer"
+                        class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-2xs flex items-center gap-1.5 transition cursor-pointer"
                     >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                        </svg>
-                        <span>Hapus Terpilih ({{ selectedVouchers.length }})</span>
-                    </button>
-
-                    <button 
-                        v-if="Number(stats?.expired || 0) > 0 && can('vouchers_free_delete')"
-                        @click="cleanAllExpired"
-                        class="px-3.5 py-2 bg-rose-700 hover:bg-rose-800 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md shadow-rose-700/20 flex items-center gap-2 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-                        title="Hapus semua voucher gratis yang sudah expired dari database dan RADIUS"
-                    >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                        </svg>
-                        <span>Bersihkan Semua Expired</span>
-                    </button>
-                </template>
-
-                <!-- VOUCHERS TAB ACTIONS -->
-                <template v-else-if="currentTab === 'vouchers'">
-                    <!-- Bulk Print Button -->
-                    <button 
-                        v-if="selectedVouchers.length > 0 && can('vouchers_free_print')" 
-                        @click="printSelected" 
-                        class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-xs flex items-center gap-2 transition-colors animate-fade-in cursor-pointer"
-                    >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
-                        </svg>
-                        <span>Cetak ({{ selectedVouchers.length }})</span>
-                    </button>
-
-                    <!-- Bulk Delete Button -->
-                    <button 
-                        v-if="selectedVouchers.length > 0 && can('vouchers_free_delete')" 
-                        @click="bulkDelete" 
-                        class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-xs flex items-center gap-2 transition-colors animate-fade-in cursor-pointer"
-                    >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
                         </svg>
                         <span>Hapus ({{ selectedVouchers.length }})</span>
                     </button>
 
-                    <!-- Main Generate Voucher Gratis Button -->
+                    <button 
+                        v-if="Number(stats?.expired || 0) > 0 && can('vouchers_free_delete')"
+                        @click="cleanAllExpired"
+                        class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-2xs flex items-center gap-1.5 transition cursor-pointer"
+                        title="Hapus semua voucher gratis yang sudah expired dari database dan RADIUS"
+                    >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                        </svg>
+                        <span>Bersihkan Expired</span>
+                    </button>
+                </template>
+
+                <!-- VOUCHERS TAB ACTIONS -->
+                <template v-else-if="currentTab === 'vouchers'">
+                    <button 
+                        v-if="selectedVouchers.length > 0 && can('vouchers_free_print')" 
+                        @click="printSelected" 
+                        class="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                    >
+                        <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+                        </svg>
+                        <span>Cetak ({{ selectedVouchers.length }})</span>
+                    </button>
+
+                    <button 
+                        v-if="selectedVouchers.length > 0 && can('vouchers_free_delete')" 
+                        @click="bulkDelete" 
+                        class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-2xs flex items-center gap-1.5 transition cursor-pointer"
+                    >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                        </svg>
+                        <span>Hapus ({{ selectedVouchers.length }})</span>
+                    </button>
+
                     <button 
                         v-if="can('vouchers_free_create')"
                         @click="openGenerateModal" 
-                        class="px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md shadow-emerald-600/20 flex items-center gap-2 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                        class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 rounded-xl text-xs font-bold shadow-2xs flex items-center gap-1.5 transition cursor-pointer"
                     >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
                         </svg>
-                        <span>Generate Voucher Gratis</span>
+                        <span>Generate Gratis</span>
                     </button>
                 </template>
             </div>
@@ -312,134 +305,113 @@
         <!-- ========================================================================================= -->
         <!-- SUB-TAB 1 & 3: DAFTAR VOUCHER GRATIS (HASIL GENERATE) & EXPIRED -->
         <!-- ========================================================================================= -->
-        <div v-if="currentTab === 'vouchers' || currentTab === 'expired'" class="space-y-4">
-            <!-- BANNER KHUSUS TAB EXPIRED -->
-            <div v-if="currentTab === 'expired'" class="bg-gradient-to-r from-rose-50 via-red-50 to-amber-50 border border-rose-200 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
-                <div class="flex items-center gap-3">
-                    <div class="p-3 bg-rose-600 text-white rounded-xl shadow-xs shrink-0">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                    </div>
-                    <div>
-                        <div class="flex items-center gap-2 flex-wrap">
-                            <span class="text-sm font-bold text-gray-900">Data Voucher Gratis Kedaluwarsa (Expired)</span>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-200">Masa Aktif Habis</span>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200">Sesi Terputus</span>
-                        </div>
-                        <p class="text-xs text-gray-600 mt-1">
-                            Daftar voucher gratis yang durasi masa aktifnya telah habis berdasarkan profil hotspot atau pemakaian sesi VizBillRadius.
-                        </p>
-                    </div>
+        <div v-if="currentTab === 'vouchers' || currentTab === 'expired'" class="space-y-3">
+            <!-- COMPACT EXPIRED NOTICE STRIP -->
+            <div v-if="currentTab === 'expired'" class="bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 border-l-[3px] border-l-rose-500 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+                <div class="flex items-center gap-2 flex-wrap text-xs">
+                    <span class="font-extrabold text-slate-900 dark:text-white">Voucher Gratis Expired</span>
+                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200/80">Masa Aktif Habis</span>
+                    <span class="text-slate-500 text-[11px]">Durasi habis berdasarkan profil hotspot / sesi VizBillRadius.</span>
                 </div>
-                <div class="flex items-center gap-2 shrink-0">
-                    <button 
-                        @click="triggerCheckExpired"
-                        :disabled="checkingExpired"
-                        class="px-3.5 py-2 bg-white hover:bg-amber-50 text-amber-800 rounded-xl text-xs font-bold border border-amber-200 shadow-2xs flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
-                    >
-                        <svg class="w-4 h-4" :class="{ 'animate-spin': checkingExpired }" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                        <span>{{ checkingExpired ? 'Memeriksa...' : 'Cek Masa Aktif Sekarang' }}</span>
-                    </button>
-                </div>
+                <button 
+                    @click="triggerCheckExpired"
+                    :disabled="checkingExpired"
+                    class="px-2.5 py-1 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-lg text-[11px] font-bold border border-slate-200 flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer shrink-0"
+                >
+                    <svg class="w-3.5 h-3.5 text-amber-600" :class="{ 'animate-spin': checkingExpired }" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                    <span>{{ checkingExpired ? 'Memeriksa...' : 'Sinkronkan' }}</span>
+                </button>
             </div>
 
             <!-- FILTER BAR & SEGMENTED PILLS -->
-            <div class="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-3">
-                <!-- Segmented Filter Pills for Vouchers (Hanya tampil di tab vouchers) -->
-                <div v-if="currentTab === 'vouchers'" class="flex items-center gap-1.5 p-1 bg-gray-100 rounded-2xl border border-gray-200 shadow-2xs overflow-x-auto shrink-0">
-                    <!-- Tab: Semua -->
+            <div class="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-2.5">
+                <!-- Segmented Filter Pills for Vouchers -->
+                <div v-if="currentTab === 'vouchers'" class="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200/80 dark:border-slate-700/80 overflow-x-auto shrink-0">
                     <button 
                         type="button" 
                         @click="setVoucherStatus('')"
                         :class="statusFilter === '' 
-                            ? 'bg-white text-emerald-900 shadow-xs font-bold border border-gray-200' 
-                            : 'text-gray-600 hover:text-gray-900 hover:bg-white/60 font-semibold border border-transparent'"
-                        class="px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer"
+                            ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs font-bold' 
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 font-semibold'"
+                        class="px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 transition whitespace-nowrap cursor-pointer"
                     >
                         <span>Semua</span>
-                        <span 
-                            :class="statusFilter === '' ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-200 text-gray-700'"
-                            class="px-2 py-0.5 text-[11px] font-extrabold rounded-full"
-                        >
+                        <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 tabular-nums">
                             {{ Number(stats?.total || 0).toLocaleString('id-ID') }}
                         </span>
                     </button>
 
-                    <!-- Tab: Tersedia -->
                     <button 
                         type="button" 
                         @click="setVoucherStatus('available')"
                         :class="statusFilter === 'available' 
-                            ? 'bg-blue-600 text-white shadow-xs font-bold border border-blue-700' 
-                            : 'text-blue-800 hover:bg-blue-100/70 font-semibold border border-transparent'"
-                        class="px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer"
+                            ? 'bg-sky-600 text-white shadow-2xs font-bold' 
+                            : 'text-slate-600 hover:text-sky-700 hover:bg-white/60 font-semibold'"
+                        class="px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 transition whitespace-nowrap cursor-pointer"
                     >
                         <span>Tersedia</span>
                         <span 
-                            :class="statusFilter === 'available' ? 'bg-white/20 text-white' : 'bg-blue-100 text-blue-800'"
-                            class="px-2 py-0.5 text-[11px] font-extrabold rounded-full"
+                            :class="statusFilter === 'available' ? 'bg-white/20 text-white' : 'bg-sky-50 text-sky-700'"
+                            class="px-1.5 py-0.5 text-[10px] font-bold rounded tabular-nums"
                         >
                             {{ Number(stats?.available || 0).toLocaleString('id-ID') }}
                         </span>
                     </button>
 
-                    <!-- Tab: 🟢 Online -->
                     <button 
                         v-if="can('voucher_free_filter_connection')"
                         type="button" 
                         @click="setVoucherStatus('online')"
                         :class="statusFilter === 'online' 
-                            ? 'bg-emerald-600 text-white shadow-xs font-bold border border-emerald-700' 
-                            : 'text-emerald-800 hover:bg-emerald-100/70 font-semibold border border-transparent'"
-                        class="px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer"
+                            ? 'bg-emerald-600 text-white shadow-2xs font-bold' 
+                            : 'text-slate-600 hover:text-emerald-700 hover:bg-white/60 font-semibold'"
+                        class="px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 transition whitespace-nowrap cursor-pointer"
                     >
-                        <span class="w-2 h-2 rounded-full" :class="statusFilter === 'online' ? 'bg-white' : 'bg-emerald-500 animate-pulse'"></span>
-                        <span>🟢 Sesi Online</span>
+                        <span class="w-1.5 h-1.5 rounded-full" :class="statusFilter === 'online' ? 'bg-white' : 'bg-emerald-500 animate-pulse'"></span>
+                        <span>Online</span>
                         <span 
-                            :class="statusFilter === 'online' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'"
-                            class="px-2 py-0.5 text-[11px] font-extrabold rounded-full"
+                            :class="statusFilter === 'online' ? 'bg-white/20 text-white' : 'bg-emerald-50 text-emerald-700'"
+                            class="px-1.5 py-0.5 text-[10px] font-bold rounded tabular-nums"
                         >
                             {{ Number(stats?.online || 0) }}
                         </span>
                     </button>
 
-                    <!-- Tab: 🔴 Offline -->
                     <button 
                         v-if="can('voucher_free_filter_connection')"
                         type="button" 
                         @click="setVoucherStatus('offline')"
                         :class="statusFilter === 'offline' 
-                            ? 'bg-rose-600 text-white shadow-xs font-bold border border-rose-700' 
-                            : 'text-rose-800 hover:bg-rose-100/70 font-semibold border border-transparent'"
-                        class="px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer"
+                            ? 'bg-rose-600 text-white shadow-2xs font-bold' 
+                            : 'text-slate-600 hover:text-rose-700 hover:bg-white/60 font-semibold'"
+                        class="px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 transition whitespace-nowrap cursor-pointer"
                     >
-                        <span class="w-2 h-2 rounded-full" :class="statusFilter === 'offline' ? 'bg-white' : 'bg-rose-500'"></span>
-                        <span>🔴 Sesi Offline</span>
+                        <span class="w-1.5 h-1.5 rounded-full" :class="statusFilter === 'offline' ? 'bg-white' : 'bg-rose-500'"></span>
+                        <span>Offline</span>
                         <span 
-                            :class="statusFilter === 'offline' ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-800'"
-                            class="px-2 py-0.5 text-[11px] font-extrabold rounded-full"
+                            :class="statusFilter === 'offline' ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-700'"
+                            class="px-1.5 py-0.5 text-[10px] font-bold rounded tabular-nums"
                         >
                             {{ Number(stats?.offline || 0) }}
                         </span>
                     </button>
 
-                    <!-- Tab: Expired (Langsung beralih ke Sub-Tab Expired) -->
                     <button 
                         type="button" 
                         @click="switchTab('expired')"
-                        class="px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer text-gray-700 hover:bg-rose-50/70 hover:text-rose-800 font-semibold border border-transparent"
+                        class="px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 transition whitespace-nowrap cursor-pointer text-slate-600 hover:bg-rose-50 hover:text-rose-700 font-semibold"
                     >
                         <span>Expired</span>
-                        <span class="px-2 py-0.5 text-[11px] font-extrabold rounded-full bg-rose-100 text-rose-800">
+                        <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-rose-50 text-rose-700 tabular-nums">
                             {{ Number(stats?.expired || 0).toLocaleString('id-ID') }}
                         </span>
                     </button>
                 </div>
 
-                <!-- Indikator Tab Expired Aktif -->
                 <div v-else class="flex items-center gap-2 shrink-0">
-                    <span class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-rose-100 text-rose-900 border border-rose-300 flex items-center gap-1.5 shadow-2xs">
-                        <span class="w-2 h-2 rounded-full bg-rose-500"></span>
-                        Menampilkan Voucher Status: Expired ({{ Number(stats?.expired || 0).toLocaleString('id-ID') }})
+                    <span class="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 text-rose-800 border border-rose-200/80 flex items-center gap-1.5 tabular-nums">
+                        <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                        Status Expired ({{ Number(stats?.expired || 0).toLocaleString('id-ID') }})
                     </span>
                 </div>
 
@@ -455,10 +427,10 @@
                                 v-model="search" 
                                 type="text" 
                                 placeholder="Cari kode / username / nama..." 
-                                class="w-full pl-10 pr-4 py-2 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 text-gray-900 dark:text-white rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 text-xs sm:text-sm shadow-2xs"
+                                class="w-full pl-9 pr-4 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400 text-xs"
                                 @keyup.enter="doFilterVouchers"
                             >
-                            <svg class="w-4 h-4 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                             </svg>
                         </div>
@@ -466,7 +438,7 @@
 
                     <template #filters>
                         <div class="flex flex-wrap items-center gap-2.5">
-                            <select v-model="profileFilter" @change="doFilterVouchers" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-white rounded-xl text-xs shadow-2xs focus:ring-emerald-500 focus:border-emerald-500 max-w-[220px] py-2">
+                            <select v-model="profileFilter" @change="doFilterVouchers" class="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl text-xs focus:ring-slate-900/10 focus:border-slate-400 max-w-[220px] py-1.5">
                                 <option value="">Semua Profil</option>
                                 <option v-for="prof in (freeProfiles?.length ? freeProfiles : allProfiles)" :key="prof.id" :value="prof.id">
                                     {{ prof.name }} ({{ prof.duration || 'Unlimited' }})
@@ -477,75 +449,70 @@
                 </CollapsibleFilterPanel>
             </div>
 
-            <!-- VISUAL COLOR INDICATOR LEGEND (Hanya jika di tab vouchers) -->
-            <div v-if="currentTab === 'vouchers' && can('voucher_free_color_indicator')" class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-gray-50/90 dark:bg-slate-800/80 rounded-xl border border-gray-200 dark:border-slate-700 text-xs shadow-2xs">
-                <div class="flex items-center gap-3 flex-wrap">
-                    <span class="font-bold text-gray-700 dark:text-gray-300 text-[11px] uppercase tracking-wider flex items-center gap-1.5">
-                        <svg class="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"/></svg>
-                        Indikator Barisan:
-                    </span>
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-blue-50 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-bold text-[11px]">
-                        <span class="w-2 h-2 rounded-full bg-blue-500"></span>
-                        Barisan Biru/Netral = Tersedia ({{ stats?.available || 0 }})
-                    </span>
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/40 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 font-bold text-[11px]">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                        Barisan Hijau = Sesi Online ({{ stats?.online || 0 }})
-                    </span>
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-rose-100 dark:bg-rose-900/40 text-rose-900 dark:text-rose-300 border border-rose-300 dark:border-rose-800 font-bold text-[11px]">
-                        <span class="w-2 h-2 rounded-full bg-rose-500"></span>
-                        Barisan Merah = Sesi Offline ({{ stats?.offline || 0 }})
-                    </span>
+            <!-- TABLE OF GENERATED FREE VOUCHERS / EXPIRED VOUCHERS (INTEGRATED LEGEND) -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xs border border-slate-200/85 dark:border-slate-800 overflow-hidden">
+                <!-- Integrated Compact Legend Strip -->
+                <div v-if="currentTab === 'vouchers' && can('voucher_free_color_indicator')" class="flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-slate-50/70 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 text-[11px]">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="font-bold text-slate-500 uppercase tracking-wider text-[10px]">Indikator:</span>
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200/80 font-bold tabular-nums">
+                            <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
+                            Tersedia ({{ stats?.available || 0 }})
+                        </span>
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80 font-bold tabular-nums">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                            Online ({{ stats?.online || 0 }})
+                        </span>
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200/80 font-bold tabular-nums">
+                            <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                            Offline ({{ stats?.offline || 0 }})
+                        </span>
+                    </div>
+                    <span class="text-[10px] text-slate-400 font-medium">Real-time VizBillRadius</span>
                 </div>
-                <div class="text-[11px] text-gray-500 dark:text-gray-400">
-                    Status sesi voucher real-time VizBillRadius
-                </div>
-            </div>
 
-            <!-- TABLE OF GENERATED FREE VOUCHERS / EXPIRED VOUCHERS -->
-            <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-xs border border-gray-200 dark:border-slate-700 overflow-hidden">
                 <div class="overflow-x-auto">
-                    <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-700">
-                        <thead class="bg-gray-50/80 dark:bg-slate-900/50">
+                    <table class="min-w-full divide-y divide-slate-200/80 dark:divide-slate-800">
+                        <thead class="bg-slate-50/80 dark:bg-slate-800/80">
                             <tr>
-                                <th class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider w-10">
+                                <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider w-10">
                                     <input 
                                         type="checkbox" 
                                         @change="toggleSelectAll" 
                                         :checked="isAllSelected" 
-                                        class="rounded border-gray-300 text-emerald-600 shadow-xs focus:ring-emerald-500"
+                                        class="rounded border-slate-300 text-slate-900 shadow-2xs focus:ring-slate-400"
                                     >
                                 </th>
-                                <th class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Kode / User</th>
-                                <th class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Password</th>
-                                <th class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Profil Hotspot</th>
-                                <th class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Penerima / Pelanggan</th>
-                                <th class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Status & Sesi</th>
-                                <th class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Masa Aktif & Kedaluwarsa</th>
-                                <th class="px-5 py-3.5 text-right text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Aksi</th>
+                                <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Kode / User</th>
+                                <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Password</th>
+                                <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Profil Hotspot</th>
+                                <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Penerima / Pelanggan</th>
+                                <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Status &amp; Sesi</th>
+                                <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Masa Aktif &amp; Kedaluwarsa</th>
+                                <th class="px-4 py-2.5 text-right text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Aksi</th>
                             </tr>
                         </thead>
-                        <tbody class="bg-white dark:bg-slate-800 divide-y divide-gray-100 dark:divide-slate-700/50">
+                        <tbody class="bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
                             <tr 
                                 v-for="voucher in vouchers.data" 
                                 :key="voucher.id" 
                                 :class="[
                                     voucher.status === 'expired'
-                                        ? 'bg-rose-50/40 dark:bg-rose-950/20 hover:bg-rose-100/60 dark:hover:bg-rose-950/40 border-l-4 border-l-rose-500'
+                                        ? 'bg-rose-50/40 dark:bg-rose-950/20 hover:bg-rose-50/80 border-l-[3px] border-l-rose-400'
                                         : voucher.status === 'used'
                                             ? (isVoucherOnline(voucher) 
-                                                ? 'bg-emerald-50/80 dark:bg-emerald-950/40 hover:bg-emerald-100/90 dark:hover:bg-emerald-950/60 border-l-4 border-l-emerald-500' 
-                                                : 'bg-rose-50/75 dark:bg-rose-950/40 hover:bg-rose-100/80 dark:hover:bg-rose-950/60 border-l-4 border-l-rose-500')
-                                            : 'bg-white dark:bg-slate-800 hover:bg-blue-50/30 dark:hover:bg-slate-750 border-l-4 border-l-blue-400'
+                                                ? 'bg-emerald-50/50 dark:bg-emerald-950/30 hover:bg-emerald-50 border-l-[3px] border-l-emerald-500' 
+                                                : 'bg-rose-50/45 dark:bg-rose-950/30 hover:bg-rose-50/80 border-l-[3px] border-l-rose-400')
+                                            : 'bg-white dark:bg-slate-900 hover:bg-slate-50/70 border-l-[3px] border-l-sky-400'
                                 ]"
                                 class="transition-colors"
                             >
-                                <td class="px-5 py-4">
+                                <td class="px-4 py-2.5">
                                     <input 
                                         type="checkbox" 
                                         v-model="selectedVouchers" 
                                         :value="voucher.id" 
-                                        class="rounded border-gray-300 text-emerald-600 shadow-xs focus:ring-emerald-500"
+                                        class="rounded border-slate-300 text-slate-900 shadow-2xs focus:ring-slate-400"
                                     >
                                 </td>
                                 <td class="px-5 py-4">

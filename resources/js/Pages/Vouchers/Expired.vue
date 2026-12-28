@@ -28,88 +28,88 @@
             @select="selectCategory"
         />
 
-        <!-- EXECUTIVE KPI STATS CARDS -->
-        <div class="ws-kpi-compact grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+        <!-- EXECUTIVE KPI STATS CARDS (COMPACT CORPORATE) -->
+        <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 mb-3">
             <!-- Card 1: Total Expired -->
-            <div class="relative overflow-hidden border border-rose-200/80 dark:border-rose-500/35 bg-white dark:bg-slate-900/90 rounded-2xl p-4 shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-rose-500 via-red-400 to-orange-400"></div>
+            <div class="relative overflow-hidden border border-slate-200/85 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-2xs hover:shadow-sm transition-all flex flex-col justify-between">
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-rose-500 to-red-500"></div>
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-bold text-rose-700 dark:text-rose-400 uppercase tracking-wider">Total Expired</span>
-                    <div class="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-100 dark:border-rose-500/25 flex items-center justify-center shrink-0">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Total Expired</span>
+                    <div class="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
                     </div>
                 </div>
-                <div class="mt-3">
-                    <div class="text-2xl font-extrabold text-rose-700 dark:text-rose-300 tracking-tight tabular-nums flex items-baseline gap-1.5">
+                <div class="mt-1.5">
+                    <div class="text-lg sm:text-xl font-black text-rose-600 dark:text-rose-400 tracking-tight tabular-nums leading-tight flex items-baseline gap-1.5">
                         <span>{{ Number(filteredData.length || 0).toLocaleString('id-ID') }}</span>
-                        <span class="text-xs font-semibold text-rose-500 dark:text-rose-400">Voucher</span>
+                        <span class="text-[11px] font-semibold text-slate-400">Voucher</span>
                     </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
                         Masa aktif telah habis
                     </div>
                 </div>
             </div>
 
             <!-- Card 2: Total Durasi Terpakai -->
-            <div class="relative overflow-hidden border border-indigo-200/80 dark:border-indigo-500/35 bg-white dark:bg-slate-900/90 rounded-2xl p-4 shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 via-violet-500 to-purple-400"></div>
+            <div class="relative overflow-hidden border border-slate-200/85 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-2xs hover:shadow-sm transition-all flex flex-col justify-between">
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 to-violet-500"></div>
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-bold text-indigo-700 dark:text-indigo-400 uppercase tracking-wider">Total Durasi Online</span>
-                    <div class="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-500/25 flex items-center justify-center shrink-0">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Total Durasi Online</span>
+                    <div class="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
                         </svg>
                     </div>
                 </div>
-                <div class="mt-3">
-                    <div class="text-xl font-extrabold text-indigo-700 dark:text-indigo-300 tracking-tight tabular-nums">
+                <div class="mt-1.5">
+                    <div class="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight tabular-nums leading-tight">
                         {{ formatSecondsFull(filteredTotalDuration) }}
                     </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
                         Akumulasi waktu pemakaian
                     </div>
                 </div>
             </div>
 
             <!-- Card 3: Total Traffic Terpakai -->
-            <div class="relative overflow-hidden border border-blue-200/80 dark:border-blue-500/35 bg-white dark:bg-slate-900/90 rounded-2xl p-4 shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-500 via-sky-400 to-cyan-400"></div>
+            <div class="relative overflow-hidden border border-slate-200/85 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-2xs hover:shadow-sm transition-all flex flex-col justify-between">
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-sky-500 to-blue-600"></div>
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-bold text-blue-700 dark:text-blue-400 uppercase tracking-wider">Kuota Terpakai</span>
-                    <div class="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-500/25 flex items-center justify-center shrink-0">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Kuota Terpakai</span>
+                    <div class="w-7 h-7 rounded-lg bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
                         </svg>
                     </div>
                 </div>
-                <div class="mt-3">
-                    <div class="text-xl font-extrabold text-blue-700 dark:text-blue-300 tracking-tight tabular-nums">
+                <div class="mt-1.5">
+                    <div class="text-base sm:text-lg font-black text-sky-600 dark:text-sky-400 tracking-tight tabular-nums leading-tight">
                         {{ formatBytes(filteredTotalTraffic) }}
                     </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5 tabular-nums">
-                        ↓ {{ formatBytes(filteredTotalDownload) }} | ↑ {{ formatBytes(filteredTotalUpload) }}
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 tabular-nums truncate">
+                        ↓ {{ formatBytes(filteredTotalDownload) }} · ↑ {{ formatBytes(filteredTotalUpload) }}
                     </div>
                 </div>
             </div>
 
             <!-- Card 4: Total Nilai Tarif -->
-            <div class="relative overflow-hidden border border-emerald-200/80 dark:border-emerald-500/35 bg-white dark:bg-slate-900/90 rounded-2xl p-4 shadow-xs hover:shadow-md transition-all flex flex-col justify-between col-span-2 sm:col-span-1 lg:col-span-1">
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-400 to-green-400"></div>
+            <div class="relative overflow-hidden border border-slate-200/85 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-2xs hover:shadow-sm transition-all flex flex-col justify-between col-span-2 sm:col-span-1 lg:col-span-1">
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500"></div>
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">Omset Selesai</span>
-                    <div class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-500/25 flex items-center justify-center shrink-0">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Omset Selesai</span>
+                    <div class="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
                         </svg>
                     </div>
                 </div>
-                <div class="mt-3">
-                    <div class="text-xl font-extrabold text-emerald-700 dark:text-emerald-300 tracking-tight tabular-nums">
+                <div class="mt-1.5">
+                    <div class="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400 tracking-tight tabular-nums leading-tight">
                         Rp {{ Number(filteredTotalValue || 0).toLocaleString('id-ID') }}
                     </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
                         Nilai omset voucher habis
                     </div>
                 </div>
@@ -118,7 +118,7 @@
 
         <!-- FILTER & ACTION BAR (Collapsible) -->
         <CollapsibleFilterPanel
-            container-class="mb-4"
+            container-class="mb-3"
             :active-count="(profileFilter ? 1 : 0) + (resellerFilter ? 1 : 0) + (areaFilter ? 1 : 0)"
             :show-reset="hasActiveFilter"
             @reset="resetFilter"
@@ -129,35 +129,35 @@
                         v-model="search" 
                         type="text" 
                         placeholder="Cari kode, user, password, profil, reseller, area, pembeli..." 
-                        class="w-full pl-10 pr-9 py-2 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-xs sm:text-sm shadow-2xs"
+                        class="w-full pl-9 pr-8 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 rounded-xl focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400 text-xs"
                     >
-                    <svg class="w-4 h-4 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                     </svg>
-                    <button v-if="search" @click="search = ''" class="absolute right-3 top-2.5 text-gray-400 hover:text-gray-600 dark:hover:text-slate-300">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                    <button v-if="search" @click="search = ''" class="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                     </button>
                 </div>
             </template>
 
             <template #actions>
-                <button v-if="canDeleteExpired && selectedVouchers.length > 0" @click="bulkDelete" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer">
+                <button v-if="canDeleteExpired && selectedVouchers.length > 0" @click="bulkDelete" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-2xs flex items-center gap-1.5 transition cursor-pointer">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                     <span>Hapus ({{ selectedVouchers.length }})</span>
                 </button>
-                <button v-if="canDeleteExpired && filteredData.length > 0 && selectedVouchers.length === 0" @click="purgeAllExpired" class="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-xl text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer" title="Bersihkan semua voucher expired dari sistem">
+                <button v-if="canDeleteExpired && filteredData.length > 0 && selectedVouchers.length === 0" @click="purgeAllExpired" class="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer" title="Bersihkan semua voucher expired dari sistem">
                     <svg class="w-3.5 h-3.5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                    <span>Bersihkan Semua</span>
+                    <span>Bersihkan</span>
                 </button>
-                <button @click="exportCsv" class="px-3 py-1.5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-700 dark:text-slate-200 font-semibold text-xs rounded-xl shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer" title="Export data voucher expired ke file spreadsheet Excel/CSV">
+                <button @click="exportCsv" class="px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 text-slate-700 dark:text-slate-200 font-bold text-xs rounded-xl flex items-center gap-1.5 transition cursor-pointer" title="Export data voucher expired ke file spreadsheet Excel/CSV">
                     <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                    <span>Export Excel</span>
+                    <span>Excel</span>
                 </button>
-                <button @click="openPrintModal" class="px-3 py-1.5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-700 dark:text-slate-200 font-semibold text-xs rounded-xl shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer" title="Cetak lembar laporan voucher expired">
-                    <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-                    <span>Print Daftar</span>
+                <button @click="openPrintModal" class="px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 text-slate-700 dark:text-slate-200 font-bold text-xs rounded-xl flex items-center gap-1.5 transition cursor-pointer" title="Cetak lembar laporan voucher expired">
+                    <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                    <span>Print</span>
                 </button>
-                <button id="btn-refresh-expired" @click="refresh" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer">
+                <button id="btn-refresh-expired" @click="refresh" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 font-bold text-xs rounded-xl shadow-2xs flex items-center gap-1.5 transition cursor-pointer">
                     <svg class="w-3.5 h-3.5" :class="{ 'animate-spin': refreshing }" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
                     <span>Refresh</span>
                 </button>
@@ -165,62 +165,62 @@
 
             <template #filters>
                 <div class="flex flex-wrap items-center gap-2.5 w-full">
-                    <select v-model="profileFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-xs shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[200px] py-2">
+                    <select v-model="profileFilter" class="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl text-xs focus:ring-slate-900/10 focus:border-slate-400 max-w-[200px] py-1.5">
                         <option value="">Semua Profil</option>
                         <option v-for="prof in profiles" :key="prof.id" :value="prof.name">{{ prof.name }}</option>
                     </select>
-                    <select v-if="layoutComponent === AppLayout && categoryFilter !== 'office'" v-model="resellerFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-xs shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px] py-2">
+                    <select v-if="layoutComponent === AppLayout && categoryFilter !== 'office'" v-model="resellerFilter" class="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl text-xs focus:ring-slate-900/10 focus:border-slate-400 max-w-[220px] py-1.5">
                         <option value="">Semua Pemilik / Reseller</option>
-                        <option v-if="categoryFilter === ''" value="Kantor / System">🏢 Kantor / System</option>
-                        <option v-for="res in resellers" :key="res.id" :value="res.name">👤 {{ res.name }}</option>
+                        <option v-if="categoryFilter === ''" value="Kantor / System">Kantor / System</option>
+                        <option v-for="res in resellers" :key="res.id" :value="res.name">{{ res.name }}</option>
                     </select>
-                    <select v-if="layoutComponent === AppLayout" v-model="areaFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-xs shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px] py-2">
+                    <select v-if="layoutComponent === AppLayout" v-model="areaFilter" class="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl text-xs focus:ring-slate-900/10 focus:border-slate-400 max-w-[220px] py-1.5">
                         <option value="">Semua Area / Wilayah</option>
-                        <option v-for="area in areas" :key="area.id" :value="area.name">📍 {{ area.name }}</option>
+                        <option v-for="area in areas" :key="area.id" :value="area.name">{{ area.name }}</option>
                     </select>
                 </div>
             </template>
         </CollapsibleFilterPanel>
 
         <!-- TABLE SECTION -->
-        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-gray-200 dark:border-slate-800 overflow-hidden">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xs border border-slate-200/85 dark:border-slate-800 overflow-hidden">
             <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-800">
-                    <thead class="bg-gray-50 dark:bg-slate-800/80">
+                <table class="min-w-full divide-y divide-slate-200/80 dark:divide-slate-800">
+                    <thead class="bg-slate-50/80 dark:bg-slate-800/80">
                         <tr>
-                            <th class="w-10 text-center px-3 py-3.5">
+                            <th class="w-10 text-center px-3 py-2.5">
                                 <input 
                                     type="checkbox" 
-                                    class="rounded border-gray-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500 shadow-2xs"
+                                    class="rounded border-slate-300 dark:border-slate-700 text-slate-900 focus:ring-slate-400 shadow-2xs"
                                     :checked="isAllSelected" 
                                     @change="toggleSelectAll" 
                                 />
                             </th>
-                            <th class="px-3 py-3.5 text-center text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider w-12">#</th>
-                            <th class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Kode / User</th>
-                            <th class="px-4 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Password</th>
-                            <th class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Profil</th>
-                            <th class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Pemilik / Area</th>
-                            <th class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Terpakai Sejak</th>
-                            <th class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Waktu Habis</th>
-                            <th class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Penggunaan</th>
-                            <th class="px-5 py-3.5 text-center text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Aksi</th>
+                            <th class="px-3 py-2.5 text-center text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider w-10">#</th>
+                            <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Kode / User</th>
+                            <th class="px-3.5 py-2.5 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Password</th>
+                            <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Profil</th>
+                            <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Pemilik / Area</th>
+                            <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Terpakai Sejak</th>
+                            <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Waktu Habis</th>
+                            <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Penggunaan</th>
+                            <th class="px-4 py-2.5 text-center text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Aksi</th>
                         </tr>
                     </thead>
-                    <tbody class="bg-white dark:bg-slate-900 divide-y divide-gray-200 dark:divide-slate-800">
-                        <tr v-for="(row, index) in paginatedData.data" :key="row.id" class="hover:bg-gray-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                            <td class="w-10 text-center px-3 py-3.5">
+                    <tbody class="bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
+                        <tr v-for="(row, index) in paginatedData.data" :key="row.id" class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                            <td class="w-10 text-center px-3 py-2.5">
                                 <input 
                                     type="checkbox" 
-                                    class="rounded border-gray-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500 shadow-2xs"
+                                    class="rounded border-slate-300 dark:border-slate-700 text-slate-900 focus:ring-slate-400 shadow-2xs"
                                     :value="row.id"
                                     v-model="selectedVouchers"
                                 />
                             </td>
-                            <td class="px-3 py-3.5 text-center text-xs text-gray-400 dark:text-slate-500 font-mono">
+                            <td class="px-3 py-2.5 text-center text-xs text-slate-400 font-mono">
                                 {{ (paginatedData.current_page - 1) * perPage + index + 1 }}
                             </td>
-                            <td class="px-5 py-3.5 whitespace-nowrap">
+                            <td class="px-4 py-2.5 whitespace-nowrap">
                                 <div class="flex items-center gap-2">
                                     <div class="font-mono font-bold text-gray-900 dark:text-slate-100 text-sm tracking-wide bg-gray-100 dark:bg-slate-800 px-2.5 py-1 rounded-lg border border-gray-200 dark:border-slate-700 flex items-center gap-1.5">
                                         <span>{{ row.code }}</span>

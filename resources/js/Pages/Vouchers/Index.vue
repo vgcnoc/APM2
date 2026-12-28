@@ -27,29 +27,29 @@
             @select="selectCategory"
         />
 
-        <!-- EXECUTIVE KPI CARDS -->
-        <div class="ws-kpi-compact grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
+        <!-- EXECUTIVE KPI CARDS (COMPACT CORPORATE) -->
+        <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 mb-3">
             <!-- Card 1: Total Voucher -->
             <div 
                 @click="filterByStatus('')" 
-                :class="statusFilter === '' && !search && !resellerFilter && !areaFilter && !categoryFilter ? 'ring-2 ring-indigo-500/40 border-indigo-500 dark:border-indigo-400 bg-indigo-50/20 dark:bg-indigo-500/10' : 'border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900/90 hover:border-indigo-300 dark:hover:border-indigo-500/50 hover:shadow-md'"
-                class="border rounded-2xl p-4 shadow-xs transition-all duration-200 cursor-pointer relative overflow-hidden group flex flex-col justify-between"
+                :class="statusFilter === '' && !search && !resellerFilter && !areaFilter && !categoryFilter ? 'ring-2 ring-indigo-500/30 border-indigo-400 dark:border-indigo-400' : 'border-slate-200/85 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm'"
+                class="bg-white dark:bg-slate-900 border rounded-2xl p-3 shadow-2xs transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between"
             >
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-400"></div>
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 to-violet-500"></div>
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Voucher</span>
-                    <div class="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-500/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Total Voucher</span>
+                    <div class="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z"/>
                         </svg>
                     </div>
                 </div>
-                <div class="mt-3">
-                    <div class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums">
+                <div class="mt-1.5">
+                    <div class="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight tabular-nums leading-tight">
                         {{ Number(stats?.total || 0).toLocaleString('id-ID') }}
                     </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1.5 font-medium">
-                        <span>{{ activeCategorySubtitle }}</span>
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate font-medium">
+                        {{ activeCategorySubtitle }}
                     </div>
                 </div>
             </div>
@@ -57,23 +57,23 @@
             <!-- Card 2: Voucher Tersedia -->
             <div 
                 @click="filterByStatus('available')" 
-                :class="statusFilter === 'available' ? 'ring-2 ring-blue-500/40 border-blue-500 dark:border-blue-400 bg-blue-50/25 dark:bg-blue-500/10' : 'border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900/90 hover:border-blue-300 dark:hover:border-blue-500/50 hover:shadow-md'"
-                class="border rounded-2xl p-4 shadow-xs transition-all duration-200 cursor-pointer relative overflow-hidden group flex flex-col justify-between"
+                :class="statusFilter === 'available' ? 'ring-2 ring-sky-500/30 border-sky-400 dark:border-sky-400' : 'border-slate-200/85 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm'"
+                class="bg-white dark:bg-slate-900 border rounded-2xl p-3 shadow-2xs transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between"
             >
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-500 via-sky-400 to-cyan-400"></div>
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-sky-500 to-blue-600"></div>
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-bold text-blue-700 dark:text-blue-400 uppercase tracking-wider">Tersedia</span>
-                    <div class="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-500/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Tersedia</span>
+                    <div class="w-7 h-7 rounded-lg bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                         </svg>
                     </div>
                 </div>
-                <div class="mt-3">
-                    <div class="text-2xl font-extrabold text-blue-700 dark:text-blue-300 tracking-tight tabular-nums">
+                <div class="mt-1.5">
+                    <div class="text-lg sm:text-xl font-black text-sky-600 dark:text-sky-400 tracking-tight tabular-nums leading-tight">
                         {{ Number(stats?.available || 0).toLocaleString('id-ID') }}
                     </div>
-                    <div class="text-[11px] text-blue-600 dark:text-blue-400 font-semibold mt-0.5 truncate tabular-nums" :title="'Potensi Rp ' + Number(stats?.nominal_available || 0).toLocaleString('id-ID')">
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5 truncate tabular-nums" :title="'Potensi Rp ' + Number(stats?.nominal_available || 0).toLocaleString('id-ID')">
                         Potensi Rp {{ Number(stats?.nominal_available || 0).toLocaleString('id-ID') }}
                     </div>
                 </div>
@@ -82,42 +82,42 @@
             <!-- Card 3: Voucher Digunakan -->
             <div 
                 @click="filterByStatus('used')" 
-                :class="statusFilter === 'used' ? 'ring-2 ring-emerald-500/40 border-emerald-500 dark:border-emerald-400 bg-emerald-50/25 dark:bg-emerald-500/10' : 'border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900/90 hover:border-emerald-300 dark:hover:border-emerald-500/50 hover:shadow-md'"
-                class="border rounded-2xl p-4 shadow-xs transition-all duration-200 cursor-pointer relative overflow-hidden group flex flex-col justify-between"
+                :class="statusFilter === 'used' ? 'ring-2 ring-emerald-500/30 border-emerald-400 dark:border-emerald-400' : 'border-slate-200/85 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm'"
+                class="bg-white dark:bg-slate-900 border rounded-2xl p-3 shadow-2xs transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between"
             >
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-400 to-green-400"></div>
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500"></div>
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">Digunakan</span>
-                    <div class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-500/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Digunakan</span>
+                    <div class="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/>
                         </svg>
                     </div>
                 </div>
-                <div class="mt-3">
-                    <div class="text-2xl font-extrabold text-emerald-700 dark:text-emerald-300 tracking-tight tabular-nums">
+                <div class="mt-1.5">
+                    <div class="text-lg sm:text-xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight tabular-nums leading-tight">
                         {{ Number(stats?.used || 0).toLocaleString('id-ID') }}
                     </div>
-                    <div class="text-[11px] font-semibold mt-1 flex items-center gap-1.5 flex-wrap">
+                    <div class="mt-1 flex items-center gap-1 flex-wrap">
                         <button 
                             type="button"
                             @click.stop="filterByStatus('online')"
-                            :class="statusFilter === 'online' ? 'bg-emerald-600 text-white shadow-2xs font-bold' : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/30 hover:bg-emerald-100'"
-                            class="px-2 py-0.5 rounded-md flex items-center gap-1 text-[10px] transition-all cursor-pointer tabular-nums"
+                            :class="statusFilter === 'online' ? 'bg-emerald-600 text-white font-bold' : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/30 hover:bg-emerald-100'"
+                            class="px-1.5 py-0.5 rounded-md flex items-center gap-1 text-[10px] font-semibold transition-all cursor-pointer tabular-nums"
                             title="Filter Hanya Voucher Online"
                         >
                             <span class="w-1.5 h-1.5 rounded-full" :class="statusFilter === 'online' ? 'bg-white' : 'bg-emerald-500 animate-pulse'"></span>
-                            {{ Number(stats?.online || 0) }} Online
+                            {{ Number(stats?.online || 0) }} On
                         </button>
                         <button 
                             type="button"
                             @click.stop="filterByStatus('offline')"
-                            :class="statusFilter === 'offline' ? 'bg-rose-600 text-white shadow-2xs font-bold' : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-500/30 hover:bg-rose-100'"
-                            class="px-2 py-0.5 rounded-md flex items-center gap-1 text-[10px] transition-all cursor-pointer tabular-nums"
+                            :class="statusFilter === 'offline' ? 'bg-rose-600 text-white font-bold' : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-500/30 hover:bg-rose-100'"
+                            class="px-1.5 py-0.5 rounded-md flex items-center gap-1 text-[10px] font-semibold transition-all cursor-pointer tabular-nums"
                             title="Filter Hanya Voucher Offline"
                         >
                             <span class="w-1.5 h-1.5 rounded-full" :class="statusFilter === 'offline' ? 'bg-white' : 'bg-rose-500'"></span>
-                            {{ Number(stats?.offline || 0) }} Offline
+                            {{ Number(stats?.offline || 0) }} Off
                         </button>
                     </div>
                 </div>
@@ -126,23 +126,23 @@
             <!-- Card 4: Voucher Expired -->
             <div 
                 @click="filterByStatus('expired')" 
-                :class="statusFilter === 'expired' ? 'ring-2 ring-rose-500/40 border-rose-500 dark:border-rose-400 bg-rose-50/25 dark:bg-rose-500/10' : 'border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-900/90 hover:border-rose-300 dark:hover:border-rose-500/50 hover:shadow-md'"
-                class="border rounded-2xl p-4 shadow-xs transition-all duration-200 cursor-pointer relative overflow-hidden group flex flex-col justify-between"
+                :class="statusFilter === 'expired' ? 'ring-2 ring-rose-500/30 border-rose-400 dark:border-rose-400' : 'border-slate-200/85 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm'"
+                class="bg-white dark:bg-slate-900 border rounded-2xl p-3 shadow-2xs transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between"
             >
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-rose-500 via-red-400 to-orange-400"></div>
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-rose-500 to-red-500"></div>
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-bold text-rose-700 dark:text-rose-400 uppercase tracking-wider">Expired</span>
-                    <div class="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-100 dark:border-rose-500/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Expired</span>
+                    <div class="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
                         </svg>
                     </div>
                 </div>
-                <div class="mt-3">
-                    <div class="text-2xl font-extrabold text-rose-700 dark:text-rose-300 tracking-tight tabular-nums">
+                <div class="mt-1.5">
+                    <div class="text-lg sm:text-xl font-black text-rose-600 dark:text-rose-400 tracking-tight tabular-nums leading-tight">
                         {{ Number(stats?.expired || 0).toLocaleString('id-ID') }}
                     </div>
-                    <div class="text-[11px] text-rose-600 dark:text-rose-400 font-medium mt-0.5">
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
                         Masa aktif habis
                     </div>
                 </div>
@@ -150,122 +150,105 @@
 
             <!-- Card 5: Omset Terpakai -->
             <div 
-                class="border border-purple-200/80 dark:border-purple-500/35 bg-white dark:bg-slate-900/90 rounded-2xl p-4 shadow-xs hover:shadow-md transition-all duration-200 relative overflow-hidden group flex flex-col justify-between col-span-2 sm:col-span-1 lg:col-span-1"
+                class="bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 rounded-2xl p-3 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden flex flex-col justify-between col-span-2 sm:col-span-1 lg:col-span-1"
             >
-                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-violet-500 via-purple-500 to-fuchsia-400"></div>
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-violet-500 to-purple-500"></div>
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-bold text-purple-700 dark:text-purple-300 uppercase tracking-wider">Omset Terpakai</span>
-                    <div class="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-100 dark:border-purple-500/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">Omset Terpakai</span>
+                    <div class="w-7 h-7 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
                         </svg>
                     </div>
                 </div>
-                <div class="mt-3">
-                    <div class="text-lg sm:text-xl font-extrabold text-purple-700 dark:text-purple-300 tracking-tight truncate tabular-nums" :title="'Rp ' + Number(stats?.nominal_used || 0).toLocaleString('id-ID')">
+                <div class="mt-1.5">
+                    <div class="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight truncate tabular-nums leading-tight" :title="'Rp ' + Number(stats?.nominal_used || 0).toLocaleString('id-ID')">
                         Rp {{ Number(stats?.nominal_used || 0).toLocaleString('id-ID') }}
                     </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
                         Voucher berbayar terjual
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- BANNER RINGKASAN KASBON BELUM LUNAS (TERPISAH PER KANAL - KHUSUS ADMIN) -->
+        <!-- COMPACT ALERTS STRIP: KASBON & KONSINYASI (SIDE-BY-SIDE ON DESKTOP) -->
         <div
-            v-if="!isReseller && Number(stats?.kasbon_count || 0) > 0"
-            class="mb-4 px-4 py-3 rounded-2xl border border-rose-200 dark:border-rose-500/35 bg-gradient-to-r from-rose-50 via-amber-50/70 to-white dark:from-rose-950/40 dark:via-amber-950/20 dark:to-slate-900 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-2xs"
+            v-if="!isReseller && (Number(stats?.kasbon_count || 0) > 0 || ((categoryFilter === '' || categoryFilter === 'consignment') && Number(stats?.consignment_unsettled_count || 0) > 0))"
+            class="grid grid-cols-1 gap-2.5 mb-3"
+            :class="(Number(stats?.kasbon_count || 0) > 0 && (categoryFilter === '' || categoryFilter === 'consignment') && Number(stats?.consignment_unsettled_count || 0) > 0) ? 'xl:grid-cols-2' : ''"
         >
-            <div class="flex items-start sm:items-center gap-3">
-                <div class="w-9 h-9 rounded-xl bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 flex items-center justify-center shrink-0 text-base">
-                    ⏳
-                </div>
-                <div>
-                    <p class="text-xs sm:text-sm font-bold text-rose-900 dark:text-rose-200">
-                        {{ Number(stats?.kasbon_count || 0).toLocaleString('id-ID') }}
-                        {{ categoryFilter === 'reseller'
-                            ? 'Voucher Kasbon Dijual Reseller Belum Lunas'
-                            : (categoryFilter === 'office'
-                                ? 'Voucher Kasbon Dijual oleh Kantor Belum Lunas'
-                                : 'Voucher Kasbon Belum Lunas') }}
-                        <span class="ml-1.5 inline-flex items-center px-2 py-0.5 rounded-lg bg-rose-600 text-white text-[11px] font-extrabold tabular-nums">
+            <!-- Kasbon Strip -->
+            <div
+                v-if="Number(stats?.kasbon_count || 0) > 0"
+                class="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 border-l-[3px] border-l-rose-500 flex flex-wrap items-center justify-between gap-2 shadow-2xs"
+            >
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-xs font-extrabold text-slate-900 dark:text-white">
+                            {{ Number(stats?.kasbon_count || 0).toLocaleString('id-ID') }}
+                            {{ categoryFilter === 'reseller' ? 'Kasbon Reseller' : (categoryFilter === 'office' ? 'Kasbon Kantor' : 'Kasbon Belum Lunas') }}
+                        </span>
+                        <span class="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-500/30 text-[11px] font-black tabular-nums">
                             Rp {{ Number(stats?.kasbon_nominal || 0).toLocaleString('id-ID') }}
                         </span>
-                    </p>
-                    <div v-if="categoryFilter === ''" class="flex flex-wrap items-center gap-1.5 mt-1.5">
-                        <button
-                            v-if="Number(stats?.kasbon_reseller_count || 0) > 0"
-                            type="button"
-                            @click="selectCategoryAndStatus('reseller', 'kasbon')"
-                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold transition cursor-pointer tabular-nums"
-                        >
-                            <span>📦 Dijual Reseller: {{ Number(stats?.kasbon_reseller_count || 0).toLocaleString('id-ID') }}</span>
-                            <span class="text-indigo-600 font-extrabold">(Rp {{ Number(stats?.kasbon_reseller_nominal || 0).toLocaleString('id-ID') }})</span>
-                        </button>
-                        <button
-                            v-if="Number(stats?.kasbon_office_count || 0) > 0"
-                            type="button"
-                            @click="selectCategoryAndStatus('office', 'kasbon')"
-                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-[11px] font-bold transition cursor-pointer tabular-nums"
-                        >
-                            <span>🏢 Dijual Kantor: {{ Number(stats?.kasbon_office_count || 0).toLocaleString('id-ID') }}</span>
-                            <span class="text-slate-900 font-extrabold">(Rp {{ Number(stats?.kasbon_office_nominal || 0).toLocaleString('id-ID') }})</span>
-                        </button>
+                        <template v-if="categoryFilter === ''">
+                            <button
+                                v-if="Number(stats?.kasbon_reseller_count || 0) > 0"
+                                type="button"
+                                @click="selectCategoryAndStatus('reseller', 'kasbon')"
+                                class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold transition cursor-pointer tabular-nums"
+                            >
+                                Reseller {{ Number(stats?.kasbon_reseller_count || 0).toLocaleString('id-ID') }} (Rp {{ Number(stats?.kasbon_reseller_nominal || 0).toLocaleString('id-ID') }})
+                            </button>
+                            <button
+                                v-if="Number(stats?.kasbon_office_count || 0) > 0"
+                                type="button"
+                                @click="selectCategoryAndStatus('office', 'kasbon')"
+                                class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold transition cursor-pointer tabular-nums"
+                            >
+                                Kantor {{ Number(stats?.kasbon_office_count || 0).toLocaleString('id-ID') }} (Rp {{ Number(stats?.kasbon_office_nominal || 0).toLocaleString('id-ID') }})
+                            </button>
+                        </template>
                     </div>
-                    <p class="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
-                        Klik tombol filter untuk melihat voucher kasbon sesuai kategori, lalu lunasi satuan atau centang banyak untuk <b>Lunasi Massal</b>.
-                    </p>
                 </div>
+                <button
+                    type="button"
+                    @click="filterByStatus('kasbon')"
+                    :class="statusFilter === 'kasbon' ? 'bg-slate-900 hover:bg-slate-800 text-white' : 'bg-rose-600 hover:bg-rose-700 text-white'"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition shrink-0 cursor-pointer"
+                >
+                    {{ statusFilter === 'kasbon' ? 'Semua Status' : 'Filter Kasbon' }}
+                </button>
             </div>
-            <button
-                type="button"
-                @click="filterByStatus('kasbon')"
-                :class="statusFilter === 'kasbon'
-                    ? 'bg-slate-800 hover:bg-slate-900 text-white'
-                    : 'bg-rose-600 hover:bg-rose-700 text-white'"
-                class="px-3.5 py-2 rounded-xl text-xs font-bold shadow-xs transition-colors shrink-0 cursor-pointer self-start lg:self-auto"
-            >
-                {{ statusFilter === 'kasbon' ? '✕ Tampilkan Semua Status' : '🔍 Filter Voucher Kasbon' }}
-            </button>
-        </div>
 
-        <!-- BANNER RINGKASAN KONSINYASI BELUM DISETOR (KHUSUS ADMIN) -->
-        <div
-            v-if="!isReseller && (categoryFilter === '' || categoryFilter === 'consignment') && Number(stats?.consignment_unsettled_count || 0) > 0"
-            class="mb-4 px-4 py-3 rounded-2xl border border-indigo-200 dark:border-indigo-500/35 bg-gradient-to-r from-indigo-50 via-teal-50/60 to-white dark:from-indigo-950/40 dark:via-teal-950/20 dark:to-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs"
-        >
-            <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 flex items-center justify-center shrink-0 text-base">
-                    🤝
-                </div>
-                <div>
-                    <p class="text-xs sm:text-sm font-bold text-indigo-950 dark:text-indigo-200">
-                        {{ Number(stats?.consignment_unsettled_count || 0).toLocaleString('id-ID') }} Voucher Konsinyasi Terpakai Belum Disetor
-                        <span class="ml-1.5 inline-flex items-center px-2 py-0.5 rounded-lg bg-indigo-600 text-white text-[11px] font-extrabold tabular-nums">
-                            Rp {{ Number(stats?.consignment_unsettled_nominal || 0).toLocaleString('id-ID') }}
-                        </span>
-                    </p>
-                    <p class="text-[11px] text-slate-600 dark:text-slate-400">
-                        Voucher titip jual yang sudah laku digunakan pelanggan dan menunggu setoran modal ke ISP.
-                    </p>
-                </div>
-            </div>
-            <button
-                type="button"
-                @click="categoryFilter === 'consignment' && statusFilter === 'consignment_unsettled' ? filterByStatus('consignment_unsettled') : selectCategoryAndStatus('consignment', 'consignment_unsettled')"
-                :class="categoryFilter === 'consignment' && statusFilter === 'consignment_unsettled'
-                    ? 'bg-slate-800 hover:bg-slate-900 text-white'
-                    : 'bg-indigo-600 hover:bg-indigo-700 text-white'"
-                class="px-3.5 py-2 rounded-xl text-xs font-bold shadow-xs transition-colors shrink-0 cursor-pointer self-start sm:self-auto"
+            <!-- Konsinyasi Strip -->
+            <div
+                v-if="(categoryFilter === '' || categoryFilter === 'consignment') && Number(stats?.consignment_unsettled_count || 0) > 0"
+                class="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 border-l-[3px] border-l-indigo-500 flex flex-wrap items-center justify-between gap-2 shadow-2xs"
             >
-                {{ categoryFilter === 'consignment' && statusFilter === 'consignment_unsettled' ? '✕ Tampilkan Semua Konsinyasi' : '🔍 Filter Konsinyasi Belum Disetor' }}
-            </button>
+                <div class="min-w-0 flex-1 flex items-center gap-2 flex-wrap">
+                    <span class="text-xs font-extrabold text-slate-900 dark:text-white">
+                        {{ Number(stats?.consignment_unsettled_count || 0).toLocaleString('id-ID') }} Konsinyasi Belum Disetor
+                    </span>
+                    <span class="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-500/30 text-[11px] font-black tabular-nums">
+                        Rp {{ Number(stats?.consignment_unsettled_nominal || 0).toLocaleString('id-ID') }}
+                    </span>
+                </div>
+                <button
+                    type="button"
+                    @click="categoryFilter === 'consignment' && statusFilter === 'consignment_unsettled' ? filterByStatus('consignment_unsettled') : selectCategoryAndStatus('consignment', 'consignment_unsettled')"
+                    :class="categoryFilter === 'consignment' && statusFilter === 'consignment_unsettled' ? 'bg-slate-900 hover:bg-slate-800 text-white' : 'bg-indigo-600 hover:bg-indigo-700 text-white'"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition shrink-0 cursor-pointer"
+                >
+                    {{ categoryFilter === 'consignment' && statusFilter === 'consignment_unsettled' ? 'Semua Konsinyasi' : 'Filter Belum Disetor' }}
+                </button>
+            </div>
         </div>
 
         <!-- FILTER BAR & ACTIONS (Collapsible) -->
         <CollapsibleFilterPanel
-            container-class="mb-4"
+            container-class="mb-3"
             :active-count="(statusFilter ? 1 : 0) + (resellerFilter ? 1 : 0) + (areaFilter ? 1 : 0)"
             :show-reset="Boolean(search || statusFilter || resellerFilter || areaFilter || categoryFilter)"
             @reset="resetFilter"
@@ -276,11 +259,11 @@
                     <input 
                         v-model="search" 
                         type="text" 
-                        placeholder="Cari kode/username/nama pembeli/no hp/reseller..." 
-                        class="w-full pl-10 pr-4 py-2 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-xs sm:text-sm shadow-2xs"
+                        placeholder="Cari kode, username, pembeli, no hp, reseller..." 
+                        class="w-full pl-9 pr-4 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 rounded-xl focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400 text-xs"
                         @keyup.enter="doFilter"
                     >
-                    <svg class="w-4 h-4 text-gray-400 dark:text-slate-500 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                     </svg>
                 </div>
@@ -290,36 +273,36 @@
                 <button
                     v-if="!isReseller && selectedKasbonVouchers.length > 0"
                     @click="bulkSettleKasbon"
-                    class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer"
+                    class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold shadow-2xs flex items-center gap-1.5 transition cursor-pointer"
                     :title="`Lunasi ${selectedKasbonVouchers.length} voucher kasbon terpilih (Rp ${selectedKasbonTotal.toLocaleString('id-ID')})`"
                 >
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                    Lunasi Kasbon ({{ selectedKasbonVouchers.length }})
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    Lunasi ({{ selectedKasbonVouchers.length }})
                 </button>
                 <div
                     v-if="!isReseller && selectedMandatoryKasbonVouchers.length > 0"
-                    class="px-3 py-1.5 bg-rose-50 text-rose-800 border border-rose-200 rounded-xl text-xs font-bold shadow-2xs flex items-center gap-1.5 cursor-default select-none"
+                    class="px-2.5 py-1.5 bg-rose-50 text-rose-800 border border-rose-200 rounded-xl text-[11px] font-bold flex items-center gap-1 cursor-default select-none"
                     title="Paket bertanda Wajib Kasbon wajib ditagih melalui Penagihan Kasbon & divalidasi Finance"
                 >
-                    <span>🔒 {{ selectedMandatoryKasbonVouchers.length }} Wajib Penagihan Kasbon</span>
+                    <span>{{ selectedMandatoryKasbonVouchers.length }} Wajib Penagihan Kasbon</span>
                 </div>
-                <button v-if="selectedVouchers.length > 0" @click="printSelected" class="px-3.5 py-1.5 bg-emerald-600 text-white rounded-xl text-xs font-semibold hover:bg-emerald-700 shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                <button v-if="selectedVouchers.length > 0" @click="printSelected" class="px-3 py-1.5 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 shadow-2xs flex items-center gap-1.5 transition cursor-pointer">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
                     Cetak ({{ selectedVouchers.length }})
                 </button>
-                <button v-else-if="vouchers.data && vouchers.data.length > 0" @click="printVisible" class="px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 rounded-xl text-xs font-semibold shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer" title="Buka Studio Cetak 10 Template Voucher">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                <button v-else-if="vouchers.data && vouchers.data.length > 0" @click="printVisible" class="px-3 py-1.5 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer" title="Buka Studio Cetak 10 Template Voucher">
+                    <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
                     Cetak Halaman
                 </button>
-                <button v-if="Number(vouchers.total) > 0" @click="printAllFiltered" class="px-3 py-1.5 bg-emerald-600 text-white hover:bg-emerald-700 rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer" title="Cetak semua voucher sesuai filter dari seluruh halaman, bukan hanya yang dicentang">
+                <button v-if="Number(vouchers.total) > 0" @click="printAllFiltered" class="px-3 py-1.5 bg-emerald-600 text-white hover:bg-emerald-700 rounded-xl text-xs font-bold shadow-2xs transition cursor-pointer tabular-nums" title="Cetak semua voucher sesuai filter dari seluruh halaman, bukan hanya yang dicentang">
                     Cetak Semua ({{ Number(vouchers.total).toLocaleString('id-ID') }})
                 </button>
-                <button v-if="selectedVouchers.length > 0 && can('vouchers_delete')" @click="bulkDelete" class="px-3.5 py-1.5 bg-red-600 text-white rounded-xl text-xs font-semibold hover:bg-red-700 shadow-sm flex items-center gap-1.5 transition-colors">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                <button v-if="selectedVouchers.length > 0 && can('vouchers_delete')" @click="bulkDelete" class="px-3 py-1.5 bg-rose-600 text-white rounded-xl text-xs font-bold hover:bg-rose-700 shadow-2xs flex items-center gap-1.5 transition cursor-pointer">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                     Hapus ({{ selectedVouchers.length }})
                 </button>
-                <button @click="openGenerateModal" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
+                <button @click="openGenerateModal" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 rounded-xl text-xs font-bold shadow-2xs flex items-center gap-1.5 transition cursor-pointer">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
                     Generate Voucher
                 </button>
             </template>
@@ -327,114 +310,109 @@
             <template #filters>
                 <div class="flex flex-wrap items-center gap-2.5 w-full">
                     <!-- Status Filter -->
-                    <select v-model="statusFilter" @change="doFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-xs shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 py-2">
+                    <select v-model="statusFilter" @change="doFilter" class="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl text-xs focus:ring-slate-900/10 focus:border-slate-400 py-1.5">
                         <option value="">Semua Status</option>
                         <option value="available">Tersedia</option>
                         <option value="used">Digunakan</option>
-                        <option v-if="!isReseller && categoryFilter !== 'consignment'" value="kasbon">⏳ Kasbon / Belum Lunas</option>
-                        <option v-if="!isReseller && (categoryFilter === '' || categoryFilter === 'consignment')" value="consignment">🤝 Semua Konsinyasi</option>
-                        <option v-if="!isReseller && (categoryFilter === '' || categoryFilter === 'consignment')" value="consignment_unsettled">🤝 Konsinyasi Belum Disetor</option>
-                        <option v-if="!isReseller && (categoryFilter === '' || categoryFilter === 'consignment')" value="consignment_settled">✅ Konsinyasi Sudah Disetor</option>
-                        <option value="online">🟢 Sesi Online</option>
-                        <option value="offline">🔴 Sesi Offline</option>
+                        <option v-if="!isReseller && categoryFilter !== 'consignment'" value="kasbon">Kasbon / Belum Lunas</option>
+                        <option v-if="!isReseller && (categoryFilter === '' || categoryFilter === 'consignment')" value="consignment">Semua Konsinyasi</option>
+                        <option v-if="!isReseller && (categoryFilter === '' || categoryFilter === 'consignment')" value="consignment_unsettled">Konsinyasi Belum Disetor</option>
+                        <option v-if="!isReseller && (categoryFilter === '' || categoryFilter === 'consignment')" value="consignment_settled">Konsinyasi Sudah Disetor</option>
+                        <option value="online">Sesi Online</option>
+                        <option value="offline">Sesi Offline</option>
                         <option value="expired">Expired</option>
                     </select>
 
                     <!-- Reseller Filter -->
-                    <select v-if="layoutComponent === AppLayout && categoryFilter !== 'office'" v-model="resellerFilter" @change="doFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-xs shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px] py-2">
+                    <select v-if="layoutComponent === AppLayout && categoryFilter !== 'office'" v-model="resellerFilter" @change="doFilter" class="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl text-xs focus:ring-slate-900/10 focus:border-slate-400 max-w-[220px] py-1.5">
                         <option value="">Semua Pemilik / Reseller</option>
-                        <option v-if="categoryFilter === ''" value="system">🏢 Kantor / System</option>
+                        <option v-if="categoryFilter === ''" value="system">Kantor / System</option>
                         <option v-for="res in resellers" :key="res.id" :value="res.id">
-                            👤 {{ res.customer?.name || ('Reseller #' + res.id) }}
+                            {{ res.customer?.name || ('Reseller #' + res.id) }}
                         </option>
                     </select>
 
                     <!-- Area / Wilayah Filter -->
-                    <select v-if="layoutComponent === AppLayout" v-model="areaFilter" @change="doFilter" class="bg-white dark:bg-slate-900 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-xl text-xs shadow-2xs focus:ring-indigo-500 focus:border-indigo-500 max-w-[220px] py-2">
+                    <select v-if="layoutComponent === AppLayout" v-model="areaFilter" @change="doFilter" class="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl text-xs focus:ring-slate-900/10 focus:border-slate-400 max-w-[220px] py-1.5">
                         <option value="">Semua Area / Wilayah</option>
                         <option v-for="area in areas" :key="area.id" :value="area.id">
-                            📍 {{ area.name }}
+                            {{ area.name }}
                         </option>
                     </select>
                 </div>
             </template>
         </CollapsibleFilterPanel>
 
-        <!-- VISUAL COLOR INDICATOR LEGEND -->
-        <div v-if="can('voucher_free_color_indicator')" class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-gray-50/90 rounded-xl border border-gray-200 text-xs shadow-2xs mb-4">
-            <div class="flex items-center gap-3 flex-wrap">
-                <span class="font-bold text-gray-700 text-[11px] uppercase tracking-wider flex items-center gap-1.5">
-                    <svg class="w-3.5 h-3.5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"/></svg>
-                    Indikator Barisan:
-                </span>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-[11px]">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                    Barisan Hijau = Sesi Online ({{ stats?.online || 0 }})
-                </span>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-rose-100 text-rose-900 border border-rose-300 font-bold text-[11px]">
-                    <span class="w-2 h-2 rounded-full bg-rose-500"></span>
-                    Barisan Merah = Sesi Offline ({{ stats?.offline || 0 }})
-                </span>
+        <!-- TABLE CONTAINER (INTEGRATED SESSION LEGEND) -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xs border border-slate-200/85 dark:border-slate-800 overflow-hidden">
+            <!-- Integrated Compact Legend Strip -->
+            <div v-if="can('voucher_free_color_indicator')" class="flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-slate-50/70 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 text-[11px]">
+                <div class="flex items-center gap-2.5 flex-wrap">
+                    <span class="font-bold text-slate-500 uppercase tracking-wider text-[10px]">Sesi:</span>
+                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80 font-bold tabular-nums">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                        Online ({{ stats?.online || 0 }})
+                    </span>
+                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200/80 font-bold tabular-nums">
+                        <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                        Offline ({{ stats?.offline || 0 }})
+                    </span>
+                </div>
+                <span class="text-[10px] text-slate-400 font-medium">Real-time VizBillRadius</span>
             </div>
-            <div class="text-[11px] text-gray-500">
-                Status sesi voucher real-time VizBillRadius
-            </div>
-        </div>
 
-        <!-- TABLE -->
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
             <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-gray-200">
-                    <thead class="bg-gray-50">
+                <table class="min-w-full divide-y divide-slate-200/80 dark:divide-slate-800">
+                    <thead class="bg-slate-50/80 dark:bg-slate-800/80">
                         <tr>
-                            <th class="px-4 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider w-10">
-                                <input type="checkbox" @change="toggleSelectAll" :checked="isAllSelected" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50">
+                            <th class="px-3.5 py-2.5 text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider w-10">
+                                <input type="checkbox" @change="toggleSelectAll" :checked="isAllSelected" class="rounded border-slate-300 text-slate-900 shadow-2xs focus:ring-slate-400">
                             </th>
-                            <th class="px-4 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider whitespace-nowrap w-24">Aksi</th>
-                            <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Kode / User</th>
-                            <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Password</th>
-                            <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Profil</th>
-                            <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Pemilik / Area</th>
-                            <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
-                            <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Terpakai Sejak</th>
-                            <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Aktif Sampai</th>
-                            <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Penggunaan</th>
+                            <th class="px-3.5 py-2.5 text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap w-20">Aksi</th>
+                            <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider">Kode / User</th>
+                            <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider">Password</th>
+                            <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider">Profil</th>
+                            <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider">Pemilik / Area</th>
+                            <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider">Status</th>
+                            <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider">Terpakai Sejak</th>
+                            <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider">Aktif Sampai</th>
+                            <th class="px-4 py-2.5 text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider">Penggunaan</th>
                         </tr>
                     </thead>
-                    <tbody class="bg-white divide-y divide-gray-200">
+                    <tbody class="bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
                         <tr 
                             v-for="voucher in vouchers.data" 
                             :key="voucher.id" 
                             :class="[
                                 can('voucher_free_color_indicator') 
                                     ? (onlineUsernames.includes(voucher.username) 
-                                        ? 'bg-emerald-50/80 hover:bg-emerald-100/90 border-l-4 border-l-emerald-500' 
-                                        : 'bg-rose-50/75 hover:bg-rose-100/80 border-l-4 border-l-rose-500')
-                                    : 'hover:bg-gray-50'
+                                        ? 'bg-emerald-50/50 hover:bg-emerald-50 border-l-[3px] border-l-emerald-500' 
+                                        : 'bg-rose-50/40 hover:bg-rose-50/80 border-l-[3px] border-l-rose-400')
+                                    : 'hover:bg-slate-50/70'
                             ]"
                             class="transition-colors"
                         >
-                            <td class="px-4 py-4">
-                                <input type="checkbox" v-model="selectedVouchers" :value="voucher.id" class="rounded border-gray-300 text-indigo-600 shadow-sm">
+                            <td class="px-3.5 py-2.5">
+                                <input type="checkbox" v-model="selectedVouchers" :value="voucher.id" class="rounded border-slate-300 text-slate-900 shadow-2xs">
                             </td>
                             <!-- Kolom Aksi Dropdown di Depan Kode Voucher -->
-                            <td class="px-4 py-4 whitespace-nowrap">
+                            <td class="px-3.5 py-2.5 whitespace-nowrap">
                                 <button
                                     type="button"
                                     @click.stop="toggleActionDropdown($event, voucher)"
-                                    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-white dark:bg-slate-800 hover:bg-indigo-50/70 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 hover:text-indigo-700 border border-slate-200/90 dark:border-slate-700 hover:border-indigo-300 rounded-xl transition-all cursor-pointer text-xs font-bold shadow-2xs focus:outline-none relative"
-                                    :class="{ 'ring-2 ring-indigo-500/30 bg-indigo-50 text-indigo-700 border-indigo-400': activeDropdownVoucher?.id === voucher.id }"
+                                    class="inline-flex items-center gap-1 px-2.5 py-1 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg transition cursor-pointer text-[11px] font-bold focus:outline-none relative"
+                                    :class="{ 'ring-2 ring-slate-900/20 bg-slate-100 text-slate-900 border-slate-400': activeDropdownVoucher?.id === voucher.id }"
                                     title="Pilihan Aksi Voucher"
                                 >
                                     <span
                                         v-if="!isReseller && voucher.payment_method === 'kasbon' && !voucher.kasbon_paid_at"
-                                        class="w-2 h-2 rounded-full bg-rose-500 shrink-0"
+                                        class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"
                                         title="Kasbon Belum Lunas"
                                     ></span>
                                     <span>Aksi</span>
                                     <svg
-                                        class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"
-                                        :class="{ 'rotate-180 text-indigo-600': activeDropdownVoucher?.id === voucher.id }"
+                                        class="w-3 h-3 text-slate-400 transition-transform duration-200"
+                                        :class="{ 'rotate-180 text-slate-800': activeDropdownVoucher?.id === voucher.id }"
                                         fill="none"
                                         stroke="currentColor"
                                         viewBox="0 0 24 24"
@@ -443,7 +421,7 @@
                                     </svg>
                                 </button>
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-2.5">
                                 <div class="text-sm font-bold text-gray-900 font-mono">{{ voucher.code }}</div>
                                 <div class="text-xs text-gray-500" v-if="voucher.username !== voucher.code">User: {{ voucher.username }}</div>
                                 
