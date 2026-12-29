@@ -233,6 +233,52 @@ class RadiusService
     }
 
     /**
+     * Request-scoped index kredensial ONT (pppoe_user & hotspot_user) untuk menghindari
+     * query N+1 berulang pada loop voucher (Dashboard Realtime / vouchers:expire).
+     */
+    private static ?array $ontCredentialIndex = null;
+
+    public static function clearOntCredentialCache(): void
+    {
+        self::$ontCredentialIndex = null;
+    }
+
+    private function getOntCredentialIndex(): array
+    {
+        if (self::$ontCredentialIndex !== null && !app()->runningUnitTests()) {
+            return self::$ontCredentialIndex;
+        }
+
+        $pppoe = [];
+        $hotspot = [];
+        try {
+            $rows = \App\Models\Ont::withoutGlobalScopes()
+                ->toBase()
+                ->get(['id', 'pppoe_user', 'hotspot_user']);
+            foreach ($rows as $r) {
+                $id = (int) $r->id;
+                $p = strtolower(trim((string) ($r->pppoe_user ?? '')));
+                if ($p !== '') {
+                    $pppoe[$p][$id] = true;
+                }
+                $h = strtolower(trim((string) ($r->hotspot_user ?? '')));
+                if ($h !== '') {
+                    $hotspot[$h][$id] = true;
+                }
+            }
+        } catch (\Throwable $e) {
+            return ['pppoe' => [], 'hotspot' => []];
+        }
+
+        $index = ['pppoe' => $pppoe, 'hotspot' => $hotspot];
+        if (!app()->runningUnitTests()) {
+            self::$ontCredentialIndex = $index;
+        }
+
+        return $index;
+    }
+
+    /**
      * Cek apakah username sedang digunakan sebagai akun PPPoE pelanggan pada tabel ONT.
      * Dipakai agar operasi hapus/rename voucher tidak pernah menghapus akun PPPoE pelanggan.
      */
@@ -243,10 +289,20 @@ class RadiusService
             return false;
         }
 
-        return \App\Models\Ont::withoutGlobalScopes()
-            ->whereRaw('LOWER(TRIM(COALESCE(pppoe_user, ""))) = ?', [$username])
-            ->when($ignoreOntId, fn ($q) => $q->where('id', '!=', $ignoreOntId))
-            ->exists();
+        $index = $this->getOntCredentialIndex();
+        $ids = $index['pppoe'][$username] ?? null;
+        if (empty($ids)) {
+            return false;
+        }
+        if ($ignoreOntId !== null) {
+            foreach ($ids as $ontId => $_) {
+                if ((int) $ontId !== (int) $ignoreOntId) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -259,13 +315,26 @@ class RadiusService
             return false;
         }
 
-        return \App\Models\Ont::withoutGlobalScopes()
-            ->where(function ($q) use ($username) {
-                $q->whereRaw('LOWER(TRIM(COALESCE(pppoe_user, ""))) = ?', [$username])
-                  ->orWhereRaw('LOWER(TRIM(COALESCE(hotspot_user, ""))) = ?', [$username]);
-            })
-            ->when($ignoreOntId, fn ($q) => $q->where('id', '!=', $ignoreOntId))
-            ->exists();
+        $index = $this->getOntCredentialIndex();
+        $pppoeIds = $index['pppoe'][$username] ?? [];
+        $hotspotIds = $index['hotspot'][$username] ?? [];
+        if (empty($pppoeIds) && empty($hotspotIds)) {
+            return false;
+        }
+        if ($ignoreOntId !== null) {
+            foreach ($pppoeIds as $ontId => $_) {
+                if ((int) $ontId !== (int) $ignoreOntId) {
+                    return true;
+                }
+            }
+            foreach ($hotspotIds as $ontId => $_) {
+                if ((int) $ontId !== (int) $ignoreOntId) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return true;
     }
 
     /**

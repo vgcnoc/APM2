@@ -2247,7 +2247,7 @@ class DashboardController extends Controller
             $period,
         ]));
 
-        $ttlBase = $maxFreshSeconds !== null ? $maxFreshSeconds : 45;
+        $ttlBase = $maxFreshSeconds !== null ? $maxFreshSeconds : 75;
         $bypassForPoll = false;
         if (!$forceRefresh && $maxFreshSeconds !== null) {
             $freshOrStale = \Illuminate\Support\Facades\Cache::get($baseCacheKey)

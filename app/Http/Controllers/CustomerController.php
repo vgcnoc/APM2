@@ -1624,7 +1624,7 @@ class CustomerController extends Controller
             }
         }
 
-        return app(\App\Services\RouterProbeCache::class)->rememberStaleWhileRevalidate("live_connection_sessions_v4_c{$companyScope}", 30, function () use ($companyScope) {
+        return app(\App\Services\RouterProbeCache::class)->rememberStaleWhileRevalidate("live_connection_sessions_v4_c{$companyScope}", 90, function () use ($companyScope) {
             $lookup = [];
             $sessionsByKey = [];
             $usernames = [];
@@ -3761,7 +3761,9 @@ class CustomerController extends Controller
             'canConfigureCustomerAffiliate' => !$activeCompany
                 || $activeCompany->is_holding
                 || ($activeCompany->hasModule('affiliates') && $activeCompany->hasFeature('affiliate_customer_booking_enabled')),
-            ...$this->buildNetworkSelectionProps($activeCompany),
+            ...($currentTab === 'riwayat'
+                ? ['networkConfig' => $this->buildNetworkConfigOnly($activeCompany), 'availableOdps' => [], 'availableOnts' => []]
+                : $this->buildNetworkSelectionProps($activeCompany)),
         ]);
     }
 
@@ -7628,10 +7630,7 @@ class CustomerController extends Controller
         return redirect()->back()->with('error', 'Pelanggan belum siap diaktivasi.');
     }
 
-    /**
-     * Siapkan props daftar ODP, ONT gudang, dan konfigurasi alur jaringan untuk form registrasi & aktivasi.
-     */
-    private function buildNetworkSelectionProps(?\App\Models\Company $activeCompany = null): array
+    private function buildNetworkConfigOnly(?\App\Models\Company $activeCompany = null): array
     {
         $activeCompany = $activeCompany ?? \App\Models\Company::resolveActiveCompany();
         $hasNetworkModule = !$activeCompany
@@ -7640,13 +7639,22 @@ class CustomerController extends Controller
             || $activeCompany->hasModule('network_data')
             || $activeCompany->hasModule('radar_tikor');
 
-        $networkConfig = [
+        return [
             'has_network_module' => $hasNetworkModule,
             'ftth_required' => !$activeCompany || $activeCompany->hasFeature('ftth_required'),
             'psb_survey_required' => !$activeCompany || $activeCompany->hasFeature('psb_survey_required'),
             'psb_install_enabled' => !$activeCompany || $activeCompany->hasFeature('psb_install_enabled'),
             'network_data_enabled' => !$activeCompany || $activeCompany->hasFeature('network_data_enabled'),
         ];
+    }
+
+    /**
+     * Siapkan props daftar ODP, ONT gudang, dan konfigurasi alur jaringan untuk form registrasi & aktivasi.
+     */
+    private function buildNetworkSelectionProps(?\App\Models\Company $activeCompany = null): array
+    {
+        $networkConfig = $this->buildNetworkConfigOnly($activeCompany);
+        $hasNetworkModule = (bool) $networkConfig['has_network_module'];
 
         $availableOdps = [];
         $availableOnts = [];
@@ -7656,12 +7664,18 @@ class CustomerController extends Controller
                 $odpRows = \App\Models\Odp::whereIn('status', ['active', 'full'])
                     ->with([
                         'area:id,name',
-                        'onts:id,odp_id,customer_id,port_number,status',
+                        'onts' => fn ($q) => $q->whereNotNull('port_number')
+                            ->where(function ($sub) {
+                                $sub->whereNull('status')
+                                    ->orWhereNotIn('status', ['in_stock', 'damaged', 'maintenance', 'returned']);
+                            })
+                            ->select(['id', 'odp_id', 'customer_id', 'port_number', 'status']),
                         'onts.customer:id,name,customer_code',
-                        'ports:id,odp_id,port_number,status',
+                        'ports' => fn ($q) => $q->whereIn('status', ['fault', 'stop', 'reserved'])
+                            ->select(['id', 'odp_id', 'port_number', 'status']),
                     ])
                     ->orderBy('name')
-                    ->get(['id', 'name', 'area_id', 'total_ports', 'used_ports', 'latitude', 'longitude']);
+                    ->get(['id', 'name', 'area_id', 'total_ports', 'used_ports']);
 
                 $odpRows->each(function ($odp) {
                     $odp->setAppends([]);
@@ -7669,15 +7683,16 @@ class CustomerController extends Controller
                         $ont->setAppends([]);
                         $ont->customer?->setAppends([]);
                     });
+                    $odp->ports->each(fn ($p) => $p->setAppends([]));
                 });
                 $availableOdps = $odpRows->values()->all();
             }
 
             if (\Illuminate\Support\Facades\Schema::hasTable('onts')) {
-                $availableOnts = Ont::availableForAssignment()
-                    ->get(['id', 'ont_id', 'serial_number', 'brand', 'model', 'status', 'area_id'])
-                    ->values()
-                    ->all();
+                $ontRows = Ont::availableForAssignment()
+                    ->get(['id', 'ont_id', 'serial_number', 'brand', 'model', 'status', 'area_id']);
+                $ontRows->each(fn ($o) => $o->setAppends([]));
+                $availableOnts = $ontRows->values()->all();
             }
         }
 

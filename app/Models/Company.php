@@ -145,6 +145,17 @@ class Company extends Model
     /**
      * Ambil Company secara aman (tahan terhadap schema minimal saat unit testing)
      */
+    private static array $findSafeMemo = [];
+
+    public static function clearFindSafeMemo(?int $companyId = null): void
+    {
+        if ($companyId === null) {
+            self::$findSafeMemo = [];
+        } else {
+            unset(self::$findSafeMemo[$companyId]);
+        }
+    }
+
     public static function findSafe(?int $companyId): ?self
     {
         if (!$companyId) {
@@ -157,8 +168,12 @@ class Company extends Model
             if (!\Illuminate\Support\Facades\Schema::hasColumn('companies', 'deleted_at')) {
                 return self::withoutGlobalScope(\Illuminate\Database\Eloquent\SoftDeletingScope::class)->find($companyId);
             }
+            return self::find($companyId);
         }
-        return self::find($companyId);
+        if (array_key_exists($companyId, self::$findSafeMemo)) {
+            return self::$findSafeMemo[$companyId];
+        }
+        return self::$findSafeMemo[$companyId] = self::find($companyId);
     }
 
     /**

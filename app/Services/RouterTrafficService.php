@@ -1334,8 +1334,8 @@ class RouterTrafficService
             }
 
             $result['cached_at'] = now()->timestamp;
-            Cache::put($meta['cacheKey'], $result, 45);
-            Cache::put($meta['cacheKey'] . ':stale', $result, 300);
+            Cache::put($meta['cacheKey'], $result, 90);
+            Cache::put($meta['cacheKey'] . ':stale', $result, 600);
             $mapped[$nas->id] = $result;
         }
 
@@ -1357,7 +1357,7 @@ class RouterTrafficService
             return ['status' => 'offline', 'traffic_available' => false, 'ppp_active' => [], 'hotspot_active' => []];
         }
 
-        return app(RouterProbeCache::class)->remember($cacheKey, 45, function () use ($nas, $port, $backoffKey) {
+        return app(RouterProbeCache::class)->remember($cacheKey, 90, function () use ($nas, $port, $backoffKey) {
             $result = ['status' => 'offline', 'traffic_available' => false, 'ppp_active' => [], 'hotspot_active' => [], 'cached_at' => now()->timestamp];
             if (!$nas->apiHost() || !$nas->api_user || !$nas->api_password) return $result;
             $client = app(RouterOsApiClient::class);
