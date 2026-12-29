@@ -556,4 +556,41 @@ class BulkOfflineWaTest extends TestCase
         $res->assertOk();
         $this->assertSame('skipped_status', $res->json('status'));
     }
+
+    public function test_send_bulk_offline_wa_flags_gateway_offline_on_scan_barcode_error(): void
+    {
+        $waMock = $this->createMock(WhatsAppGatewayService::class);
+        $waMock->method('sendMessage')->willReturn([
+            'success' => false,
+            'gateway_offline' => true,
+            'message' => 'WhatsApp Gateway belum terhubung. Silakan scan barcode terlebih dahulu.',
+        ]);
+        $this->app->instance(WhatsAppGatewayService::class, $waMock);
+
+        $cust = Customer::create([
+            'company_id' => $this->company->id,
+            'package_id' => $this->pkgPppoe->id,
+            'customer_code' => 'CUS-002009',
+            'name' => 'Edwin Uji Offline',
+            'phone' => '085298666562',
+            'status' => 'active',
+        ]);
+
+        $res = $this->actingAs($this->admin)
+            ->withoutMiddleware([
+                \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
+                \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class,
+            ])
+            ->postJson('/customers/connections/bulk-offline-wa-send', [
+                'customer_id' => $cust->id,
+                'template' => 'Halo {nama}',
+                'skip_if_online' => false,
+                'skip_recent_minutes' => 0,
+            ]);
+
+        $res->assertOk();
+        $this->assertFalse($res->json('success'));
+        $this->assertSame('failed', $res->json('status'));
+        $this->assertTrue($res->json('gateway_offline'));
+    }
 }

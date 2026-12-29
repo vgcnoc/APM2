@@ -1337,12 +1337,14 @@ class CustomerController extends Controller
         });
 
         // Status live WA Gateway (non-blocking fail-safe)
-        $gatewayStatus = ['connected' => false, 'phone' => null, 'message' => 'Tidak dapat menghubungi WA Gateway'];
+        $gatewayStatus = ['connected' => false, 'status' => 'offline', 'phone' => null, 'message' => 'Tidak dapat menghubungi WA Gateway'];
         try {
             $rawGw = app(\App\Services\WhatsAppGatewayService::class)->getStatus();
+            $gwConnected = !empty($rawGw['connected']) && strtolower((string) ($rawGw['status'] ?? 'connected')) === 'connected';
             $gatewayStatus = [
-                'connected' => !empty($rawGw['connected']) || strtolower((string) ($rawGw['status'] ?? '')) === 'connected',
-                'phone' => $rawGw['phone'] ?? ($rawGw['user']['id'] ?? null),
+                'connected' => $gwConnected,
+                'status' => $rawGw['status'] ?? ($gwConnected ? 'connected' : 'offline'),
+                'phone' => $rawGw['user']['phone'] ?? $rawGw['phone'] ?? ($rawGw['user']['id'] ?? null),
                 'message' => $rawGw['message'] ?? null,
             ];
         } catch (\Throwable $e) {
@@ -1555,13 +1557,18 @@ class CustomerController extends Controller
         }
 
         $sent = !empty($sendRes['success']);
+        $errLower = strtolower((string) ($sendRes['message'] ?? ''));
         $gatewayOffline = !$sent && (
-            str_contains(strtolower((string) ($sendRes['message'] ?? '')), 'offline')
-            || str_contains(strtolower((string) ($sendRes['message'] ?? '')), 'not connected')
-            || str_contains(strtolower((string) ($sendRes['message'] ?? '')), 'tidak terhubung')
-            || str_contains(strtolower((string) ($sendRes['message'] ?? '')), 'connection')
-            || str_contains(strtolower((string) ($sendRes['message'] ?? '')), 'refused')
-            || str_contains(strtolower((string) ($sendRes['message'] ?? '')), 'timed out')
+            !empty($sendRes['gateway_offline'])
+            || str_contains($errLower, 'offline')
+            || str_contains($errLower, 'not connected')
+            || str_contains($errLower, 'belum terhubung')
+            || str_contains($errLower, 'tidak terhubung')
+            || str_contains($errLower, 'scan barcode')
+            || str_contains($errLower, 'disconnected')
+            || str_contains($errLower, 'connection')
+            || str_contains($errLower, 'refused')
+            || str_contains($errLower, 'timed out')
         );
 
         try {

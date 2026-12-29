@@ -77,12 +77,14 @@ class WhatsAppGatewayService
 
             return [
                 'success' => false,
+                'gateway_offline' => $response->status() === 503,
                 'message' => $data['message'] ?? 'Gagal mengirim pesan melalui WhatsApp Gateway.',
             ];
         } catch (\Exception $e) {
             Log::error("[WhatsAppGateway] Send message exception to {$phone}: " . $e->getMessage());
             return [
                 'success' => false,
+                'gateway_offline' => true,
                 'message' => 'Koneksi ke gateway gagal: ' . $e->getMessage(),
             ];
         }

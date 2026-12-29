@@ -1885,13 +1885,22 @@
                                     <div
                                         v-if="bulkWaStatusMessage"
                                         :class="[
-                                            'px-3 py-2 rounded-lg text-[11px] font-semibold border flex items-center justify-between gap-2',
+                                            'px-3 py-2 rounded-lg text-[11px] font-semibold border flex items-center justify-between gap-2 flex-wrap',
                                             bulkWaPaused
                                                 ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200'
                                                 : 'bg-white dark:bg-gray-900 border-slate-200 dark:border-gray-700 text-slate-700 dark:text-slate-200'
                                         ]"
                                     >
-                                        <span>{{ bulkWaStatusMessage }}</span>
+                                        <span class="flex-1 min-w-0">{{ bulkWaStatusMessage }}</span>
+                                        <a
+                                            v-if="!bulkWaGateway.connected"
+                                            href="/whatsapp-blast"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            class="px-2.5 py-1 rounded-lg text-[10.5px] font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shrink-0 transition-colors"
+                                        >
+                                            📷 Scan Barcode WA ↗
+                                        </a>
                                         <span v-if="bulkWaWaitSeconds > 0 && !bulkWaPaused" class="font-mono font-black text-emerald-600 dark:text-emerald-400 shrink-0 tabular-nums">
                                             {{ bulkWaWaitSeconds }}s
                                         </span>
@@ -3105,8 +3114,15 @@ async function executeBulkWa(customList = null) {
                 if (entry.status === 'sent') {
                     sentCounter++;
                     consecutiveGatewayErrors = 0;
+                    bulkWaGateway.value.connected = true;
                 } else if (entry.status === 'failed' && data.gateway_offline) {
                     consecutiveGatewayErrors++;
+                    bulkWaGateway.value = {
+                        ...bulkWaGateway.value,
+                        connected: false,
+                        phone: null,
+                        message: entry.message,
+                    };
                 } else if (entry.status?.startsWith('skipped_')) {
                     consecutiveGatewayErrors = 0;
                 }
@@ -3121,10 +3137,16 @@ async function executeBulkWa(customList = null) {
             bulkWaResults.value.unshift(entry);
             bulkWaProcessed.value++;
 
-            // Auto-Pause jika WA Gateway terputus 3x berturut-turut agar tidak membuang antrean
+            // Auto-Pause SEKETIKA saat WA Gateway terputus / belum scan barcode agar sisa antrean tidak terbuang gagal
+            if (consecutiveGatewayErrors >= 1 && !bulkWaGateway.value.connected && i < list.length - 1) {
+                bulkWaPaused.value = true;
+                bulkWaStatusMessage.value = '⚠️ Dijeda otomatis: WhatsApp Gateway terputus / perlu scan barcode. Hubungkan WA lalu klik "Lanjutkan" (atau "Ulangi yang Gagal" setelah selesai).';
+                consecutiveGatewayErrors = 0;
+                continue;
+            }
             if (consecutiveGatewayErrors >= 3 && i < list.length - 1) {
                 bulkWaPaused.value = true;
-                bulkWaStatusMessage.value = '⚠️ Dijeda otomatis: WA Gateway terdeteksi offline 3x berturut-turut. Cek koneksi WA lalu klik Lanjutkan.';
+                bulkWaStatusMessage.value = '⚠️ Dijeda otomatis: Terjadi 3x kegagalan koneksi beruntun. Cek koneksi WA lalu klik Lanjutkan.';
                 consecutiveGatewayErrors = 0;
                 continue;
             }
