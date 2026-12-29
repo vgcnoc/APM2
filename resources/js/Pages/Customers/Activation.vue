@@ -1935,6 +1935,112 @@
                                 </p>
                             </div>
 
+                            <!-- Akun Login Portal Pelanggan (/my) pada Edit Konfigurasi Aktivasi -->
+                            <div class="p-4 rounded-xl border transition-all space-y-3" :class="editForm.create_portal_account ? 'bg-indigo-50/70 border-indigo-200/90' : 'bg-slate-50 border-slate-200'">
+                                <div class="flex items-center justify-between gap-3">
+                                    <div class="flex items-start gap-2.5 min-w-0">
+                                        <span class="text-lg shrink-0 mt-0.5">🔐</span>
+                                        <div class="min-w-0">
+                                            <div class="flex items-center gap-2 flex-wrap">
+                                                <span class="text-xs font-bold text-slate-900">Akun Login Portal Pelanggan (/my)</span>
+                                                <span
+                                                    v-if="editCustomer?.user?.email"
+                                                    class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300"
+                                                >
+                                                    ✓ Sudah Terdaftar
+                                                </span>
+                                                <span
+                                                    v-else
+                                                    :class="['px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide border', editForm.create_portal_account ? 'bg-indigo-100 text-indigo-800 border-indigo-300' : 'bg-amber-100 text-amber-800 border-amber-300']"
+                                                >
+                                                    {{ editForm.create_portal_account ? 'Buat Saat Simpan' : 'Belum Punya Akun' }}
+                                                </span>
+                                            </div>
+                                            <p class="text-[11px] text-slate-600 mt-0.5 leading-snug">
+                                                <span v-if="editCustomer?.user?.email">
+                                                    Akun tertaut ke <strong class="font-mono text-indigo-700">{{ editCustomer.user.email }}</strong>. Aktifkan switch jika ingin mengganti email, reset password, atau kirim ulang detail login ke WA.
+                                                </span>
+                                                <span v-else>
+                                                    Pelanggan ini belum memiliki akun login Portal Pelanggan. Aktifkan switch di kanan untuk membuat user &amp; password sekarang.
+                                                </span>
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                        <input type="checkbox" v-model="editForm.create_portal_account" class="sr-only peer">
+                                        <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                                    </label>
+                                </div>
+
+                                <div v-if="editForm.create_portal_account" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-indigo-200/70">
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                                            Username / Email Login Portal <span class="text-rose-500">*</span>
+                                        </label>
+                                        <input
+                                            v-model="editForm.portal_email"
+                                            type="email"
+                                            placeholder="contoh: cus002646@pelanggan.viruzs.net"
+                                            class="w-full bg-white border border-indigo-200 rounded-lg px-3 py-2 text-xs font-mono font-semibold text-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                                            required
+                                        />
+                                        <p v-if="editForm.errors.portal_email" class="text-[11px] text-rose-600 font-semibold mt-1">
+                                            {{ editForm.errors.portal_email }}
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                                            Password Login Portal <span v-if="!editCustomer?.user?.email" class="text-rose-500">*</span>
+                                        </label>
+                                        <div class="flex items-center gap-1.5">
+                                            <div class="relative flex-1 min-w-0">
+                                                <input
+                                                    v-model="editForm.portal_password"
+                                                    :type="showEditPortalPass ? 'text' : 'password'"
+                                                    :placeholder="editCustomer?.user?.email ? 'Kosongkan jika tetap' : 'Min. 6 karakter'"
+                                                    :required="!editCustomer?.user?.email"
+                                                    minlength="6"
+                                                    class="w-full bg-white border border-indigo-200 rounded-lg pl-3 pr-8 py-2 text-xs font-mono font-semibold text-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    @click="showEditPortalPass = !showEditPortalPass"
+                                                    class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs cursor-pointer"
+                                                    :title="showEditPortalPass ? 'Sembunyikan' : 'Tampilkan'"
+                                                >
+                                                    {{ showEditPortalPass ? '🙈' : '👁️' }}
+                                                </button>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                @click="regenerateEditPortalPassword"
+                                                class="px-2.5 py-2 rounded-lg bg-white hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[11px] font-bold shrink-0 transition-colors cursor-pointer"
+                                                title="Generate password acak aman"
+                                            >
+                                                🎲 Acak
+                                            </button>
+                                        </div>
+                                        <p v-if="editForm.errors.portal_password" class="text-[11px] text-rose-600 font-semibold mt-1">
+                                            {{ editForm.errors.portal_password }}
+                                        </p>
+                                    </div>
+
+                                    <div class="sm:col-span-2">
+                                        <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                                            <input
+                                                type="checkbox"
+                                                v-model="editForm.portal_send_wa"
+                                                class="rounded border-indigo-300 text-emerald-600 focus:ring-emerald-500"
+                                            />
+                                            <span class="text-[11.5px] font-semibold text-slate-700">
+                                                💬 Kirim detail akun login Portal Pelanggan ke WhatsApp (<span class="font-mono text-indigo-700">{{ editCustomer?.phone || 'Nomor belum diisi' }}</span>) otomatis setelah disimpan
+                                            </span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+
                             <!-- Kontrol ON/OFF Akun Affiliate di Portal Pelanggan -->
                             <div v-if="!isEditResellerVoucher && canConfigureCustomerAffiliate" :class="['p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3', editForm.portal_affiliate_enabled ? 'bg-emerald-50/70 border-emerald-200' : 'bg-slate-50 border-slate-200']">
                                 <div class="flex items-start gap-2.5 min-w-0">
@@ -2930,7 +3036,17 @@ const editForm = useForm({
     apply_fee_pasang: false,
     fee_pasang_amount: '',
     fee_pasang_payout: 'default',
+    create_portal_account: false,
+    portal_email: '',
+    portal_password: '',
+    portal_send_wa: false,
 });
+
+const showEditPortalPass = ref(false);
+function regenerateEditPortalPassword() {
+    editForm.portal_password = generatePortalPassword();
+    showEditPortalPass.value = true;
+}
 
 function openEditActivationModal(customer) {
     editCustomer.value = customer;
@@ -3060,6 +3176,16 @@ function openEditActivationModal(customer) {
 
     editPppoeStatus.value = 'idle';
     editPppoeConflictMessage.value = '';
+
+    // Inisialisasi Akun Login Portal Pelanggan (/my) di modal Edit Konfigurasi Aktivasi
+    const hasEditPortalUser = Boolean(customer.user && customer.user.email);
+    editForm.create_portal_account = false;
+    editForm.portal_email = suggestPortalEmail(customer);
+    editForm.portal_password = hasEditPortalUser ? '' : generatePortalPassword();
+    editForm.portal_send_wa = Boolean(customer.phone && String(customer.phone).replace(/\D/g, '').length >= 9);
+    editForm.clearErrors('portal_email', 'portal_password');
+    showEditPortalPass.value = !hasEditPortalUser;
+
     showEditModal.value = true;
 }
 

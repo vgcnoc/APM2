@@ -304,6 +304,18 @@ class ActivationPortalAccountTest extends TestCase
             $t->boolean('is_active')->default(true);
             $t->timestamps();
         });
+        Schema::create('pgk_tickets', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('customer_id')->nullable();
+            $t->unsignedBigInteger('prepared_ont_id')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('pgs_tickets', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('customer_id')->nullable();
+            $t->unsignedBigInteger('prepared_ont_id')->nullable();
+            $t->timestamps();
+        });
         Schema::create('target_market_programs', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('company_id')->nullable()->default(1);
@@ -595,5 +607,99 @@ class ActivationPortalAccountTest extends TestCase
         $this->assertSame('active', $customer->status);
         $this->assertNull($customer->user_id);
         $this->assertSame($userCountBefore, User::count());
+    }
+
+    public function test_edit_activation_creates_portal_account_and_sends_wa_for_already_active_customer(): void
+    {
+        $sentWa = [];
+        $waMock = $this->createMock(WhatsAppGatewayService::class);
+        $waMock->method('sendMessage')->willReturnCallback(function (string $phone, string $msg) use (&$sentWa) {
+            $sentWa[] = ['phone' => $phone, 'message' => $msg];
+            return ['success' => true];
+        });
+        $this->app->instance(WhatsAppGatewayService::class, $waMock);
+
+        $customer = Customer::create([
+            'company_id' => $this->company->id,
+            'package_id' => $this->package->id,
+            'customer_code' => 'CUS-002646',
+            'name' => 'Ari lesmana',
+            'phone' => '081234560999',
+            'status' => 'active',
+            'is_audited' => true,
+            'activation_date' => '2026-10-01',
+            'base_amount' => 165000,
+        ]);
+
+        $response = $this->actingAs($this->admin)
+            ->withoutMiddleware([
+                \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
+                \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class,
+            ])
+            ->post("/customers/{$customer->id}/update-activation", [
+                'activation_date' => '2026-10-01',
+                'service_status' => 'berbayar',
+                'billing_type' => 'pascabayar',
+                'package_id' => $this->package->id,
+                'sync_fees' => false,
+                'create_portal_account' => true,
+                'portal_email' => 'ari.lesmana@pelanggan.viruzs.net',
+                'portal_password' => 'vzAri999',
+                'portal_send_wa' => true,
+            ]);
+
+        $response->assertSessionHasNoErrors();
+        $response->assertSessionHas('success');
+
+        $customer->refresh();
+        $this->assertNotNull($customer->user_id);
+        $this->assertSame('ari.lesmana@pelanggan.viruzs.net', $customer->email);
+        $this->assertSame('vzAri999', Crypt::decryptString($customer->portal_initial_password));
+
+        $user = User::find($customer->user_id);
+        $this->assertNotNull($user);
+        $this->assertSame('customer', $user->role);
+        $this->assertTrue(Hash::check('vzAri999', $user->password));
+
+        $this->assertCount(1, $sentWa);
+        $this->assertSame('6281234560999', $sentWa[0]['phone']);
+        $this->assertStringContainsString('ari.lesmana@pelanggan.viruzs.net', $sentWa[0]['message']);
+        $this->assertStringContainsString('vzAri999', $sentWa[0]['message']);
+    }
+
+    public function test_edit_activation_rejects_staff_email_without_modifying_staff_account(): void
+    {
+        $customer = Customer::create([
+            'company_id' => $this->company->id,
+            'package_id' => $this->package->id,
+            'customer_code' => 'CUS-002647',
+            'name' => 'Pelanggan Edit Konflik Staf',
+            'phone' => '081234560998',
+            'status' => 'active',
+            'is_audited' => true,
+            'activation_date' => '2026-10-01',
+        ]);
+
+        $response = $this->actingAs($this->admin)
+            ->withoutMiddleware([
+                \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
+                \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class,
+            ])
+            ->post("/customers/{$customer->id}/update-activation", [
+                'activation_date' => '2026-10-01',
+                'service_status' => 'berbayar',
+                'billing_type' => 'pascabayar',
+                'sync_fees' => false,
+                'create_portal_account' => true,
+                'portal_email' => 'admin@viruzs.net',
+                'portal_password' => 'hackPass99',
+            ]);
+
+        $response->assertSessionHasErrors('portal_email');
+        $customer->refresh();
+        $this->assertNull($customer->user_id);
+
+        $this->admin->refresh();
+        $this->assertTrue(Hash::check('secret123', $this->admin->password));
     }
 }

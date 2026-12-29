@@ -9177,6 +9177,10 @@ class CustomerController extends Controller
             'activation_date' => 'required|date',
             'service_status' => 'required|in:berbayar,gratis,free_home',
             'portal_affiliate_enabled' => 'nullable|boolean',
+            'create_portal_account' => 'nullable|boolean',
+            'portal_email' => 'nullable|email|max:255',
+            'portal_password' => 'nullable|string|min:6|max:100',
+            'portal_send_wa' => 'nullable|boolean',
             'billing_type' => 'required|in:prabayar,pascabayar',
             'billing_cycle' => 'nullable|in:default,anniversary,calendar,custom_date',
             'billing_day' => 'nullable|integer|min:1|max:28',
@@ -9214,6 +9218,12 @@ class CustomerController extends Controller
 
         $isPureReseller = !empty($customer->is_reseller) && empty($validated['package_id']);
         $scheduleFields = $this->resolveCustomerScheduleFields($validated, $customer, $isPureReseller, $validated['billing_type']);
+
+        // Validasi awal akun Portal Pelanggan (sebelum mutasi DB agar gagal bersih tanpa mutasi parsial)
+        $portalPlan = $this->preparePortalAccountPlan($request, $customer, $validated);
+        if (!empty($portalPlan['error'])) {
+            return redirect()->back()->withErrors($portalPlan['error'])->withInput();
+        }
 
         $custUpdates = [
             'activation_date' => $validated['activation_date'],
@@ -9428,9 +9438,257 @@ class CustomerController extends Controller
             $this->applyActivationFees($customer, $request, $validated, $custCompany, $isPureReseller, true);
         }
 
-        \App\Models\AuditLog::createLog('Edit Konfigurasi Aktivasi', $customer, $customer->status, $customer->status, 'Memperbarui data aktivasi & konfigurasi layanan');
+        // Pembuatan / pembaruan akun Login Portal Pelanggan (/my) jika diaktifkan pada Edit Konfigurasi Aktivasi
+        $portalWaNote = '';
+        if (!empty($portalPlan['active'])) {
+            $portalResult = $this->executePortalAccountPlan($customer->fresh(), $portalPlan);
+            if (!empty($portalResult['processed'])) {
+                $portalWaNote = $this->dispatchPortalAccountWaNotification(
+                    $customer->fresh(),
+                    (string) $portalResult['email'],
+                    $portalResult['password'] ?? null,
+                    !empty($portalPlan['send_wa'])
+                );
+            }
+        }
 
-        return back()->with('success', 'Data aktivasi & konfigurasi layanan berhasil disimpan.');
+        \App\Models\AuditLog::createLog('Edit Konfigurasi Aktivasi', $customer, $customer->status, $customer->status, 'Memperbarui data aktivasi & konfigurasi layanan' . $portalWaNote);
+
+        return back()->with('success', 'Data aktivasi & konfigurasi layanan berhasil disimpan.' . $portalWaNote);
+    }
+
+    /**
+     * Validasi awal rencana pembuatan/pembaruan akun Portal Pelanggan (/my).
+     * Melindungi akun Admin/Staf internal & mencegah bentrok email antar pelanggan.
+     */
+    private function preparePortalAccountPlan(Request $request, Customer $customer, array $validated): array
+    {
+        if (!$request->boolean('create_portal_account')) {
+            return ['active' => false];
+        }
+
+        $portalEmail = mb_strtolower(trim((string) ($validated['portal_email'] ?? '')));
+        $portalPassword = (string) ($validated['portal_password'] ?? '');
+        $portalSendWa = $request->boolean('portal_send_wa', false);
+
+        $protectedStaffRoles = [
+            'admin', 'superadmin', 'super admin', 'super-admin',
+            'noc', 'teknisi', 'teknisi-2', 'maintenance', 'maintenance-1', 'teknisi tim serbu',
+            'cs', 'finance', 'manager', 'dispatcher', 'auditor', 'management', 'hrd', 'collector', 'penagih',
+        ];
+        $isUserProtectedStaff = static function (User $u) use ($protectedStaffRoles): bool {
+            $existingRole = strtolower(trim((string) ($u->role ?? '')));
+            return in_array($existingRole, $protectedStaffRoles, true)
+                || (method_exists($u, 'hasAnyRole') && $u->hasAnyRole($protectedStaffRoles));
+        };
+
+        $customer->loadMissing(['user']);
+        $hasExistingLinkedUser = !empty($customer->user_id) && !empty($customer->user);
+
+        if ($portalEmail === '' && $hasExistingLinkedUser) {
+            $portalEmail = mb_strtolower(trim((string) $customer->user->email));
+        }
+        if ($portalEmail === '') {
+            return [
+                'active' => false,
+                'error' => ['portal_email' => 'Username / Email login Portal Pelanggan wajib diisi jika pengaturan akun diaktifkan.'],
+            ];
+        }
+        if (!$hasExistingLinkedUser && strlen($portalPassword) < 6) {
+            return [
+                'active' => false,
+                'error' => ['portal_password' => 'Password login Portal Pelanggan minimal 6 karakter.'],
+            ];
+        }
+
+        $existingPortalUser = User::whereRaw('LOWER(TRIM(email)) = ?', [$portalEmail])->first();
+        if ($existingPortalUser) {
+            if ($isUserProtectedStaff($existingPortalUser) && (int) $customer->user_id !== (int) $existingPortalUser->id) {
+                return [
+                    'active' => false,
+                    'error' => ['portal_email' => 'Email ini sudah terdaftar sebagai akun Admin / Staf internal. Gunakan email khusus pelanggan.'],
+                ];
+            }
+
+            $otherOwner = Customer::withoutGlobalScopes()
+                ->where('user_id', $existingPortalUser->id)
+                ->where('id', '!=', $customer->id)
+                ->first();
+            if ($otherOwner) {
+                return [
+                    'active' => false,
+                    'error' => ['portal_email' => "Email ini sudah dipakai akun pelanggan lain ({$otherOwner->name} - {$otherOwner->customer_code})."],
+                ];
+            }
+
+            if ($hasExistingLinkedUser && (int) $existingPortalUser->id !== (int) $customer->user_id) {
+                return [
+                    'active' => false,
+                    'error' => ['portal_email' => 'Email ini sudah terdaftar di akun lain. Gunakan email berbeda untuk pelanggan ini.'],
+                ];
+            }
+        }
+
+        $linkedPortalUser = null;
+        if ($hasExistingLinkedUser) {
+            if ($isUserProtectedStaff($customer->user)) {
+                return [
+                    'active' => false,
+                    'error' => ['portal_email' => 'Akun yang tertaut adalah akun Admin / Staf internal dan tidak dapat diubah dari form aktivasi pelanggan.'],
+                ];
+            }
+            $linkedPortalUser = $customer->user;
+        }
+
+        return [
+            'active' => true,
+            'email' => $portalEmail,
+            'password' => $portalPassword,
+            'send_wa' => $portalSendWa,
+            'existing_user' => $existingPortalUser,
+            'linked_user' => $linkedPortalUser,
+        ];
+    }
+
+    /**
+     * Eksekusi pembuatan / pembaruan akun Portal Pelanggan (/my) secara aman & tersinkron.
+     */
+    private function executePortalAccountPlan(Customer $customer, array $plan): array
+    {
+        if (empty($plan['active']) || empty($plan['email'])) {
+            return ['processed' => false];
+        }
+
+        $portalEmail = (string) $plan['email'];
+        $portalPassword = (string) ($plan['password'] ?? '');
+        $companyIdForUser = (int) ($customer->company_id ?: 1);
+        $sanitizedPhone = User::sanitizePhone($customer->phone);
+        $targetRoleName = $customer->is_reseller ? 'reseller' : 'customer';
+        $targetExistingUser = $plan['linked_user'] ?? $plan['existing_user'] ?? null;
+
+        if ($targetExistingUser instanceof User) {
+            $uUpdate = [
+                'email' => $portalEmail,
+                'is_active' => true,
+            ];
+            if (empty($targetExistingUser->role)) {
+                $uUpdate['role'] = $targetRoleName;
+            }
+            if (empty($targetExistingUser->company_id) && !empty($customer->company_id)) {
+                $uUpdate['company_id'] = $companyIdForUser;
+            }
+            if (empty($targetExistingUser->phone) && $sanitizedPhone !== null) {
+                $uUpdate['phone'] = $sanitizedPhone;
+            }
+            if ($portalPassword !== '') {
+                $uUpdate['password'] = bcrypt($portalPassword);
+            }
+            $targetExistingUser->update($uUpdate);
+
+            if (\Illuminate\Support\Facades\Schema::hasTable('roles') && method_exists($targetExistingUser, 'hasRole')) {
+                $portalRole = \App\Models\Role::firstOrCreate([
+                    'name' => $targetRoleName,
+                    'company_id' => $companyIdForUser,
+                    'guard_name' => 'web',
+                ]);
+                if (!$targetExistingUser->hasRole($targetRoleName)) {
+                    $targetExistingUser->assignRole($portalRole);
+                }
+            }
+
+            $custPortalUpdate = [
+                'user_id' => $targetExistingUser->id,
+                'email' => $portalEmail,
+            ];
+            if ($portalPassword !== '' && \Illuminate\Support\Facades\Schema::hasColumn('customers', 'portal_initial_password')) {
+                $custPortalUpdate['portal_initial_password'] = \Illuminate\Support\Facades\Crypt::encryptString($portalPassword);
+            }
+            $customer->forceFill($custPortalUpdate)->save();
+        } else {
+            $createdPortalUser = User::create([
+                'company_id' => $companyIdForUser,
+                'name' => mb_substr(trim((string) $customer->name) ?: ('Pelanggan #' . $customer->id), 0, 255),
+                'email' => $portalEmail,
+                'phone' => $sanitizedPhone,
+                'password' => bcrypt($portalPassword),
+                'role' => $targetRoleName,
+                'is_active' => true,
+            ]);
+
+            if (\Illuminate\Support\Facades\Schema::hasTable('roles') && method_exists($createdPortalUser, 'assignRole')) {
+                $portalRole = \App\Models\Role::firstOrCreate([
+                    'name' => $targetRoleName,
+                    'company_id' => $companyIdForUser,
+                    'guard_name' => 'web',
+                ]);
+                $createdPortalUser->assignRole($portalRole);
+            }
+
+            $custPortalUpdate = [
+                'user_id' => $createdPortalUser->id,
+                'email' => $portalEmail,
+            ];
+            if (\Illuminate\Support\Facades\Schema::hasColumn('customers', 'portal_initial_password')) {
+                $custPortalUpdate['portal_initial_password'] = \Illuminate\Support\Facades\Crypt::encryptString($portalPassword);
+            }
+            $customer->forceFill($custPortalUpdate)->save();
+        }
+
+        if ($customer->is_reseller && !empty($customer->user_id)) {
+            $customer->reseller()->whereNull('user_id')->update(['user_id' => $customer->user_id]);
+        }
+
+        try {
+            \App\Services\AffiliateService::syncCustomerPortalAffiliate($customer->fresh());
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('[UpdateActivation] syncCustomerPortalAffiliate warning: ' . $e->getMessage());
+        }
+
+        return [
+            'processed' => true,
+            'email' => $portalEmail,
+            'password' => $portalPassword !== '' ? $portalPassword : null,
+        ];
+    }
+
+    /**
+     * Kirim notifikasi WhatsApp detail akun Portal Pelanggan (fail-safe non-blocking).
+     */
+    private function dispatchPortalAccountWaNotification(Customer $customer, string $portalEmail, ?string $portalPassword, bool $sendWa): string
+    {
+        if (!$sendWa) {
+            return " Akun Portal ({$portalEmail}) berhasil disiapkan.";
+        }
+
+        $cleanPhone = self::normalizeWaPhone($customer->phone);
+        if (empty($cleanPhone)) {
+            return " Akun Portal ({$portalEmail}) aktif.";
+        }
+
+        try {
+            $customer->loadMissing(['package', 'ont', 'onts']);
+            $hsUser = ($customer->ont && $customer->ont->free_hotspot && !empty($customer->ont->hotspot_user))
+                ? $customer->ont->hotspot_user
+                : null;
+            $hsPass = $hsUser ? ($customer->ont->hotspot_password ?? null) : null;
+            $waPasswordText = $portalPassword;
+            if (empty($waPasswordText) && !empty($customer->portal_initial_password)) {
+                try {
+                    $waPasswordText = \Illuminate\Support\Facades\Crypt::decryptString($customer->portal_initial_password);
+                } catch (\Throwable $e) {
+                    $waPasswordText = null;
+                }
+            }
+            $waPasswordText = $waPasswordText ?: 'Gunakan password akun Anda saat ini';
+            $waText = $this->formatClientAreaAccountWaMessage($customer, $portalEmail, $waPasswordText, $hsUser, $hsPass);
+            $waRes = app(\App\Services\WhatsAppGatewayService::class)->sendMessage($cleanPhone, $waText);
+            return !empty($waRes['success'])
+                ? " Akun Portal ({$portalEmail}) aktif & terkirim via WA."
+                : " Akun Portal ({$portalEmail}) aktif (WA Gateway sedang offline).";
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('[UpdateActivation] Portal WA send error: ' . $e->getMessage());
+            return " Akun Portal ({$portalEmail}) aktif.";
+        }
     }
 
     /**
