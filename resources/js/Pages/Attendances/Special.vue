@@ -446,9 +446,9 @@
                                     <button
                                         v-if="att.photo_in"
                                         type="button"
-                                        @click="previewPhotoModal('/storage/' + att.photo_in, att)"
+                                        @click="previewPhotoModal('/storage/' + att.photo_in, att, 'in')"
                                         class="w-8 h-8 rounded-lg overflow-hidden border border-slate-200 shadow-2xs hover:scale-105 transition-transform"
-                                        title="Lihat foto selfie"
+                                        title="Lihat foto selfie masuk"
                                     >
                                         <img :src="'/storage/' + att.photo_in" class="w-full h-full object-cover" />
                                     </button>
@@ -569,13 +569,14 @@
                                     <th class="p-3">Foto</th>
                                     <th class="p-3">Status</th>
                                     <th class="p-3">Catatan / Lokasi</th>
+                                    <th v-if="canManageAdminAttendance" class="p-3 text-center">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 text-slate-700">
                                 <tr v-for="item in history.data" :key="item.id" class="hover:bg-slate-50/50">
-                                    <td class="p-3 font-semibold">{{ formatDateOnly(item.date) }}</td>
+                                    <td class="p-3 font-semibold whitespace-nowrap">{{ formatDateOnly(item.date) }}</td>
                                     <td class="p-3">
-                                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200 whitespace-nowrap">
                                             {{ item.team?.name || '-' }}
                                         </span>
                                     </td>
@@ -587,43 +588,104 @@
                                             <button
                                                 v-if="item.photo_in"
                                                 type="button"
-                                                @click="previewPhotoModal('/storage/' + item.photo_in, item)"
+                                                @click="previewPhotoModal('/storage/' + item.photo_in, item, 'in')"
                                                 class="w-7 h-7 rounded overflow-hidden border border-slate-200 hover:scale-105 transition-transform"
+                                                title="Lihat foto masuk"
                                             >
                                                 <img :src="'/storage/' + item.photo_in" class="w-full h-full object-cover" />
                                             </button>
                                             <button
                                                 v-if="item.photo_out"
                                                 type="button"
-                                                @click="previewPhotoModal('/storage/' + item.photo_out, item)"
+                                                @click="previewPhotoModal('/storage/' + item.photo_out, item, 'out')"
                                                 class="w-7 h-7 rounded overflow-hidden border border-slate-200 hover:scale-105 transition-transform"
+                                                title="Lihat foto pulang"
                                             >
                                                 <img :src="'/storage/' + item.photo_out" class="w-full h-full object-cover" />
                                             </button>
                                         </div>
                                     </td>
                                     <td class="p-3">
-                                        <span
-                                            :class="[
-                                                item.status === 'present' ? 'bg-emerald-100 text-emerald-800 border-emerald-200' :
-                                                item.status === 'late' ? 'bg-amber-100 text-amber-800 border-amber-200' : 'bg-rose-100 text-rose-800 border-rose-200',
-                                                'px-2 py-0.5 rounded text-[10px] font-bold border'
-                                            ]"
-                                        >
-                                            {{ item.status === 'present' ? 'OK' : item.status === 'late' ? 'Telat ' + item.late_minutes + 'm' : item.status }}
-                                        </span>
+                                        <div class="flex flex-wrap items-center gap-1">
+                                            <span
+                                                :class="[
+                                                    item.status === 'present' ? 'bg-emerald-100 text-emerald-800 border-emerald-200' :
+                                                    item.status === 'late' ? 'bg-amber-100 text-amber-800 border-amber-200' :
+                                                    item.status === 'permit' ? 'bg-sky-100 text-sky-800 border-sky-200' :
+                                                    item.status === 'sick' ? 'bg-teal-100 text-teal-800 border-teal-200' :
+                                                    'bg-rose-100 text-rose-800 border-rose-200',
+                                                    'px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap'
+                                                ]"
+                                            >
+                                                {{ item.status === 'present' ? 'OK' : item.status === 'late' ? 'Telat ' + item.late_minutes + 'm' : item.status === 'permit' ? 'Izin' : item.status === 'sick' ? 'Sakit' : item.status === 'absent' ? 'Alpa' : item.status }}
+                                            </span>
+                                            <span
+                                                v-if="item.is_missing_out"
+                                                class="px-2 py-0.5 rounded text-[10px] font-bold border bg-purple-100 text-purple-800 border-purple-200 whitespace-nowrap"
+                                            >
+                                                No-Out
+                                            </span>
+                                        </div>
                                     </td>
-                                    <td class="p-3 text-slate-500 max-w-xs truncate">
+                                    <td class="p-3 text-slate-500 max-w-xs truncate" :title="item.notes || item.location_in || '-'">
                                         {{ item.notes || item.location_in || '-' }}
+                                    </td>
+                                    <td v-if="canManageAdminAttendance" class="p-3 text-center whitespace-nowrap">
+                                        <div class="inline-flex items-center gap-1">
+                                            <button
+                                                type="button"
+                                                @click="openEditHistoryModal(item)"
+                                                class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-blue-100 text-slate-700 hover:text-blue-700 text-[10px] font-bold transition"
+                                                title="Koreksi absensi"
+                                            >
+                                                ✏️
+                                            </button>
+                                            <button
+                                                type="button"
+                                                @click="deleteSpecialAttendance(item)"
+                                                class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-bold transition"
+                                                title="Hapus catatan absensi"
+                                            >
+                                                🗑️
+                                            </button>
+                                        </div>
                                     </td>
                                 </tr>
                                 <tr v-if="!history.data || history.data.length === 0">
-                                    <td colspan="8" class="p-6 text-center text-slate-400">
+                                    <td :colspan="canManageAdminAttendance ? 9 : 8" class="p-6 text-center text-slate-400">
                                         Tidak ada catatan riwayat absensi pada rentang tanggal ini.
                                     </td>
                                 </tr>
                             </tbody>
                         </table>
+                    </div>
+
+                    <!-- Pagination Riwayat -->
+                    <div
+                        v-if="history && history.total > 0"
+                        class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-xs text-slate-500"
+                    >
+                        <div>
+                            Menampilkan <strong class="text-slate-700">{{ history.from || 0 }}–{{ history.to || 0 }}</strong> dari <strong class="text-slate-700">{{ history.total }}</strong> catatan
+                        </div>
+                        <div v-if="history.links && history.links.length > 3" class="flex flex-wrap items-center gap-1">
+                            <button
+                                v-for="(link, idx) in history.links"
+                                :key="idx"
+                                type="button"
+                                :disabled="!link.url"
+                                @click="goToHistoryPage(link.url)"
+                                :class="[
+                                    'px-2.5 py-1 rounded-lg text-[11px] font-bold border transition',
+                                    link.active
+                                        ? 'bg-blue-900 text-white border-blue-900'
+                                        : link.url
+                                            ? 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 cursor-pointer'
+                                            : 'bg-slate-50 text-slate-300 border-slate-100 cursor-not-allowed'
+                                ]"
+                                v-html="link.label"
+                            ></button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -730,7 +792,15 @@
                         </button>
                         </div>
                     </div>
-                    <p class="text-xs text-blue-100">Periode: <strong>{{ selectedAdminMonth }}</strong> · Nominal reward mengikuti pengaturan saat ini.</p>
+                    <div class="flex flex-wrap items-center gap-2 text-xs text-blue-100 pt-1">
+                        <span>Periode: <strong>{{ selectedAdminMonth }}</strong> · Nominal reward mengikuti pengaturan saat ini.</span>
+                        <span
+                            v-if="!props.isMonthCompleted"
+                            class="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/40 text-[10.5px] font-bold"
+                        >
+                            ⏳ Periode Sementara (Reward disinkronkan setelah akhir bulan)
+                        </span>
+                    </div>
                 </div>
 
                 <!-- Podium Top 3 Global Cards (Seluruh Tim Khusus) -->
@@ -945,6 +1015,7 @@
                                 class="text-xs rounded-xl border-slate-200 font-bold text-slate-700 py-1.5 px-3"
                             />
                             <button
+                                v-if="can('attendances_sync_payroll')"
                                 type="button"
                                 @click="triggerSyncPayroll"
                                 class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-2xs flex items-center gap-1.5"
@@ -962,7 +1033,7 @@
                                 {{ currentTeamDeductions?.late_count || 0 }}x
                                 <span class="text-xs font-normal text-slate-500">({{ currentTeamDeductions?.late_minutes || 0 }}m)</span>
                             </div>
-                            <div class="text-[10px] text-slate-400 mt-0.5">Tarif: Rp {{ Number(activeDeductionTeam?.late_deduction_amount || 10000).toLocaleString('id-ID') }}/kejadian</div>
+                            <div class="text-[10px] text-slate-400 mt-0.5">Tarif: Rp {{ Number(activeDeductionTeam?.late_deduction_amount ?? 10000).toLocaleString('id-ID') }}/kejadian</div>
                         </div>
 
                         <div class="p-4 bg-slate-50 rounded-xl border border-slate-200">
@@ -970,13 +1041,13 @@
                             <div class="text-lg font-black text-rose-600 mt-1">
                                 {{ currentTeamDeductions?.no_out_count || 0 }}x
                             </div>
-                            <div class="text-[10px] text-slate-400 mt-0.5">Tarif: Rp {{ Number(activeDeductionTeam?.no_out_deduction_amount || 10000).toLocaleString('id-ID') }}/kejadian</div>
+                            <div class="text-[10px] text-slate-400 mt-0.5">Tarif: Rp {{ Number(activeDeductionTeam?.no_out_deduction_amount ?? 10000).toLocaleString('id-ID') }}/kejadian</div>
                         </div>
 
                         <div class="p-4 bg-slate-50 rounded-xl border border-slate-200">
                             <div class="text-[11px] text-slate-500 font-medium">Tarif Alpa</div>
                             <div class="text-lg font-black text-slate-800 mt-1">
-                                Rp {{ Number(activeDeductionTeam?.alpha_deduction_amount || 35000).toLocaleString('id-ID') }}
+                                Rp {{ Number(activeDeductionTeam?.alpha_deduction_amount ?? 35000).toLocaleString('id-ID') }}
                             </div>
                             <div class="text-[10px] text-slate-400 mt-0.5">Potongan per hari kerja</div>
                         </div>
@@ -1009,7 +1080,7 @@
                                 </thead>
                                 <tbody class="divide-y divide-slate-100 text-slate-700">
                                     <tr v-for="rec in currentTeamDeductions?.records" :key="rec.id" class="hover:bg-slate-50/60">
-                                        <td class="p-3 font-semibold">{{ rec.date }}</td>
+                                        <td class="p-3 font-semibold whitespace-nowrap">{{ formatDateOnly(rec.date) }}</td>
                                         <td class="p-3 font-bold text-slate-900">{{ rec.employee_name }} <span class="text-[10px] font-normal text-slate-400">({{ rec.position }})</span></td>
                                         <td class="p-3 font-mono">{{ rec.clock_in || '-' }}</td>
                                         <td class="p-3 font-mono">{{ rec.clock_out || '-' }}</td>
@@ -1226,8 +1297,14 @@
                         <img :src="lightboxImg" class="w-full h-full object-cover" />
                     </div>
                     <div class="text-[11px] text-slate-500 font-medium space-y-0.5">
-                        <p>🕒 Jam: <strong>{{ activePreviewItem?.clock_in }} WIB</strong></p>
-                        <p>📍 Lokasi: <strong>{{ activePreviewItem?.location_in || 'Tanpa radius' }}</strong></p>
+                        <p>
+                            🕒 {{ activePreviewType === 'out' ? 'Jam Pulang' : 'Jam Masuk' }}:
+                            <strong>{{ (activePreviewType === 'out' ? activePreviewItem?.clock_out : activePreviewItem?.clock_in) || '-' }} WIB</strong>
+                        </p>
+                        <p>
+                            📍 {{ activePreviewType === 'out' ? 'Lokasi Pulang' : 'Lokasi Masuk' }}:
+                            <strong>{{ (activePreviewType === 'out' ? activePreviewItem?.location_out : activePreviewItem?.location_in) || 'Tanpa radius' }}</strong>
+                        </p>
                     </div>
                 </div>
             </div>
@@ -1286,6 +1363,7 @@
                                 <label class="block font-bold text-slate-700 mb-1">Toleransi Telat (Menit)</label>
                                 <input
                                     type="number"
+                                    min="0"
                                     v-model="groupForm.tolerance_minutes"
                                     class="w-full rounded-xl border-slate-200 font-bold text-xs"
                                 />
@@ -1294,7 +1372,29 @@
                                 <label class="block font-bold text-slate-700 mb-1">Tarif Potongan Telat (Rp)</label>
                                 <input
                                     type="number"
+                                    min="0"
                                     v-model="groupForm.late_deduction_amount"
+                                    class="w-full rounded-xl border-slate-200 font-bold text-xs"
+                                />
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block font-bold text-slate-700 mb-1">Tarif Tanpa Pulang (Rp)</label>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    v-model="groupForm.no_out_deduction_amount"
+                                    class="w-full rounded-xl border-slate-200 font-bold text-xs"
+                                />
+                            </div>
+                            <div>
+                                <label class="block font-bold text-slate-700 mb-1">Tarif Alpa (Rp)</label>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    v-model="groupForm.alpha_deduction_amount"
                                     class="w-full rounded-xl border-slate-200 font-bold text-xs"
                                 />
                             </div>
@@ -1497,7 +1597,7 @@
 
                         <div class="pt-2 flex items-center justify-between gap-2 border-t border-slate-100">
                             <button
-                                v-if="teams.length > 1"
+                                v-if="teams.length > 1 && !isCoreSpecialTeam(currentTeam)"
                                 type="button"
                                 @click="deleteTeam"
                                 class="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl font-bold text-xs transition"
@@ -1567,7 +1667,22 @@
                             />
                         </div>
 
-                        <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Status</label>
+                            <select
+                                v-model="adminManualForm.status"
+                                @change="onAdminManualStatusChange"
+                                class="w-full rounded-xl border-slate-200 font-bold text-xs"
+                            >
+                                <option value="present">Hadir (OK)</option>
+                                <option value="late">Terlambat</option>
+                                <option value="sick">Sakit</option>
+                                <option value="permit">Izin</option>
+                                <option value="absent">Alpa</option>
+                            </select>
+                        </div>
+
+                        <div v-if="['present', 'late'].includes(adminManualForm.status)" class="grid grid-cols-2 gap-3">
                             <div>
                                 <label class="block font-bold text-slate-700 mb-1">Jam Masuk</label>
                                 <input
@@ -1587,17 +1702,13 @@
                         </div>
 
                         <div>
-                            <label class="block font-bold text-slate-700 mb-1">Status</label>
-                            <select
-                                v-model="adminManualForm.status"
-                                class="w-full rounded-xl border-slate-200 font-bold text-xs"
-                            >
-                                <option value="present">Hadir (OK)</option>
-                                <option value="late">Terlambat</option>
-                                <option value="sick">Sakit</option>
-                                <option value="permit">Izin</option>
-                                <option value="absent">Alpa</option>
-                            </select>
+                            <label class="block font-bold text-slate-700 mb-1">Catatan / Keterangan</label>
+                            <input
+                                type="text"
+                                v-model="adminManualForm.notes"
+                                placeholder="Contoh: Koreksi absen pulang / Dispensasi..."
+                                class="w-full rounded-xl border-slate-200 text-xs font-medium"
+                            />
                         </div>
 
                         <div class="pt-2 flex items-center justify-end gap-2">
@@ -1624,7 +1735,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useForm, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import Swal from 'sweetalert2';
@@ -1647,6 +1758,10 @@ const props = defineProps({
     allEmployees: Array,
     allSpecialEmployees: Array,
     isCurrentEmployeeMember: Boolean,
+    isMonthCompleted: {
+        type: Boolean,
+        default: false,
+    },
     checkoutDeadlineLabel: String,
     clockInWindowInfo: Object,
     clockOutWindowInfo: Object,
@@ -1787,13 +1902,51 @@ const getInitials = (name) => {
         .toUpperCase();
 };
 
-// Team & Employee Switchers
+// Team & Employee Switchers (pertahankan tab & periode aktif)
 const switchTeam = (teamId) => {
-    router.get(route('special-attendances.index'), { team_id: teamId }, { preserveState: true });
+    router.get(
+        route('special-attendances.index'),
+        {
+            team_id: teamId,
+            month: selectedAdminMonth.value,
+            tab: activeTab.value,
+        },
+        { preserveState: true }
+    );
 };
 
 const switchEmployee = (empId) => {
-    router.get(route('special-attendances.index'), { team_id: props.currentTeam?.id, employee_id: empId }, { preserveState: true });
+    router.get(
+        route('special-attendances.index'),
+        {
+            team_id: props.currentTeam?.id,
+            employee_id: empId,
+            month: selectedAdminMonth.value,
+            tab: activeTab.value,
+        },
+        { preserveState: true }
+    );
+};
+
+const goToHistoryPage = (url) => {
+    if (!url) return;
+    router.get(url, {}, { preserveState: true, preserveScroll: true });
+};
+
+const canManageAdminAttendance = computed(() => {
+    return Boolean(can('attendances_special_manage') || can('attendances_special_tab_admin'));
+});
+
+const isCoreSpecialTeam = (team) => {
+    if (!team) return false;
+    const code = String(team.code || '').toUpperCase();
+    const name = String(team.name || '').toUpperCase();
+    return ['BC-04', 'TS-01', 'TK-01', 'TK-77'].includes(code)
+        || name.includes('BC-4')
+        || name.includes('BC 4')
+        || name.includes('BC4')
+        || name.includes('SERBU')
+        || name.includes('TIM KHUSUS');
 };
 
 // Filters Riwayat Seluruh Karyawan Tim Khusus
@@ -1830,6 +1983,22 @@ const resetHistoryFilter = () => {
 
 // Admin Month Filter
 const selectedAdminMonth = ref(props.filters?.month || new Date().toISOString().slice(0, 7));
+
+watch(
+    () => props.filters,
+    (newFilters) => {
+        if (!newFilters) return;
+        if (newFilters.month) selectedAdminMonth.value = newFilters.month;
+        if (newFilters.tab) activeTab.value = newFilters.tab;
+        filterHistoryTeamId.value = newFilters.history_team_id || 'all';
+        filterHistoryEmployeeId.value = newFilters.filter_employee_id || 'all';
+        filterHistoryStatus.value = newFilters.filter_status || 'all';
+        filterStartDate.value = newFilters.start_date || '';
+        filterEndDate.value = newFilters.end_date || '';
+    },
+    { deep: true }
+);
+
 const switchAdminMonth = (monthVal) => {
     selectedAdminMonth.value = monthVal;
     router.get(route('special-attendances.index'), { team_id: props.currentTeam?.id, month: monthVal, tab: activeTab.value }, { preserveState: true });
@@ -2237,10 +2406,12 @@ const submitAttendance = () => {
 const isLightboxOpen = ref(false);
 const lightboxImg = ref('');
 const activePreviewItem = ref(null);
+const activePreviewType = ref('in');
 
-const previewPhotoModal = (imgUrl, item) => {
+const previewPhotoModal = (imgUrl, item, type = 'in') => {
     lightboxImg.value = imgUrl;
     activePreviewItem.value = item;
+    activePreviewType.value = type;
     isLightboxOpen.value = true;
 };
 
@@ -2323,11 +2494,11 @@ const openKelolaModal = () => {
     kelolaForm.name = props.currentTeam.name;
     kelolaForm.start_time = (props.currentTeam.start_time || '08:30:00').slice(0, 5);
     kelolaForm.end_time = (props.currentTeam.end_time || '18:00:00').slice(0, 5);
-    kelolaForm.tolerance_minutes = props.currentTeam.tolerance_minutes || 15;
+    kelolaForm.tolerance_minutes = props.currentTeam.tolerance_minutes ?? 15;
     kelolaForm.without_radius = props.currentTeam.without_radius ?? true;
-    kelolaForm.late_deduction_amount = props.currentTeam.late_deduction_amount || 10000;
-    kelolaForm.no_out_deduction_amount = props.currentTeam.no_out_deduction_amount || 10000;
-    kelolaForm.alpha_deduction_amount = props.currentTeam.alpha_deduction_amount || 35000;
+    kelolaForm.late_deduction_amount = props.currentTeam.late_deduction_amount ?? 10000;
+    kelolaForm.no_out_deduction_amount = props.currentTeam.no_out_deduction_amount ?? 10000;
+    kelolaForm.alpha_deduction_amount = props.currentTeam.alpha_deduction_amount ?? 35000;
     kelolaForm.description = props.currentTeam.description || '';
     kelolaForm.member_ids = (props.teamMembers || []).map((m) => m.employee_id);
     isKelolaModalOpen.value = true;
@@ -2380,10 +2551,59 @@ const adminManualForm = useForm({
     notes: '',
 });
 
+const onAdminManualStatusChange = () => {
+    if (!['present', 'late'].includes(adminManualForm.status)) {
+        adminManualForm.clock_in = '';
+        adminManualForm.clock_out = '';
+        adminManualForm.late_minutes = 0;
+    } else if (!adminManualForm.clock_in) {
+        adminManualForm.clock_in = (props.currentTeam?.start_time || '08:30:00').slice(0, 5);
+        adminManualForm.clock_out = (props.currentTeam?.end_time || '18:00:00').slice(0, 5);
+    }
+};
+
 const openAdminManualModal = () => {
     adminManualForm.special_team_id = props.currentTeam?.id;
+    adminManualForm.employee_id = props.currentEmployee?.id || props.allEmployees?.[0]?.id || null;
     adminManualForm.date = getTodayLocalDate();
+    adminManualForm.clock_in = (props.currentTeam?.start_time || '08:30:00').slice(0, 5);
+    adminManualForm.clock_out = (props.currentTeam?.end_time || '18:00:00').slice(0, 5);
+    adminManualForm.status = 'present';
+    adminManualForm.late_minutes = 0;
+    adminManualForm.notes = '';
     isAdminManualModalOpen.value = true;
+};
+
+const openEditHistoryModal = (item) => {
+    adminManualForm.special_team_id = item.special_team_id || props.currentTeam?.id;
+    adminManualForm.employee_id = item.employee_id;
+    adminManualForm.date = formatDateOnly(item.date);
+    adminManualForm.clock_in = item.clock_in ? String(item.clock_in).slice(0, 5) : '';
+    adminManualForm.clock_out = item.clock_out ? String(item.clock_out).slice(0, 5) : '';
+    adminManualForm.status = item.status || 'present';
+    adminManualForm.late_minutes = Number(item.late_minutes || 0);
+    adminManualForm.notes = item.notes || '';
+    isAdminManualModalOpen.value = true;
+};
+
+const deleteSpecialAttendance = async (item) => {
+    const confirmResult = await Swal.fire({
+        title: 'Hapus Catatan Absensi?',
+        text: `Hapus absensi ${item.employee?.name || 'karyawan'} tanggal ${formatDateOnly(item.date)}? Potongan pending terkait tanggal ini juga akan dibersihkan otomatis.`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#e11d48',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Ya, Hapus!',
+        cancelButtonText: 'Batal',
+    });
+    if (!confirmResult.isConfirmed) return;
+
+    router.delete(route('special-attendances.admin.delete', item.id), {
+        preserveScroll: true,
+        onSuccess: (page) => handleActionFlash(page, 'Terhapus!', 'Catatan absensi berhasil dihapus.'),
+        onError: (errs) => showValidationErrorAlert(errs, 'Gagal menghapus catatan absensi.'),
+    });
 };
 
 const submitAdminManual = () => {
@@ -2413,9 +2633,15 @@ const triggerSyncPayroll = async () => {
         targetLabel = `grup '${activeDeductionTeam.value.name}'`;
     }
 
+    const confirmText = isBestTab
+        ? (props.isMonthCompleted
+            ? `Sinkronkan seluruh data potongan dan reward absen terbaik ${targetLabel} ke modul Penggajian (Payroll) periode ${selectedAdminMonth.value}?`
+            : `Sinkronkan data potongan absensi ${targetLabel} periode ${selectedAdminMonth.value} ke Payroll? (Catatan: Reward Absen Terbaik baru disinkronkan setelah 1 bulan selesai).`)
+        : `Sinkronkan data potongan absensi ${targetLabel} periode ${selectedAdminMonth.value} ke modul Penggajian (Payroll)?`;
+
     const confirmResult = await Swal.fire({
         title: 'Sinkron ke Payroll?',
-        text: `Sinkronkan seluruh data potongan dan reward absen terbaik ${targetLabel} ke modul Penggajian (Payroll) periode ${selectedAdminMonth.value}?`,
+        text: confirmText,
         icon: 'question',
         showCancelButton: true,
         confirmButtonColor: '#2563eb',

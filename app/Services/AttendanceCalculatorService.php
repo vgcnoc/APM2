@@ -2258,40 +2258,45 @@ class AttendanceCalculatorService
         foreach ($allSpecialTeamMembers as $member) {
             $emp = $member->employee;
             if (!$emp || in_array($emp->id, $processedEmpIds, true)) continue;
-            if ($emp->isExemptFromAttendanceAndPayroll()) continue;
+            if ($emp->status === 'resigned' || $emp->isExemptFromAttendanceAndPayroll()) continue;
             $processedEmpIds[] = $emp->id;
 
             $memberTeam = $member->team;
             if (!$memberTeam) continue;
 
             $memberAtts = $allSpecialAttendancesMonth->get($emp->id, collect());
-            $presents = $memberAtts->whereNotNull('clock_in')->count();
-            $lates = $memberAtts->filter(fn($a) => $a->status === 'late' || (int) ($a->late_minutes ?? 0) > 0)->count();
-            $lateMinutes = (int) $memberAtts->sum('late_minutes');
-            $noClockOut = $memberAtts->filter(fn($att) => self::isSpecialMissingClockOut($att, $memberTeam, $now))->count();
+            $presentAtts = $memberAtts
+                ->filter(fn($a) => !empty($a->clock_in) && !in_array(strtolower((string) ($a->status ?? '')), ['absent', 'alpha', 'sick', 'permit', 'excused', 'off'], true))
+                ->unique(fn($a) => is_string($a->date) ? substr($a->date, 0, 10) : $a->date->format('Y-m-d'))
+                ->values();
+
+            $presents = $presentAtts->count();
+            $lates = $presentAtts->filter(fn($a) => $a->status === 'late' || (int) ($a->late_minutes ?? 0) > 0)->count();
+            $lateMinutes = (int) $presentAtts->sum('late_minutes');
+            $noClockOut = $presentAtts->filter(fn($att) => self::isSpecialMissingClockOut($att, $att->team ?: $memberTeam, $now))->count();
 
             $clockInSecs = [];
-            foreach ($memberAtts as $a) {
-                if ($a->clock_in) {
-                    $t = Carbon::parse($a->clock_in, $tz);
-                    $actualSec = ($t->hour * 3600) + ($t->minute * 60) + $t->second;
+            foreach ($presentAtts as $a) {
+                $t = Carbon::parse($a->clock_in, $tz);
+                $actualSec = ($t->hour * 3600) + ($t->minute * 60) + $t->second;
 
-                    $officialOpenSec = 0;
-                    if ($clockInEarlyLimitEnabled && !empty($memberTeam->start_time)) {
-                        $teamStart = Carbon::parse($memberTeam->start_time, $tz);
-                        $teamEarliest = $teamStart->copy()->subMinutes($clockInEarlyLimitMinutes);
-                        $officialOpenSec = ($teamEarliest->hour * 3600) + ($teamEarliest->minute * 60) + $teamEarliest->second;
-                    }
-
-                    $clockInSecs[] = ($officialOpenSec > 0 && $actualSec < $officialOpenSec) ? (8 * 3600) : $actualSec;
+                $attTeam = $a->team ?: $memberTeam;
+                $officialOpenSec = 0;
+                if ($clockInEarlyLimitEnabled && !empty($attTeam->start_time)) {
+                    $teamStart = Carbon::parse($attTeam->start_time, $tz);
+                    $teamEarliest = $teamStart->copy()->subMinutes($clockInEarlyLimitMinutes);
+                    $officialOpenSec = ($teamEarliest->hour * 3600) + ($teamEarliest->minute * 60) + $teamEarliest->second;
                 }
+
+                // Clamp presensi terlalu awal ke jam buka resmi tim (bukan hardcode 08:00) agar adil & monotonik untuk semua jam shift
+                $clockInSecs[] = ($officialOpenSec > 0 && $actualSec < $officialOpenSec) ? $officialOpenSec : $actualSec;
             }
             $avgClockIn = !empty($clockInSecs) ? (array_sum($clockInSecs) / count($clockInSecs)) : 86400;
             $avgClockInFormatted = !empty($clockInSecs)
                 ? sprintf("%02d:%02d WIB", (int) floor($avgClockIn / 3600), (int) floor(((int) $avgClockIn % 3600) / 60))
                 : '-';
 
-            $latePenalty = (int) $memberAtts->sum(fn($rec) => min(100, (int) ($rec->late_minutes ?? 0) * 2));
+            $latePenalty = (int) $presentAtts->sum(fn($rec) => min(100, (int) ($rec->late_minutes ?? 0) * 2));
             $score = ($presents > 0) ? max(0, ($presents * 100) - $latePenalty - ($noClockOut * 50)) : 0;
 
             $competingMatrix[] = [
