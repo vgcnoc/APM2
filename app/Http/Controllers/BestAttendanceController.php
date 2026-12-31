@@ -45,8 +45,8 @@ class BestAttendanceController extends Controller
             $department
         );
 
-        // Daftar posisi unik untuk filter departemen (kecualikan tim serbu dan tim khusus)
-        $positions = Employee::excludeTokoAndDemo()->whereNotNull('position')
+        // Daftar posisi unik untuk filter departemen (hanya karyawan aktif, kecualikan tim serbu & tim khusus)
+        $positions = Employee::activeOnly()->whereNotNull('position')
             ->where('position', '!=', '')
             ->where('position', 'NOT LIKE', '%serbu%')
             ->where('position', 'NOT LIKE', '%khusus%')
@@ -67,6 +67,7 @@ class BestAttendanceController extends Controller
             ],
             'kpi' => $result['kpi'],
             'podium' => $result['podium'],
+            'branchPodiums' => $result['branch_podiums'] ?? [],
             'leaderboard' => $result['leaderboard'],
             'areas' => $result['areas'],
             'positions' => $positions,
@@ -122,57 +123,119 @@ class BestAttendanceController extends Controller
             ->orderBy('date', 'desc')
             ->get();
 
+        $duties = FieldDuty::where('employee_id', $employeeId)
+            ->whereBetween('date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])
+            ->orderBy('date', 'desc')
+            ->get();
+
         $presentDates = [];
+        $regularAttendanceDates = [];
 
-        $formattedAttendances = $attendances->map(function ($att) use ($employee, $schedules, $shiftsById, $attSettings, $now, $tz, &$presentDates) {
-            $dStr = $att->date ? Carbon::parse($att->date, $tz)->format('Y-m-d') : '';
-            if (!empty($att->clock_in) && $dStr) {
-                $presentDates[$dStr] = true;
+        // Hanya tampilkan catatan kehadiran yang memiliki jam masuk (hindari duplikat baris status='excused' tanpa clock_in yang sudah diwakili oleh baris Izin/Sakit)
+        $formattedAttendances = $attendances
+            ->filter(fn($att) => !empty($att->clock_in))
+            ->values()
+            ->map(function ($att) use ($employee, $schedules, $shiftsById, $attSettings, $now, $tz, &$presentDates, &$regularAttendanceDates) {
+                $dStr = $att->date ? Carbon::parse($att->date, $tz)->format('Y-m-d') : '';
+                if ($dStr) {
+                    $presentDates[$dStr] = true;
+                    $regularAttendanceDates[$dStr] = true;
+                }
+                $resolvedShift = AttendanceCalculatorService::resolveEmployeeShiftForDate($employee, $dStr, $att->shift, $schedules, $shiftsById);
+                $punc = AttendanceCalculatorService::evaluateAttendancePunctuality($att, $resolvedShift, $attSettings, $tz);
+                $isMissingOut = AttendanceCalculatorService::isMissingClockOut($att, $now, $attSettings, $shiftsById, $tz, $resolvedShift);
+
+                $punctualityLabel = 'Tepat Waktu';
+                if (!empty($punc['is_dinas_luar'])) {
+                    $punctualityLabel = $att->attendance_type === 'lembur' ? 'Lembur' : 'Tugas / Dinas Luar';
+                } elseif (!empty($punc['is_dispensated'])) {
+                    $punctualityLabel = 'Dispensasi (Tepat Waktu)';
+                } elseif ($punc['is_late']) {
+                    $punctualityLabel = "Terlambat {$punc['late_minutes']} menit";
+                } elseif ($punc['relative_early_minutes'] > 0) {
+                    $punctualityLabel = "{$punc['relative_early_minutes']} menit lebih awal";
+                }
+
+                return [
+                    'id' => $att->id,
+                    'record_type' => 'attendance',
+                    'date' => $dStr,
+                    'formatted_date' => $att->formatted_date ?: ($att->date ? Carbon::parse($att->date, $tz)->translatedFormat('l, d F Y') : '-'),
+                    'clock_in' => $att->clock_in,
+                    'clock_out' => $att->clock_out,
+                    'formatted_clock_in' => $punc['clock_in_formatted'],
+                    'formatted_clock_out' => $punc['clock_out_formatted'],
+                    'status' => $att->status,
+                    'attendance_type' => $att->attendance_type ?? 'regular',
+                    'notes' => $att->notes,
+                    'is_late' => $punc['is_late'],
+                    'late_minutes' => $punc['late_minutes'],
+                    'is_early_leave' => $punc['is_early_leave'],
+                    'early_leave_minutes' => $punc['early_leave_minutes'],
+                    'is_missing_out' => $isMissingOut,
+                    'is_dinas_luar' => !empty($punc['is_dinas_luar']),
+                    'is_dispensated' => !empty($punc['is_dispensated']),
+                    'relative_early_minutes' => $punc['relative_early_minutes'],
+                    'punctuality_label' => $punctualityLabel,
+                    'shift' => $resolvedShift ? [
+                        'name' => $resolvedShift->name,
+                        'start_time' => substr($resolvedShift->start_time, 0, 5),
+                        'end_time' => substr($resolvedShift->end_time, 0, 5),
+                        'formatted_time' => $resolvedShift->formatted_time,
+                    ] : null,
+                ];
+            });
+
+        // Sertakan Tugas Luar (FieldDuty) yang selesai (status=completed & memiliki check_in_time) agar 100% sinkron dengan mesin skor
+        $formattedDuties = collect();
+        foreach ($duties as $fd) {
+            if ($fd->status !== 'completed' || empty($fd->check_in_time)) {
+                continue;
             }
-            $resolvedShift = AttendanceCalculatorService::resolveEmployeeShiftForDate($employee, $dStr, $att->shift, $schedules, $shiftsById);
-            $punc = AttendanceCalculatorService::evaluateAttendancePunctuality($att, $resolvedShift, $attSettings, $tz);
-            $isMissingOut = AttendanceCalculatorService::isMissingClockOut($att, $now, $attSettings, $shiftsById, $tz);
-
-            $punctualityLabel = 'Tepat Waktu';
-            if (!empty($punc['is_dinas_luar'])) {
-                $punctualityLabel = $att->attendance_type === 'lembur' ? 'Lembur' : 'Tugas / Dinas Luar';
-            } elseif (!empty($punc['is_dispensated'])) {
-                $punctualityLabel = 'Dispensasi (Tepat Waktu)';
-            } elseif ($punc['is_late']) {
-                $punctualityLabel = "Terlambat {$punc['late_minutes']} menit";
-            } elseif ($punc['relative_early_minutes'] > 0) {
-                $punctualityLabel = "{$punc['relative_early_minutes']} menit lebih awal";
+            $dutyDateVal = $fd->date ?? $fd->duty_date ?? null;
+            $dStr = $dutyDateVal ? Carbon::parse($dutyDateVal, $tz)->format('Y-m-d') : '';
+            if (!$dStr) {
+                continue;
             }
+            $presentDates[$dStr] = true;
 
-            return [
-                'id' => $att->id,
-                'record_type' => 'attendance',
-                'date' => $dStr,
-                'formatted_date' => $att->formatted_date ?: ($att->date ? Carbon::parse($att->date, $tz)->translatedFormat('l, d F Y') : '-'),
-                'clock_in' => $att->clock_in,
-                'clock_out' => $att->clock_out,
-                'formatted_clock_in' => $punc['clock_in_formatted'],
-                'formatted_clock_out' => $punc['clock_out_formatted'],
-                'status' => $att->status,
-                'attendance_type' => $att->attendance_type ?? 'regular',
-                'notes' => $att->notes,
-                'is_late' => $punc['is_late'],
-                'late_minutes' => $punc['late_minutes'],
-                'is_early_leave' => $punc['is_early_leave'],
-                'early_leave_minutes' => $punc['early_leave_minutes'],
-                'is_missing_out' => $isMissingOut,
-                'is_dinas_luar' => !empty($punc['is_dinas_luar']),
-                'is_dispensated' => !empty($punc['is_dispensated']),
-                'relative_early_minutes' => $punc['relative_early_minutes'],
-                'punctuality_label' => $punctualityLabel,
-                'shift' => $resolvedShift ? [
-                    'name' => $resolvedShift->name,
-                    'start_time' => substr($resolvedShift->start_time, 0, 5),
-                    'end_time' => substr($resolvedShift->end_time, 0, 5),
-                    'formatted_time' => $resolvedShift->formatted_time,
-                ] : null,
-            ];
-        });
+            // Jika tanggal ini belum memiliki baris absensi reguler, tampilkan sebagai entri Tugas Luar di riwayat
+            if (empty($regularAttendanceDates[$dStr])) {
+                $inFormatted = Carbon::parse($fd->check_in_time, $tz)->format('H:i') . ' WIB';
+                $outFormatted = !empty($fd->check_out_time)
+                    ? Carbon::parse($fd->check_out_time, $tz)->format('H:i') . ' WIB'
+                    : '-';
+                $dutyNotes = trim(implode(' — ', array_filter([
+                    $fd->destination_location ?? null,
+                    $fd->purpose ?? null,
+                    $fd->notes ?? null,
+                ])));
+
+                $formattedDuties->push([
+                    'id' => 'duty_' . $fd->id,
+                    'record_type' => 'field_duty',
+                    'date' => $dStr,
+                    'formatted_date' => Carbon::parse($dStr, $tz)->translatedFormat('l, d F Y'),
+                    'clock_in' => $fd->check_in_time,
+                    'clock_out' => $fd->check_out_time,
+                    'formatted_clock_in' => $inFormatted,
+                    'formatted_clock_out' => $outFormatted,
+                    'status' => 'present',
+                    'attendance_type' => 'dinas_luar',
+                    'notes' => $dutyNotes ?: 'Tugas / Dinas Luar',
+                    'is_late' => false,
+                    'late_minutes' => 0,
+                    'is_early_leave' => false,
+                    'early_leave_minutes' => 0,
+                    'is_missing_out' => false,
+                    'is_dinas_luar' => true,
+                    'is_dispensated' => false,
+                    'relative_early_minutes' => 0,
+                    'punctuality_label' => 'Tugas / Dinas Luar',
+                    'shift' => null,
+                ]);
+            }
+        }
 
         $formattedSpecial = $specialAttendances->map(function ($att) use ($now, $tz, &$presentDates) {
             $dStr = $att->date ? Carbon::parse($att->date, $tz)->format('Y-m-d') : '';
@@ -327,15 +390,11 @@ class BestAttendanceController extends Controller
         }
 
         $combinedHistory = $formattedAttendances
+            ->concat($formattedDuties)
             ->concat($formattedSpecial)
             ->concat($absenceRows)
             ->sortByDesc('date')
             ->values();
-
-        $duties = FieldDuty::where('employee_id', $employeeId)
-            ->whereBetween('date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])
-            ->orderBy('date', 'desc')
-            ->get();
 
         return response()->json([
             'employee' => $employee,

@@ -172,6 +172,40 @@
                     </template>
                 </CollapsibleFilterPanel>
 
+                <!-- Inline Branch Pill Switcher saat tab Per Cabang aktif -->
+                <div
+                    v-if="currentScope === 'branch' && areas && areas.length > 0"
+                    class="flex items-center gap-1.5 flex-wrap pt-0.5"
+                >
+                    <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mr-1">Pilih Cabang:</span>
+                    <button
+                        type="button"
+                        @click="selectBranch(null)"
+                        :class="[
+                            'px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer border',
+                            !selectedAreaId
+                                ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900'
+                        ]"
+                    >
+                        Semua Cabang
+                    </button>
+                    <button
+                        v-for="area in areas"
+                        :key="area.id"
+                        type="button"
+                        @click="selectBranch(area.id)"
+                        :class="[
+                            'px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer border',
+                            Number(selectedAreaId) === Number(area.id)
+                                ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900'
+                        ]"
+                    >
+                        🏢 {{ area.name }}
+                    </button>
+                </div>
+
                 <!-- Banner Info: Periode Bulan Berjalan -->
                 <div v-if="!props.filters?.is_month_completed" class="px-3.5 py-2.5 bg-amber-50/80 border border-amber-200/90 rounded-xl flex items-center gap-2.5 text-xs text-amber-900">
                     <span class="text-sm flex-shrink-0">⏳</span>
@@ -336,7 +370,100 @@
             <!-- ========================================================= -->
             <!-- 5. PODIUM TOP 3 CARDS (EXECUTIVE COMPACT CORPORATE)       -->
             <!-- ========================================================= -->
-            <div v-if="podium && podium.length > 0" class="grid grid-cols-1 lg:grid-cols-3 gap-3.5 items-stretch">
+            <!-- 5A. MODE PER CABANG (SEMUA CABANG): PODIUM TERPISAH PER CABANG -->
+            <div v-if="isAllBranchesView && branchPodiums.length > 0" class="space-y-3.5">
+                <div
+                    v-for="group in branchPodiums"
+                    :key="group.area_id"
+                    class="bg-white rounded-2xl border border-slate-200/85 shadow-2xs overflow-hidden"
+                >
+                    <div class="px-4 py-2.5 bg-slate-50/90 border-b border-slate-100 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="w-6 h-6 rounded-lg bg-slate-900 text-white text-xs font-black inline-flex items-center justify-center shrink-0">🏢</span>
+                            <h3 class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                                Cabang {{ group.branch_name }}
+                            </h3>
+                            <span class="text-[10.5px] font-semibold text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-full">
+                                {{ group.total_employees }} karyawan
+                            </span>
+                        </div>
+                        <button
+                            v-if="group.area_id > 0"
+                            type="button"
+                            @click="selectBranch(group.area_id)"
+                            class="text-[11px] font-bold text-slate-700 hover:text-slate-950 bg-white hover:bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg transition cursor-pointer shrink-0"
+                        >
+                            Fokus Cabang →
+                        </button>
+                    </div>
+
+                    <div v-if="group.podium && group.podium.length > 0" class="p-3 grid grid-cols-1 lg:grid-cols-3 gap-3">
+                        <div
+                            v-for="(w, wIdx) in group.podium"
+                            :key="w.id"
+                            :class="[
+                                'rounded-xl border p-3 flex flex-col justify-between gap-2.5 transition',
+                                wIdx === 0 ? 'bg-amber-50/35 border-amber-200/90' :
+                                wIdx === 1 ? 'bg-slate-50/60 border-slate-200/90' :
+                                'bg-orange-50/25 border-orange-200/80'
+                            ]"
+                        >
+                            <div class="space-y-2">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span
+                                        :class="[
+                                            'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border',
+                                            wIdx === 0 ? 'bg-amber-50 text-amber-900 border-amber-200' :
+                                            wIdx === 1 ? 'bg-slate-100 text-slate-800 border-slate-200' :
+                                            'bg-orange-50 text-orange-900 border-orange-200'
+                                        ]"
+                                    >
+                                        <span>{{ wIdx === 0 ? '🥇' : (wIdx === 1 ? '🥈' : '🥉') }}</span>
+                                        <span>Juara #{{ w.rank }}</span>
+                                    </span>
+                                    <span class="text-[10.5px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2 py-0.5 rounded-md tabular-nums">
+                                        Rp {{ formatRupiah(w.reward_amount) }}
+                                    </span>
+                                </div>
+
+                                <div class="flex items-center justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <div class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">{{ w.name }}</div>
+                                        <div class="text-[11px] font-medium text-slate-500 truncate">{{ w.position }}</div>
+                                    </div>
+                                    <div class="text-right shrink-0 pl-2 border-l border-slate-200/70">
+                                        <div class="text-[9px] font-bold uppercase text-slate-400">Skor</div>
+                                        <div class="text-base font-black text-emerald-600 tabular-nums leading-none">{{ w.score }}</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="pt-2 border-t border-slate-200/60 flex items-center justify-between gap-2 text-[11px]">
+                                <div class="flex items-center gap-2 text-slate-600 font-semibold tabular-nums">
+                                    <span>Hadir {{ w.presents }}/{{ w.target_days }}</span>
+                                    <span class="text-slate-300">·</span>
+                                    <span :class="w.lates > 0 ? 'text-amber-600' : 'text-emerald-700'">Telat {{ w.lates }}</span>
+                                    <span class="text-slate-300">·</span>
+                                    <span :class="w.alphas > 0 ? 'text-rose-600' : 'text-slate-600'">Alpha {{ w.alphas }}</span>
+                                </div>
+                                <button
+                                    type="button"
+                                    @click="openDetail(w)"
+                                    class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-900 hover:text-white text-slate-700 border border-slate-200 text-[10.5px] font-bold transition cursor-pointer shrink-0"
+                                >
+                                    Detail ›
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div v-else class="px-4 py-4 text-center text-xs text-slate-400">
+                        Belum ada karyawan berkualifikasi di cabang {{ group.branch_name }} pada periode ini.
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5B. MODE STANDAR (GLOBAL / MAINTENANCE / CABANG TERTENTU): PODIUM TOP 3 -->
+            <div v-else-if="podium && podium.length > 0" class="grid grid-cols-1 lg:grid-cols-3 gap-3.5 items-stretch">
                 <!-- JUARA #1 (GOLD EXECUTIVE) -->
                 <div
                     v-if="podium[0]"
@@ -1140,7 +1267,10 @@
                                                 ⚡ {{ hist.punctuality_label }}
                                             </span>
                                         </div>
-                                        <div v-else class="text-slate-500 text-[11px] mt-1">
+                                        <div v-if="hist.record_type !== 'absence' && hist.notes" class="text-slate-500 text-[10.5px] mt-0.5 truncate" :title="hist.notes">
+                                            {{ hist.notes }}
+                                        </div>
+                                        <div v-if="hist.record_type === 'absence'" class="text-slate-500 text-[11px] mt-1">
                                             <span>{{ hist.notes || hist.punctuality_label }}</span>
                                         </div>
                                     </div>
@@ -1279,8 +1409,35 @@
                             </p>
                         </div>
 
-                        <!-- Top 3 Winners in Print -->
-                        <div v-if="podium && podium.length > 0" :class="['grid gap-4 pt-2', podium.length === 1 ? 'grid-cols-1 max-w-sm mx-auto' : (podium.length === 2 ? 'grid-cols-2 max-w-xl mx-auto' : 'grid-cols-3')]">
+                        <!-- Top 3 Winners in Print (Per Cabang - Semua Cabang) -->
+                        <div v-if="isAllBranchesView && branchPodiums.length > 0" class="space-y-4 pt-2 text-left max-h-[55vh] overflow-y-auto print:max-h-none print:overflow-visible">
+                            <div
+                                v-for="group in branchPodiums"
+                                :key="group.area_id"
+                                class="border border-amber-200/80 rounded-xl p-3 bg-white/90 space-y-2"
+                            >
+                                <div class="text-xs font-black text-slate-900 uppercase tracking-wide flex items-center justify-between border-b border-slate-100 pb-1.5">
+                                    <span>🏢 Cabang {{ group.branch_name }}</span>
+                                    <span class="text-[10px] font-semibold text-slate-500">{{ group.podium?.length || 0 }} Juara</span>
+                                </div>
+                                <div v-if="group.podium && group.podium.length > 0" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-center">
+                                    <div
+                                        v-for="(w, wIdx) in group.podium"
+                                        :key="w.id"
+                                        class="border border-slate-200 bg-slate-50/70 p-2.5 rounded-lg space-y-1"
+                                    >
+                                        <div class="text-sm">{{ wIdx === 0 ? '🥇' : (wIdx === 1 ? '🥈' : '🥉') }}</div>
+                                        <div class="text-[10px] font-black text-amber-800 uppercase">Juara #{{ w.rank }}</div>
+                                        <div class="font-black text-xs text-slate-900 truncate">{{ w.name }}</div>
+                                        <div class="text-[10px] text-slate-500 truncate">{{ w.position }}</div>
+                                        <div class="text-[11px] font-black text-emerald-700">Rp {{ formatRupiah(w.reward_amount || 0) }}</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Top 3 Winners in Print (Standard) -->
+                        <div v-else-if="podium && podium.length > 0" :class="['grid gap-4 pt-2', podium.length === 1 ? 'grid-cols-1 max-w-sm mx-auto' : (podium.length === 2 ? 'grid-cols-2 max-w-xl mx-auto' : 'grid-cols-3')]">
                             <!-- Juara 1 -->
                             <div v-if="podium[0]" class="border-2 border-amber-400 bg-amber-50/50 p-4 rounded-xl space-y-2">
                                 <span class="text-2xl">🥇</span>
@@ -1362,6 +1519,10 @@ const props = defineProps({
         }),
     },
     podium: {
+        type: Array,
+        default: () => [],
+    },
+    branchPodiums: {
         type: Array,
         default: () => [],
     },
@@ -1499,6 +1660,15 @@ const applyFilters = () => {
     );
 };
 
+const isAllBranchesView = computed(() => {
+    return currentScope.value === 'branch' && !selectedAreaId.value;
+});
+
+const selectBranch = (areaId) => {
+    selectedAreaId.value = areaId ? Number(areaId) : null;
+    applyFilters();
+};
+
 const setScope = (scope) => {
     currentScope.value = scope;
     if (scope === 'global' || scope === 'maintenance') {
@@ -1595,9 +1765,12 @@ const syncToPayroll = async () => {
     }
 
     const monthName = monthNames[selectedMonth.value - 1];
+    const winnerSummaryText = isAllBranchesView.value && props.branchPodiums.length > 0
+        ? `${props.podium.length} pemenang dari ${props.branchPodiums.length} cabang`
+        : `${props.podium.length} pemenang`;
     const confirmResult = await Swal.fire({
         title: 'Sinkron ke Payroll?',
-        text: `Sinkronkan seluruh reward juara (${props.podium.length} pemenang) periode ${monthName} ${selectedYear.value} langsung ke modul Payroll?`,
+        text: `Sinkronkan seluruh reward juara (${winnerSummaryText}) periode ${monthName} ${selectedYear.value} langsung ke modul Payroll?`,
         icon: 'question',
         showCancelButton: true,
         confirmButtonColor: '#059669',

@@ -894,14 +894,20 @@ class AttendanceCalculatorService
         ?Carbon $now = null,
         ?array $settings = null,
         ?Collection $shiftsById = null,
-        string $tz = 'Asia/Jakarta'
+        string $tz = 'Asia/Jakarta',
+        ?object $resolvedShift = null
     ): bool {
         if (empty($att->clock_in) || !empty($att->clock_out)) {
             return false;
         }
 
         $now = $now ?? Carbon::now($tz);
-        $deadline = self::resolveCheckoutDeadline($att, $settings, $shiftsById, $tz);
+        if ($resolvedShift !== null) {
+            $dateStr = is_string($att->date) ? substr($att->date, 0, 10) : $att->date->format('Y-m-d');
+            $deadline = self::resolveCheckoutDeadlineForShift($dateStr, $resolvedShift, $settings, $tz);
+        } else {
+            $deadline = self::resolveCheckoutDeadline($att, $settings, $shiftsById, $tz);
+        }
 
         return $now->greaterThan($deadline);
     }
@@ -975,7 +981,8 @@ class AttendanceCalculatorService
 
     /**
      * Resolusi shift kerja untuk karyawan pada tanggal tertentu.
-     * Mengutamakan shift pada catatan absensi, jadwal kerja (WorkSchedule), shift default karyawan, lalu shift fallback.
+     * Mengutamakan jadwal kerja resmi (WorkSchedule status=work), lalu shift pada catatan absensi,
+     * shift default karyawan, dan shift fallback.
      */
     public static function resolveEmployeeShiftForDate(
         Employee $employee,
@@ -984,11 +991,29 @@ class AttendanceCalculatorService
         ?Collection $empSchedules = null,
         ?Collection $shiftsById = null
     ): ?object {
+        $cleanDate = substr($dateStr, 0, 10);
+
+        // Prioritaskan roster WorkSchedule resmi jika berstatus 'work' dengan shift eksplisit
+        // (sehingga koreksi/tukar shift oleh admin di Jadwal Kerja langsung berlaku di Absen Terbaik)
+        if ($empSchedules && $empSchedules->isNotEmpty()) {
+            $schedule = $empSchedules->first(function ($s) use ($cleanDate) {
+                $d = is_string($s->date) ? substr($s->date, 0, 10) : $s->date->format('Y-m-d');
+                return $d === $cleanDate;
+            });
+            if ($schedule && strtolower((string) $schedule->status) === 'work' && !empty($schedule->shift_id)) {
+                if ($schedule->relationLoaded('shift') && $schedule->shift) {
+                    return $schedule->shift;
+                }
+                $schedShift = $shiftsById ? $shiftsById->get($schedule->shift_id) : Shift::find($schedule->shift_id);
+                if ($schedShift) {
+                    return $schedShift;
+                }
+            }
+        }
+
         if ($attendanceShift) {
             return $attendanceShift;
         }
-
-        $cleanDate = substr($dateStr, 0, 10);
 
         if ($empSchedules && $empSchedules->isNotEmpty()) {
             $schedule = $empSchedules->first(function ($s) use ($cleanDate) {
@@ -1150,23 +1175,33 @@ class AttendanceCalculatorService
                     $dueWorkDates[$dStr] = true;
                 }
             } elseif ($st === 'alpha' || str_contains($notesLower, '[alpha') || str_contains($notesLower, 'mangkir')) {
-                if (!$isPresentOnDate && $dStr <= $todayStr) {
+                if ($isPresentOnDate) {
+                    $dueWorkDates[$dStr] = true;
+                } elseif ($dStr <= $todayStr) {
                     $manualAlphaDates[$dStr] = true;
                 }
             } elseif ($st === 'permit' || str_contains($notesLower, '[izin')) {
-                if (!$isPresentOnDate) {
+                if ($isPresentOnDate) {
+                    $dueWorkDates[$dStr] = true;
+                } else {
                     $permitCount++;
                 }
             } elseif ($st === 'sick_no_cert' || ($st === 'sick' && str_contains($notesLower, 'tanpa surat'))) {
-                if (!$isPresentOnDate) {
+                if ($isPresentOnDate) {
+                    $dueWorkDates[$dStr] = true;
+                } else {
                     $sickNoCertCount++;
                 }
             } elseif ($st === 'sick') {
-                if (!$isPresentOnDate) {
+                if ($isPresentOnDate) {
+                    $dueWorkDates[$dStr] = true;
+                } else {
                     $sickWithCertCount++;
                 }
             } elseif ($st === 'leave') {
-                if (!$isPresentOnDate) {
+                if ($isPresentOnDate) {
+                    $dueWorkDates[$dStr] = true;
+                } else {
                     $leaveCount++;
                 }
             } else {
@@ -1322,7 +1357,11 @@ class AttendanceCalculatorService
             str_contains($notesLower, 'dispensasi') ||
             str_contains($notesLower, 'kompensasi') ||
             str_contains($notesLower, 'disesuaikan') ||
-            str_contains($notesLower, 'tepat waktu')
+            str_contains($notesLower, 'tepat waktu') ||
+            str_contains($notesLower, 'pemutihan') ||
+            str_contains($notesLower, 'absensi susulan') ||
+            str_contains($notesLower, 'kendala aplikasi') ||
+            str_contains($notesLower, 'vps down')
         );
 
         $clockInTime = self::resolveClockInDateTime($att, $resolvedShift, $tz);
@@ -1427,7 +1466,8 @@ class AttendanceCalculatorService
         $totalEarlyLeaves = 0;
         $totalEarlyMinutes = 0;
         $totalMissingOuts = 0;
-        $extraOffDayPresents = 0;
+        $extraOffDates = [];
+        $regularAttendanceDates = [];
         $nowJkt = Carbon::now('Asia/Jakarta');
 
         // Jadwal kerja map
@@ -1435,11 +1475,24 @@ class AttendanceCalculatorService
             return is_string($s->date) ? substr($s->date, 0, 10) : $s->date->format('Y-m-d');
         });
 
+        $checkAndMarkOffDay = function (string $dStr) use ($schedulesMap, &$extraOffDates) {
+            if (isset($extraOffDates[$dStr])) {
+                return;
+            }
+            $sched = $schedulesMap->get($dStr);
+            if ($sched && strtolower((string) $sched->status) === 'off') {
+                $extraOffDates[$dStr] = true;
+            } elseif (!$sched && Carbon::parse($dStr)->isSunday()) {
+                $extraOffDates[$dStr] = true;
+            }
+        };
+
         foreach ($empAtts as $att) {
             if (empty($att->clock_in)) continue;
 
             $dStr = is_string($att->date) ? substr($att->date, 0, 10) : $att->date->format('Y-m-d');
             $presentDates[$dStr] = true;
+            $regularAttendanceDates[$dStr] = true;
 
             // Resolusi shift kerja untuk tanggal ini
             $resolvedShift = self::resolveEmployeeShiftForDate($employee, $dStr, $att->shift, $empSchedules, $shiftsById);
@@ -1453,7 +1506,7 @@ class AttendanceCalculatorService
                 $totalEarlyLeaves++;
                 $totalEarlyMinutes += $punc['early_leave_minutes'];
             }
-            if (self::isMissingClockOut($att, $nowJkt, $settings, $shiftsById, 'Asia/Jakarta')) {
+            if (self::isMissingClockOut($att, $nowJkt, $settings, $shiftsById, 'Asia/Jakarta', $resolvedShift)) {
                 $totalMissingOuts++;
             }
 
@@ -1480,14 +1533,8 @@ class AttendanceCalculatorService
                 $clockOutSecs[] = ($cOut->hour * 3600) + ($cOut->minute * 60) + $cOut->second;
             }
 
-            // Cek apakah hadir di hari OFF / Libur yang dijadwalkan (bukan hari kerja biasa / izin / sakit)
-            $sched = $schedulesMap->get($dStr);
-            $cDate = Carbon::parse($dStr);
-            if ($sched && strtolower((string) $sched->status) === 'off') {
-                $extraOffDayPresents++;
-            } elseif (!$sched && $cDate->isSunday()) {
-                $extraOffDayPresents++;
-            }
+            // Cek apakah hadir di hari OFF / Libur yang dijadwalkan (dideduplikasi per tanggal)
+            $checkAndMarkOffDay($dStr);
         }
 
         if ($empSpecials && $empSpecials->isNotEmpty()) {
@@ -1512,14 +1559,23 @@ class AttendanceCalculatorService
                 $dStr = is_string($dutyDateVal) ? substr($dutyDateVal, 0, 10) : ($dutyDateVal ? $dutyDateVal->format('Y-m-d') : '');
                 if (!$dStr) continue;
                 $presentDates[$dStr] = true;
-                $cIn = Carbon::parse($fd->check_in_time);
-                $rawClockInSecs[] = ($cIn->hour * 3600) + ($cIn->minute * 60) + $cIn->second;
-                if (!empty($fd->check_out_time)) {
-                    $cOut = Carbon::parse($fd->check_out_time);
-                    $clockOutSecs[] = ($cOut->hour * 3600) + ($cOut->minute * 60) + $cOut->second;
+
+                // Kredit hadir hari OFF untuk Tugas Luar pada hari libur (dideduplikasi per tanggal)
+                $checkAndMarkOffDay($dStr);
+
+                // Hanya masukkan jam masuk/pulang Tugas Luar ke rata-rata display jika belum ada absensi reguler di tanggal yg sama
+                if (empty($regularAttendanceDates[$dStr])) {
+                    $cIn = Carbon::parse($fd->check_in_time);
+                    $rawClockInSecs[] = ($cIn->hour * 3600) + ($cIn->minute * 60) + $cIn->second;
+                    if (!empty($fd->check_out_time)) {
+                        $cOut = Carbon::parse($fd->check_out_time);
+                        $clockOutSecs[] = ($cOut->hour * 3600) + ($cOut->minute * 60) + $cOut->second;
+                    }
                 }
             }
         }
+
+        $extraOffDayPresents = count($extraOffDates);
 
         // 2. Target hari kerja individu dinamis (cerdas, memperhitungkan jatuh tempo shift hari ini)
         $targetInfo = self::calculateEmployeeTargetDays(
@@ -1948,6 +2004,7 @@ class AttendanceCalculatorService
         }
 
         $podium = [];
+        $branchPodiums = [];
         if ($scope === 'global') {
             // Nominasi Global: Juara 1 tiap cabang berkompetisi untuk Top 3 Global
             $branchWinners = [];
@@ -2003,39 +2060,148 @@ class AttendanceCalculatorService
             $podium = $podiumList;
         } else {
             // Scope: 'branch'
-            $podiumList = [];
-            $matchedArea = $selectedAreaId ? $areas->firstWhere('id', (int) $selectedAreaId) : null;
-            for ($i = 0; $i < min(3, $qualifiedEmployees->count()); $i++) {
-                $winner = $qualifiedEmployees[$i];
-                $rank = $i + 1;
-                $winner['rank'] = $rank;
-                $winner['reward_amount'] = $rewardsConfig['branch_enabled'] ? ($rewardsConfig['branch'][$rank] ?? 0) : 0;
-                $branchNameTitle = $matchedArea ? $matchedArea->name : ($winner['branch'] ?? '');
-                $winner['reward_title'] = $branchNameTitle ? "Juara #{$rank} Cabang {$branchNameTitle}" : "Juara #{$rank} Cabang";
-                $winner['is_branch_winner'] = true;
-                $podiumList[] = $winner;
+            if ($selectedAreaId) {
+                $podiumList = [];
+                $matchedArea = $areas->firstWhere('id', (int) $selectedAreaId);
+                for ($i = 0; $i < min(3, $qualifiedEmployees->count()); $i++) {
+                    $winner = $qualifiedEmployees[$i];
+                    $rank = $i + 1;
+                    $winner['rank'] = $rank;
+                    $winner['reward_amount'] = $rewardsConfig['branch_enabled'] ? ($rewardsConfig['branch'][$rank] ?? 0) : 0;
+                    $branchNameTitle = $matchedArea ? $matchedArea->name : ($winner['branch'] ?? '');
+                    $winner['reward_title'] = $branchNameTitle ? "Juara #{$rank} Cabang {$branchNameTitle}" : "Juara #{$rank} Cabang";
+                    $winner['is_branch_winner'] = true;
+                    $podiumList[] = $winner;
+                }
+                $podium = $podiumList;
+            } else {
+                // Semua Cabang: hitung Top 3 asli untuk MASING-MASING cabang agar tidak tercampur
+                // dan 100% sinkron dengan syncBestAttendanceRewardsToPayroll('branch', null)
+                $podiumList = [];
+                $qualifiedByArea = $qualifiedEmployees->groupBy(fn($e) => (int) ($e['area_id'] ?? 0));
+                $allByArea = $sortedEmployees->groupBy(fn($e) => (int) ($e['area_id'] ?? 0));
+
+                foreach ($areas as $area) {
+                    $areaIdKey = (int) $area->id;
+                    $branchAll = $allByArea->get($areaIdKey, collect());
+                    $branchQualified = $qualifiedByArea->get($areaIdKey, collect())->sort([self::class, 'compareBestAttendanceRank'])->values();
+                    if ($branchAll->isEmpty()) {
+                        continue;
+                    }
+
+                    $branchTop = [];
+                    for ($i = 0; $i < min(3, $branchQualified->count()); $i++) {
+                        $winner = $branchQualified[$i];
+                        $rank = $i + 1;
+                        $winner['rank'] = $rank;
+                        $winner['reward_amount'] = $rewardsConfig['branch_enabled'] ? ($rewardsConfig['branch'][$rank] ?? 0) : 0;
+                        $winner['reward_title'] = "Juara #{$rank} Cabang {$area->name}";
+                        $winner['is_branch_winner'] = true;
+                        $branchTop[] = $winner;
+                        $podiumList[] = $winner;
+                    }
+
+                    $branchPodiums[] = [
+                        'area_id' => $areaIdKey,
+                        'branch_name' => $area->name,
+                        'total_employees' => $branchAll->count(),
+                        'podium' => $branchTop,
+                    ];
+                }
+
+                // Fallback jika ada karyawan tanpa area_id yang berkualifikasi
+                $unassignedQualified = $qualifiedByArea->get(0, collect())->sort([self::class, 'compareBestAttendanceRank'])->values();
+                if ($unassignedQualified->isNotEmpty()) {
+                    $branchTop = [];
+                    for ($i = 0; $i < min(3, $unassignedQualified->count()); $i++) {
+                        $winner = $unassignedQualified[$i];
+                        $rank = $i + 1;
+                        $winner['rank'] = $rank;
+                        $winner['reward_amount'] = $rewardsConfig['branch_enabled'] ? ($rewardsConfig['branch'][$rank] ?? 0) : 0;
+                        $bName = $winner['branch'] ?: 'Pusat';
+                        $winner['reward_title'] = "Juara #{$rank} Cabang {$bName}";
+                        $winner['is_branch_winner'] = true;
+                        $branchTop[] = $winner;
+                        $podiumList[] = $winner;
+                    }
+                    $branchPodiums[] = [
+                        'area_id' => 0,
+                        'branch_name' => $branchTop[0]['branch'] ?? 'Pusat',
+                        'total_employees' => $allByArea->get(0, collect())->count(),
+                        'podium' => $branchTop,
+                    ];
+                }
+
+                $podium = $podiumList;
             }
-            $podium = $podiumList;
         }
 
-        // Bangun tabel klasemen lengkap (Podium di atas, sisanya berurutan)
+        // Bangun tabel klasemen lengkap
         $rankedLeaderboard = [];
-        $podiumIds = array_column($podium, 'id');
-        foreach ($podium as $winner) {
-            $rankedLeaderboard[] = $winner;
-        }
-        $currentRank = count($podium) + 1;
-        foreach ($sortedEmployees as $emp) {
-            if (in_array($emp['id'], $podiumIds, true)) {
-                continue;
+        if ($scope === 'branch' && !$selectedAreaId) {
+            // Untuk Per Cabang (Semua Cabang), tampilkan klasemen per cabang dengan rank asli di cabangnya
+            $allByArea = $sortedEmployees->groupBy(fn($e) => (int) ($e['area_id'] ?? 0));
+            $winnerMapById = collect($podium)->keyBy('id');
+
+            foreach ($branchPodiums as $bp) {
+                $areaIdKey = (int) $bp['area_id'];
+                $branchMembers = $allByArea->get($areaIdKey, collect())->sort([self::class, 'compareBestAttendanceRank'])->values();
+                $branchWinners = $bp['podium'];
+                $branchWinnerIds = array_column($branchWinners, 'id');
+
+                foreach ($branchWinners as $bw) {
+                    $rankedLeaderboard[] = $bw;
+                }
+                $branchRank = count($branchWinners) + 1;
+                foreach ($branchMembers as $emp) {
+                    if (in_array($emp['id'], $branchWinnerIds, true)) {
+                        continue;
+                    }
+                    $hasAttended = ($emp['presents'] > 0 && $emp['score'] > 0);
+                    $emp['rank'] = $hasAttended ? $branchRank : '-';
+                    $emp['reward_amount'] = 0;
+                    $emp['reward_title'] = null;
+                    $rankedLeaderboard[] = $emp;
+                    if ($hasAttended) {
+                        $branchRank++;
+                    }
+                }
             }
-            $hasAttended = ($emp['presents'] > 0 && $emp['score'] > 0);
-            $emp['rank'] = $hasAttended ? $currentRank : '-';
-            $emp['reward_amount'] = 0;
-            $emp['reward_title'] = null;
-            $rankedLeaderboard[] = $emp;
-            if ($hasAttended) {
-                $currentRank++;
+
+            // Pastikan tidak ada karyawan terlewat jika area_id tidak ada di $areas
+            $placedIds = array_column($rankedLeaderboard, 'id');
+            foreach ($sortedEmployees as $emp) {
+                if (!in_array($emp['id'], $placedIds, true)) {
+                    $w = $winnerMapById->get($emp['id']);
+                    if ($w) {
+                        $rankedLeaderboard[] = $w;
+                    } else {
+                        $emp['rank'] = '-';
+                        $emp['reward_amount'] = 0;
+                        $emp['reward_title'] = null;
+                        $rankedLeaderboard[] = $emp;
+                    }
+                }
+            }
+        } else {
+            // Podium di atas, sisanya berurutan
+            $podiumIds = array_column($podium, 'id');
+            foreach ($podium as $winner) {
+                $rankedLeaderboard[] = $winner;
+            }
+            $currentRank = count($podium) + 1;
+            foreach ($sortedEmployees as $emp) {
+                if (in_array($emp['id'], $podiumIds, true)) {
+                    continue;
+                }
+                $hasAttended = ($emp['presents'] > 0 && $emp['score'] > 0);
+                $emp['rank'] = $hasAttended ? $currentRank : '-';
+                $emp['reward_amount'] = 0;
+                $emp['reward_title'] = null;
+                $rankedLeaderboard[] = $emp;
+                if ($hasAttended) {
+                    $currentRank++;
+                }
             }
         }
 
@@ -2050,6 +2216,7 @@ class AttendanceCalculatorService
 
         return [
             'podium' => $podium,
+            'branch_podiums' => $branchPodiums,
             'leaderboard' => $rankedLeaderboard,
             'qualifiedEmployees' => $qualifiedEmployees,
             'allCalculated' => collect($calculatedEmployees),
@@ -2169,16 +2336,35 @@ class AttendanceCalculatorService
      */
     protected static function resolveLinkedUserForEmployee(Employee $emp): ?User
     {
+        $empCompanyId = !empty($emp->company_id) ? (int) $emp->company_id : null;
+
+        $findUser = function (string $column, string $value) use ($empCompanyId): ?User {
+            if ($empCompanyId !== null) {
+                $scoped = User::where($column, $value)
+                    ->where(function ($q) use ($empCompanyId) {
+                        $q->where('company_id', $empCompanyId);
+                        if ($empCompanyId === 1) {
+                            $q->orWhereNull('company_id');
+                        }
+                    })
+                    ->first();
+                if ($scoped) {
+                    return $scoped;
+                }
+            }
+            return User::where($column, $value)->first();
+        };
+
         if (!empty($emp->email)) {
-            $u = User::where('email', $emp->email)->first();
+            $u = $findUser('email', $emp->email);
             if ($u) return $u;
         }
         if (!empty($emp->phone)) {
-            $u = User::where('phone', $emp->phone)->first();
+            $u = $findUser('phone', $emp->phone);
             if ($u) return $u;
         }
         if (!empty($emp->name)) {
-            $u = User::where('name', $emp->name)->first();
+            $u = $findUser('name', $emp->name);
             if ($u) return $u;
         }
         return null;
@@ -2287,6 +2473,7 @@ class AttendanceCalculatorService
                 ->delete();
 
             Incentive::create([
+                'company_id' => (int) ($emp->company_id ?: 1),
                 'user_id' => $user->id,
                 'reference_id' => $referenceId,
                 'type' => 'auto',

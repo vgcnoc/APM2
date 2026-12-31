@@ -33,37 +33,16 @@ class GenerateAttendanceRewards extends Command
         $this->info("=== Cron Auto Generate Potongan & Reward Presensi ===");
 
         $tz = 'Asia/Jakarta';
-        $isRewardEnabled = Setting::get('attendance_reward_enabled', '1') === '1';
-        $isAutoGenerateEnabled = Setting::get('attendance_reward_auto_generate_enabled', '1') === '1';
-        $autoDate = (int) Setting::get('attendance_reward_auto_date', 1);
-
         $today = Carbon::today($tz);
         $now = Carbon::now($tz);
-
-        if (!$this->option('force')) {
-            if (!$isAutoGenerateEnabled) {
-                $this->warn("Auto Generate Presensi & Reward dinonaktifkan di pengaturan sistem.");
-                return 0;
-            }
-
-            if ($now->day !== $autoDate) {
-                $this->info("Hari ini tanggal {$now->day}, jadwal auto generate adalah tanggal {$autoDate}. Melewati proses.");
-                return 0;
-            }
-
-            $autoHour = (int) Setting::get('attendance_reward_auto_hour', 0);
-            if ($now->hour !== $autoHour) {
-                $this->info("Saat ini jam {$now->hour}, jadwal auto generate adalah jam {$autoHour}. Melewati proses.");
-                return 0;
-            }
-        }
+        $isForce = (bool) $this->option('force');
 
         // Tentukan periode bulan (default: bulan sebelumnya)
         $month = $this->option('month') ?: $today->copy()->subMonth()->format('Y-m');
         $monthStart = Carbon::parse($month . '-01', $tz)->startOfMonth();
         $monthEnd = $monthStart->copy()->endOfMonth();
 
-        if (!$this->option('force') && $monthEnd->copy()->endOfDay()->isFuture()) {
+        if (!$isForce && $monthEnd->copy()->endOfDay()->isFuture()) {
             $this->warn("Periode {$month} belum selesai (bulan berjalan). Reward absen terbaik hanya dievaluasi setelah 1 bulan penuh selesai.");
             return 0;
         }
@@ -86,17 +65,35 @@ class GenerateAttendanceRewards extends Command
         foreach ($companyIds as $companyId) {
             app()->instance('forced_company_id', $companyId);
             try {
+                // Evaluasi pengaturan jadwal & aktivasi secara terisolasi per perusahaan
+                $isRewardEnabled = Setting::forActiveCompany('attendance_reward_enabled', '1') === '1';
+                $isAutoGenerateEnabled = Setting::forActiveCompany('attendance_reward_auto_generate_enabled', '1') === '1';
+                $autoDate = (int) Setting::forActiveCompany('attendance_reward_auto_date', 1);
+                $autoHour = (int) Setting::forActiveCompany('attendance_reward_auto_hour', 0);
+
+                if (!$isForce) {
+                    if (!$isAutoGenerateEnabled) {
+                        $this->info("[Company #{$companyId}] Auto Generate Presensi & Reward dinonaktifkan. Melewati.");
+                        continue;
+                    }
+                    if ($now->day !== $autoDate) {
+                        $this->info("[Company #{$companyId}] Hari ini tanggal {$now->day}, jadwal auto generate adalah tanggal {$autoDate}. Melewati.");
+                        continue;
+                    }
+                    if ($now->hour !== $autoHour) {
+                        $this->info("[Company #{$companyId}] Saat ini jam {$now->hour}, jadwal auto generate adalah jam {$autoHour}. Melewati.");
+                        continue;
+                    }
+                }
+
                 $policy = AttendanceCalculatorService::resolveCompanyAttendancePolicy($companyId);
 
                 // 1. Sinkronisasi seluruh potongan absensi otomatis (otomatis membersihkan jika modul/potongan nonaktif)
                 $syncRes = AttendanceCalculatorService::syncMonthlyToPayroll($month);
                 $totalDeductionsCount += (int) ($syncRes['synced_deductions_count'] ?? ($syncRes['synced_deductions'] ?? 0));
 
-                if (!$policy['has_attendance_module'] || !$policy['auto_deduction_enabled']) {
-                    // Lewati reward kehadiran otomatis jika perusahaan tidak memakai modul absensi
-                    if (!$policy['has_attendance_module']) {
-                        continue;
-                    }
+                if (!$policy['has_attendance_module']) {
+                    continue;
                 }
 
                 // 2. Sinkronisasi seluruh Reward Absen Terbaik secara kanonik per company (Global, Per Cabang, Maintenance, Tim Khusus)
