@@ -180,7 +180,7 @@
                                 </div>
                             </div>
 
-                            <div class="mt-5 flex items-center justify-center gap-2">
+                            <div class="mt-5 flex flex-wrap items-center justify-center gap-2">
                                 <button
                                     type="button"
                                     @click="refreshStatus(false)"
@@ -191,11 +191,11 @@
                                 </button>
                                 <button
                                     type="button"
-                                    @click="restartDevice"
+                                    @click="restartDevice(true)"
                                     :disabled="isRestarting"
                                     class="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition cursor-pointer disabled:opacity-50"
                                 >
-                                    {{ isRestarting ? 'Mereset Socket...' : '⚡ Reset / Buat Barcode Baru' }}
+                                    {{ isRestarting ? 'Mereset Sesi...' : '⚡ Reset & Buat Barcode Baru' }}
                                 </button>
                             </div>
                         </template>
@@ -220,7 +220,7 @@
                                 </div>
                                 <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 text-left">
                                     <div class="text-[10px] uppercase font-bold text-slate-400">Engine Gateway</div>
-                                    <div class="text-xs font-bold text-emerald-700 mt-0.5">Baileys v6 Socket</div>
+                                    <div class="text-xs font-bold text-emerald-700 mt-0.5">Baileys v7 Socket</div>
                                 </div>
                             </div>
 
@@ -264,20 +264,42 @@
                             <p class="text-xs text-slate-500 mt-1 max-w-md">
                                 {{ liveStatus.message || 'Layanan sedang menginisialisasi soket WhatsApp Baileys. Jika baru selesai scan barcode, tunggu beberapa detik hingga status berubah Terhubung.' }}
                             </p>
-                            <div class="mt-5 flex items-center justify-center gap-2">
+                            <div
+                                v-if="liveStatus.last_disconnect_code || liveStatus.disconnect_reason"
+                                class="mt-3 w-full max-w-md p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] text-left"
+                            >
+                                <div class="font-extrabold flex items-center gap-1.5">
+                                    <span>🔍</span>
+                                    <span>Info Diagnostik Koneksi (Kode {{ liveStatus.last_disconnect_code || '-' }})</span>
+                                </div>
+                                <p class="mt-0.5 leading-relaxed">
+                                    {{ liveStatus.disconnect_reason || 'Sesi sebelumnya terputus dari server WhatsApp. Klik Reset Sesi jika barcode tidak muncul dalam 10 detik.' }}
+                                </p>
+                            </div>
+                            <div class="mt-5 flex flex-wrap items-center justify-center gap-2">
                                 <button 
                                     @click="refreshStatus(true)" 
-                                    class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer"
+                                    :disabled="isRefreshingStatus"
+                                    class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50"
                                 >
-                                    Segarkan Status
+                                    {{ isRefreshingStatus ? 'Menyegarkan...' : 'Segarkan Status' }}
                                 </button>
                                 <button
                                     type="button"
-                                    @click="restartDevice"
+                                    @click="restartDevice(false)"
                                     :disabled="isRestarting"
                                     class="px-4 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
                                 >
-                                    {{ isRestarting ? 'Mereset...' : '⚡ Restart Socket' }}
+                                    {{ isRestarting ? 'Memproses...' : '⚡ Restart Socket' }}
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="restartDevice(true)"
+                                    :disabled="isRestarting"
+                                    class="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                                    title="Hapus sesi WhatsApp lama yang rusak/expired dan buat barcode QR baru"
+                                >
+                                    {{ isRestarting ? 'Mereset...' : '🗑️ Reset Sesi & Buat QR Baru' }}
                                 </button>
                             </div>
                         </template>
@@ -856,7 +878,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useForm, router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -911,11 +933,17 @@ const refreshStatus = async (showNotification = false) => {
     }
 };
 
-const restartDevice = async () => {
+const restartDevice = async (resetSession = false) => {
+    if (resetSession && !confirm('Hapus sesi WhatsApp lama dan buat barcode QR baru?')) {
+        return;
+    }
     isRestarting.value = true;
     try {
-        await axios.post(route('whatsapp-blast.restart'));
+        await axios.post(route('whatsapp-blast.restart'), {
+            reset_session: Boolean(resetSession),
+        });
         setTimeout(() => refreshStatus(false), 1800);
+        setTimeout(() => refreshStatus(false), 4000);
     } catch (e) {
         alert('Gagal me-restart socket WA: ' + (e.response?.data?.message || e.message));
     } finally {
@@ -923,14 +951,23 @@ const restartDevice = async () => {
     }
 };
 
+watch(activeTab, (tab) => {
+    if (tab === 'device') {
+        refreshStatus(false);
+    }
+});
+
 onMounted(() => {
     // Poll status barcode & koneksi setiap 4 detik jika di tab device
     statusPollInterval = setInterval(() => {
-        if (activeTab.value === 'device' || liveStatus.value.status === 'scan_qr') {
+        if (activeTab.value === 'device' || liveStatus.value.status === 'scan_qr' || liveStatus.value.status === 'connecting') {
             refreshStatus();
         }
     }, 4000);
 
+    if (activeTab.value === 'device') {
+        refreshStatus(false);
+    }
     fetchRecipients();
 });
 

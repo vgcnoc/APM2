@@ -108,14 +108,21 @@ class WhatsAppGatewayService
     }
 
     /**
-     * Restart layanan socket
+     * Restart layanan socket (opsional: $resetSession=true untuk menghapus sesi rusak & memaksa QR baru)
      */
-    public function restart(): array
+    public function restart(bool $resetSession = false): array
     {
         $url = $this->getGatewayUrl();
         try {
-            $response = Http::timeout(10)->post("{$url}/api/restart");
-            return $response->json();
+            $response = Http::timeout(10)->post("{$url}/api/restart", [
+                'reset_session' => $resetSession,
+            ]);
+            return $response->json() ?? [
+                'success' => $response->successful(),
+                'message' => $response->successful()
+                    ? 'Layanan WhatsApp Gateway sedang direstart...'
+                    : 'WA Gateway merespons kode HTTP ' . $response->status(),
+            ];
         } catch (\Exception $e) {
             return [
                 'success' => false,

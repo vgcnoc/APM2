@@ -22,6 +22,15 @@ const SESSIONS_DIR = path.join(__dirname, 'sessions', 'auth_info_baileys');
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+app.use((err, req, res, next) => {
+    if (err && err.type === 'entity.parse.failed') {
+        return res.status(400).json({
+            success: false,
+            message: 'Payload JSON tidak valid.',
+        });
+    }
+    return next(err);
+});
 
 // Logger Baileys (silent / minimal agar log tidak banjir)
 const logger = pino({ level: 'silent' });
@@ -36,12 +45,64 @@ let connectedAt = null;
 let reconnectTimer = null;
 let isStarting = false;
 let lastDisconnectCode = null;
+let lastDisconnectReason = null;
+let consecutiveDisconnects = 0;
 let sessionWritable = true;
 let sessionError = null;
+let cachedBaileysVersion = null;
+let cachedBaileysVersionAt = 0;
+const BAILEYS_VERSION_TTL_MS = 6 * 60 * 60 * 1000;
+const FALLBACK_WA_VERSION = [2, 3000, 1027934701];
 const groupMetadataCache = new Map();
 const GROUP_CACHE_TTL_MS = 5 * 60 * 1000;
 const inviteJidCache = new Map();
 const INVITE_CACHE_TTL_MS = 30 * 60 * 1000;
+
+function describeDisconnectReason(code) {
+    if (code === null || code === undefined) return null;
+    const num = Number(code);
+    switch (num) {
+        case 401:
+            return 'Sesi WhatsApp telah logout dari perangkat (Kode 401). Sesi lama dibersihkan untuk membuat barcode baru.';
+        case 403:
+            return 'Sesi WhatsApp ditolak / dicabut oleh server WhatsApp (Kode 403). Sesi lama dibersihkan otomatis agar barcode baru segera muncul.';
+        case 405:
+            return 'Sesi perangkat tidak valid / kedaluwarsa (Kode 405). Sesi lama dibersihkan untuk membuat barcode baru.';
+        case 408:
+            return 'Koneksi ke server WhatsApp timeout (Kode 408). Mencoba menyambungkan ulang...';
+        case 411:
+            return 'Ketidakcocokan sesi Multi-Device (Kode 411). Sesi lama dibersihkan untuk membuat barcode baru.';
+        case 428:
+            return 'Koneksi socket terputus sementara (Kode 428). Menyambungkan ulang...';
+        case 440:
+            return 'Sesi WhatsApp digantikan oleh koneksi lain (Kode 440). Pastikan tidak ada 2 proses gateway memakai sesi yang sama.';
+        case 515:
+            return 'Restart stream normal pasca pairing WhatsApp (Kode 515). Menyambungkan...';
+        default:
+            return `Koneksi WhatsApp terputus sementara (Kode ${num}). Mencoba menyambungkan ulang...`;
+    }
+}
+
+async function resolveBaileysVersionSafe() {
+    if (cachedBaileysVersion && (Date.now() - cachedBaileysVersionAt) < BAILEYS_VERSION_TTL_MS) {
+        return { version: cachedBaileysVersion, isLatest: true };
+    }
+    try {
+        const res = await withTimeout(
+            fetchLatestBaileysVersion(),
+            8000,
+            'Timeout mengambil versi terbaru WhatsApp Web.'
+        );
+        if (Array.isArray(res?.version) && res.version.length === 3) {
+            cachedBaileysVersion = res.version;
+            cachedBaileysVersionAt = Date.now();
+            return res;
+        }
+    } catch (err) {
+        console.warn('[WA-Gateway] Gagal mengambil versi WA Web terbaru, memakai fallback:', err?.message);
+    }
+    return { version: cachedBaileysVersion || FALLBACK_WA_VERSION, isLatest: false };
+}
 
 async function getCachedGroupMetadata(jid) {
     const cached = groupMetadataCache.get(jid);
@@ -267,7 +328,7 @@ async function startWASocket() {
         teardownOldSocket();
 
         const { state, saveCreds } = await useMultiFileAuthState(SESSIONS_DIR);
-        const { version, isLatest } = await fetchLatestBaileysVersion();
+        const { version, isLatest } = await resolveBaileysVersionSafe();
 
         connectionState = 'connecting';
         console.log(`[WA-Gateway] Memulai Baileys v${version.join('.')} (Latest: ${isLatest})...`);
@@ -320,6 +381,7 @@ async function startWASocket() {
             if (qr) {
                 qrRaw = qr;
                 connectionState = 'scan_qr';
+                consecutiveDisconnects = 0;
                 try {
                     qrImageBase64 = await qrcode.toDataURL(qr, { margin: 2, scale: 8 });
                     console.log('[WA-Gateway] QR Code baru siap di-scan.');
@@ -329,35 +391,54 @@ async function startWASocket() {
             }
 
             if (connection === 'close') {
-                const statusCode = lastDisconnect?.error?.output?.statusCode;
-                lastDisconnectCode = statusCode ?? null;
+                const statusCode = lastDisconnect?.error?.output?.statusCode ?? lastDisconnect?.error?.statusCode ?? null;
+                lastDisconnectCode = statusCode;
+                lastDisconnectReason = describeDisconnectReason(statusCode);
+
                 const isLoggedOut = statusCode === DisconnectReason.loggedOut || statusCode === 401;
+                const isForbidden = statusCode === DisconnectReason.forbidden || statusCode === 403;
                 const isRestartRequired = statusCode === DisconnectReason.restartRequired || statusCode === 515;
                 const isBadSession = statusCode === DisconnectReason.badSession || statusCode === 405;
+                const isMultideviceMismatch = statusCode === DisconnectReason.multideviceMismatch || statusCode === 411;
+                const isConnectionReplaced = statusCode === DisconnectReason.connectionReplaced || statusCode === 440;
+                const mustResetSession = isLoggedOut || isForbidden || isBadSession || isMultideviceMismatch;
 
-                console.log(`[WA-Gateway] Koneksi ditutup (Kode: ${statusCode}). LoggedOut: ${isLoggedOut}, RestartReq: ${isRestartRequired}`);
+                console.log(`[WA-Gateway] Koneksi ditutup (Kode: ${statusCode}). ResetSession: ${mustResetSession}, RestartReq: ${isRestartRequired}`);
 
                 connectedUser = null;
+                connectedAt = null;
                 qrRaw = null;
                 qrImageBase64 = null;
+                groupMetadataCache.clear();
+                inviteJidCache.clear();
 
-                if (isLoggedOut || isBadSession) {
+                if (mustResetSession) {
+                    consecutiveDisconnects = 0;
                     connectionState = 'disconnected';
-                    console.log('[WA-Gateway] Sesi tidak valid / logout. Menghapus sesi lama & membuat QR baru...');
+                    console.log(`[WA-Gateway] Sesi tidak valid / ditolak (Kode ${statusCode}). Menghapus sesi lama & membuat QR baru...`);
                     clearSession();
-                    scheduleReconnect(2000, 'sesi baru setelah logout/invalid');
+                    scheduleReconnect(2000, `sesi baru setelah kode ${statusCode}`);
                 } else if (isRestartRequired) {
                     // Kode 515 adalah restart normal setelah scan QR berhasil -> reconnect cepat!
+                    consecutiveDisconnects = 0;
                     connectionState = 'connecting';
                     scheduleReconnect(1000, 'stream restart 515 pasca-pairing');
-                } else {
+                } else if (isConnectionReplaced) {
+                    consecutiveDisconnects++;
                     connectionState = 'disconnected';
-                    scheduleReconnect(4000, `reconnect kode ${statusCode ?? 'unknown'}`);
+                    scheduleReconnect(15000, 'recovery connectionReplaced 440');
+                } else {
+                    consecutiveDisconnects++;
+                    connectionState = 'disconnected';
+                    const backoffMs = Math.min(30000, 4000 * Math.pow(2, Math.min(consecutiveDisconnects - 1, 3)));
+                    scheduleReconnect(backoffMs, `reconnect kode ${statusCode ?? 'unknown'} (#${consecutiveDisconnects})`);
                 }
             } else if (connection === 'open') {
                 console.log('[WA-Gateway] Terhubung ke WhatsApp!');
                 connectionState = 'connected';
                 lastDisconnectCode = null;
+                lastDisconnectReason = null;
+                consecutiveDisconnects = 0;
                 qrRaw = null;
                 qrImageBase64 = null;
                 connectedAt = new Date().toISOString();
@@ -415,11 +496,12 @@ app.get('/api/status', (req, res) => {
         user: connectedUser,
         qr_image: connectionState === 'scan_qr' ? qrImageBase64 : null,
         qr_raw: connectionState === 'scan_qr' ? qrRaw : null,
-        connected_at: connectedAt,
+        connected_at: connectionState === 'connected' ? connectedAt : null,
         session_writable: sessionWritable,
         session_error: sessionError,
         last_disconnect_code: lastDisconnectCode,
-        engine: 'Baileys Multi-Device Engine (Free & Open Source)',
+        disconnect_reason: lastDisconnectReason,
+        engine: 'Baileys v7 Multi-Device Engine (Free & Open Source)',
     });
 });
 
@@ -559,17 +641,23 @@ app.post('/api/logout', async (req, res) => {
     try {
         if (sock) {
             try {
-                await sock.logout();
+                await withTimeout(sock.logout(), 5000, 'Timeout logout WA');
             } catch (ignore) {}
         }
         teardownOldSocket();
         clearSession();
         connectionState = 'disconnected';
         connectedUser = null;
+        connectedAt = null;
+        lastDisconnectCode = null;
+        lastDisconnectReason = null;
+        consecutiveDisconnects = 0;
         qrRaw = null;
         qrImageBase64 = null;
+        groupMetadataCache.clear();
+        inviteJidCache.clear();
 
-        scheduleReconnect(1500, 'manual logout');
+        scheduleReconnect(1200, 'manual logout');
 
         return res.json({
             success: true,
@@ -583,17 +671,31 @@ app.post('/api/logout', async (req, res) => {
     }
 });
 
-// 5. Restart service / socket
+// 5. Restart service / socket (opsional: reset_session=true untuk membersihkan sesi rusak & memaksa QR baru)
 app.post('/api/restart', async (req, res) => {
     try {
+        const resetSession = Boolean(req.body?.reset_session);
         teardownOldSocket();
+        if (resetSession) {
+            clearSession();
+            connectedUser = null;
+            connectedAt = null;
+            lastDisconnectCode = null;
+            lastDisconnectReason = null;
+            consecutiveDisconnects = 0;
+            groupMetadataCache.clear();
+            inviteJidCache.clear();
+        }
         connectionState = 'connecting';
         qrRaw = null;
         qrImageBase64 = null;
-        scheduleReconnect(800, 'manual restart');
+        scheduleReconnect(800, resetSession ? 'manual reset session & restart' : 'manual restart');
         return res.json({
             success: true,
-            message: 'Layanan WhatsApp Gateway sedang direstart...',
+            reset_session: resetSession,
+            message: resetSession
+                ? 'Sesi WhatsApp lama berhasil dibersihkan. Barcode QR baru sedang dibuat...'
+                : 'Layanan WhatsApp Gateway sedang direstart...',
         });
     } catch (e) {
         return res.status(500).json({

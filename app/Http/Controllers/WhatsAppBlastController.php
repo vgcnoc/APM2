@@ -111,14 +111,15 @@ class WhatsAppBlastController extends Controller
     }
 
     /**
-     * API Restart Sesi WhatsApp
+     * API Restart Sesi WhatsApp (opsional: reset_session=true untuk menghapus sesi rusak & buat QR baru)
      */
-    public function restart()
+    public function restart(Request $request)
     {
         if (!auth()->user()?->isSuperAdmin()) {
             abort(403, 'Hanya Super Admin Holding yang dapat me-restart layanan WhatsApp Gateway.');
         }
-        $result = $this->waService->restart();
+        $resetSession = $request->boolean('reset_session');
+        $result = $this->waService->restart($resetSession);
         return response()->json($result);
     }
 
