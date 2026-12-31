@@ -86,6 +86,9 @@ class IncentiveDisbursementService
             if (Schema::hasColumn('incentives', 'expense_id')) {
                 $updates['expense_id'] = $expense->id;
             }
+            if (Schema::hasColumn('incentives', 'payout_mode')) {
+                $updates['payout_mode'] = 'immediate';
+            }
             $locked->update($updates);
 
             if (Schema::hasTable('target_market_logs')) {

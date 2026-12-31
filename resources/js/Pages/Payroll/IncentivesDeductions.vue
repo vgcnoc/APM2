@@ -7,11 +7,21 @@
                     <p class="text-xs text-gray-500 mt-0.5">Daftar semua bonus, insentif, dan potongan karyawan</p>
                 </div>
                 <div class="flex gap-2">
-                    <button v-if="can('payroll_incentives') || can('payroll_deductions') || can('payroll_manage')" @click="openCreateModal" class="inline-flex items-center px-4 py-2.5 bg-indigo-600 border border-transparent rounded-xl font-bold text-xs text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition-all cursor-pointer">
+                    <button v-if="canAddIncentive || canAddDeduction" @click="openCreateModal" class="inline-flex items-center px-4 py-2.5 bg-indigo-600 border border-transparent rounded-xl font-bold text-xs text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition-all cursor-pointer">
                         <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
                         Tambah Manual
                     </button>
                 </div>
+            </div>
+
+            <!-- Flash Banners -->
+            <div v-if="$page.props.flash?.error" class="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-2xl text-xs font-bold flex items-center gap-2 shadow-xs">
+                <span>⚠️</span>
+                <span>{{ $page.props.flash.error }}</span>
+            </div>
+            <div v-if="$page.props.flash?.info" class="bg-blue-50 border border-blue-200 text-blue-800 px-4 py-3 rounded-2xl text-xs font-bold flex items-center gap-2 shadow-xs">
+                <span>ℹ️</span>
+                <span>{{ $page.props.flash.info }}</span>
             </div>
 
             <!-- KPI Cards -->
@@ -44,8 +54,8 @@
                         </div>
                     </div>
                     <div class="mt-3 pt-2.5 border-t border-gray-50 flex items-center justify-between text-[11px]">
-                        <span class="text-gray-500 font-medium">Otomatis: <b class="text-gray-800">{{ kpi.countAuto }}</b></span>
-                        <span class="text-gray-500 font-medium">Manual: <b class="text-gray-800">{{ kpi.countManual }}</b></span>
+                        <span class="text-gray-500 font-medium">Potongan Auto: <b class="text-gray-800">{{ kpi.deductionCountAuto ?? 0 }}</b></span>
+                        <span class="text-gray-500 font-medium">Potongan Manual: <b class="text-gray-800">{{ kpi.deductionCountManual ?? 0 }}</b></span>
                     </div>
                 </div>
 
@@ -59,8 +69,9 @@
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
                         </div>
                     </div>
-                    <div class="mt-3 pt-2.5 border-t border-gray-50 text-[11px] text-gray-500 truncate">
-                        Dihitung dari PSB, Survey, Booking &amp; Absensi
+                    <div class="mt-3 pt-2.5 border-t border-gray-50 flex items-center justify-between text-[11px] text-gray-500">
+                        <span>Insentif: <b class="text-emerald-700">{{ kpi.incentiveCountAuto ?? 0 }}</b></span>
+                        <span>Potongan: <b class="text-rose-600">{{ kpi.deductionCountAuto ?? 0 }}</b></span>
                     </div>
                 </div>
 
@@ -74,8 +85,9 @@
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
                         </div>
                     </div>
-                    <div class="mt-3 pt-2.5 border-t border-gray-50 text-[11px] text-gray-500 truncate">
-                        Diinput manual oleh Admin / Supervisor
+                    <div class="mt-3 pt-2.5 border-t border-gray-50 flex items-center justify-between text-[11px] text-gray-500">
+                        <span>Insentif: <b class="text-emerald-700">{{ kpi.incentiveCountManual ?? 0 }}</b></span>
+                        <span>Potongan: <b class="text-rose-600">{{ kpi.deductionCountManual ?? 0 }}</b></span>
                     </div>
                 </div>
             </div>
@@ -177,7 +189,7 @@
                         <select v-model="filter.user_id" class="block w-full border-gray-200 bg-gray-50/50 rounded-xl shadow-xs focus:ring-indigo-500 focus:border-indigo-500 text-xs font-bold py-2.5 px-3 transition-all">
                             <option value="">Semua Karyawan</option>
                             <option v-for="user in (users || [])" :key="user.id" :value="user.id">
-                                {{ user.name }} {{ user.area ? `(${user.area.name})` : '' }}
+                                {{ user.name }}{{ user.is_active === false ? ' [Resign]' : '' }} {{ user.area ? `(${user.area.name})` : '' }}
                             </option>
                         </select>
                     </div>
@@ -455,8 +467,8 @@
                                         <span v-if="record.status === 'ready_to_disburse'" class="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-orange-50 text-orange-800 border border-orange-300">
                                             ⚡ Siap Cair (Menunggu Validasi Finance)
                                         </span>
-                                        <span v-else-if="record.payout_mode === 'immediate'" class="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                                            ⚡ Sudah Cair (Validasi Finance)
+                                        <span v-else-if="record.is_cash_disbursed || record.payout_mode === 'immediate'" class="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                            ⚡ Sudah Cair (Kas Operasional)
                                         </span>
                                         <span v-else-if="record.payroll_id" class="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-teal-50 text-teal-800 border border-teal-200">
                                             💳 Slip Gaji
@@ -480,21 +492,21 @@
                                             <span>{{ record.status === 'ready_to_disburse' ? 'Validasi & Cairkan' : 'Cairkan' }}</span>
                                         </button>
                                         <button 
-                                            v-if="can('payroll_incentives_delete') || can('payroll_manage')" 
+                                            v-if="canDeleteRecord(record)" 
                                             @click="deleteRecord(record)" 
                                             class="text-rose-500 hover:text-rose-700 p-1.5 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer" 
                                             title="Hapus Data"
                                         >
                                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                                         </button>
-                                        <span v-if="!canDisburse && !can('payroll_incentives_delete') && !can('payroll_manage')" class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
+                                        <span v-if="!(record.record_type === 'Insentif' && canDisburse) && !canDeleteRecord(record)" class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
                                             Pending
                                         </span>
                                     </div>
                                     <div v-else class="flex flex-col items-center justify-center gap-0.5">
                                         <span class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
                                             <svg class="w-3 h-3 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
-                                            Sudah Cair
+                                            {{ record.record_type === 'Potongan' ? 'Sudah Dipotong' : 'Sudah Cair' }}
                                         </span>
                                         <span v-if="record.disbursed_at" class="text-[10px] text-emerald-600 font-bold" :title="'Tanggal Cair: ' + formatDate(record.disbursed_at)">
                                             {{ formatDate(record.disbursed_at) }}
@@ -516,23 +528,21 @@
                 </div>
                 
                 <!-- Pagination -->
-                <div v-if="records.links && records.links.length > 3" class="bg-white px-4 py-3 border-t border-gray-100 sm:px-6 flex justify-between items-center">
-                    <div class="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
-                        <div>
-                            <p class="text-sm text-gray-700">
-                                Menampilkan <span class="font-medium">{{ records.from }}</span> sampai <span class="font-medium">{{ records.to }}</span> dari <span class="font-medium">{{ records.total }}</span> data
-                            </p>
-                        </div>
-                        <div>
-                            <nav class="relative z-0 inline-flex rounded-md shadow-sm -space-x-px" aria-label="Pagination">
-                                <template v-for="(link, k) in records.links" :key="k">
-                                    <button v-if="link.url" @click.prevent="goToPage(link.url)" v-html="link.label"
-                                        :class="[link.active ? 'z-10 bg-indigo-50 border-indigo-500 text-indigo-600' : 'bg-white border-gray-300 text-gray-500 hover:bg-gray-50', 'relative inline-flex items-center px-4 py-2 border text-sm font-medium']">
-                                    </button>
-                                    <span v-else v-html="link.label" class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-300"></span>
-                                </template>
-                            </nav>
-                        </div>
+                <div v-if="records.links && records.links.length > 3" class="bg-white px-4 py-3 border-t border-gray-100 sm:px-6 flex flex-col sm:flex-row gap-3 justify-between items-center">
+                    <div>
+                        <p class="text-xs sm:text-sm text-gray-700">
+                            Menampilkan <span class="font-medium">{{ records.from }}</span> sampai <span class="font-medium">{{ records.to }}</span> dari <span class="font-medium">{{ records.total }}</span> data
+                        </p>
+                    </div>
+                    <div class="overflow-x-auto max-w-full">
+                        <nav class="relative z-0 inline-flex rounded-md shadow-sm -space-x-px" aria-label="Pagination">
+                            <template v-for="(link, k) in records.links" :key="k">
+                                <button v-if="link.url" @click.prevent="goToPage(link.url)" v-html="link.label"
+                                    :class="[link.active ? 'z-10 bg-indigo-50 border-indigo-500 text-indigo-600' : 'bg-white border-gray-300 text-gray-500 hover:bg-gray-50', 'relative inline-flex items-center px-3 sm:px-4 py-2 border text-xs sm:text-sm font-medium cursor-pointer']">
+                                </button>
+                                <span v-else v-html="link.label" class="relative inline-flex items-center px-3 sm:px-4 py-2 border border-gray-300 bg-white text-xs sm:text-sm font-medium text-gray-300"></span>
+                            </template>
+                        </nav>
                     </div>
                 </div>
             </div>
@@ -560,15 +570,15 @@
                                 <div>
                                     <label class="block text-sm font-medium text-gray-700">Jenis</label>
                                     <select v-model="manualForm.type" class="mt-1 block w-full border-gray-300 rounded-xl shadow-sm focus:ring-indigo-500 focus:border-indigo-500" required>
-                                        <option value="incentive">Bonus / Insentif</option>
-                                        <option value="deduction">Potongan</option>
+                                        <option v-if="canAddIncentive" value="incentive">Bonus / Insentif</option>
+                                        <option v-if="canAddDeduction" value="deduction">Potongan</option>
                                     </select>
                                 </div>
                                 <div>
                                     <label class="block text-sm font-medium text-gray-700">Karyawan</label>
                                     <select v-model="manualForm.user_id" class="mt-1 block w-full border-gray-300 rounded-xl shadow-sm focus:ring-indigo-500 focus:border-indigo-500" required>
                                         <option value="" disabled>Pilih Karyawan</option>
-                                        <option v-for="user in users" :key="user.id" :value="user.id">
+                                        <option v-for="user in activeStaffUsers" :key="user.id" :value="user.id">
                                             {{ user.name }} {{ user.area ? `(${user.area.name})` : '' }}
                                         </option>
                                     </select>
@@ -598,8 +608,8 @@
                                     <button type="button" @click="showManualModal = false" class="bg-white py-2.5 px-5 border border-gray-300 rounded-xl shadow-sm text-sm font-bold text-gray-700 hover:bg-gray-50 transition-all">
                                         Batal
                                     </button>
-                                    <button type="submit" :disabled="manualForm.processing" class="bg-indigo-600 hover:bg-indigo-700 focus:ring-indigo-500 inline-flex justify-center py-2.5 px-5 border border-transparent shadow-sm text-sm font-bold rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-offset-2 transition-all disabled:opacity-50">
-                                        {{ manualForm.processing ? 'Menyimpan...' : 'Simpan Data' }}
+                                    <button type="submit" :disabled="isSubmittingManual" class="bg-indigo-600 hover:bg-indigo-700 focus:ring-indigo-500 inline-flex justify-center py-2.5 px-5 border border-transparent shadow-sm text-sm font-bold rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-offset-2 transition-all disabled:opacity-50 cursor-pointer">
+                                        {{ isSubmittingManual ? 'Menyimpan...' : 'Simpan Data' }}
                                     </button>
                                 </div>
                             </form>
@@ -624,6 +634,56 @@ const { can, hasRole } = usePermission();
 const canDisburse = computed(() => {
     return hasRole(['admin', 'superadmin', 'hrd', 'finance']) || can('payroll_incentives_disburse');
 });
+
+const canAddIncentive = computed(() => can('payroll_incentives') || can('payroll_manage'));
+const canAddDeduction = computed(() => can('payroll_deductions') || can('payroll_manage'));
+const canDeleteRecord = (record) => {
+    if (can('payroll_incentives_delete') || can('payroll_manage')) return true;
+    return record?.record_type === 'Insentif' ? can('payroll_incentives') : can('payroll_deductions');
+};
+
+const getLocalTodayDate = () => {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+};
+
+const handleActionFlash = (responsePage, successTitle, fallbackText, onCleanSuccess = null) => {
+    const flash = responsePage?.props?.flash || {};
+    if (flash.error) {
+        Swal.fire({
+            icon: 'error',
+            title: 'Aksi Ditolak',
+            text: flash.error,
+            confirmButtonColor: '#dc2626',
+        });
+        return;
+    }
+    if (flash.info) {
+        Swal.fire({
+            icon: 'info',
+            title: 'Informasi',
+            text: flash.info,
+            confirmButtonColor: '#4f46e5',
+        });
+        return;
+    }
+    if (typeof onCleanSuccess === 'function') {
+        onCleanSuccess();
+    }
+    Swal.fire({
+        toast: true,
+        position: 'top-end',
+        icon: 'success',
+        title: successTitle,
+        text: flash.success || fallbackText,
+        showConfirmButton: false,
+        timer: 3000,
+        timerProgressBar: true,
+    });
+};
 
 const props = defineProps({
     records: Object,
@@ -658,11 +718,19 @@ const filter = reactive({
     search: props.filters?.search || '',
 });
 
+const isSyncingFilter = ref(false);
+
+const activeStaffUsers = computed(() => {
+    return (props.users || []).filter(u => u.is_active !== false);
+});
+
 const toggleDateRangeMode = () => {
     isCustomDateRange.value = !isCustomDateRange.value;
     if (!isCustomDateRange.value) {
+        isSyncingFilter.value = true;
         filter.start_date = '';
         filter.end_date = '';
+        isSyncingFilter.value = false;
         fetchData();
     }
 };
@@ -707,6 +775,7 @@ const activeFilterChips = computed(() => {
 });
 
 const removeChip = (key) => {
+    isSyncingFilter.value = true;
     if (key === 'user_id') filter.user_id = '';
     if (key === 'area_id') filter.area_id = '';
     if (key === 'type') { filter.type = ''; if (['insentif', 'potongan'].includes(filter.tab)) filter.tab = 'semua'; }
@@ -719,10 +788,12 @@ const removeChip = (key) => {
         isCustomDateRange.value = false;
     }
     if (key === 'search') filter.search = '';
+    isSyncingFilter.value = false;
     fetchData();
 };
 
 const showManualModal = ref(false);
+const isSubmittingManual = ref(false);
 const selectedIds = ref([]);
 
 const pendingIncentivesOnPage = computed(() => {
@@ -749,11 +820,12 @@ const toggleSelectAll = () => {
 
 const openCreateModal = () => {
     manualForm.reset();
+    manualForm.type = canAddIncentive.value ? 'incentive' : 'deduction';
     manualForm.user_id = '';
     const now = new Date();
     const isCurrentPeriod = (now.getMonth() + 1 === Number(filter.month) && now.getFullYear() === Number(filter.year));
-    manualForm.date = isCurrentPeriod 
-        ? now.toISOString().split('T')[0] 
+    manualForm.date = isCurrentPeriod
+        ? getLocalTodayDate()
         : `${filter.year}-${String(filter.month).padStart(2, '0')}-01`;
     showManualModal.value = true;
 };
@@ -763,7 +835,7 @@ const manualForm = useForm({
     user_id: '',
     amount: '',
     description: '',
-    date: new Date().toISOString().split('T')[0],
+    date: getLocalTodayDate(),
 });
 
 const formatCurrency = (value) => {
@@ -772,7 +844,9 @@ const formatCurrency = (value) => {
 
 const formatDate = (dateString) => {
     if (!dateString) return '-';
-    const date = new Date(dateString);
+    const str = String(dateString);
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(str) ? new Date(`${str}T00:00:00`) : new Date(str);
+    if (Number.isNaN(date.getTime())) return str;
     return new Intl.DateTimeFormat('id-ID', {
         day: '2-digit', month: 'short', year: 'numeric'
     }).format(date);
@@ -795,6 +869,7 @@ const hasActiveFilters = computed(() => {
 });
 
 const resetFilters = () => {
+    isSyncingFilter.value = true;
     filter.month = new Date().getMonth() + 1;
     filter.year = new Date().getFullYear();
     filter.area_id = '';
@@ -808,12 +883,13 @@ const resetFilters = () => {
     filter.search = '';
     filter.tab = 'semua';
     isCustomDateRange.value = false;
+    isSyncingFilter.value = false;
     fetchData();
 };
 
 const fetchData = () => {
     selectedIds.value = [];
-    router.get(route('insentif-potongan.index'), filter, {
+    router.get(route('insentif-potongan.index'), { ...filter }, {
         preserveState: true,
         preserveScroll: true,
         replace: true,
@@ -823,6 +899,7 @@ const fetchData = () => {
 // ── Auto-Filter Watchers ──
 let debounceTimer = null;
 const applyFilter = (immediate = false) => {
+    if (isSyncingFilter.value) return;
     if (debounceTimer) clearTimeout(debounceTimer);
     if (immediate) {
         fetchData();
@@ -834,55 +911,67 @@ const applyFilter = (immediate = false) => {
 };
 
 watch(() => filter.search, () => {
+    if (isSyncingFilter.value) return;
     applyFilter(false); // debounced 350ms
 });
 
 watch([
-    () => filter.month, 
-    () => filter.year, 
+    () => filter.month,
+    () => filter.year,
     () => filter.area_id,
     () => filter.user_id,
-    () => filter.type,
-    () => filter.mode,
-    () => filter.status,
     () => filter.category
 ], () => {
-    applyFilter(true); // immediate
+    if (isSyncingFilter.value) return;
+    applyFilter(true);
+});
+
+watch([
+    () => filter.type,
+    () => filter.mode,
+    () => filter.status
+], ([newType, newMode, newStatus]) => {
+    if (isSyncingFilter.value) return;
+    const activeDims = [newType, newMode, newStatus].filter(Boolean);
+    if (activeDims.length === 0) {
+        filter.tab = 'semua';
+    } else if (activeDims.length === 1) {
+        filter.tab = activeDims[0];
+    } else {
+        filter.tab = 'semua';
+    }
+    applyFilter(true);
 });
 
 watch([() => filter.start_date, () => filter.end_date], ([newStart, newEnd]) => {
+    if (isSyncingFilter.value) return;
     if (isCustomDateRange.value && newStart && newEnd) {
         applyFilter(true);
     }
 });
 
 const setTab = (tab) => {
+    isSyncingFilter.value = true;
     filter.tab = tab;
-    if (tab === 'semua') {
-        filter.type = '';
-        filter.mode = '';
-        filter.status = '';
-    } else if (tab === 'insentif') {
-        filter.type = 'insentif';
-    } else if (tab === 'potongan') {
-        filter.type = 'potongan';
-    } else if (tab === 'auto') {
-        filter.mode = 'auto';
-    } else if (tab === 'manual') {
-        filter.mode = 'manual';
-    } else if (tab === 'ready_to_disburse') {
-        filter.status = 'ready_to_disburse';
-    } else if (tab === 'pending') {
-        filter.status = 'pending';
-    } else if (tab === 'disbursed') {
-        filter.status = 'disbursed';
+    filter.type = '';
+    filter.mode = '';
+    filter.status = '';
+
+    if (tab === 'insentif' || tab === 'potongan') {
+        filter.type = tab;
+    } else if (tab === 'auto' || tab === 'manual') {
+        filter.mode = tab;
+    } else if (tab === 'ready_to_disburse' || tab === 'pending' || tab === 'disbursed') {
+        filter.status = tab;
     }
+    isSyncingFilter.value = false;
     fetchData();
 };
 
 const goToPage = (url) => {
     if (!url) return;
-    const urlObj = new URL(url);
+    selectedIds.value = [];
+    const urlObj = new URL(url, window.location.origin);
     const page = urlObj.searchParams.get('page');
     router.get(route('insentif-potongan.index'), { ...filter, page }, {
         preserveState: true,
@@ -891,9 +980,14 @@ const goToPage = (url) => {
 };
 
 const deleteRecord = (record) => {
+    const isAutoRecord = record.mode === 'Auto';
+    const autoWarning = isAutoRecord
+        ? `<div class="mt-2 p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-800 text-left"><b>Perhatian:</b> Ini adalah komponen <b>Otomatis</b>. Jika berasal dari potongan absensi, sinkronisasi payroll berikutnya dapat menghitungnya ulang kecuali data absensi/dispensasi sudah diperbarui.</div>`
+        : '';
+
     Swal.fire({
         title: `Hapus ${record.record_type}?`,
-        text: `Apakah Anda yakin ingin menghapus ${record.record_type.toLowerCase()} untuk ${record.user_name} sejumlah Rp ${formatCurrency(record.amount)}?`,
+        html: `<div class="text-xs text-slate-600">Apakah Anda yakin ingin menghapus ${record.record_type.toLowerCase()} untuk <b>${record.user_name}</b> sejumlah <b>Rp ${formatCurrency(record.amount)}</b>?${autoWarning}</div>`,
         icon: 'warning',
         showCancelButton: true,
         confirmButtonText: 'Ya, Hapus Data',
@@ -905,17 +999,15 @@ const deleteRecord = (record) => {
             router.delete(route('insentif-potongan.destroy'), {
                 data: { id: record.id },
                 preserveScroll: true,
-                onSuccess: () => {
-                    Swal.fire({
-                        toast: true,
-                        position: 'top-end',
-                        icon: 'success',
-                        title: `${record.record_type} Dihapus!`,
-                        text: `Data ${record.record_type.toLowerCase()} berhasil dihapus.`,
-                        showConfirmButton: false,
-                        timer: 3000,
-                        timerProgressBar: true
-                    });
+                onSuccess: (page) => {
+                    handleActionFlash(
+                        page,
+                        `${record.record_type} Dihapus!`,
+                        `Data ${record.record_type.toLowerCase()} berhasil dihapus.`,
+                        () => {
+                            selectedIds.value = selectedIds.value.filter(id => id !== record.id);
+                        }
+                    );
                 },
                 onError: (err) => {
                     const msg = Object.values(err || {})[0] || 'Gagal menghapus data.';
@@ -942,7 +1034,7 @@ const disburseRecord = (record) => {
         return;
     }
 
-    const todayDate = new Date().toISOString().split('T')[0];
+    const todayDate = getLocalTodayDate();
 
     Swal.fire({
         title: 'Cairkan Insentif Sekarang?',
@@ -995,18 +1087,15 @@ const disburseRecord = (record) => {
                 disburse_date: chosenDate,
             }, {
                 preserveScroll: true,
-                onSuccess: () => {
-                    selectedIds.value = selectedIds.value.filter(id => id !== record.id);
-                    Swal.fire({
-                        toast: true,
-                        position: 'top-end',
-                        icon: 'success',
-                        title: 'Insentif Berhasil Dicairkan!',
-                        text: `Insentif untuk ${record.user_name} berhasil dicairkan ke kas.`,
-                        showConfirmButton: false,
-                        timer: 3000,
-                        timerProgressBar: true
-                    });
+                onSuccess: (page) => {
+                    handleActionFlash(
+                        page,
+                        'Insentif Berhasil Dicairkan!',
+                        `Insentif untuk ${record.user_name} berhasil dicairkan ke kas.`,
+                        () => {
+                            selectedIds.value = selectedIds.value.filter(id => id !== record.id);
+                        }
+                    );
                 },
                 onError: (err) => {
                     const msg = Object.values(err || {})[0] || 'Gagal memproses pencairan insentif.';
@@ -1026,7 +1115,7 @@ const disburseSelected = () => {
     if (selectedIds.value.length === 0) return;
     const count = selectedIds.value.length;
     const totalFormatted = formatCurrency(selectedTotalAmount.value);
-    const todayDate = new Date().toISOString().split('T')[0];
+    const todayDate = getLocalTodayDate();
 
     Swal.fire({
         title: `Cairkan ${count} Insentif Terpilih?`,
@@ -1078,18 +1167,15 @@ const disburseSelected = () => {
                 disburse_date: chosenDate,
             }, {
                 preserveScroll: true,
-                onSuccess: () => {
-                    selectedIds.value = [];
-                    Swal.fire({
-                        toast: true,
-                        position: 'top-end',
-                        icon: 'success',
-                        title: 'Pencairan Massal Selesai!',
-                        text: `${count} insentif berhasil dicairkan ke kas.`,
-                        showConfirmButton: false,
-                        timer: 3000,
-                        timerProgressBar: true
-                    });
+                onSuccess: (page) => {
+                    handleActionFlash(
+                        page,
+                        'Pencairan Massal Selesai!',
+                        `${count} insentif berhasil dicairkan ke kas.`,
+                        () => {
+                            selectedIds.value = [];
+                        }
+                    );
                 },
                 onError: (err) => {
                     const msg = Object.values(err || {})[0] || 'Gagal memproses pencairan massal.';
@@ -1113,10 +1199,10 @@ const handleDescriptionChange = () => {
 };
 
 const submitManual = () => {
+    if (isSubmittingManual.value) return;
     const isInc = manualForm.type === 'incentive';
     const routeName = isInc ? 'payroll.incentive.store' : 'payroll.deduction.store';
-    
-    // Kirim payload dengan mapping parameter yang sesuai backend (incentive_date/deduction_date & date)
+
     const payload = {
         amount: manualForm.amount,
         description: manualForm.description,
@@ -1125,22 +1211,23 @@ const submitManual = () => {
         date: manualForm.date,
     };
 
+    isSubmittingManual.value = true;
     router.post(route(routeName, manualForm.user_id), payload, {
         preserveScroll: true,
-        onSuccess: () => {
-            showManualModal.value = false;
-            manualForm.reset();
-            manualForm.user_id = '';
-            Swal.fire({
-                toast: true,
-                position: 'top-end',
-                icon: 'success',
-                title: 'Data Berhasil Disimpan!',
-                text: `${isInc ? 'Insentif' : 'Potongan'} manual berhasil ditambahkan.`,
-                showConfirmButton: false,
-                timer: 3000,
-                timerProgressBar: true
-            });
+        onFinish: () => {
+            isSubmittingManual.value = false;
+        },
+        onSuccess: (page) => {
+            handleActionFlash(
+                page,
+                'Data Berhasil Disimpan!',
+                `${isInc ? 'Insentif' : 'Potongan'} manual berhasil ditambahkan.`,
+                () => {
+                    showManualModal.value = false;
+                    manualForm.reset();
+                    manualForm.user_id = '';
+                }
+            );
         },
         onError: (err) => {
             const msg = Object.values(err || {})[0] || 'Gagal menyimpan data manual.';
