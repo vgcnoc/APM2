@@ -2747,20 +2747,34 @@ class AttendanceCalculatorService
             // 3. Dinas Luar
             $totalFieldDuty = $empAtts->where('attendance_type', 'dinas_luar')->count();
 
-            // 4. Lupa Clock-Out (Missing Out) - berbasis batas pulang masing-masing shift & tim khusus
-            $missingOutAtts = $empAtts->filter(function ($a) use ($now, $settings, $shiftsById) {
-                return self::isMissingClockOut($a, $now, $settings, $shiftsById, 'Asia/Jakarta');
+            $empSchedulesForRecap = ($workSchedules && $workSchedules->isNotEmpty())
+                ? $workSchedules->where('employee_id', $emp->id)
+                : collect();
+
+            // 4. Lupa Clock-Out (Missing Out) - berbasis batas pulang shift otoritatif (WorkSchedule -> att->shift -> default)
+            $missingOutAtts = $empAtts->filter(function ($a) use ($emp, $empSchedulesForRecap, $now, $settings, $shiftsById) {
+                $dStr = is_string($a->date) ? substr($a->date, 0, 10) : $a->date->format('Y-m-d');
+                $resolvedShift = self::resolveEmployeeShiftForDate($emp, $dStr, $a->shift, $empSchedulesForRecap, $shiftsById);
+                return self::isMissingClockOut($a, $now, $settings, $shiftsById, 'Asia/Jakarta', $resolvedShift);
             });
             $missingOutSpecials = $empSpecialAtts->filter(function ($sa) use ($now) {
                 return self::isSpecialMissingClockOut($sa, $sa->team, $now);
             });
             $totalMissingOut = $missingOutAtts->count() + $missingOutSpecials->count();
 
-            // 5. Pulang Cepat (Hanya untuk presensi reguler non-dinas luar / non-lembur yang melebihi toleransi pulang awal atau ditandai manual early_leave)
+            // 5. Pulang Cepat - evaluasi terhadap shift otoritatif (agar koreksi jadwal shift membersihkan potongan palsu di Payroll)
             $earlyTolerance = self::resolveEarlyLeaveTolerance();
-            $earlyAtts = $empAtts->filter(function ($a) use ($earlyTolerance) {
+            $earlyAtts = $empAtts->filter(function ($a) use ($emp, $empSchedulesForRecap, $shiftsById, $settings, $earlyTolerance) {
                 if (in_array($a->attendance_type, ['dinas_luar', 'lembur'], true)) {
                     return false;
+                }
+                if (!empty($a->clock_out)) {
+                    $dStr = is_string($a->date) ? substr($a->date, 0, 10) : $a->date->format('Y-m-d');
+                    $resolvedShift = self::resolveEmployeeShiftForDate($emp, $dStr, $a->shift, $empSchedulesForRecap, $shiftsById);
+                    if ($resolvedShift) {
+                        $punc = self::evaluateAttendancePunctuality($a, $resolvedShift, $settings, 'Asia/Jakarta');
+                        return !empty($punc['is_early_leave']);
+                    }
                 }
                 if ($a->status === 'early_leave') {
                     return true;

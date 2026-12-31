@@ -174,6 +174,7 @@ class BestAttendanceAuditTest extends TestCase
             $t->string('status')->default('present');
             $t->integer('late_minutes')->default(0);
             $t->text('notes')->nullable();
+            $t->boolean('is_synced_to_payroll')->default(false);
             $t->timestamps();
         });
 
@@ -210,6 +211,20 @@ class BestAttendanceAuditTest extends TestCase
             $t->text('description')->nullable();
             $t->decimal('amount', 15, 2)->default(0);
             $t->date('incentive_date')->nullable();
+            $t->string('status')->default('pending');
+            $t->timestamps();
+        });
+
+        Schema::create('deductions', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->default(1);
+            $t->unsignedBigInteger('user_id');
+            $t->unsignedBigInteger('payroll_id')->nullable();
+            $t->string('reference_id')->nullable();
+            $t->string('type')->default('auto');
+            $t->text('description')->nullable();
+            $t->decimal('amount', 15, 2)->default(0);
+            $t->date('deduction_date')->nullable();
             $t->string('status')->default('pending');
             $t->timestamps();
         });
@@ -517,5 +532,77 @@ class BestAttendanceAuditTest extends TestCase
         $this->assertCount(1, $dec26Rows);
         $this->assertSame('absence', $dec26Rows[0]['record_type']);
         $this->assertSame('permit', $dec26Rows[0]['status']);
+    }
+
+    public function test_payroll_sync_clears_stale_early_leave_deduction_when_work_schedule_shift_makes_clock_out_on_time(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 12, 31, 13, 0, 0, 'Asia/Jakarta'));
+
+        $empUser = User::create([
+            'company_id' => 1,
+            'name' => 'Rohendi CS',
+            'email' => 'rohendi@vizbill.test',
+            'role' => 'cs',
+        ]);
+        $emp = Employee::create([
+            'company_id' => 1,
+            'area_id' => $this->areaBc1->id,
+            'shift_id' => $this->shiftMalam8->id,
+            'name' => 'Rohendi CS',
+            'email' => 'rohendi@vizbill.test',
+            'position' => 'CS',
+            'join_date' => '2026-12-18',
+        ]);
+
+        // Authoritative WorkSchedule updated to Shift 3 CS (23:00-07:00), while Attendance row still carries
+        // old shift_id (23:00-08:00) and stale early_leave notes!
+        WorkSchedule::create([
+            'company_id' => 1,
+            'employee_id' => $emp->id,
+            'shift_id' => $this->shiftMalam7->id,
+            'date' => '2026-12-18',
+            'status' => 'work',
+        ]);
+        Attendance::create([
+            'company_id' => 1,
+            'employee_id' => $emp->id,
+            'shift_id' => $this->shiftMalam8->id,
+            'date' => '2026-12-18',
+            'clock_in' => '22:55:00',
+            'clock_out' => '07:05:49',
+            'status' => 'present',
+            'notes' => 'Pulang lebih awal (54 menit sebelum jam pulang)',
+            'is_verified' => true,
+        ]);
+
+        // Existing stale ATT_EARLY deduction in payroll
+        DB::table('deductions')->insert([
+            'company_id' => 1,
+            'user_id' => $empUser->id,
+            'amount' => 10000,
+            'type' => 'auto',
+            'reference_id' => "ATT_EARLY_{$emp->id}_2026-12-18",
+            'description' => 'Denda Pulang Awal (2026-12-18)',
+            'deduction_date' => '2026-12-18',
+            'status' => 'pending',
+        ]);
+
+        $period = AttendanceCalculatorService::getMonthPeriodDetails('2026-12');
+        $recap = AttendanceCalculatorService::calculateMonthlyRecap(
+            Employee::with('shift')->where('id', $emp->id)->get(),
+            Attendance::with('shift')->where('employee_id', $emp->id)->get(),
+            $period,
+            null,
+            WorkSchedule::where('employee_id', $emp->id)->get(),
+            collect()
+        )->first();
+
+        $this->assertSame(0, (int) $recap['total_early_leave']);
+        $this->assertSame(0, (int) $recap['total_missing_out']);
+        $this->assertSame(0, (int) ($recap['penalties']['early_leave'] ?? 0));
+
+        // Running syncMonthlyToPayroll must delete the stale ATT_EARLY deduction cleanly!
+        AttendanceCalculatorService::syncMonthlyToPayroll('2026-12');
+        $this->assertSame(0, DB::table('deductions')->where('reference_id', "ATT_EARLY_{$emp->id}_2026-12-18")->count());
     }
 }

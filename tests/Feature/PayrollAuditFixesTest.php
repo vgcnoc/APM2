@@ -54,6 +54,7 @@ class PayrollAuditFixesTest extends TestCase
             $t->id();
             $t->unsignedBigInteger('company_id')->default(1);
             $t->unsignedBigInteger('area_id')->nullable();
+            $t->json('accessible_areas')->nullable();
             $t->string('name');
             $t->string('email')->nullable();
             $t->string('phone')->nullable();
@@ -413,5 +414,188 @@ class PayrollAuditFixesTest extends TestCase
         $this->assertNotNull($users->firstWhere('id', $staffResId));
         $this->assertSame(1650000, (int) $users->firstWhere('id', $staffResId)['base_salary']);
         $this->assertNull($users->firstWhere('id', $pureCustId));
+    }
+
+    public function test_single_disburse_rejects_zero_placeholder_account_and_index_sorts_disbursable_staff_first(): void
+    {
+        $admin = User::findOrFail(DB::table('users')->insertGetId([
+            'company_id' => 1,
+            'name' => 'Super Admin',
+            'email' => 'superadmin@test.local',
+            'role' => 'admin',
+            'is_active' => true,
+        ]));
+
+        $placeholder = User::findOrFail(DB::table('users')->insertGetId([
+            'company_id' => 1,
+            'name' => 'Administrator',
+            'email' => 'administrator@test.local',
+            'role' => 'admin',
+            'is_active' => true,
+            'base_salary' => 0,
+        ]));
+
+        $activeStaffId = DB::table('users')->insertGetId([
+            'company_id' => 1,
+            'name' => 'Zaki Teknisi',
+            'email' => 'zaki@test.local',
+            'role' => 'teknisi',
+            'is_active' => true,
+            'base_salary' => 2500000,
+        ]);
+
+        $this->actingAs($admin);
+        \Illuminate\Support\Facades\Cache::put('payroll_autosync_lock_c1_2026-12', 1, 180);
+
+        $indexReq = Request::create('/payroll', 'GET', ['month' => 12, 'year' => 2026]);
+        $indexReq->headers->set('X-Inertia', 'true');
+        $payload = json_decode(app(PayrollController::class)->index($indexReq)->toResponse($indexReq)->getContent(), true);
+        $users = collect($payload['props']['users'])->values();
+
+        // Active disbursable staff (Zaki) must appear BEFORE Rp 0 placeholder (Administrator)
+        $this->assertSame($activeStaffId, (int) $users[0]['id']);
+        $this->assertTrue((bool) $users[0]['is_disbursable']);
+        $this->assertSame($placeholder->id, (int) $users[1]['id']);
+        $this->assertFalse((bool) $users[1]['is_disbursable']);
+
+        // Single disburse on Rp 0 placeholder must be rejected cleanly with zero Payroll/Expense created
+        $disburseReq = Request::create('/payroll/'.$placeholder->id.'/disburse', 'POST', ['month' => 12, 'year' => 2026]);
+        $response = app(PayrollController::class)->disburse($disburseReq, $placeholder);
+        $this->assertNotEmpty($response->getSession()->get('error'));
+        $this->assertSame(0, Payroll::where('user_id', $placeholder->id)->count());
+        $this->assertSame(0, Expense::count());
+    }
+
+    public function test_store_and_destroy_incentive_deduction_enforce_company_isolation_and_stamp_target_company_id(): void
+    {
+        $company1Admin = User::findOrFail(DB::table('users')->insertGetId([
+            'company_id' => 1,
+            'name' => 'Admin C1',
+            'email' => 'adminc1@test.local',
+            'role' => 'admin',
+            'is_active' => true,
+        ]));
+        $company2Admin = User::findOrFail(DB::table('users')->insertGetId([
+            'company_id' => 2,
+            'name' => 'Admin C2',
+            'email' => 'adminc2@test.local',
+            'role' => 'admin',
+            'is_active' => true,
+        ]));
+        $company2User = User::findOrFail(DB::table('users')->insertGetId([
+            'company_id' => 2,
+            'name' => 'Staff C2',
+            'email' => 'staffc2@test.local',
+            'role' => 'cs',
+            'is_active' => true,
+            'base_salary' => 2000000,
+        ]));
+
+        // Store manual incentive & deduction as Company 2 admin -> must stamp company_id = 2
+        $this->actingAs($company2Admin)->withSession(['active_company_id' => 2]);
+        app(PayrollController::class)->storeIncentive(Request::create('/payroll/incentives', 'POST', [
+            'amount' => 150000,
+            'description' => 'Bonus Target C2',
+            'incentive_date' => '2026-12-15',
+        ]), $company2User);
+        app(PayrollController::class)->storeDeduction(Request::create('/payroll/deductions', 'POST', [
+            'amount' => 50000,
+            'description' => 'Kasbon C2',
+            'deduction_date' => '2026-12-15',
+        ]), $company2User);
+
+        $inc = Incentive::where('user_id', $company2User->id)->firstOrFail();
+        $ded = Deduction::where('user_id', $company2User->id)->firstOrFail();
+        $this->assertSame(2, (int) $inc->company_id);
+        $this->assertSame(2, (int) $ded->company_id);
+
+        // Company 1 admin cannot delete Company 2 incentive
+        $this->actingAs($company1Admin)->withSession(['active_company_id' => 1]);
+        try {
+            app(PayrollController::class)->destroyIncentive($inc);
+            $this->fail('Expected HttpException when deleting cross-company incentive');
+        } catch (HttpException $e) {
+            $this->assertSame(403, $e->getStatusCode());
+        }
+
+        // Company 1 admin cannot delete Company 2 deduction
+        try {
+            app(PayrollController::class)->destroyDeduction($ded);
+            $this->fail('Expected HttpException when deleting cross-company deduction');
+        } catch (HttpException $e) {
+            $this->assertSame(403, $e->getStatusCode());
+        }
+
+        $this->assertNotNull(Incentive::withoutGlobalScopes()->find($inc->id));
+        $this->assertNotNull(Deduction::withoutGlobalScopes()->find($ded->id));
+    }
+
+    public function test_area_scoped_payroll_user_respects_accessible_areas_in_index_and_disburse_all(): void
+    {
+        $area1 = DB::table('areas')->insertGetId(['company_id' => 1, 'name' => 'BC 1']);
+        $area2 = DB::table('areas')->insertGetId(['company_id' => 1, 'name' => 'BC 2']);
+        $area3 = DB::table('areas')->insertGetId(['company_id' => 1, 'name' => 'BC 3']);
+
+        $permId = DB::table('permissions')->insertGetId(['name' => 'payroll_view_area', 'guard_name' => 'web']);
+        $disbursePermId = DB::table('permissions')->insertGetId(['name' => 'payroll_disburse', 'guard_name' => 'web']);
+        $areaManager = User::findOrFail(DB::table('users')->insertGetId([
+            'company_id' => 1,
+            'area_id' => $area1,
+            'accessible_areas' => json_encode([$area1, $area2]),
+            'name' => 'Manager Area 1-2',
+            'email' => 'mgr12@test.local',
+            'role' => 'manager',
+            'is_active' => true,
+            'base_salary' => 0,
+        ]));
+        DB::table('model_has_permissions')->insert([
+            [
+                'permission_id' => $permId,
+                'model_type' => User::class,
+                'model_id' => $areaManager->id,
+            ],
+            [
+                'permission_id' => $disbursePermId,
+                'model_type' => User::class,
+                'model_id' => $areaManager->id,
+            ],
+        ]);
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+        $areaManager->refresh();
+
+        $staffArea2Id = DB::table('users')->insertGetId([
+            'company_id' => 1,
+            'area_id' => $area2,
+            'name' => 'Staff Area 2',
+            'email' => 'staff2@test.local',
+            'role' => 'teknisi',
+            'is_active' => true,
+            'base_salary' => 1800000,
+        ]);
+        $staffArea3Id = DB::table('users')->insertGetId([
+            'company_id' => 1,
+            'area_id' => $area3,
+            'name' => 'Staff Area 3',
+            'email' => 'staff3@test.local',
+            'role' => 'teknisi',
+            'is_active' => true,
+            'base_salary' => 1900000,
+        ]);
+
+        $this->actingAs($areaManager);
+        \Illuminate\Support\Facades\Cache::put('payroll_autosync_lock_c1_2026-12', 1, 180);
+
+        $indexReq = Request::create('/payroll', 'GET', ['month' => 12, 'year' => 2026]);
+        $indexReq->headers->set('X-Inertia', 'true');
+        $payload = json_decode(app(PayrollController::class)->index($indexReq)->toResponse($indexReq)->getContent(), true);
+        $userIds = collect($payload['props']['users'])->pluck('id')->all();
+
+        $this->assertContains($staffArea2Id, $userIds);
+        $this->assertNotContains($staffArea3Id, $userIds);
+
+        // disburseAll must also only disburse accessible areas (Area 2, NOT Area 3)
+        app(PayrollController::class)->disburseAll(Request::create('/payroll/disburse-all', 'POST', ['month' => 12, 'year' => 2026]));
+        $this->assertSame(1, Payroll::where('user_id', $staffArea2Id)->count());
+        $this->assertSame(0, Payroll::where('user_id', $staffArea3Id)->count());
     }
 }

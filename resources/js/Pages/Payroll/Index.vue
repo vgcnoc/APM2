@@ -15,6 +15,12 @@
                     <span>{{ $page.props.flash.error }}</span>
                 </div>
             </div>
+            <div v-if="$page.props.flash?.info" class="bg-blue-50 border border-blue-200 text-blue-800 px-4 py-3 rounded-2xl text-sm font-medium shadow-xs flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="text-blue-500 font-bold text-base">ℹ️</span>
+                    <span>{{ $page.props.flash.info }}</span>
+                </div>
+            </div>
 
             <!-- Header Filter & Quick Action Bar -->
             <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
@@ -249,9 +255,10 @@
                                 <!-- Gaji Pokok -->
                                 <td class="px-3.5 py-3.5 whitespace-nowrap">
                                     <button 
+                                        v-if="canEditBpjsBank"
                                         type="button"
                                         @click="openBpjsBankModal(user)" 
-                                        class="group flex items-center gap-1.5 text-left transition-transform hover:scale-[1.02]"
+                                        class="group flex items-center gap-1.5 text-left transition-transform hover:scale-[1.02] cursor-pointer"
                                         title="Klik untuk ubah Gaji Pokok & BPJS"
                                     >
                                         <span class="font-extrabold font-mono" :class="user.base_salary > 0 ? 'text-slate-900' : 'text-amber-600'">
@@ -259,8 +266,11 @@
                                         </span>
                                         <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
                                     </button>
+                                    <div v-else class="font-extrabold font-mono" :class="user.base_salary > 0 ? 'text-slate-900' : 'text-amber-600'">
+                                        Rp {{ formatRupiah(user.base_salary) }}
+                                    </div>
                                     <span v-if="user.base_salary <= 0" class="text-[10px] font-medium block" :class="user.is_staff_active === false ? 'text-slate-400' : 'text-amber-600'">
-                                        {{ user.is_staff_active === false ? 'Nonaktif (insentif saja)' : 'Klik untuk isi gaji' }}
+                                        {{ user.is_staff_active === false ? 'Nonaktif (insentif saja)' : (canEditBpjsBank ? 'Klik untuk isi gaji' : 'Belum disetel') }}
                                     </span>
                                 </td>
 
@@ -421,7 +431,7 @@
                                                 -Kasbon
                                             </button>
                                             <button 
-                                                v-if="can('payroll_disburse')"
+                                                v-if="can('payroll_disburse') && user.is_disbursable !== false"
                                                 type="button"
                                                 @click="disburse(user)" 
                                                 class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold shadow-xs transition-all active:scale-95 cursor-pointer"
@@ -1291,10 +1301,61 @@ const totalPendingNetSalary = computed(() => {
     return (props.users || []).filter(u => !u.is_paid && u.is_disbursable !== false).reduce((sum, u) => sum + (Number(u.net_salary) || 0), 0);
 });
 
+const canEditBpjsBank = computed(() => {
+    return Boolean(can('payroll_btn_update_bpjs_bank') || can('payroll_btn_settings_bpjs') || can('payroll_manage'));
+});
+
+const handlePayrollFlash = (responsePage, successTitle, fallbackSuccessText, onSuccessClean = null) => {
+    const flash = responsePage?.props?.flash || page.props?.flash || {};
+    if (flash.error) {
+        Swal.fire({
+            icon: 'error',
+            title: 'Aksi Ditolak',
+            text: flash.error,
+            confirmButtonColor: '#dc2626',
+        });
+        return;
+    }
+    if (typeof onSuccessClean === 'function') {
+        onSuccessClean();
+    }
+    if (flash.info) {
+        Swal.fire({
+            toast: true,
+            position: 'top-end',
+            icon: 'info',
+            title: 'Informasi',
+            text: flash.info,
+            showConfirmButton: false,
+            timer: 3500,
+            timerProgressBar: true,
+        });
+        return;
+    }
+    Swal.fire({
+        toast: true,
+        position: 'top-end',
+        icon: 'success',
+        title: successTitle,
+        text: flash.success || fallbackSuccessText,
+        showConfirmButton: false,
+        timer: 3000,
+        timerProgressBar: true,
+    });
+};
+
 const form = useForm({
     month: props.month,
     year: props.year
 });
+
+watch(
+    () => [props.month, props.year],
+    ([newMonth, newYear]) => {
+        if (newMonth) form.month = newMonth;
+        if (newYear) form.year = newYear;
+    }
+);
 
 const settingForm = useForm({
     disbursement_date: props.settings?.disbursement_date ?? 25,
@@ -1320,18 +1381,13 @@ const applyFilter = () => {
 const submitSettings = () => {
     settingForm.post(route('payroll.settings.update'), {
         preserveScroll: true,
-        onSuccess: () => {
-            showSettingsModal.value = false;
-            Swal.fire({
-                toast: true,
-                position: 'top-end',
-                icon: 'success',
-                title: 'Pengaturan Disimpan!',
-                text: 'Tarif BPJS & jadwal cair berhasil diperbarui.',
-                showConfirmButton: false,
-                timer: 3000,
-                timerProgressBar: true
-            });
+        onSuccess: (responsePage) => {
+            handlePayrollFlash(
+                responsePage,
+                'Pengaturan Disimpan!',
+                'Tarif BPJS & jadwal cair berhasil diperbarui.',
+                () => { showSettingsModal.value = false; }
+            );
         },
         onError: (err) => {
             const msg = Object.values(err || {})[0] || 'Gagal menyimpan pengaturan.';
@@ -1543,11 +1599,11 @@ const copyPayslipSummary = (user) => {
     summary += `───────────────────────────────────────\n`;
     summary += `B. POTONGAN:\n`;
     if (user.bpjs?.has_kesehatan) {
-        summary += `• BPJS Kesehatan (1%)    : Rp ${formatRupiah(user.bpjs.kesehatan_employee)}\n`;
+        summary += `• BPJS Kesehatan (${props.settings?.bpjs_kesehatan_employee_pct ?? 1}%) : Rp ${formatRupiah(user.bpjs.kesehatan_employee)}\n`;
     }
     if (user.bpjs?.has_tk) {
-        summary += `• BPJS TK JHT (2%)       : Rp ${formatRupiah(user.bpjs.tk_jht_employee)}\n`;
-        summary += `• BPJS TK JP (1%)        : Rp ${formatRupiah(user.bpjs.tk_jp_employee)}\n`;
+        summary += `• BPJS TK JHT (${props.settings?.bpjs_tk_jht_employee_pct ?? 2}%)    : Rp ${formatRupiah(user.bpjs.tk_jht_employee)}\n`;
+        summary += `• BPJS TK JP (${props.settings?.bpjs_tk_jp_employee_pct ?? 1}%)     : Rp ${formatRupiah(user.bpjs.tk_jp_employee)}\n`;
     }
     if (user.attendance_deduction > 0) {
         summary += `• Potongan Absensi       : Rp ${formatRupiah(user.attendance_deduction)}\n`;
@@ -1676,36 +1732,13 @@ const submitBpjsBank = () => {
     const userName = selectedBpjsUser.value.name;
     bpjsBankForm.post(route('payroll.update-bpjs-bank', selectedBpjsUser.value.id), {
         preserveScroll: true,
-        onSuccess: () => {
-            showBpjsBankModal.value = false;
-            // Update reactive objects in place immediately
-            if (selectedBpjsUser.value) {
-                selectedBpjsUser.value.bank_name = bpjsBankForm.bank_name;
-                selectedBpjsUser.value.bank_account_number = bpjsBankForm.bank_account_number;
-                selectedBpjsUser.value.bank_account_holder = bpjsBankForm.bank_account_holder || selectedBpjsUser.value.name;
-                selectedBpjsUser.value.base_salary = bpjsBankForm.base_salary;
-                selectedBpjsUser.value.auto_incentive_rate = bpjsBankForm.incentive_rate;
-                selectedBpjsUser.value.bpjs_kesehatan = bpjsBankForm.bpjs_kesehatan;
-                selectedBpjsUser.value.bpjs_kesehatan_no = bpjsBankForm.bpjs_kesehatan_no;
-                selectedBpjsUser.value.bpjs_ketenagakerjaan = bpjsBankForm.bpjs_ketenagakerjaan;
-                selectedBpjsUser.value.bpjs_tk_no = bpjsBankForm.bpjs_tk_no;
-            }
-            if (selectedSlipUser.value && selectedSlipUser.value.id === selectedBpjsUser.value?.id) {
-                selectedSlipUser.value.bank_name = bpjsBankForm.bank_name;
-                selectedSlipUser.value.bank_account_number = bpjsBankForm.bank_account_number;
-                selectedSlipUser.value.bank_account_holder = bpjsBankForm.bank_account_holder || selectedSlipUser.value.name;
-                selectedSlipUser.value.base_salary = bpjsBankForm.base_salary;
-            }
-            Swal.fire({
-                toast: true,
-                position: 'top-end',
-                icon: 'success',
-                title: 'Data Disimpan!',
-                text: `Data BPJS & Rekening ${userName} berhasil diperbarui.`,
-                showConfirmButton: false,
-                timer: 3000,
-                timerProgressBar: true
-            });
+        onSuccess: (responsePage) => {
+            handlePayrollFlash(
+                responsePage,
+                'Data Disimpan!',
+                `Data BPJS & Rekening ${userName} berhasil diperbarui.`,
+                () => { showBpjsBankModal.value = false; }
+            );
         },
         onError: (err) => {
             const msg = Object.values(err || {})[0] || 'Gagal menyimpan data BPJS & Rekening.';
@@ -1788,19 +1821,8 @@ const deleteIncentiveItem = (inc) => {
         if (result.isConfirmed) {
             router.delete(route('payroll.incentive.destroy', inc.id), {
                 preserveScroll: true,
-                onSuccess: () => {
-                    if (selectedDetailsUser.value?.incentives_list) {
-                        selectedDetailsUser.value.incentives_list = selectedDetailsUser.value.incentives_list.filter(i => i.id !== inc.id);
-                        selectedDetailsUser.value.total_incentive = (selectedDetailsUser.value.total_incentive || 0) - Number(inc.amount || 0);
-                    }
-                    Swal.fire({
-                        toast: true,
-                        position: 'top-end',
-                        icon: 'success',
-                        title: 'Insentif Dihapus',
-                        showConfirmButton: false,
-                        timer: 2500
-                    });
+                onSuccess: (responsePage) => {
+                    handlePayrollFlash(responsePage, 'Insentif Dihapus', 'Insentif berhasil dihapus.');
                 },
                 onError: (err) => {
                     const msg = Object.values(err || {})[0] || 'Gagal menghapus insentif.';
@@ -1825,19 +1847,8 @@ const deleteDeductionItem = (ded) => {
         if (result.isConfirmed) {
             router.delete(route('payroll.deduction.destroy', ded.id), {
                 preserveScroll: true,
-                onSuccess: () => {
-                    if (selectedDetailsUser.value?.deductions_list) {
-                        selectedDetailsUser.value.deductions_list = selectedDetailsUser.value.deductions_list.filter(d => d.id !== ded.id);
-                        selectedDetailsUser.value.total_deduction = (selectedDetailsUser.value.total_deduction || 0) - Number(ded.amount || 0);
-                    }
-                    Swal.fire({
-                        toast: true,
-                        position: 'top-end',
-                        icon: 'success',
-                        title: 'Potongan Dihapus',
-                        showConfirmButton: false,
-                        timer: 2500
-                    });
+                onSuccess: (responsePage) => {
+                    handlePayrollFlash(responsePage, 'Potongan Dihapus', 'Potongan berhasil dihapus.');
                 },
                 onError: (err) => {
                     const msg = Object.values(err || {})[0] || 'Gagal menghapus potongan.';
@@ -1862,15 +1873,8 @@ const cleanOrphanedIncentives = () => {
         if (result.isConfirmed) {
             router.post(route('payroll.clean-orphaned'), {}, {
                 preserveScroll: true,
-                onSuccess: () => {
-                    Swal.fire({
-                        toast: true,
-                        position: 'top-end',
-                        icon: 'success',
-                        title: 'Pembersihan Selesai',
-                        showConfirmButton: false,
-                        timer: 3000
-                    });
+                onSuccess: (responsePage) => {
+                    handlePayrollFlash(responsePage, 'Pembersihan Selesai', 'Data insentif dan potongan telah diperiksa.');
                 },
                 onError: (err) => {
                     const msg = Object.values(err || {})[0] || 'Gagal membersihkan data insentif.';
@@ -1903,18 +1907,13 @@ const submitManual = () => {
 
     router.post(r, payload, {
         preserveScroll: true,
-        onSuccess: () => {
-            closeManualModal();
-            Swal.fire({
-                toast: true,
-                position: 'top-end',
-                icon: 'success',
-                title: isInc ? 'Bonus Berhasil Ditambahkan!' : 'Potongan Berhasil Ditambahkan!',
-                text: `${isInc ? 'Bonus' : 'Potongan'} berhasil dicatat untuk ${userName}.`,
-                showConfirmButton: false,
-                timer: 3000,
-                timerProgressBar: true
-            });
+        onSuccess: (responsePage) => {
+            handlePayrollFlash(
+                responsePage,
+                isInc ? 'Bonus Berhasil Ditambahkan!' : 'Potongan Berhasil Ditambahkan!',
+                `${isInc ? 'Bonus' : 'Potongan'} berhasil dicatat untuk ${userName}.`,
+                () => { closeManualModal(); }
+            );
         },
         onError: (err) => {
             const msg = Object.values(err || {})[0] || 'Gagal menambahkan data.';
@@ -1981,17 +1980,12 @@ const disburse = (user) => {
                 use_duitku: activeProv === 'duitku'
             }, {
                 preserveScroll: true,
-                onSuccess: () => {
-                    Swal.fire({
-                        toast: true,
-                        position: 'top-end',
-                        icon: 'success',
-                        title: 'Gaji Berhasil Dicairkan!',
-                        text: `Pencairan gaji untuk ${user.name} berhasil diproses.`,
-                        showConfirmButton: false,
-                        timer: 3000,
-                        timerProgressBar: true
-                    });
+                onSuccess: (responsePage) => {
+                    handlePayrollFlash(
+                        responsePage,
+                        'Gaji Berhasil Dicairkan!',
+                        `Pencairan gaji untuk ${user.name} berhasil diproses.`
+                    );
                 },
                 onError: (err) => {
                     const msg = Object.values(err || {})[0] || 'Gagal memproses pencairan gaji.';
@@ -2055,17 +2049,12 @@ const disburseAll = () => {
                 use_duitku: activeProv === 'duitku'
             }, {
                 preserveScroll: true,
-                onSuccess: () => {
-                    Swal.fire({
-                        toast: true,
-                        position: 'top-end',
-                        icon: 'success',
-                        title: 'Pencairan Massal Selesai!',
-                        text: `Gaji untuk ${targetCount} staf berhasil diproses.`,
-                        showConfirmButton: false,
-                        timer: 3500,
-                        timerProgressBar: true
-                    });
+                onSuccess: (responsePage) => {
+                    handlePayrollFlash(
+                        responsePage,
+                        'Pencairan Massal Selesai!',
+                        `Gaji untuk ${targetCount} staf berhasil diproses.`
+                    );
                 },
                 onError: (err) => {
                     const msg = Object.values(err || {})[0] || 'Gagal memproses pencairan massal.';

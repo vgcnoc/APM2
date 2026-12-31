@@ -261,8 +261,15 @@ class PayrollController extends Controller
             ]);
 
         if (!$isSuperAdmin && !$authUser->can('payroll_view_all')) {
-            if ($authUser->can('payroll_view_area') && $authUser->area_id) {
-                $usersQuery->where('area_id', $authUser->area_id);
+            if ($authUser->can('payroll_view_area')) {
+                $accessibleAreas = method_exists($authUser, 'getAccessibleAreaIds')
+                    ? array_values(array_filter(array_map('intval', $authUser->getAccessibleAreaIds())))
+                    : ($authUser->area_id ? [(int) $authUser->area_id] : []);
+                if (!empty($accessibleAreas)) {
+                    $usersQuery->whereIn('area_id', $accessibleAreas);
+                } else {
+                    $usersQuery->where('id', $authUser->id);
+                }
             } else {
                 $usersQuery->where('id', $authUser->id);
             }
@@ -446,7 +453,20 @@ class PayrollController extends Controller
                     'incentives_list' => $relevantIncentives->values()->toArray(),
                     'deductions_list' => $relevantDeductions->values()->toArray()
                 ];
-            });
+            })
+            ->sort(function ($a, $b) {
+                // Tampilkan karyawan yang memiliki komponen gaji/insentif lebih dulu, baru akun placeholder Rp 0 di bagian bawah
+                $aDisb = !empty($a['is_disbursable']) ? 1 : 0;
+                $bDisb = !empty($b['is_disbursable']) ? 1 : 0;
+                if ($bDisb !== $aDisb) return $bDisb <=> $aDisb;
+
+                $aAct = !empty($a['is_staff_active']) ? 1 : 0;
+                $bAct = !empty($b['is_staff_active']) ? 1 : 0;
+                if ($bAct !== $aAct) return $bAct <=> $aAct;
+
+                return strcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''));
+            })
+            ->values();
 
         $categories = \App\Models\PayrollCategory::where('is_active', true)->get();
         $xenditService = new \App\Services\XenditDisbursementService();
@@ -661,6 +681,7 @@ class PayrollController extends Controller
         ]);
 
         Incentive::create([
+            'company_id' => (int) ($user->company_id ?: $this->activeCompanyId()),
             'user_id' => $user->id,
             'amount' => $request->amount,
             'type' => 'manual',
@@ -680,6 +701,11 @@ class PayrollController extends Controller
         $authUser = auth()->user();
         if (!$authUser->isAdmin() && !$authUser->hasRole('admin') && !$authUser->can('payroll_incentives') && !$authUser->can('payroll_incentives_delete') && !$authUser->can('payroll_manage')) {
             abort(403, 'Anda tidak memiliki hak akses untuk menghapus insentif.');
+        }
+
+        $targetUser = User::find($incentive->user_id);
+        if ($targetUser) {
+            $this->authorizeTargetCompanyUser($targetUser);
         }
 
         if ($incentive->status === 'paid') {
@@ -719,6 +745,7 @@ class PayrollController extends Controller
         ]);
 
         \App\Models\Deduction::create([
+            'company_id' => (int) ($user->company_id ?: $this->activeCompanyId()),
             'user_id' => $user->id,
             'amount' => $request->amount,
             'type' => 'manual',
@@ -738,6 +765,11 @@ class PayrollController extends Controller
         $authUser = auth()->user();
         if (!$authUser->isAdmin() && !$authUser->hasRole('admin') && !$authUser->can('payroll_incentives') && !$authUser->can('payroll_incentives_delete') && !$authUser->can('payroll_deductions') && !$authUser->can('payroll_manage')) {
             abort(403, 'Anda tidak memiliki hak akses untuk menghapus potongan.');
+        }
+
+        $targetUser = User::find($deduction->user_id);
+        if ($targetUser) {
+            $this->authorizeTargetCompanyUser($targetUser);
         }
 
         if ($deduction->status === 'applied') {
@@ -835,6 +867,12 @@ class PayrollController extends Controller
             }
             $isStaffActive = $user->is_active && (!$emp || $emp->status !== 'resigned');
             $baseSalary = $isStaffActive ? $rawBaseSalary : 0;
+
+            if ($baseSalary <= 0 && $pendingIncentives->isEmpty() && $pendingDeductions->isEmpty()) {
+                DB::rollBack();
+                return back()->with('error', "Tidak dapat mencairkan gaji untuk {$user->name} karena belum memiliki gaji pokok, insentif, maupun potongan pada periode ini.");
+            }
+
             $bpjs = self::calculateBpjs($user, $baseSalary);
             $netSalary = max(0, $baseSalary + $totalIncentive - $totalDeduction - $bpjs['total_employee']);
 
@@ -1020,8 +1058,15 @@ class PayrollController extends Controller
             });
         self::applyStaffPayrollScope($usersQuery);
         if (!$isSuperAdmin && !$authUser->can('payroll_view_all')) {
-            if ($authUser->can('payroll_view_area') && $authUser->area_id) {
-                $usersQuery->where('area_id', $authUser->area_id);
+            if ($authUser->can('payroll_view_area')) {
+                $accessibleAreas = method_exists($authUser, 'getAccessibleAreaIds')
+                    ? array_values(array_filter(array_map('intval', $authUser->getAccessibleAreaIds())))
+                    : ($authUser->area_id ? [(int) $authUser->area_id] : []);
+                if (!empty($accessibleAreas)) {
+                    $usersQuery->whereIn('area_id', $accessibleAreas);
+                } else {
+                    $usersQuery->where('id', $authUser->id);
+                }
             } else {
                 // Tanpa scope semua/area: hanya boleh mencairkan gaji dirinya sendiri (selaras dengan index())
                 $usersQuery->where('id', $authUser->id);
