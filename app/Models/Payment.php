@@ -12,7 +12,8 @@ class Payment extends Model
 
     protected $fillable = [
         'company_id',
-        'invoice_id', 'customer_id', 'amount', 'payment_method', 'payment_channel',
+        'invoice_id', 'customer_id', 'amount', 'discount_amount', 'discount_reason',
+        'payment_method', 'payment_channel',
         'internet_action',
         'payment_date', 'reference_number', 'notes', 'proof_image',
         'status', 'collected_by', 'verified_by', 'verified_at'
@@ -20,6 +21,18 @@ class Payment extends Model
 
     private static ?bool $hasVerifiedColumns = null;
     private static ?bool $hasInternetActionColumn = null;
+    private static ?bool $hasDiscountColumns = null;
+
+    public static function hasDiscountColumns(): bool
+    {
+        if (app()->runningUnitTests()) {
+            return \Illuminate\Support\Facades\Schema::hasColumn('payments', 'discount_amount');
+        }
+        if (self::$hasDiscountColumns === null) {
+            self::$hasDiscountColumns = \Illuminate\Support\Facades\Schema::hasColumn('payments', 'discount_amount');
+        }
+        return self::$hasDiscountColumns;
+    }
 
     public static function hasVerifiedColumns(): bool
     {
@@ -54,6 +67,7 @@ class Payment extends Model
     {
         return [
             'amount' => 'integer',
+            'discount_amount' => 'integer',
             'payment_date' => 'date',
             'verified_at' => 'datetime',
         ];
@@ -101,9 +115,12 @@ class Payment extends Model
         }
 
         $totalPaid = (int) round($invoice->payments()->withoutGlobalScopes()->where('status', 'verified')->sum('amount'));
+        $hasVerifiedPayment = $invoice->payments()->withoutGlobalScopes()->where('status', 'verified')->exists();
 
         $newStatus = 'unpaid';
         if ($invoice->amount > 0 && $totalPaid >= $invoice->amount) {
+            $newStatus = 'paid';
+        } elseif ((int) $invoice->amount === 0 && (int) ($invoice->discount_amount ?? 0) > 0 && $hasVerifiedPayment) {
             $newStatus = 'paid';
         } elseif ($totalPaid > 0) {
             $newStatus = 'partial';

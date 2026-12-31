@@ -566,7 +566,19 @@
                     <span v-else class="text-[11px] text-gray-600">-</span>
                 </td>
                 <td>
+                    <div v-if="Number(row.discount_amount || 0) > 0" class="text-[10px] text-gray-400 line-through font-mono leading-tight">
+                        {{ formatCurrency(row.original_amount || (Number(row.amount || 0) + Number(row.discount_amount || 0))) }}
+                    </div>
                     <div class="text-xs font-bold text-gray-900">{{ formatCurrency(row.amount) }}</div>
+                    <div v-if="Number(row.discount_amount || 0) > 0" class="mt-0.5">
+                        <span
+                            class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap"
+                            :title="row.discount_reason ? 'Alasan Diskon: ' + row.discount_reason : 'Diskon Pelunasan'"
+                        >
+                            <span>🏷️</span>
+                            <span>-{{ formatCurrency(row.discount_amount) }}</span>
+                        </span>
+                    </div>
                     <div v-if="row.status === 'partial'" class="text-[10px] font-bold text-rose-600 mt-0.5">
                         Sisa: {{ formatCurrency(row.remaining) }}
                     </div>
@@ -692,10 +704,13 @@
                     <!-- Header Info -->
                     <div class="px-4 py-2 bg-gray-50/70 -mt-2 rounded-t-2xl border-b border-gray-100 mb-1">
                         <div class="font-bold text-gray-900 truncate">{{ activeDropdownRow.customer?.name || 'Pelanggan' }}</div>
-                        <div class="flex items-center gap-1.5 text-[10px] text-gray-500 font-mono mt-0.5">
+                        <div class="flex items-center gap-1.5 text-[10px] text-gray-500 font-mono mt-0.5 flex-wrap">
                             <span class="font-bold text-indigo-600">#{{ activeDropdownRow.invoice_number }}</span>
                             <span>&bull;</span>
                             <span class="font-semibold text-gray-700">{{ formatCurrency(activeDropdownRow.amount) }}</span>
+                            <span v-if="Number(activeDropdownRow.discount_amount || 0) > 0" class="px-1.5 py-0.2 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded font-sans font-bold text-[9px]" :title="activeDropdownRow.discount_reason || 'Diskon Pelunasan'">
+                                Diskon -{{ formatCurrency(activeDropdownRow.discount_amount) }}
+                            </span>
                         </div>
                         
                         <!-- Kartu Info Petugas yang Memproses / Melunaskan -->
@@ -1079,6 +1094,9 @@
                                     <div v-for="pay in selectedInvoice.payments" :key="pay.id" class="flex items-center justify-between text-[11px] bg-white p-2 rounded-lg border border-slate-100">
                                         <div>
                                             <span class="font-bold text-slate-800">{{ formatCurrency(pay.amount) }}</span>
+                                            <span v-if="Number(pay.discount_amount || 0) > 0" class="ml-1 inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                Diskon -{{ formatCurrency(pay.discount_amount) }}
+                                            </span>
                                             <span class="text-slate-400 mx-1">&bull;</span>
                                             <span class="text-slate-600">{{ pay.payment_date }}</span>
                                             <div class="text-[10px] text-slate-500">
@@ -1133,6 +1151,147 @@
                                 </div>
                             </div>
                             
+                            <!-- Diskon / Potongan Tagihan (Smart Collapsible Panel) -->
+                            <div class="rounded-xl border transition-all overflow-hidden" :class="discountEnabled ? 'border-emerald-300 bg-emerald-50/40' : 'border-gray-200 bg-gray-50/70'">
+                                <button
+                                    type="button"
+                                    @click="toggleDiscountPanel"
+                                    class="w-full px-3.5 py-2.5 flex items-center justify-between text-left cursor-pointer hover:bg-white/60 transition-colors"
+                                >
+                                    <div class="flex items-center gap-2">
+                                        <span class="w-6 h-6 rounded-lg flex items-center justify-center text-xs" :class="discountEnabled ? 'bg-emerald-600 text-white' : 'bg-white border border-gray-200 text-gray-600'">🏷️</span>
+                                        <div>
+                                            <div class="text-xs font-bold text-gray-800">Berikan Diskon / Potongan</div>
+                                            <div class="text-[10px] text-gray-500">Potongan nominal (Rp) atau persentase (%) saat pelunasan</div>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <span v-if="computedDiscountAmount > 0" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200 font-mono">
+                                            -{{ formatCurrency(computedDiscountAmount) }}
+                                        </span>
+                                        <span class="relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors" :class="discountEnabled ? 'bg-emerald-600' : 'bg-gray-300'">
+                                            <span class="pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transform transition" :class="discountEnabled ? 'translate-x-4' : 'translate-x-0'"></span>
+                                        </span>
+                                    </div>
+                                </button>
+
+                                <!-- Info diskon sebelumnya jika invoice sudah pernah didiskon pada cicilan sebelumnya -->
+                                <div v-if="Number(selectedInvoice?.discount_amount || 0) > 0" class="px-3.5 py-1.5 bg-amber-50 border-t border-amber-200 text-[10px] font-semibold text-amber-800 flex items-center justify-between gap-2">
+                                    <span>ℹ️ Diskon sebelumnya pada tagihan ini: <b>{{ formatCurrency(selectedInvoice.discount_amount) }}</b>{{ selectedInvoice.discount_reason ? ` (${selectedInvoice.discount_reason})` : '' }}</span>
+                                </div>
+
+                                <div v-if="discountEnabled" class="px-3.5 pb-3.5 pt-2.5 border-t border-emerald-200/70 space-y-3 bg-white/80">
+                                    <!-- Mode Diskon: Nominal (Rp) vs Persentase (%) -->
+                                    <div class="grid grid-cols-2 p-1 bg-gray-100 rounded-lg gap-1">
+                                        <button
+                                            type="button"
+                                            @click="setDiscountType('nominal')"
+                                            class="py-1.5 px-2.5 rounded-md text-[11px] font-bold transition-all cursor-pointer"
+                                            :class="paymentForm.discount_type === 'nominal' ? 'bg-white text-emerald-700 shadow-xs' : 'text-gray-500 hover:text-gray-800'"
+                                        >
+                                            Nominal (Rp)
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="setDiscountType('percent')"
+                                            class="py-1.5 px-2.5 rounded-md text-[11px] font-bold transition-all cursor-pointer"
+                                            :class="paymentForm.discount_type === 'percent' ? 'bg-white text-emerald-700 shadow-xs' : 'text-gray-500 hover:text-gray-800'"
+                                        >
+                                            Persentase (%)
+                                        </button>
+                                    </div>
+
+                                    <!-- Input Nilai Diskon -->
+                                    <div>
+                                        <div class="relative">
+                                            <div v-if="paymentForm.discount_type === 'nominal'" class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+                                                <span class="text-emerald-700 font-bold text-xs">Rp</span>
+                                            </div>
+                                            <input
+                                                type="number"
+                                                v-model.number="paymentForm.discount_value"
+                                                :min="0"
+                                                :max="paymentForm.discount_type === 'percent' ? 100 : selectedBaseRemaining"
+                                                :step="paymentForm.discount_type === 'percent' ? 1 : 1000"
+                                                :class="paymentForm.discount_type === 'nominal' ? 'pl-9 pr-3' : 'pl-3.5 pr-9'"
+                                                class="w-full py-2 bg-white border border-emerald-200 rounded-xl text-sm font-bold text-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                                                :placeholder="paymentForm.discount_type === 'percent' ? 'Contoh: 10' : 'Contoh: 20000'"
+                                            />
+                                            <div v-if="paymentForm.discount_type === 'percent'" class="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none">
+                                                <span class="text-emerald-700 font-bold text-xs">%</span>
+                                            </div>
+                                        </div>
+
+                                        <!-- Preset Cepat Diskon -->
+                                        <div class="flex flex-wrap items-center gap-1.5 mt-2">
+                                            <span class="text-[10px] text-gray-400 font-semibold">Cepat:</span>
+                                            <template v-if="paymentForm.discount_type === 'percent'">
+                                                <button v-for="pct in [5, 10, 25, 50, 100]" :key="'dp-' + pct" type="button" @click="applyDiscountPreset(pct)"
+                                                    class="text-[10px] font-bold px-2 py-0.5 rounded-md border transition-colors cursor-pointer"
+                                                    :class="Number(paymentForm.discount_value) === pct ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'">
+                                                    {{ pct === 100 ? '100% (Gratis)' : pct + '%' }}
+                                                </button>
+                                            </template>
+                                            <template v-else>
+                                                <button v-for="nom in [10000, 20000, 50000]" :key="'dn-' + nom" type="button"
+                                                    v-show="nom <= selectedBaseRemaining"
+                                                    @click="applyDiscountPreset(nom)"
+                                                    class="text-[10px] font-bold px-2 py-0.5 rounded-md border transition-colors cursor-pointer"
+                                                    :class="Number(paymentForm.discount_value) === nom ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'">
+                                                    {{ (nom / 1000) }}rb
+                                                </button>
+                                                <button type="button" @click="applyDiscountPreset(selectedBaseRemaining)"
+                                                    class="text-[10px] font-bold px-2 py-0.5 rounded-md border transition-colors cursor-pointer"
+                                                    :class="Number(paymentForm.discount_value) === selectedBaseRemaining && selectedBaseRemaining > 0 ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'">
+                                                    Gratis 100%
+                                                </button>
+                                            </template>
+                                            <button v-if="Number(paymentForm.discount_value || 0) > 0" type="button" @click="paymentForm.discount_value = 0"
+                                                class="text-[10px] font-bold text-rose-600 hover:underline ml-auto cursor-pointer">
+                                                Reset
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Alasan Diskon -->
+                                    <div>
+                                        <label class="block text-[10px] font-bold text-gray-600 uppercase tracking-wider mb-1">Alasan Diskon (Tercatat di Kwitansi &amp; Audit)</label>
+                                        <input
+                                            type="text"
+                                            v-model="paymentForm.discount_reason"
+                                            maxlength="255"
+                                            class="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-medium text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                                            placeholder="Cth: Kompensasi gangguan, Promo loyalitas..."
+                                        />
+                                        <div class="flex flex-wrap gap-1 mt-1.5">
+                                            <button v-for="presetReason in ['Kompensasi Gangguan', 'Promo Loyalitas', 'Kebijakan Manajemen', 'Keringanan Bayar']" :key="presetReason"
+                                                type="button" @click="paymentForm.discount_reason = presetReason"
+                                                class="text-[9.5px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 hover:bg-emerald-100 text-slate-600 hover:text-emerald-800 transition-colors cursor-pointer">
+                                                {{ presetReason }}
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Ringkasan Kalkulasi Net Setelah Diskon -->
+                                    <div v-if="computedDiscountAmount > 0" class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] space-y-1">
+                                        <div class="flex justify-between text-slate-600">
+                                            <span>Sisa Tagihan Awal</span>
+                                            <span class="font-mono font-semibold">{{ formatCurrency(selectedBaseRemaining) }}</span>
+                                        </div>
+                                        <div class="flex justify-between text-emerald-700 font-bold">
+                                            <span>Diskon ({{ paymentForm.discount_type === 'percent' ? (Number(paymentForm.discount_value) || 0) + '%' : 'Nominal' }})</span>
+                                            <span class="font-mono">- {{ formatCurrency(computedDiscountAmount) }}</span>
+                                        </div>
+                                        <div class="pt-1 border-t border-emerald-200 flex justify-between text-xs font-extrabold text-slate-900">
+                                            <span>Total Net Setelah Diskon</span>
+                                            <span class="font-mono text-emerald-700">
+                                                {{ netRemainingAfterDiscount === 0 ? 'Rp 0 (Gratis / Lunas)' : formatCurrency(netRemainingAfterDiscount) }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
                             <!-- Nominal Input -->
                             <div>
                                 <div class="flex items-center justify-between mb-2">
@@ -1140,7 +1299,7 @@
                                         {{ paymentMode === 'full' ? 'Nominal Pelunasan' : 'Nominal Cicilan / Sebagian' }}
                                     </label>
                                     <span class="text-[11px] font-bold text-gray-500 font-mono">
-                                        Total Sisa: {{ formatCurrency(selectedInvoice?.remaining || 0) }}
+                                        {{ computedDiscountAmount > 0 ? 'Net Sisa:' : 'Total Sisa:' }} {{ formatCurrency(netRemainingAfterDiscount) }}
                                     </span>
                                 </div>
                                 <div class="relative">
@@ -1152,26 +1311,31 @@
                                         v-model.number="paymentForm.amount" 
                                         class="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-lg font-bold text-gray-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all" 
                                         placeholder="0"
-                                        min="1"
+                                        :min="isFullDiscountFree ? 0 : 1"
                                     >
                                 </div>
 
+                                <div v-if="isFullDiscountFree" class="mt-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 flex items-center gap-2">
+                                    <span>✨</span>
+                                    <span>Tagihan ditutup 100% oleh Diskon — Nominal bayar Rp 0 dan invoice langsung berstatus <b>LUNAS</b>.</span>
+                                </div>
+
                                 <!-- Preset Cepat untuk Bayar Sebagian -->
-                                <div v-if="paymentMode === 'partial'" class="flex items-center gap-1.5 mt-2">
+                                <div v-if="paymentMode === 'partial' && netRemainingAfterDiscount > 0" class="flex items-center gap-1.5 mt-2">
                                     <span class="text-[10px] text-gray-400 font-medium">Preset:</span>
                                     <button 
                                         type="button" 
-                                        @click="paymentForm.amount = Math.round((selectedInvoice?.remaining || 0) * 0.25)" 
+                                        @click="paymentForm.amount = Math.max(1, Math.round(netRemainingAfterDiscount * 0.25))" 
                                         class="text-[10px] font-bold px-2 py-0.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-md transition-colors cursor-pointer"
                                     >25%</button>
                                     <button 
                                         type="button" 
-                                        @click="paymentForm.amount = Math.round((selectedInvoice?.remaining || 0) * 0.5)" 
+                                        @click="paymentForm.amount = Math.max(1, Math.round(netRemainingAfterDiscount * 0.5))" 
                                         class="text-[10px] font-bold px-2 py-0.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-md transition-colors cursor-pointer"
                                     >50%</button>
                                     <button 
                                         type="button" 
-                                        @click="paymentForm.amount = Math.round((selectedInvoice?.remaining || 0) * 0.75)" 
+                                        @click="paymentForm.amount = Math.max(1, Math.round(netRemainingAfterDiscount * 0.75))" 
                                         class="text-[10px] font-bold px-2 py-0.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-md transition-colors cursor-pointer"
                                     >75%</button>
                                     <button 
@@ -1197,8 +1361,10 @@
                                 </div>
 
                                 <div v-if="paymentMode === 'full'" class="flex justify-between mt-2">
-                                    <span class="text-[10px] text-gray-500">Tagihan saat ini: {{ formatCurrency(selectedInvoice?.remaining || 0) }}</span>
-                                    <button v-if="selectedInvoice?.customer?.unpaid_count > 1" type="button" @click="paymentForm.amount = selectedInvoice?.customer?.total_unpaid" class="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer">Bayar Semua Tagihan</button>
+                                    <span class="text-[10px] text-gray-500">
+                                        Tagihan net saat ini: {{ formatCurrency(netRemainingAfterDiscount) }}
+                                    </span>
+                                    <button v-if="selectedInvoice?.customer?.unpaid_count > 1" type="button" @click="paymentForm.amount = Math.max(0, Number(selectedInvoice?.customer?.total_unpaid || 0) - computedDiscountAmount)" class="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer">Bayar Semua Tagihan</button>
                                 </div>
                             </div>
 
@@ -1253,7 +1419,7 @@
                             </div>
 
                             <!-- Payment Method Selection -->
-                            <div>
+                            <div v-if="!isFullDiscountFree">
                                 <label class="block text-[11px] font-bold text-gray-600 uppercase tracking-wider mb-3">Pilih Metode Pembayaran</label>
                                 <div class="grid grid-cols-2 gap-3">
                                     <label class="cursor-pointer relative">
@@ -1291,7 +1457,7 @@
                             </div>
 
                             <!-- List Rekening (Jika Transfer) -->
-                            <div v-if="paymentForm.method === 'transfer' && payment_banks && payment_banks.length > 0" class="bg-gray-50 rounded-xl p-4 border border-gray-200">
+                            <div v-if="!isFullDiscountFree && paymentForm.method === 'transfer' && payment_banks && payment_banks.length > 0" class="bg-gray-50 rounded-xl p-4 border border-gray-200">
                                 <label class="block text-[11px] font-bold text-gray-600 uppercase tracking-wider mb-3">Tujuan Transfer</label>
                                 <div class="space-y-2">
                                     <label v-for="(bank, i) in payment_banks" :key="i" class="flex items-center justify-between p-3 bg-white rounded-lg border shadow-sm cursor-pointer transition-all" :class="paymentForm.selected_bank === bank ? 'border-indigo-500 ring-1 ring-indigo-500 bg-indigo-50/50' : 'border-gray-200 hover:border-gray-300'">
@@ -1308,12 +1474,12 @@
                                     </label>
                                 </div>
                             </div>
-                            <div v-else-if="paymentForm.method === 'transfer'" class="bg-amber-50 text-amber-700 p-3 rounded-xl border border-amber-200 text-xs text-center">
+                            <div v-else-if="!isFullDiscountFree && paymentForm.method === 'transfer'" class="bg-amber-50 text-amber-700 p-3 rounded-xl border border-amber-200 text-xs text-center">
                                 Belum ada data rekening yang diatur. Silakan atur di Pengaturan Billing.
                             </div>
 
                             <!-- Upload Bukti Transfer (Khusus Transfer Bank) -->
-                            <div v-if="paymentForm.method === 'transfer'" class="space-y-1.5">
+                            <div v-if="!isFullDiscountFree && paymentForm.method === 'transfer'" class="space-y-1.5">
                                 <label class="block text-[11px] font-bold text-gray-600 uppercase tracking-wider">
                                     Upload Bukti Transfer (Bukti TF)
                                 </label>
@@ -2846,6 +3012,7 @@ function formatPaymentMethod(method) {
     if (method === 'qris') return 'QRIS';
     if (method === 'payment_gateway') return 'Payment Gateway';
     if (method === 'reseller_balance') return 'Loket Reseller';
+    if (method === 'discount') return 'Diskon 100%';
     return method.replace(/_/g, ' ');
 }
 
@@ -2987,17 +3154,81 @@ const proofPreview = ref(null);
 const proofFileName = ref('');
 const proofFileSize = ref('');
 const paymentMode = ref('full'); // 'full' | 'partial'
+const discountEnabled = ref(false);
 
 const paymentForm = useForm({
     request_key: '',
     payment_date: toLocalDateString(new Date()),
     method: 'cash',
     amount: 0,
+    discount_type: 'nominal', // 'nominal' | 'percent'
+    discount_value: 0,
+    discount_reason: '',
     notes: '',
     selected_bank: null,
     proof_image: null,
     internet_action: 'on', // 'on' | 'off'
 });
+
+const selectedBaseRemaining = computed(() => {
+    if (!selectedInvoice.value) return 0;
+    const rem = selectedInvoice.value.remaining ?? selectedInvoice.value.amount ?? 0;
+    return Math.max(0, Math.round(Number(rem) || 0));
+});
+
+const computedDiscountAmount = computed(() => {
+    if (!discountEnabled.value || !selectedInvoice.value) return 0;
+    const raw = Number(paymentForm.discount_value);
+    if (!Number.isFinite(raw) || raw <= 0) return 0;
+    if (paymentForm.discount_type === 'percent') {
+        if (raw > 100) return Math.round(selectedBaseRemaining.value * (raw / 100));
+        return Math.round(selectedBaseRemaining.value * (raw / 100));
+    }
+    return Math.round(raw);
+});
+
+const netRemainingAfterDiscount = computed(() => {
+    return Math.max(0, selectedBaseRemaining.value - computedDiscountAmount.value);
+});
+
+const isFullDiscountFree = computed(() => {
+    return discountEnabled.value
+        && computedDiscountAmount.value > 0
+        && computedDiscountAmount.value === selectedBaseRemaining.value
+        && netRemainingAfterDiscount.value === 0
+        && (Number(paymentForm.amount) || 0) === 0;
+});
+
+function toggleDiscountPanel() {
+    discountEnabled.value = !discountEnabled.value;
+    if (!discountEnabled.value) {
+        paymentForm.discount_value = 0;
+        paymentForm.discount_reason = '';
+    }
+    syncPaymentAmountWithDiscount();
+}
+
+function setDiscountType(type) {
+    if (paymentForm.discount_type === type) return;
+    paymentForm.discount_type = type;
+    paymentForm.discount_value = 0;
+    syncPaymentAmountWithDiscount();
+}
+
+function applyDiscountPreset(val) {
+    paymentForm.discount_value = val;
+    syncPaymentAmountWithDiscount();
+}
+
+function syncPaymentAmountWithDiscount() {
+    if (!selectedInvoice.value) return;
+    if (paymentMode.value === 'full' || netRemainingAfterDiscount.value === 0) {
+        paymentForm.amount = netRemainingAfterDiscount.value;
+        if (netRemainingAfterDiscount.value === 0) {
+            paymentForm.internet_action = 'on';
+        }
+    }
+}
 
 function generateRequestUuid() {
     if (typeof globalThis.crypto?.randomUUID === 'function') {
@@ -3016,21 +3247,40 @@ function generateRequestUuid() {
 }
 
 const remainingAfterPay = computed(() => {
-    const totalRemaining = Number(selectedInvoice.value?.remaining || selectedInvoice.value?.amount || 0);
     const paying = Number(paymentForm.amount) || 0;
-    return totalRemaining - paying;
+    return netRemainingAfterDiscount.value - paying;
 });
 
 const paymentValidationError = computed(() => {
     if (!showPaymentModal.value || !selectedInvoice.value) return '';
-    const amount = Number(paymentForm.amount);
-    if (!Number.isFinite(amount) || amount < 1) {
-        return 'Nominal pembayaran harus diisi minimal Rp 1.';
+    if (discountEnabled.value) {
+        const rawDisc = Number(paymentForm.discount_value);
+        if (!Number.isFinite(rawDisc) || rawDisc < 0) {
+            return 'Nilai diskon tidak valid (tidak boleh negatif).';
+        }
+        if (paymentForm.discount_type === 'percent' && rawDisc > 100) {
+            return 'Persentase diskon maksimal 100%.';
+        }
+        if (computedDiscountAmount.value > selectedBaseRemaining.value) {
+            return `Nominal diskon (${formatCurrency(computedDiscountAmount.value)}) melebihi sisa tagihan (${formatCurrency(selectedBaseRemaining.value)}).`;
+        }
     }
-    if (paymentForm.method === 'transfer' && Array.isArray(props.payment_banks) && props.payment_banks.length > 0 && !paymentForm.selected_bank) {
+    const amount = Number(paymentForm.amount);
+    if (!Number.isFinite(amount) || amount < 0) {
+        return 'Nominal pembayaran tidak boleh negatif.';
+    }
+    if (netRemainingAfterDiscount.value > 0 && amount < 1) {
+        return 'Nominal pembayaran harus diisi minimal Rp 1 (kecuali diskon 100%).';
+    }
+    if (!isFullDiscountFree.value && paymentForm.method === 'transfer' && Array.isArray(props.payment_banks) && props.payment_banks.length > 0 && !paymentForm.selected_bank) {
         return 'Pilih rekening bank tujuan transfer terlebih dahulu.';
     }
     return '';
+});
+
+watch([() => paymentForm.discount_value, () => paymentForm.discount_type, discountEnabled], () => {
+    if (!showPaymentModal.value || !selectedInvoice.value) return;
+    syncPaymentAmountWithDiscount();
 });
 
 watch(remainingAfterPay, (nextRem, prevRem) => {
@@ -3044,13 +3294,15 @@ function setPaymentMode(mode) {
     paymentMode.value = mode;
     if (!selectedInvoice.value) return;
 
-    const totalRemaining = Number(selectedInvoice.value.remaining || selectedInvoice.value.amount || 0);
+    const totalRemaining = netRemainingAfterDiscount.value;
     if (mode === 'full') {
         paymentForm.amount = totalRemaining;
         paymentForm.internet_action = 'on';
     } else {
         // Mode Bayar Sebagian (Cicil)
-        if (!paymentForm.amount || paymentForm.amount <= 0 || paymentForm.amount >= totalRemaining) {
+        if (totalRemaining === 0) {
+            paymentForm.amount = 0;
+        } else if (!paymentForm.amount || paymentForm.amount <= 0 || paymentForm.amount >= totalRemaining) {
             paymentForm.amount = Math.max(1, Math.round(totalRemaining / 2));
         }
         // Jika pelanggan saat ini suspended dan cicilan masih menyisakan tagihan,
@@ -3121,11 +3373,15 @@ function openPaymentModal(invoice, mode = 'full') {
         return;
     }
     selectedInvoice.value = invoice;
+    discountEnabled.value = false;
     paymentForm.request_key = generateRequestUuid();
     paymentForm.clearErrors();
     paymentForm.payment_date = toLocalDateString(new Date());
     paymentForm.method = 'cash';
     paymentForm.amount = 0;
+    paymentForm.discount_type = 'nominal';
+    paymentForm.discount_value = 0;
+    paymentForm.discount_reason = '';
     paymentForm.notes = '';
     paymentForm.selected_bank = null;
     removeProofFile();
@@ -3138,7 +3394,11 @@ function closePaymentModal() {
     showPaymentModal.value = false;
     setTimeout(() => {
         selectedInvoice.value = null;
+        discountEnabled.value = false;
         paymentForm.reset();
+        paymentForm.discount_type = 'nominal';
+        paymentForm.discount_value = 0;
+        paymentForm.discount_reason = '';
         paymentForm.payment_date = toLocalDateString(new Date());
         removeProofFile();
     }, 200);
@@ -3148,12 +3408,19 @@ function submitPayment() {
     if (paymentForm.processing || !selectedInvoice.value || paymentValidationError.value) return;
     paymentForm.transform((data) => {
         let notes = data.notes;
-        if (data.method === 'transfer' && data.selected_bank) {
+        const effectiveMethod = isFullDiscountFree.value ? 'discount' : data.method;
+        if (!isFullDiscountFree.value && effectiveMethod === 'transfer' && data.selected_bank) {
             const prefix = `[Transfer ke: ${data.selected_bank.bank_name} - ${data.selected_bank.account_number}]`;
             notes = notes ? prefix + ' \n' + notes : prefix;
         }
+        const applyDisc = discountEnabled.value && computedDiscountAmount.value > 0;
         return {
             ...data,
+            method: effectiveMethod,
+            discount_type: applyDisc ? data.discount_type : 'nominal',
+            discount_value: applyDisc ? Number(data.discount_value || 0) : 0,
+            discount_amount: applyDisc ? computedDiscountAmount.value : 0,
+            discount_reason: applyDisc ? (data.discount_reason || '') : '',
             notes: notes
         };
     }).post(`/invoices/${selectedInvoice.value.id}/pay`, {

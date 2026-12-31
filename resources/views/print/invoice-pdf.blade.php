@@ -8,14 +8,19 @@
         ? $paymentsCollection->where('status', 'pending')->sum('amount')
         : 0);
     $totalAmount = (float) ($invoice->amount ?? 0);
+    $discountAmount = (float) ($invoice->discount_amount ?? 0);
+    $discountReason = trim((string) ($invoice->discount_reason ?? ''));
+    $grossAmount = $discountAmount > 0
+        ? (float) ($invoice->original_amount ?: ($totalAmount + $discountAmount))
+        : $totalAmount;
     $remaining = max(0, $totalAmount - $verifiedPaid);
 
     $taxPpn = (float) ($customer->tax_ppn ?? \App\Models\Setting::get('tax_ppn', '0'));
-    $subtotal = $totalAmount;
+    $subtotal = $grossAmount;
     $taxAmount = 0;
     if ($taxPpn > 0) {
-        $subtotal = round($totalAmount / (1 + ($taxPpn / 100)));
-        $taxAmount = $totalAmount - $subtotal;
+        $subtotal = round($grossAmount / (1 + ($taxPpn / 100)));
+        $taxAmount = $grossAmount - $subtotal;
     }
 
     $banks = $banks ?? (json_decode(\App\Models\Setting::get('payment_banks', '[]'), true) ?: []);
@@ -397,6 +402,12 @@
             @if($taxPpn > 0)
                 <tr><td>PPN ({{ $taxPpn }}%)</td><td class="text-right">Rp {{ number_format($taxAmount, 0, ',', '.') }}</td></tr>
             @endif
+            @if($discountAmount > 0)
+                <tr style="color: #047857; font-weight: bold;">
+                    <td>Diskon{{ $discountReason !== '' ? ' (' . \Illuminate\Support\Str::limit($discountReason, 20) . ')' : '' }}</td>
+                    <td class="text-right">-Rp {{ number_format($discountAmount, 0, ',', '.') }}</td>
+                </tr>
+            @endif
             <tr><td class="fw-bold" style="font-size: 10px; padding-top: 3px;">TOTAL</td><td class="text-right fw-bold" style="font-size: 10px; padding-top: 3px;">Rp {{ number_format($totalAmount, 0, ',', '.') }}</td></tr>
             <tr><td>Terbayar</td><td class="text-right">Rp {{ number_format($verifiedPaid, 0, ',', '.') }}</td></tr>
             <tr><td class="fw-bold">SISA</td><td class="text-right fw-bold">Rp {{ number_format($remaining, 0, ',', '.') }}</td></tr>
@@ -582,6 +593,12 @@
                             <tr>
                                 <td style="color: #475569;">PPN ({{ $taxPpn }}%)</td>
                                 <td class="text-right mono fw-bold">Rp {{ number_format($taxAmount, 0, ',', '.') }}</td>
+                            </tr>
+                        @endif
+                        @if($discountAmount > 0)
+                            <tr>
+                                <td style="color: #047857; font-weight: bold;">Diskon{{ $discountReason !== '' ? ' (' . $discountReason . ')' : '' }}</td>
+                                <td class="text-right mono fw-bold" style="color: #047857;">- Rp {{ number_format($discountAmount, 0, ',', '.') }}</td>
                             </tr>
                         @endif
                         @if($verifiedPaid > 0)

@@ -19,10 +19,22 @@ class InvoicePaymentService
     public function record(Request $request, Invoice $invoice): array
     {
         $proofPath = null;
-        $amount = (int) round($request->input('amount'));
+        $amount = max(0, (int) round((float) $request->input('amount', 0)));
+        $discountType = in_array($request->input('discount_type'), ['nominal', 'percent'], true)
+            ? (string) $request->input('discount_type')
+            : 'nominal';
+        $rawDiscountValue = (float) ($request->input('discount_value') ?? $request->input('discount_amount') ?? 0);
+        $discountReason = trim((string) ($request->input('discount_reason') ?? ''));
+        if (mb_strlen($discountReason) > 255) {
+            $discountReason = mb_substr($discountReason, 0, 255);
+        }
+
         $fingerprint = hash('sha256', json_encode([
             'invoice_id' => $invoice->id,
             'amount' => $amount,
+            'discount_type' => $discountType,
+            'discount_value' => $rawDiscountValue,
+            'discount_reason' => $discountReason,
             'method' => $request->input('method'),
             'payment_date' => $request->input('payment_date'),
             'notes' => $request->input('notes'),
@@ -31,7 +43,7 @@ class InvoicePaymentService
         ], JSON_THROW_ON_ERROR));
 
         try {
-            return DB::transaction(function () use ($request, $invoice, $amount, $fingerprint, &$proofPath) {
+            return DB::transaction(function () use ($request, $invoice, $amount, $discountType, $rawDiscountValue, $discountReason, $fingerprint, &$proofPath) {
                 // Serialize allocations across all invoices belonging to the same customer.
                 $customer = Customer::whereKey($invoice->customer_id)->lockForUpdate()->firstOrFail();
                 $invoice = Invoice::whereKey($invoice->id)->where('customer_id', $customer->id)->lockForUpdate()->firstOrFail();
@@ -64,7 +76,7 @@ class InvoicePaymentService
                             || !hash_equals($receipt->fingerprint, $fingerprint)) {
                             throw ValidationException::withMessages(['request_key' => 'Penanda pembayaran sudah digunakan untuk data berbeda. Muat ulang invoice sebelum mencoba lagi.']);
                         }
-                        return ['duplicate' => true, 'connection' => null];
+                        return ['duplicate' => true, 'connection' => null, 'discount_applied' => 0];
                     }
                 }
 
@@ -85,10 +97,69 @@ class InvoicePaymentService
                     ]);
                 }
 
-                $selectedRemaining = (int) round($invoice->amount - $invoice->payments()->where('status', 'verified')->sum('amount'));
+                $verifiedPaidSelected = (int) round($invoice->payments()->where('status', 'verified')->sum('amount'));
+                $selectedRemaining = (int) round($invoice->amount - $verifiedPaidSelected);
                 if (!in_array($invoice->status, ['unpaid', 'partial', 'overdue'], true) || $selectedRemaining <= 0
                     || str_starts_with((string) $invoice->invoice_number, 'INV-MIG-')) {
                     throw ValidationException::withMessages(['amount' => 'Invoice ini sudah lunas atau tidak dapat dibayar. Muat ulang data; jangan ulangi pembayaran.']);
+                }
+
+                // Hitung & validasi diskon di sisi server agar tidak bisa dimanipulasi / menyebabkan nilai negatif
+                $discountAmount = 0;
+                if ($rawDiscountValue > 0) {
+                    if ($discountType === 'percent') {
+                        if ($rawDiscountValue > 100) {
+                            throw ValidationException::withMessages([
+                                'discount_value' => 'Persentase diskon tidak boleh melebihi 100%.',
+                            ]);
+                        }
+                        $discountAmount = (int) round($selectedRemaining * ($rawDiscountValue / 100));
+                    } else {
+                        $discountAmount = (int) round($rawDiscountValue);
+                    }
+
+                    if ($discountAmount > $selectedRemaining) {
+                        throw ValidationException::withMessages([
+                            'discount_value' => 'Nominal diskon (Rp ' . number_format($discountAmount, 0, ',', '.') . ') tidak boleh melebihi sisa tagihan (Rp ' . number_format($selectedRemaining, 0, ',', '.') . ').',
+                        ]);
+                    }
+                }
+
+                $netSelectedRemaining = max(0, $selectedRemaining - $discountAmount);
+                if ($amount <= 0 && $netSelectedRemaining > 0) {
+                    throw ValidationException::withMessages([
+                        'amount' => 'Nominal pembayaran harus minimal Rp 1 (kecuali diskon menutup 100% sisa tagihan).',
+                    ]);
+                }
+
+                $effectiveDiscountReason = $discountAmount > 0
+                    ? ($discountReason !== '' ? $discountReason : 'Diskon Pelunasan')
+                    : null;
+
+                // Terapkan diskon secara atomik ke invoice terpilih (simpan original_amount, akumulasi discount_amount, dan sesuaikan net amount)
+                if ($discountAmount > 0) {
+                    if (!Invoice::hasDiscountColumns()) {
+                        throw ValidationException::withMessages([
+                            'discount_value' => 'Fitur diskon memerlukan pembaruan database (migrasi belum dijalankan).',
+                        ]);
+                    }
+                    $grossOriginal = ($invoice->original_amount !== null && (int) $invoice->original_amount > 0)
+                        ? (int) $invoice->original_amount
+                        : (int) $invoice->amount;
+                    $priorDiscount = (int) ($invoice->discount_amount ?? 0);
+                    $newTotalDiscount = $priorDiscount + $discountAmount;
+                    $newNetInvoiceAmount = max($verifiedPaidSelected, $grossOriginal - $newTotalDiscount);
+
+                    $mergedReason = $effectiveDiscountReason;
+                    if (!empty($invoice->discount_reason) && $invoice->discount_reason !== $effectiveDiscountReason) {
+                        $mergedReason = mb_substr($invoice->discount_reason . '; ' . $effectiveDiscountReason, 0, 255);
+                    }
+
+                    $invoice->original_amount = $grossOriginal;
+                    $invoice->discount_amount = $newTotalDiscount;
+                    $invoice->discount_reason = $mergedReason;
+                    $invoice->amount = $newNetInvoiceAmount;
+                    $invoice->saveQuietly();
                 }
 
                 $invoices = Invoice::where('customer_id', $customer->id)
@@ -103,24 +174,81 @@ class InvoicePaymentService
                 }
                 $paymentDate = $request->filled('payment_date')
                     ? \Carbon\Carbon::parse($request->input('payment_date'))->toDateString() : now()->toDateString();
+
                 $remaining = $amount;
+                $discountRecordedOnSelected = false;
+
+                // Kasus Khusus: Diskon 100% pada invoice terpilih (sisa setelah diskon = Rp 0)
+                if ($discountAmount > 0 && $netSelectedRemaining === 0) {
+                    $before = $invoice->status;
+                    $this->createPayment(
+                        $invoice,
+                        $customer,
+                        $request,
+                        $paymentDate,
+                        0,
+                        $proofPath,
+                        false,
+                        $discountAmount,
+                        $effectiveDiscountReason,
+                        $amount === 0 ? 'discount' : null
+                    );
+                    $invoice->update(['status' => 'paid']);
+                    $discountRecordedOnSelected = true;
+
+                    AuditLog::createLog(
+                        'Pelunasan Tagihan (Diskon 100%)',
+                        $invoice,
+                        $before,
+                        'paid',
+                        'Tagihan #' . $invoice->invoice_number . ' dilunasi dengan Diskon 100% sebesar Rp '
+                            . number_format($discountAmount, 0, ',', '.')
+                            . ($effectiveDiscountReason ? " ({$effectiveDiscountReason})" : '')
+                            . ' oleh ' . (auth()->user()?->name ?? 'Petugas')
+                    );
+                }
+
                 foreach ($invoices as $item) {
                     if ($remaining <= 0) break;
+                    if ($item->id === $invoice->id && $discountRecordedOnSelected) {
+                        continue;
+                    }
                     if ($item->id !== $invoice->id && $item->payments()->where('status', 'pending')->exists()) {
                         continue;
                     }
-                    $balance = (int) round($item->amount - $item->payments()->where('status', 'verified')->sum('amount'));
+                    $itemVerifiedPaid = (int) round($item->payments()->where('status', 'verified')->sum('amount'));
+                    $balance = (int) round($item->amount - $itemVerifiedPaid);
                     if ($balance <= 0) continue;
+
                     $allocated = min($balance, $remaining);
                     $before = $item->status;
-                    $this->createPayment($item, $customer, $request, $paymentDate, $allocated, $proofPath);
+                    $isSelectedItem = ($item->id === $invoice->id);
+                    $itemDiscount = ($isSelectedItem && !$discountRecordedOnSelected) ? $discountAmount : 0;
+                    $itemDiscountReason = $itemDiscount > 0 ? $effectiveDiscountReason : null;
+
+                    $this->createPayment($item, $customer, $request, $paymentDate, $allocated, $proofPath, false, $itemDiscount, $itemDiscountReason);
+                    if ($itemDiscount > 0) {
+                        $discountRecordedOnSelected = true;
+                    }
+
                     $paid = (int) round($item->payments()->where('status', 'verified')->sum('amount'));
                     $after = $paid >= (int) round($item->amount) ? 'paid' : 'partial';
                     $item->update(['status' => $after]);
-                    AuditLog::createLog('Pembayaran Tagihan ('.($after === 'paid' ? 'Lunas' : 'Sebagian').')', $item, $before, $after,
-                        'Pembayaran sebesar Rp '.number_format($allocated, 0, ',', '.').' melalui '.$request->input('method').' diproses oleh '.(auth()->user()?->name ?? 'Petugas'));
+
+                    $discountLogText = $itemDiscount > 0
+                        ? ' + Diskon Rp ' . number_format($itemDiscount, 0, ',', '.') . ($itemDiscountReason ? " ({$itemDiscountReason})" : '')
+                        : '';
+                    AuditLog::createLog(
+                        'Pembayaran Tagihan (' . ($after === 'paid' ? 'Lunas' : 'Sebagian') . ')',
+                        $item,
+                        $before,
+                        $after,
+                        'Pembayaran sebesar Rp ' . number_format($allocated, 0, ',', '.') . $discountLogText
+                            . ' melalui ' . $request->input('method') . ' diproses oleh ' . (auth()->user()?->name ?? 'Petugas')
+                    );
                     $remaining -= $allocated;
                 }
+
                 // Preserve intentional overpayments, but never allow retries of an already paid invoice.
                 if ($remaining > 0) {
                     $this->createPayment($invoice, $customer, $request, $paymentDate, $remaining, $proofPath, true);
@@ -134,13 +262,13 @@ class InvoicePaymentService
                     $after = $customer->fresh()->status;
                     if ($before !== $after) {
                         AuditLog::createLog($action === 'on' ? 'Nyalakan Internet (Pembayaran)' : 'Matikan Internet (Pembayaran)',
-                            $customer, $before, $after, 'Perubahan koneksi setelah pembayaran #'.$invoice->invoice_number.'; diproses di latar belakang.');
+                            $customer, $before, $after, 'Perubahan koneksi setelah pembayaran #' . $invoice->invoice_number . '; diproses di latar belakang.');
                     }
                 } else {
                     $this->isolation->releaseAfterPayment($customer, deferSync: true);
                     $state = $this->isolation->connectionState($customer);
                 }
-                return ['duplicate' => false, 'connection' => $state];
+                return ['duplicate' => false, 'connection' => $state, 'discount_applied' => $discountAmount];
             });
         } catch (Throwable $e) {
             // Only remove a new proof belonging to this rolled-back attempt.
@@ -149,15 +277,41 @@ class InvoicePaymentService
         }
     }
 
-    private function createPayment(Invoice $invoice, Customer $customer, Request $request, string $date, int $amount, ?string $proof, bool $overpaid = false): void
-    {
-        $notes = $request->input('notes');
-        if ($overpaid) $notes = ($notes ? $notes.' | ' : '').'Kelebihan Pembayaran (Overpaid)';
+    private function createPayment(
+        Invoice $invoice,
+        Customer $customer,
+        Request $request,
+        string $date,
+        int $amount,
+        ?string $proof,
+        bool $overpaid = false,
+        int $discountAmount = 0,
+        ?string $discountReason = null,
+        ?string $methodOverride = null
+    ): void {
+        $notes = trim((string) ($request->input('notes') ?? ''));
+        if ($discountAmount > 0) {
+            $discTag = '[Diskon: Rp ' . number_format($discountAmount, 0, ',', '.') . ($discountReason ? ' - ' . $discountReason : '') . ']';
+            $notes = $notes !== '' ? ($discTag . ' | ' . $notes) : $discTag;
+        }
+        if ($overpaid) {
+            $notes = ($notes !== '' ? $notes . ' | ' : '') . 'Kelebihan Pembayaran (Overpaid)';
+        }
+
         $payload = [
-            'customer_id' => $customer->id, 'payment_date' => $date, 'amount' => $amount,
-            'payment_method' => $request->input('method'), 'status' => 'verified',
-            'notes' => $notes, 'proof_image' => $proof, 'collected_by' => auth()->id(),
+            'customer_id' => $customer->id,
+            'payment_date' => $date,
+            'amount' => $amount,
+            'payment_method' => $methodOverride ?: $request->input('method'),
+            'status' => 'verified',
+            'notes' => $notes !== '' ? $notes : null,
+            'proof_image' => $proof,
+            'collected_by' => auth()->id(),
         ];
+        if (\App\Models\Payment::hasDiscountColumns() && $discountAmount > 0) {
+            $payload['discount_amount'] = $discountAmount;
+            $payload['discount_reason'] = $discountReason;
+        }
         if (\App\Models\Payment::hasInternetActionColumn() && in_array($request->input('internet_action'), ['on', 'off'], true)) {
             $payload['internet_action'] = $request->input('internet_action');
         }

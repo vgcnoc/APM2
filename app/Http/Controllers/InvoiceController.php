@@ -471,6 +471,8 @@ class InvoiceController extends Controller
                     return [
                         'id' => $p->id,
                         'amount' => (float) $p->amount,
+                        'discount_amount' => (int) ($p->discount_amount ?? 0),
+                        'discount_reason' => $p->discount_reason ?? null,
                         'status' => $p->status,
                         'payment_date' => $p->payment_date ? \Carbon\Carbon::parse($p->payment_date)->format('d M Y') : null,
                         'payment_method' => $p->payment_method,
@@ -524,6 +526,9 @@ class InvoiceController extends Controller
                     'billing_type' => $invoice->billing_type ?? $invoice->customer?->billing_type,
                     'is_prorata' => (bool) $invoice->is_prorata,
                     'amount' => $invoice->amount,
+                    'original_amount' => $invoice->original_amount ? (int) $invoice->original_amount : null,
+                    'discount_amount' => (int) ($invoice->discount_amount ?? 0),
+                    'discount_reason' => $invoice->discount_reason ?? null,
                     'total_paid' => $invoice->total_paid,
                     'remaining' => $invoice->remaining,
                     'status' => $invoice->status,
@@ -588,7 +593,11 @@ class InvoiceController extends Controller
     {
         $this->authorizeInvoiceAction('invoices_pay', $invoice);
         $request->validate([
-            'amount' => 'required|numeric|min:1',
+            'amount' => 'required|numeric|min:0',
+            'discount_type' => 'nullable|in:nominal,percent',
+            'discount_value' => 'nullable|numeric|min:0',
+            'discount_amount' => 'nullable|numeric|min:0',
+            'discount_reason' => 'nullable|string|max:255',
             'method' => 'required|string',
             'payment_date' => 'nullable|date',
             'notes' => 'nullable|string',
@@ -601,10 +610,13 @@ class InvoiceController extends Controller
         if ($result['duplicate']) {
             return back()->with('success', 'Pembayaran ini sudah tersimpan sebelumnya; tidak dicatat ulang.');
         }
+        $discountNote = !empty($result['discount_applied'])
+            ? ' (Diskon Rp ' . number_format((int) $result['discount_applied'], 0, ',', '.') . ' diterapkan).'
+            : '.';
         $message = $result['connection']['pending']
             ? ' Perubahan koneksi tersimpan dan sedang diproses di latar belakang; jika belum berhasil akan dicoba ulang otomatis.'
             : $this->billingConnectionMessage($result['connection']);
-        return back()->with('success', 'Pembayaran berhasil diproses dengan sistem alokasi cerdas.'.$message);
+        return back()->with('success', 'Pembayaran berhasil diproses dengan sistem alokasi cerdas' . $discountNote . $message);
     }
 
     private function billingConnectionMessage(array $result): string
@@ -680,17 +692,27 @@ class InvoiceController extends Controller
                 $payment->delete();
             }
 
-            // Kembalikan status invoice menjadi belum lunas
-            $lockedInvoice->update([
+            // Kembalikan status invoice menjadi belum lunas & pulihkan nominal asli jika sebelumnya diberi diskon
+            $rollbackData = [
                 'status' => 'unpaid',
-            ]);
+            ];
+            $restoredDiscountNote = '';
+            if (Invoice::hasDiscountColumns() && ((int) ($lockedInvoice->discount_amount ?? 0) > 0 || !empty($lockedInvoice->original_amount))) {
+                $restoredAmount = (int) ($lockedInvoice->original_amount ?: ((int) $lockedInvoice->amount + (int) $lockedInvoice->discount_amount));
+                $rollbackData['amount'] = $restoredAmount;
+                $rollbackData['original_amount'] = null;
+                $rollbackData['discount_amount'] = 0;
+                $rollbackData['discount_reason'] = null;
+                $restoredDiscountNote = ' (Diskon dibatalkan, nominal dikembalikan ke Rp ' . number_format($restoredAmount, 0, ',', '.') . ')';
+            }
+            $lockedInvoice->update($rollbackData);
 
             \App\Models\AuditLog::createLog(
                 'Rollback Pembayaran Tagihan',
                 $lockedInvoice,
                 $oldStatus,
                 'unpaid',
-                "Pembayaran tagihan #{$lockedInvoice->invoice_number} dibatalkan / di-rollback oleh " . (auth()->user()?->name ?? 'Petugas')
+                "Pembayaran tagihan #{$lockedInvoice->invoice_number} dibatalkan / di-rollback oleh " . (auth()->user()?->name ?? 'Petugas') . $restoredDiscountNote
             );
 
             \Illuminate\Support\Facades\DB::commit();

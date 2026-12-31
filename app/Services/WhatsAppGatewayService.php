@@ -273,9 +273,12 @@ class WhatsAppGatewayService
             '{rekening_bank}' => $data['bank_accounts_text'] ?? 'Lihat rekening resmi di Portal Pelanggan',
             '{no_konfirmasi}' => $confirmPhoneRaw !== '' ? $confirmPhoneRaw : '-',
             '{link_konfirmasi_wa}' => $confirmWaUrl,
-            '{nominal_bayar}' => !empty($data['paid_amount'])
+            '{nominal_bayar}' => array_key_exists('paid_amount', $data) && $data['paid_amount'] !== null
                 ? 'Rp ' . number_format((float) $data['paid_amount'], 0, ',', '.')
                 : (!empty($data['unpaid_amount']) ? 'Rp ' . number_format((float) $data['unpaid_amount'], 0, ',', '.') : 'Rp 0'),
+            '{diskon}' => !empty($data['discount_amount'])
+                ? 'Rp ' . number_format((float) $data['discount_amount'], 0, ',', '.')
+                : 'Rp 0',
             '{metode_bayar}' => $data['payment_method_label'] ?? 'Pembayaran Resmi',
             '{waktu_bayar}' => $data['paid_at_formatted'] ?? now()->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') . ' WIB',
             '{link_kwitansi}' => !empty($data['invoice_id'])

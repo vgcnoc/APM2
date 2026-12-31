@@ -8,14 +8,19 @@
         ? $paymentsCollection->where('status', 'pending')->sum('amount')
         : 0);
     $totalAmount = (float) ($invoice->amount ?? 0);
+    $discountAmount = (float) ($invoice->discount_amount ?? 0);
+    $discountReason = trim((string) ($invoice->discount_reason ?? ''));
+    $grossAmount = $discountAmount > 0
+        ? (float) ($invoice->original_amount ?: ($totalAmount + $discountAmount))
+        : $totalAmount;
     $remaining = max(0, $totalAmount - $verifiedPaid);
 
     $taxPpn = (float) ($customer->tax_ppn ?? \App\Models\Setting::get('tax_ppn', '0'));
-    $subtotal = $totalAmount;
+    $subtotal = $grossAmount;
     $taxAmount = 0;
     if ($taxPpn > 0) {
-        $subtotal = round($totalAmount / (1 + ($taxPpn / 100)));
-        $taxAmount = $totalAmount - $subtotal;
+        $subtotal = round($grossAmount / (1 + ($taxPpn / 100)));
+        $taxAmount = $grossAmount - $subtotal;
     }
 
     $banks = $banks ?? (json_decode(\App\Models\Setting::get('payment_banks', '[]'), true) ?: []);
@@ -1255,6 +1260,12 @@
                 @if($taxPpn > 0)
                     <div class="th-row"><span>PPN ({{ $taxPpn }}%)</span><span>Rp {{ number_format($taxAmount, 0, ',', '.') }}</span></div>
                 @endif
+                @if($discountAmount > 0)
+                    <div class="th-row" style="color: #047857; font-weight: 700;">
+                        <span>Diskon{{ $discountReason !== '' ? ' (' . \Illuminate\Support\Str::limit($discountReason, 22) . ')' : '' }}</span>
+                        <span>-Rp {{ number_format($discountAmount, 0, ',', '.') }}</span>
+                    </div>
+                @endif
                 <div class="th-row th-total"><span>TOTAL</span><span>Rp {{ number_format($totalAmount, 0, ',', '.') }}</span></div>
 
                 <hr class="th-divider">
@@ -1490,6 +1501,12 @@
                                     <div class="tot-row">
                                         <span>PPN ({{ $taxPpn }}%)</span>
                                         <span class="mono" style="font-weight: 700;">Rp {{ number_format($taxAmount, 0, ',', '.') }}</span>
+                                    </div>
+                                @endif
+                                @if($discountAmount > 0)
+                                    <div class="tot-row" style="color: #047857; font-weight: 700;">
+                                        <span>Diskon{{ $discountReason !== '' ? ' (' . $discountReason . ')' : '' }}</span>
+                                        <span class="mono">- Rp {{ number_format($discountAmount, 0, ',', '.') }}</span>
                                     </div>
                                 @endif
                                 @if($verifiedPaid > 0)

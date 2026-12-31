@@ -14,7 +14,8 @@ class Invoice extends Model
     protected $fillable = [
         'company_id',
         'customer_id', 'reseller_id', 'invoice_number', 'period_month', 'period_year',
-        'amount', 'due_date', 'issued_date', 'wa_invoice_sent_at', 'wa_invoice_attempts', 'wa_invoice_last_error',
+        'amount', 'original_amount', 'discount_amount', 'discount_reason',
+        'due_date', 'issued_date', 'wa_invoice_sent_at', 'wa_invoice_attempts', 'wa_invoice_last_error',
         'wa_paid_notified_at', 'wa_paid_attempts', 'wa_paid_last_error',
         'status', 'is_prorata', 'billing_type', 'billing_cycle', 'promise_date',
         'is_reseller_balance', 'notes',
@@ -22,12 +23,27 @@ class Invoice extends Model
         'payment_ref', 'payment_url', 'payment_channel', 'payment_gateway_payload'
     ];
 
+    private static ?bool $hasDiscountColumns = null;
+
+    public static function hasDiscountColumns(): bool
+    {
+        if (app()->runningUnitTests()) {
+            return \Illuminate\Support\Facades\Schema::hasColumn('invoices', 'discount_amount');
+        }
+        if (self::$hasDiscountColumns === null) {
+            self::$hasDiscountColumns = \Illuminate\Support\Facades\Schema::hasColumn('invoices', 'discount_amount');
+        }
+        return self::$hasDiscountColumns;
+    }
+
     protected $appends = ['promise_proof_photo_url'];
 
     protected function casts(): array
     {
         return [
             'amount' => 'integer',
+            'original_amount' => 'integer',
+            'discount_amount' => 'integer',
             'due_date' => 'date',
             'issued_date' => 'date',
             'wa_invoice_sent_at' => 'datetime',
@@ -171,14 +187,18 @@ class Invoice extends Model
                     $isolationSvc->settingsForCustomer($cust, $invoice->company_id ?: null)
                 );
             }
-            if ($invoice->exists && $invoice->isDirty('amount') && $invoice->amount > 0) {
-                $totalPaid = (int) round($invoice->payments()->where('status', 'verified')->sum('amount'));
-                if ($totalPaid >= $invoice->amount) {
+            if ($invoice->exists && $invoice->isDirty('amount')) {
+                if ($invoice->amount > 0) {
+                    $totalPaid = (int) round($invoice->payments()->where('status', 'verified')->sum('amount'));
+                    if ($totalPaid >= $invoice->amount) {
+                        $invoice->status = 'paid';
+                    } elseif ($totalPaid > 0) {
+                        $invoice->status = 'partial';
+                    } else {
+                        $invoice->status = 'unpaid';
+                    }
+                } elseif ((int) ($invoice->discount_amount ?? 0) > 0 && $invoice->payments()->where('status', 'verified')->exists()) {
                     $invoice->status = 'paid';
-                } elseif ($totalPaid > 0) {
-                    $invoice->status = 'partial';
-                } else {
-                    $invoice->status = 'unpaid';
                 }
             }
         });

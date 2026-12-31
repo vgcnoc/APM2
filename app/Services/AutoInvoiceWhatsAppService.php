@@ -1228,7 +1228,17 @@ class AutoInvoiceWhatsAppService
             }
 
             $payload = $this->buildPaidReceiptPayload($invoice, $customer, $cid, $paidCfg);
-            $messageText = WhatsAppGatewayService::renderMessage($paidCfg['template'], $payload);
+            $templateToRender = $paidCfg['template'];
+            if (!empty($payload['discount_amount']) && !str_contains($templateToRender, '{diskon}')) {
+                $reasonSuffix = !empty($payload['discount_reason']) ? " ({$payload['discount_reason']})" : '';
+                $discountLine = "• 🏷️ Diskon        : *-{diskon}*{$reasonSuffix}\n";
+                if (str_contains($templateToRender, '{nominal_bayar}')) {
+                    $templateToRender = preg_replace('/(^[^\n]*\{nominal_bayar\}[^\n]*\n?)/m', $discountLine . '$1', $templateToRender, 1);
+                } else {
+                    $templateToRender .= "\n" . trim($discountLine);
+                }
+            }
+            $messageText = WhatsAppGatewayService::renderMessage($templateToRender, $payload);
             $sendRes = $this->waService->sendMessage($phone, $messageText);
 
             $campaign = $this->resolveDailyPaidCampaign($cid, now()->timezone(config('billing.timezone', 'Asia/Jakarta')), $paidCfg['template']);
@@ -1393,7 +1403,10 @@ class AutoInvoiceWhatsAppService
     {
         $tz = config('billing.timezone', 'Asia/Jakarta');
         $latestPayment = $invoice->payments?->first();
-        $paidAmount = $invoice->total_paid > 0 ? $invoice->total_paid : (int) $invoice->amount;
+        $discountAmount = (int) ($invoice->discount_amount ?? 0);
+        $paidAmount = ($discountAmount > 0 && (int) $invoice->amount === 0)
+            ? 0
+            : ($invoice->total_paid > 0 ? $invoice->total_paid : (int) $invoice->amount);
         $paidAt = $latestPayment?->verified_at
             ?: ($latestPayment?->created_at ?: ($invoice->updated_at ?: now()));
 
@@ -1414,6 +1427,9 @@ class AutoInvoiceWhatsAppService
             'due_date' => $invoice->due_date ? Carbon::parse($invoice->due_date)->timezone($tz)->translatedFormat('d M Y') : '-',
             'unpaid_amount' => $paidAmount,
             'paid_amount' => $paidAmount,
+            'discount_amount' => $discountAmount,
+            'discount_reason' => trim((string) ($invoice->discount_reason ?? '')),
+            'original_amount' => $invoice->original_amount ? (int) $invoice->original_amount : (int) $invoice->amount,
             'payment_method_label' => $this->formatPaymentMethodLabel($latestPayment),
             'paid_at_formatted' => Carbon::parse($paidAt)->timezone($tz)->translatedFormat('d M Y, H:i') . ' WIB',
             'confirm_phone' => $paidCfg['confirm_phone'] ?? '',
@@ -1437,6 +1453,7 @@ class AutoInvoiceWhatsAppService
             'qris' => 'QRIS Otomatis',
             'gateway', 'payment_gateway', 'online', 'va', 'virtual_account' => 'Pembayaran Online',
             'biller', 'loket', 'reseller', 'saldo' => 'Loket Biller / Mitra',
+            'discount', 'diskon' => 'Diskon 100% (Gratis)',
             default => $method !== '' ? ucwords(str_replace('_', ' ', $method)) : 'Pembayaran Resmi',
         };
 
