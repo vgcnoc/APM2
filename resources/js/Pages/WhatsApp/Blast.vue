@@ -952,6 +952,15 @@ const restartDevice = async (resetSession = false) => {
 };
 
 watch(activeTab, (tab) => {
+    if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        if (tab && tab !== 'campaign') {
+            url.searchParams.set('tab', tab);
+        } else {
+            url.searchParams.delete('tab');
+        }
+        window.history.replaceState(window.history.state, '', url.toString());
+    }
     if (tab === 'device') {
         refreshStatus(false);
     }
