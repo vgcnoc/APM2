@@ -30,6 +30,7 @@ class SmartInvoiceIssuanceService
         string $reasonFilter = ''
     ): array {
         $tz = config('billing.timezone', 'Asia/Jakarta');
+        $today = now($tz)->startOfDay();
         $periodStart = Carbon::create($year, $month, 1, 0, 0, 0, $tz);
         $daysInMonth = $periodStart->daysInMonth;
 
@@ -134,6 +135,7 @@ class SmartInvoiceIssuanceService
             'already_issued' => 0,
             'unissued_total' => 0,
             'ready' => 0,
+            'scheduled_later' => 0,
             'already_billed_first_cycle' => 0,
             'arrears_2plus' => 0,
             'suspended_no_arrears' => 0,
@@ -222,6 +224,12 @@ class SmartInvoiceIssuanceService
                 $reasonLabel = 'Status Terisolir Manual (Tanpa Tunggakan)';
                 $canAutoIssue = false;
                 $canOverrideIssue = true;
+            } elseif ($issueDate->gt($today)) {
+                $reasonCode = 'scheduled_later';
+                $cycleText = $effectiveCycle === 'anniversary' ? 'Anniversary' : ($effectiveCycle === 'custom_date' ? 'Tanggal Kustom' : 'Kalender');
+                $reasonLabel = 'Jadwal Terbit ' . $issueDate->translatedFormat('d M Y') . " ({$cycleText})";
+                $canAutoIssue = false;
+                $canOverrideIssue = true;
             }
 
             $summary[$reasonCode]++;
@@ -282,8 +290,9 @@ class SmartInvoiceIssuanceService
             'arrears_2plus' => 2,
             'suspended_no_arrears' => 3,
             'on_cuti' => 4,
-            'already_billed_first_cycle' => 5,
-            'gratis_or_free' => 6,
+            'scheduled_later' => 5,
+            'already_billed_first_cycle' => 6,
+            'gratis_or_free' => 7,
         ];
         usort($candidates, function ($a, $b) use ($priorityOrder) {
             $pa = $priorityOrder[$a['reason_code']] ?? 9;
@@ -324,6 +333,7 @@ class SmartInvoiceIssuanceService
         ?User $actor = null
     ): array {
         $tz = config('billing.timezone', 'Asia/Jakarta');
+        $today = now($tz)->startOfDay();
         $periodStart = Carbon::create($year, $month, 1, 0, 0, 0, $tz);
         $daysInMonth = $periodStart->daysInMonth;
 
@@ -382,6 +392,7 @@ class SmartInvoiceIssuanceService
                 $periodStart,
                 $daysInMonth,
                 $tz,
+                $today,
                 $allowOverride,
                 $isSingleCustom,
                 $customAmount,
@@ -484,6 +495,9 @@ class SmartInvoiceIssuanceService
                     }
                     if (strtolower((string) $customer->status) === 'suspended' && $unpaidCount === 0) {
                         return ['status' => 'skipped', 'name' => $customer->name, 'reason' => 'Pelanggan terisolir manual tanpa tunggakan (aktifkan Override jika ingin tetap menerbitkan).'];
+                    }
+                    if (!$isSingleCustom && $issueDate->gt($today)) {
+                        return ['status' => 'skipped', 'name' => $customer->name, 'reason' => "Jadwal terbit pelanggan ini baru tanggal {$issueDate->translatedFormat('d M Y')} (aktifkan Override jika ingin menerbitkan lebih awal)."];
                     }
                 }
 

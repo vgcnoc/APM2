@@ -293,7 +293,14 @@ class SmartInvoiceIssuanceTest extends TestCase
             'customer_code' => 'CUS-008', 'name' => 'Kantor Free Home', 'status' => 'active', 'service_status' => 'free_home',
         ]);
 
-        // 8. Terminated (must be completely excluded)
+        // 8. Future-scheduled anniversary customer (activation 21 Dec -> scheduled 21 Jan 2027)
+        $scheduledLater = Customer::create([
+            'company_id' => 1, 'area_id' => $this->areaBc1->id, 'package_id' => $this->pkg->id,
+            'customer_code' => 'CUS-008B', 'name' => 'Aan Anniversary', 'status' => 'active', 'service_status' => 'berbayar',
+            'billing_cycle' => 'anniversary', 'activation_date' => '2026-12-21',
+        ]);
+
+        // 9. Terminated (must be completely excluded)
         Customer::create([
             'company_id' => 1, 'area_id' => $this->areaBc1->id, 'package_id' => $this->pkg->id,
             'customer_code' => 'CUS-009', 'name' => 'Mantan Berhenti', 'status' => 'terminated', 'service_status' => 'berhenti',
@@ -302,10 +309,11 @@ class SmartInvoiceIssuanceTest extends TestCase
         $svc = app(SmartInvoiceIssuanceService::class);
         $diag = $svc->diagnose(1, 2027, $this->admin);
 
-        $this->assertSame(8, $diag['summary']['total_customers']);
+        $this->assertSame(9, $diag['summary']['total_customers']);
         $this->assertSame(1, $diag['summary']['already_issued']);
-        $this->assertSame(7, $diag['summary']['unissued_total']);
+        $this->assertSame(8, $diag['summary']['unissued_total']);
         $this->assertSame(1, $diag['summary']['ready']);
+        $this->assertSame(1, $diag['summary']['scheduled_later']);
         $this->assertSame(1, $diag['summary']['already_billed_first_cycle']);
         $this->assertSame(1, $diag['summary']['arrears_2plus']);
         $this->assertSame(1, $diag['summary']['suspended_no_arrears']);
@@ -313,6 +321,10 @@ class SmartInvoiceIssuanceTest extends TestCase
         $this->assertSame(2, $diag['summary']['gratis_or_free']);
 
         $byId = collect($diag['candidates'])->keyBy('id');
+        $this->assertSame('scheduled_later', $byId[$scheduledLater->id]['reason_code']);
+        $this->assertFalse($byId[$scheduledLater->id]['can_auto_issue']);
+        $this->assertTrue($byId[$scheduledLater->id]['can_override_issue']);
+        $this->assertSame('2027-01-21', $byId[$scheduledLater->id]['suggested_issued_date']);
         // 150.000 + 11% PPN = 166.500
         $this->assertSame('ready', $byId[$ready->id]['reason_code']);
         $this->assertSame(166500, $byId[$ready->id]['suggested_amount']);
@@ -360,10 +372,15 @@ class SmartInvoiceIssuanceTest extends TestCase
             'company_id' => 1, 'area_id' => $this->areaBc1->id, 'package_id' => $this->pkg->id,
             'customer_code' => 'CUS-104', 'name' => 'Gratis User', 'status' => 'active', 'service_status' => 'gratis',
         ]);
+        $futureAnniv = Customer::create([
+            'company_id' => 1, 'area_id' => $this->areaBc1->id, 'package_id' => $this->pkg->id,
+            'customer_code' => 'CUS-105', 'name' => 'Future Anniversary', 'status' => 'active', 'service_status' => 'berbayar',
+            'billing_cycle' => 'anniversary', 'activation_date' => '2026-12-21',
+        ]);
 
         $svc = app(SmartInvoiceIssuanceService::class);
         $res = $svc->issueForCustomers(
-            [$ready->id, $arrears->id, $firstCycle->id, $gratis->id],
+            [$ready->id, $arrears->id, $firstCycle->id, $gratis->id, $futureAnniv->id],
             1,
             2027,
             ['allow_override' => false],
@@ -371,7 +388,7 @@ class SmartInvoiceIssuanceTest extends TestCase
         );
 
         $this->assertSame(1, $res['issued_count']);
-        $this->assertSame(3, $res['skipped_count']);
+        $this->assertSame(4, $res['skipped_count']);
         $this->assertSame(166500, $res['total_amount']);
         $this->assertSame($ready->id, $res['issued_items'][0]['customer_id']);
         $this->assertStringStartsWith('INV-202701-', $res['issued_items'][0]['invoice_number']);

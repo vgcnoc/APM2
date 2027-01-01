@@ -72,6 +72,16 @@
 
                         <button
                             type="button"
+                            @click="selectReasonTab('scheduled_later')"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold border transition cursor-pointer"
+                            :class="reasonFilter === 'scheduled_later' ? 'bg-slate-900 text-white border-slate-900 shadow-xs' : 'bg-white text-violet-700 border-violet-200 hover:bg-violet-50'"
+                        >
+                            <span>📅 Jadwal Nanti</span>
+                            <span class="font-mono font-black">{{ summary.scheduled_later ?? 0 }}</span>
+                        </button>
+
+                        <button
+                            type="button"
                             @click="selectReasonTab('arrears_2plus')"
                             class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold border transition cursor-pointer"
                             :class="reasonFilter === 'arrears_2plus' ? 'bg-slate-900 text-white border-slate-900 shadow-xs' : 'bg-white text-rose-700 border-rose-200 hover:bg-rose-50'"
@@ -616,6 +626,8 @@ function reasonBadgeClass(code) {
     switch (code) {
         case 'ready':
             return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+        case 'scheduled_later':
+            return 'bg-violet-50 text-violet-700 border-violet-200';
         case 'arrears_2plus':
             return 'bg-rose-50 text-rose-700 border-rose-200';
         case 'suspended_no_arrears':
@@ -632,7 +644,7 @@ function reasonBadgeClass(code) {
 function selectReasonTab(code) {
     reasonFilter.value = code;
     selectedIds.value = [];
-    if (['arrears_2plus', 'suspended_no_arrears', 'on_cuti'].includes(code)) {
+    if (['arrears_2plus', 'suspended_no_arrears', 'on_cuti', 'scheduled_later'].includes(code)) {
         allowOverride.value = true;
     }
 }
