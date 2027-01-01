@@ -129,9 +129,44 @@
                                     </span>
                                 </h2>
                                 <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                                    Upload, ganti gambar, atur urutan, atau nonaktifkan banner kapan saja. Ukuran ideal <strong>16:7</strong> (mis. 960&times;420 px, JPG/PNG/WebP maks. 2 MB).
+                                    Upload, ganti gambar, atur urutan, atau nonaktifkan banner kapan saja. Otomatis tampil di halaman login MikroTik.
                                 </p>
                             </div>
+                        </div>
+
+                        <!-- Keterangan Spesifikasi Ukuran Gambar Banner -->
+                        <div class="p-3.5 rounded-xl bg-sky-50/80 dark:bg-sky-950/30 border border-sky-200/80 dark:border-sky-800/60 space-y-2">
+                            <div class="flex items-center gap-2 text-xs font-extrabold text-sky-950 dark:text-sky-200">
+                                <svg class="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                </svg>
+                                <span>Panduan Ukuran Gambar Banner Slide</span>
+                            </div>
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                <div class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900/80 border border-sky-100 dark:border-sky-900/60">
+                                    <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Ukuran Ideal</div>
+                                    <div class="text-xs font-extrabold text-slate-900 dark:text-white font-mono">960 &times; 420 px</div>
+                                    <div class="text-[9.5px] text-slate-500">atau 1280 &times; 560 px</div>
+                                </div>
+                                <div class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900/80 border border-sky-100 dark:border-sky-900/60">
+                                    <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Rasio Layar</div>
+                                    <div class="text-xs font-extrabold text-sky-700 dark:text-sky-300 font-mono">16 : 7</div>
+                                    <div class="text-[9.5px] text-slate-500">Landscape melebar</div>
+                                </div>
+                                <div class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900/80 border border-sky-100 dark:border-sky-900/60">
+                                    <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Format File</div>
+                                    <div class="text-xs font-extrabold text-slate-900 dark:text-white">WebP / JPG / PNG</div>
+                                    <div class="text-[9.5px] text-emerald-600 dark:text-emerald-400 font-semibold">WebP paling ringan</div>
+                                </div>
+                                <div class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900/80 border border-sky-100 dark:border-sky-900/60">
+                                    <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Batas File</div>
+                                    <div class="text-xs font-extrabold text-slate-900 dark:text-white">Maks. 2 MB</div>
+                                    <div class="text-[9.5px] text-slate-500">Ideal &lt; 300 KB</div>
+                                </div>
+                            </div>
+                            <p class="text-[10.5px] text-sky-900/80 dark:text-sky-300/90 leading-relaxed">
+                                <strong>Tips Area Aman:</strong> Tempatkan tulisan/produk utama di area tengah gambar. Hindari teks penting di pojok kiri atas (badge <em>Promo</em>), pojok kanan atas (titik slide), dan sisi paling bawah bila mengisi <em>Teks Promo</em>.
+                            </p>
                         </div>
 
                         <!-- Upload New Banner Form -->
@@ -371,6 +406,9 @@
                                 @change="onReplaceFileChange"
                                 class="block w-full text-xs text-slate-600 dark:text-slate-300 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-slate-900 file:text-white cursor-pointer"
                             >
+                            <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                                Ukuran ideal: <strong class="font-mono text-slate-700 dark:text-slate-200">960 &times; 420 px</strong> (rasio <strong>16:7</strong>, atau 1280 &times; 560 px) &bull; WebP/JPG/PNG maks. 2 MB (disarankan &lt; 300 KB).
+                            </p>
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Teks Promo (opsional)</label>
