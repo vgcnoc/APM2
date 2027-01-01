@@ -10,10 +10,10 @@ class MikrotikHotspotTemplateService
 {
     public const VALID_TEMPLATES = [
         'luminous_obsidian',
-        'midnight_cyber',
-        'clean_fintech',
-        'emerald_aurora',
-        'sunset_minimal',
+        'carbon_gold',
+        'nordic_slate',
+        'jade_monolith',
+        'titanium_noir',
     ];
 
     public const VALID_PREVIEW_PAGES = [
@@ -106,7 +106,7 @@ class MikrotikHotspotTemplateService
     }
 
     /**
-     * Ambil banner aktif beserta payload offline & live URL untuk template MikroTik dan endpoint JSONP.
+     * Ambil banner aktif beserta payload offline terkompresi & live URL.
      */
     public function getActiveBannerSlides(?int $companyId = null, ?string $baseOrigin = null): array
     {
@@ -167,8 +167,7 @@ class MikrotikHotspotTemplateService
 
     /**
      * Kumpulkan seluruh file template MikroTik Hotspot (folder hotspot/) siap upload.
-     * Template berdiri sendiri (standalone): Voucher & Member + Auto-Slide Banner Iklan Produk,
-     * TANPA fitur Beli Voucher Online / Payment Gateway.
+     * Standalone: Voucher & Member + Auto-Slide Banner Iklan Produk, ultra-ringan via style.css terpisah.
      */
     public function buildPackageFiles(
         ?int $companyId = null,
@@ -190,7 +189,7 @@ class MikrotikHotspotTemplateService
         $useExternalCss = !$forPreview && !$inlineLogo;
         $logoSrc = $useDataUri ? $brand['logo_data_uri'] : $brand['logo_filename'];
         $liveFeedUrl = $origin . '/public/hotspot-banners.js?c=' . max(1, (int) $resolvedCompanyId);
-        $minifiedCss = $this->minifyCss($this->sharedStyles($resolvedTemplate));
+        $minifiedCss = $this->minifyCss($this->buildThemeStyles($resolvedTemplate));
         $styleTag = $useExternalCss
             ? '<link rel="stylesheet" href="style.css">'
             : "<style>{$minifiedCss}</style>";
@@ -246,9 +245,6 @@ class MikrotikHotspotTemplateService
         return $files;
     }
 
-    /**
-     * Render khusus file login.html (untuk download satuan maupun live preview di browser).
-     */
     public function renderLoginHtml(
         ?int $companyId = null,
         bool $forPreview = false,
@@ -260,9 +256,6 @@ class MikrotikHotspotTemplateService
         return $files['hotspot/login.html'];
     }
 
-    /**
-     * Render halaman spesifik untuk live preview di browser (login, status, alogin, logout, error).
-     */
     public function renderPreviewPageHtml(
         string $page = 'login',
         ?int $companyId = null,
@@ -275,9 +268,6 @@ class MikrotikHotspotTemplateService
         return $files['hotspot/' . $resolvedPage . '.html'] ?? $files['hotspot/login.html'];
     }
 
-    /**
-     * Bangun file binary ZIP dari array ['path/in/zip' => 'content'].
-     */
     public function buildZipArchive(array $files): string
     {
         if (class_exists(\ZipArchive::class)) {
@@ -299,7 +289,6 @@ class MikrotikHotspotTemplateService
             }
         }
 
-        // Pure-PHP PKZIP (DEFLATE) builder agar bekerja bahkan tanpa php-zip
         $centralDir = '';
         $body = '';
         $offset = 0;
@@ -460,7 +449,6 @@ class MikrotikHotspotTemplateService
 
     /**
      * Kompresi & resize gambar ringan via PHP GD agar ramah Flash MikroTik & cepat dibuka di HP.
-     * Menjaga transparansi penuh untuk logo PNG dan hanya memakai hasil jika benar-benar lebih kecil.
      */
     protected function optimizeImageBinary(
         string $binary,
@@ -506,7 +494,6 @@ class MikrotikHotspotTemplateService
 
             ob_start();
             if ($preserveAlpha) {
-                // Konversi ke palette PNG 256 warna bila aman (sangat kecil untuk logo) atau PNG kompresi max
                 imagepng($dst, null, 9);
                 $outExt = 'png';
             } else {
@@ -537,222 +524,817 @@ class MikrotikHotspotTemplateService
         return trim($css);
     }
 
-    protected function isLuminousObsidian(string $template): bool
-    {
-        return $template === 'luminous_obsidian';
-    }
-
-    protected function getThemeTokens(string $template): array
+    /**
+     * 5 Tema Eksekutif Unik & Ultra-Ringan (semua menggunakan sistem arsitektur modern).
+     */
+    protected function getExecutiveThemeConfig(string $template): array
     {
         return match ($template) {
-            'luminous_obsidian' => [
-                'bodyBg' => '#eef3f9',
-                'pageBg' => 'linear-gradient(145deg, #f6f9fd 0%, #edf3fa 52%, #e8f1f8 100%)',
-                'textMain' => '#0f172a',
-                'heading' => '#0f172a',
-                'textMuted' => '#64748b',
-                'cardBg' => '#ffffff',
-                'cardBorder' => 'rgba(15, 23, 42, 0.08)',
-                'cardShadow' => '0 26px 64px rgba(15, 23, 42, 0.11), 0 4px 16px rgba(15, 23, 42, 0.05)',
-                'heroBg' => 'linear-gradient(155deg, #0d1626 0%, #090f1b 55%, #070b14 100%)',
-                'heroPadding' => '22px 22px 20px',
-                'heroBorderRadius' => '18px',
-                'heroTitle' => '#ffffff',
-                'heroSub' => '#94a3b8',
-                'badgeBg' => 'rgba(255,255,255,0.12)',
-                'pillBg' => 'rgba(16, 185, 129, 0.15)',
-                'pillText' => '#6ee7b7',
-                'pillBorder' => 'rgba(52, 211, 153, 0.32)',
-                'tabsBg' => '#f1f5f9',
-                'tabsBorder' => 'rgba(15, 23, 42, 0.08)',
-                'tabText' => '#475569',
-                'tabActiveBg' => '#0f172a',
-                'labelColor' => '#334155',
-                'inputBg' => '#f8fafc',
-                'inputBorder' => '#cbd5e1',
-                'inputText' => '#0f172a',
-                'focusBorder' => '#0ea5e9',
-                'primaryBtn' => 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
-                'ghostBg' => '#f1f5f9',
-                'ghostText' => '#1e293b',
-                'alertBg' => '#fff1f2',
-                'alertBorder' => '#fecdd3',
-                'alertText' => '#be123c',
-                'divider' => '#e2e8f0',
-                'waColor' => '#059669',
-                'okColor' => '#059669',
-                'bannerBorder' => '#e2e8f0',
-                'bannerBg' => '#0f172a',
+            'carbon_gold' => [
+                'bodyBg' => '#09090b',
+                'pageBg' => 'radial-gradient(circle at 18% 12%, rgba(212,162,76,0.16), transparent 44%), radial-gradient(circle at 86% 88%, rgba(245,158,11,0.1), transparent 46%), linear-gradient(155deg, #0b0b0e 0%, #09090b 60%, #111114 100%)',
+                'pageBgSize' => '100% 100%',
+                'shellBg' => 'rgba(20, 20, 24, 0.92)',
+                'shellBorder' => 'rgba(212, 162, 76, 0.24)',
+                'shellShadow' => '0 28px 70px rgba(0,0,0,0.65), 0 0 0 1px rgba(212,162,76,0.12)',
+                'topRim' => 'linear-gradient(90deg, transparent, rgba(229,184,105,0.75), transparent)',
+                'wingDarkBg' => 'radial-gradient(circle at 90% 8%, rgba(212,162,76,0.22), transparent 56%), linear-gradient(160deg, #141418 0%, #0c0c0f 100%)',
+                'wingDarkBorder' => '1px solid rgba(212,162,76,0.16)',
+                'wingLightBg' => '#111115',
+                'wingLightBorder' => '1px solid rgba(255,255,255,0.06)',
+                'logoBoxBg' => 'transparent',
+                'logoBoxPad' => '0',
+                'pillBg' => 'rgba(212,162,76,0.14)',
+                'pillBorder' => 'rgba(229,184,105,0.34)',
+                'pillText' => '#f3d08b',
+                'dotColor' => '#e5b869',
+                'kickerColor' => '#e5b869',
+                'heroAccent' => 'linear-gradient(95deg, #fef0c7 0%, #e5b869 55%, #c9923b 100%)',
+                'heroTitle' => '#fafafa',
+                'heroSub' => '#a1a1aa',
+                'hlBg' => 'rgba(255,255,255,0.03)',
+                'hlBorder' => 'rgba(212,162,76,0.16)',
+                'hlText' => '#e4e4e7',
+                'hlTagBg' => 'rgba(212,162,76,0.12)',
+                'hlTagColor' => '#f3d08b',
+                'dockEyebrow' => '#e5b869',
+                'dockTitle' => '#fafafa',
+                'dockSub' => '#a1a1aa',
+                'shieldBg' => 'rgba(212,162,76,0.12)',
+                'shieldBorder' => 'rgba(229,184,105,0.3)',
+                'shieldText' => '#f3d08b',
+                'tabsBg' => '#09090b',
+                'tabsBorder' => 'rgba(255,255,255,0.08)',
+                'tabText' => '#a1a1aa',
+                'tabActiveBg' => 'linear-gradient(135deg, #d4a24c 0%, #b8832c 100%)',
+                'tabActiveText' => '#09090b',
+                'labelColor' => '#d4d4d8',
+                'inputBg' => '#09090b',
+                'inputBorder' => '#27272a',
+                'inputText' => '#fafafa',
+                'inputFocusBg' => '#0e0e12',
+                'focusBorder' => '#e5b869',
+                'focusRing' => 'rgba(229,184,105,0.18)',
+                'btnPrimaryBg' => 'linear-gradient(135deg, #e5b869 0%, #c69138 100%)',
+                'btnPrimaryText' => '#09090b',
+                'btnPrimaryShadow' => '0 10px 24px rgba(212,162,76,0.25)',
+                'btnGhostBg' => '#1c1c21',
+                'btnGhostText' => '#e4e4e7',
+                'btnGhostBorder' => '#2e2e36',
+                'alertBg' => 'rgba(244,63,94,0.14)',
+                'alertBorder' => 'rgba(251,113,133,0.35)',
+                'alertText' => '#fecdd3',
+                'metaBorder' => 'rgba(255,255,255,0.08)',
+                'metaText' => '#71717a',
+                'waBg' => 'rgba(212,162,76,0.12)',
+                'waBorder' => 'rgba(229,184,105,0.32)',
+                'waText' => '#f3d08b',
+                'statBg' => '#09090b',
+                'statBorder' => '#27272a',
+                'statLabel' => '#a1a1aa',
+                'statVal' => '#fafafa',
+                'statOk' => '#e5b869',
+                'bannerBorder' => 'rgba(212,162,76,0.24)',
+                'bannerBg' => '#09090b',
+                'dotActive' => '#e5b869',
+                'footColor' => '#71717a',
+                'footStrong' => '#e4e4e7',
+                'kickerText' => 'EXECUTIVE WIRELESS ACCESS',
+                'heroLine1' => 'Koneksi eksklusif.',
+                'heroLine2' => 'Performa tanpa kompromi.',
+                'dockEyebrowText' => 'VIP ACCESS DOCK',
+                'extraCss' => '.wing-dark{position:relative}.wing-dark:before{content:"";position:absolute;top:0;left:20px;right:20px;height:1px;background:linear-gradient(90deg,transparent,rgba(229,184,105,.7),transparent)}',
             ],
-            'clean_fintech' => [
-                'bodyBg' => '#f1f5f9',
-                'pageBg' => 'linear-gradient(160deg, #eff6ff 0%, #f8fafc 50%, #ecfdf5 100%)',
-                'textMain' => '#0f172a',
-                'heading' => '#0f172a',
-                'textMuted' => '#64748b',
-                'cardBg' => '#ffffff',
-                'cardBorder' => '#e2e8f0',
-                'cardShadow' => '0 20px 45px rgba(15,23,42,0.08)',
-                'heroBg' => 'linear-gradient(135deg, #1d4ed8 0%, #2563eb 55%, #0ea5e9 100%)',
-                'heroPadding' => '18px 20px',
-                'heroBorderRadius' => '14px',
-                'heroTitle' => '#ffffff',
-                'heroSub' => 'rgba(255,255,255,0.85)',
-                'badgeBg' => 'rgba(255,255,255,0.2)',
-                'pillBg' => 'rgba(255,255,255,0.2)',
-                'pillText' => '#ffffff',
-                'pillBorder' => 'rgba(255,255,255,0.35)',
+            'nordic_slate' => [
+                'bodyBg' => '#f1f4f8',
+                'pageBg' => 'linear-gradient(rgba(15,23,42,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(15,23,42,0.04) 1px, transparent 1px), linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%)',
+                'pageBgSize' => '32px 32px, 32px 32px, 100% 100%',
+                'shellBg' => '#ffffff',
+                'shellBorder' => '#dce3ec',
+                'shellShadow' => '0 22px 54px rgba(15,23,42,0.08), 0 2px 8px rgba(15,23,42,0.04)',
+                'topRim' => 'linear-gradient(90deg, #0284c7, #38bdf8, #0f172a)',
+                'wingDarkBg' => 'linear-gradient(160deg, #f8fafc 0%, #edf2f8 100%)',
+                'wingDarkBorder' => '1px solid #dce3ec',
+                'wingLightBg' => '#ffffff',
+                'wingLightBorder' => '1px solid transparent',
+                'logoBoxBg' => '#0f172a',
+                'logoBoxPad' => '7px 12px',
+                'pillBg' => '#e0f2fe',
+                'pillBorder' => '#bae6fd',
+                'pillText' => '#0369a1',
+                'dotColor' => '#0284c7',
+                'kickerColor' => '#0284c7',
+                'heroAccent' => 'linear-gradient(95deg, #0284c7 0%, #2563eb 100%)',
+                'heroTitle' => '#0f172a',
+                'heroSub' => '#475569',
+                'hlBg' => '#ffffff',
+                'hlBorder' => '#dce3ec',
+                'hlText' => '#1e293b',
+                'hlTagBg' => '#f1f5f9',
+                'hlTagColor' => '#0284c7',
+                'dockEyebrow' => '#0284c7',
+                'dockTitle' => '#0f172a',
+                'dockSub' => '#64748b',
+                'shieldBg' => '#f0f9ff',
+                'shieldBorder' => '#bae6fd',
+                'shieldText' => '#0369a1',
                 'tabsBg' => '#f1f5f9',
                 'tabsBorder' => '#e2e8f0',
                 'tabText' => '#475569',
-                'tabActiveBg' => '#2563eb',
+                'tabActiveBg' => '#0284c7',
+                'tabActiveText' => '#ffffff',
                 'labelColor' => '#334155',
                 'inputBg' => '#f8fafc',
                 'inputBorder' => '#cbd5e1',
                 'inputText' => '#0f172a',
-                'focusBorder' => '#2563eb',
-                'primaryBtn' => 'linear-gradient(135deg, #2563eb, #1d4ed8)',
-                'ghostBg' => '#e2e8f0',
-                'ghostText' => '#1e293b',
+                'inputFocusBg' => '#ffffff',
+                'focusBorder' => '#0284c7',
+                'focusRing' => 'rgba(2,132,199,0.16)',
+                'btnPrimaryBg' => 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+                'btnPrimaryText' => '#ffffff',
+                'btnPrimaryShadow' => '0 8px 20px rgba(2,132,199,0.22)',
+                'btnGhostBg' => '#f1f5f9',
+                'btnGhostText' => '#334155',
+                'btnGhostBorder' => '#e2e8f0',
                 'alertBg' => '#fff1f2',
                 'alertBorder' => '#fecdd3',
                 'alertText' => '#be123c',
-                'divider' => '#e2e8f0',
-                'waColor' => '#059669',
-                'okColor' => '#059669',
-                'bannerBorder' => '#cbd5e1',
+                'metaBorder' => '#e2e8f0',
+                'metaText' => '#64748b',
+                'waBg' => '#f0f9ff',
+                'waBorder' => '#bae6fd',
+                'waText' => '#0369a1',
+                'statBg' => '#f8fafc',
+                'statBorder' => '#e2e8f0',
+                'statLabel' => '#64748b',
+                'statVal' => '#0f172a',
+                'statOk' => '#0284c7',
+                'bannerBorder' => '#dce3ec',
                 'bannerBg' => '#0f172a',
+                'dotActive' => '#38bdf8',
+                'footColor' => '#64748b',
+                'footStrong' => '#0f172a',
+                'kickerText' => 'NORDIC PRECISION WIFI',
+                'heroLine1' => 'Simpel, cepat,',
+                'heroLine2' => 'terhubung seketika.',
+                'dockEyebrowText' => 'AKSES HOTSPOT',
+                'extraCss' => '.brand-id{background:#0f172a;padding:7px 12px;border-radius:11px}.brand-logo{max-height:24px}.wing-dark{border-left:3px solid #0284c7}',
             ],
-            'emerald_aurora' => [
-                'bodyBg' => '#042f2e',
-                'pageBg' => 'radial-gradient(circle at 20% 0%, rgba(16,185,129,0.35), transparent 52%), radial-gradient(circle at 85% 90%, rgba(20,184,166,0.22), transparent 50%), #022c22',
-                'textMain' => '#ecfdf5',
-                'heading' => '#ffffff',
-                'textMuted' => '#a7f3d0',
-                'cardBg' => 'rgba(6, 40, 34, 0.92)',
-                'cardBorder' => 'rgba(52, 211, 153, 0.25)',
-                'cardShadow' => '0 24px 60px rgba(0,0,0,0.5)',
-                'heroBg' => 'linear-gradient(135deg, #065f46 0%, #059669 50%, #0d9488 100%)',
-                'heroPadding' => '18px 20px',
-                'heroBorderRadius' => '14px',
-                'heroTitle' => '#ffffff',
-                'heroSub' => 'rgba(236,253,245,0.88)',
-                'badgeBg' => 'rgba(255,255,255,0.18)',
-                'pillBg' => 'rgba(255,255,255,0.18)',
-                'pillText' => '#ffffff',
-                'pillBorder' => 'rgba(255,255,255,0.3)',
-                'tabsBg' => '#022c22',
-                'tabsBorder' => 'rgba(52,211,153,0.25)',
-                'tabText' => '#a7f3d0',
-                'tabActiveBg' => '#10b981',
-                'labelColor' => '#d1fae5',
-                'inputBg' => '#022c22',
-                'inputBorder' => '#065f46',
-                'inputText' => '#ffffff',
+            'jade_monolith' => [
+                'bodyBg' => '#041210',
+                'pageBg' => 'radial-gradient(circle at 15% 12%, rgba(16,185,129,0.24), transparent 46%), radial-gradient(circle at 88% 86%, rgba(6,182,212,0.16), transparent 46%), linear-gradient(rgba(52,211,153,0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(52,211,153,0.045) 1px, transparent 1px), #041210',
+                'pageBgSize' => '100% 100%, 100% 100%, 34px 34px, 34px 34px, 100% 100%',
+                'shellBg' => 'rgba(7, 25, 22, 0.92)',
+                'shellBorder' => 'rgba(52, 211, 153, 0.24)',
+                'shellShadow' => '0 28px 70px rgba(0,0,0,0.6), 0 0 0 1px rgba(16,185,129,0.12)',
+                'topRim' => 'linear-gradient(90deg, transparent, #34d399, #22d3ee, transparent)',
+                'wingDarkBg' => 'radial-gradient(circle at 95% 5%, rgba(16,185,129,0.28), transparent 58%), linear-gradient(155deg, #07221d 0%, #041512 100%)',
+                'wingDarkBorder' => '1px solid rgba(52,211,153,0.18)',
+                'wingLightBg' => '#071b18',
+                'wingLightBorder' => '1px solid rgba(52,211,153,0.12)',
+                'logoBoxBg' => 'transparent',
+                'logoBoxPad' => '0',
+                'pillBg' => 'rgba(16,185,129,0.18)',
+                'pillBorder' => 'rgba(52,211,153,0.36)',
+                'pillText' => '#6ee7b7',
+                'dotColor' => '#34d399',
+                'kickerColor' => '#34d399',
+                'heroAccent' => 'linear-gradient(95deg, #a7f3d0 0%, #34d399 55%, #22d3ee 100%)',
+                'heroTitle' => '#ecfdf5',
+                'heroSub' => '#94b8b0',
+                'hlBg' => 'rgba(16,185,129,0.06)',
+                'hlBorder' => 'rgba(52,211,153,0.16)',
+                'hlText' => '#d1fae5',
+                'hlTagBg' => 'rgba(4,18,16,0.75)',
+                'hlTagColor' => '#34d399',
+                'dockEyebrow' => '#34d399',
+                'dockTitle' => '#f0fdf4',
+                'dockSub' => '#8fb3ab',
+                'shieldBg' => 'rgba(16,185,129,0.14)',
+                'shieldBorder' => 'rgba(52,211,153,0.3)',
+                'shieldText' => '#6ee7b7',
+                'tabsBg' => '#041210',
+                'tabsBorder' => 'rgba(52,211,153,0.18)',
+                'tabText' => '#8fb3ab',
+                'tabActiveBg' => 'linear-gradient(135deg, #10b981 0%, #0d9488 100%)',
+                'tabActiveText' => '#031512',
+                'labelColor' => '#a7f3d0',
+                'inputBg' => '#041210',
+                'inputBorder' => '#113a33',
+                'inputText' => '#ecfdf5',
+                'inputFocusBg' => '#051815',
                 'focusBorder' => '#34d399',
-                'primaryBtn' => 'linear-gradient(135deg, #10b981, #0d9488)',
-                'ghostBg' => '#064e3b',
-                'ghostText' => '#ecfdf5',
-                'alertBg' => 'rgba(244,63,94,0.18)',
-                'alertBorder' => 'rgba(251,113,133,0.45)',
+                'focusRing' => 'rgba(52,211,153,0.2)',
+                'btnPrimaryBg' => 'linear-gradient(135deg, #10b981 0%, #06b6d4 100%)',
+                'btnPrimaryText' => '#031512',
+                'btnPrimaryShadow' => '0 10px 24px rgba(16,185,129,0.28)',
+                'btnGhostBg' => '#0b2a25',
+                'btnGhostText' => '#d1fae5',
+                'btnGhostBorder' => '#14473e',
+                'alertBg' => 'rgba(244,63,94,0.16)',
+                'alertBorder' => 'rgba(251,113,133,0.4)',
                 'alertText' => '#ffe4e6',
-                'divider' => 'rgba(52,211,153,0.2)',
-                'waColor' => '#34d399',
-                'okColor' => '#34d399',
-                'bannerBorder' => 'rgba(52, 211, 153, 0.3)',
-                'bannerBg' => '#022c22',
+                'metaBorder' => 'rgba(52,211,153,0.14)',
+                'metaText' => '#6c928a',
+                'waBg' => 'rgba(16,185,129,0.14)',
+                'waBorder' => 'rgba(52,211,153,0.32)',
+                'waText' => '#6ee7b7',
+                'statBg' => '#041210',
+                'statBorder' => '#113a33',
+                'statLabel' => '#8fb3ab',
+                'statVal' => '#ecfdf5',
+                'statOk' => '#34d399',
+                'bannerBorder' => 'rgba(52,211,153,0.25)',
+                'bannerBg' => '#041210',
+                'dotActive' => '#34d399',
+                'footColor' => '#6c928a',
+                'footStrong' => '#a7f3d0',
+                'kickerText' => 'FIBER OPTIC HOTSPOT NODE',
+                'heroLine1' => 'Sinyal optik cepat.',
+                'heroLine2' => 'Stabil setiap saat.',
+                'dockEyebrowText' => 'NODE ACCESS',
+                'extraCss' => '.shell{border-top:2px solid #34d399}',
             ],
-            'sunset_minimal' => [
-                'bodyBg' => '#fffbf5',
-                'pageBg' => 'linear-gradient(180deg, #fff7ed 0%, #fef2f2 50%, #f8fafc 100%)',
-                'textMain' => '#1c1917',
-                'heading' => '#1c1917',
-                'textMuted' => '#78716c',
-                'cardBg' => '#ffffff',
-                'cardBorder' => '#fed7aa',
-                'cardShadow' => '0 18px 40px rgba(234,88,12,0.08)',
-                'heroBg' => 'transparent',
-                'heroPadding' => '0 0 14px 0',
-                'heroBorderRadius' => '0px',
-                'heroTitle' => '#1c1917',
-                'heroSub' => '#78716c',
-                'badgeBg' => 'linear-gradient(135deg, #f97316, #e11d48)',
-                'pillBg' => '#ffedd5',
-                'pillText' => '#c2410c',
-                'pillBorder' => '#fdba74',
-                'tabsBg' => '#f5f5f4',
-                'tabsBorder' => '#e7e5e4',
-                'tabText' => '#57534e',
-                'tabActiveBg' => '#ea580c',
-                'labelColor' => '#44403c',
-                'inputBg' => '#fafaf9',
-                'inputBorder' => '#d6d3d1',
-                'inputText' => '#1c1917',
-                'focusBorder' => '#ea580c',
-                'primaryBtn' => 'linear-gradient(135deg, #ea580c, #e11d48)',
-                'ghostBg' => '#f5f5f4',
-                'ghostText' => '#292524',
-                'alertBg' => '#fef2f2',
-                'alertBorder' => '#fecaca',
-                'alertText' => '#b91c1c',
-                'divider' => '#e7e5e4',
-                'waColor' => '#059669',
-                'okColor' => '#059669',
-                'bannerBorder' => '#fed7aa',
-                'bannerBg' => '#1c1917',
+            'titanium_noir' => [
+                'bodyBg' => '#e8eaef',
+                'pageBg' => 'radial-gradient(circle at 15% 15%, rgba(99,102,241,0.16), transparent 45%), radial-gradient(circle at 85% 85%, rgba(15,23,42,0.12), transparent 45%), linear-gradient(145deg, #f3f4f6 0%, #e5e7eb 100%)',
+                'pageBgSize' => '100% 100%',
+                'shellBg' => '#181a20',
+                'shellBorder' => 'rgba(255,255,255,0.12)',
+                'shellShadow' => '0 28px 70px rgba(15,23,42,0.22), 0 6px 20px rgba(15,23,42,0.1)',
+                'topRim' => 'linear-gradient(90deg, transparent, rgba(129,140,248,0.7), transparent)',
+                'wingDarkBg' => 'radial-gradient(circle at 88% 12%, rgba(99,102,241,0.26), transparent 55%), linear-gradient(160deg, #1f222a 0%, #14161b 100%)',
+                'wingDarkBorder' => '1px solid rgba(255,255,255,0.07)',
+                'wingLightBg' => '#fcfcfb',
+                'wingLightBorder' => '1px solid rgba(15,23,42,0.06)',
+                'logoBoxBg' => 'transparent',
+                'logoBoxPad' => '0',
+                'pillBg' => 'rgba(129,140,248,0.16)',
+                'pillBorder' => 'rgba(165,180,252,0.34)',
+                'pillText' => '#c7d2fe',
+                'dotColor' => '#818cf8',
+                'kickerColor' => '#a5b4fc',
+                'heroAccent' => 'linear-gradient(95deg, #e0e7ff 0%, #a5b4fc 55%, #818cf8 100%)',
+                'heroTitle' => '#ffffff',
+                'heroSub' => '#9ca3af',
+                'hlBg' => 'rgba(255,255,255,0.04)',
+                'hlBorder' => 'rgba(255,255,255,0.09)',
+                'hlText' => '#e5e7eb',
+                'hlTagBg' => 'rgba(99,102,241,0.18)',
+                'hlTagColor' => '#c7d2fe',
+                'dockEyebrow' => '#4f46e5',
+                'dockTitle' => '#111827',
+                'dockSub' => '#6b7280',
+                'shieldBg' => '#eef2ff',
+                'shieldBorder' => '#c7d2fe',
+                'shieldText' => '#4338ca',
+                'tabsBg' => '#f3f4f6',
+                'tabsBorder' => '#e5e7eb',
+                'tabText' => '#4b5563',
+                'tabActiveBg' => '#181a20',
+                'tabActiveText' => '#ffffff',
+                'labelColor' => '#374151',
+                'inputBg' => '#f9fafb',
+                'inputBorder' => '#d1d5db',
+                'inputText' => '#111827',
+                'inputFocusBg' => '#ffffff',
+                'focusBorder' => '#4f46e5',
+                'focusRing' => 'rgba(79,70,229,0.15)',
+                'btnPrimaryBg' => 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)',
+                'btnPrimaryText' => '#ffffff',
+                'btnPrimaryShadow' => '0 9px 22px rgba(79,70,229,0.28)',
+                'btnGhostBg' => '#f3f4f6',
+                'btnGhostText' => '#374151',
+                'btnGhostBorder' => '#e5e7eb',
+                'alertBg' => '#fff1f2',
+                'alertBorder' => '#fecdd3',
+                'alertText' => '#be123c',
+                'metaBorder' => '#e5e7eb',
+                'metaText' => '#6b7280',
+                'waBg' => '#eef2ff',
+                'waBorder' => '#c7d2fe',
+                'waText' => '#4338ca',
+                'statBg' => '#f9fafb',
+                'statBorder' => '#e5e7eb',
+                'statLabel' => '#6b7280',
+                'statVal' => '#111827',
+                'statOk' => '#4f46e5',
+                'bannerBorder' => '#e5e7eb',
+                'bannerBg' => '#181a20',
+                'dotActive' => '#818cf8',
+                'footColor' => '#4b5563',
+                'footStrong' => '#111827',
+                'kickerText' => 'TITANIUM ACCESS PASS',
+                'heroLine1' => 'Akses cerdas.',
+                'heroLine2' => 'Pengalaman premium.',
+                'dockEyebrowText' => 'BOARDING LOGIN',
+                'extraCss' => '.wing-light{border-top:2px dashed rgba(99,102,241,.25)}@media(min-width:820px){.shell.shell-wide .wing-light{border-top:1px solid rgba(15,23,42,.06);border-left:2px dashed rgba(99,102,241,.25)}}',
             ],
-            default => [ // midnight_cyber
-                'bodyBg' => '#020617',
-                'pageBg' => 'radial-gradient(circle at top center, rgba(79,70,229,0.22), transparent 55%), #020617',
-                'textMain' => '#e2e8f0',
-                'heading' => '#ffffff',
-                'textMuted' => '#94a3b8',
-                'cardBg' => '#0f172a',
-                'cardBorder' => '#1e293b',
-                'cardShadow' => '0 20px 50px rgba(0,0,0,0.45)',
-                'heroBg' => 'transparent',
-                'heroPadding' => '0 0 14px 0',
-                'heroBorderRadius' => '0px',
+            default => [ // luminous_obsidian
+                'bodyBg' => '#eef3f9',
+                'pageBg' => 'radial-gradient(circle at 12% 10%, rgba(56,189,248,0.2), transparent 45%), radial-gradient(circle at 88% 90%, rgba(16,185,129,0.16), transparent 45%), radial-gradient(rgba(15,23,42,0.065) 1px, transparent 1px), linear-gradient(145deg, #f6f9fd 0%, #edf3fa 52%, #e8f1f8 100%)',
+                'pageBgSize' => '100% 100%, 100% 100%, 24px 24px, 100% 100%',
+                'shellBg' => 'rgba(255, 255, 255, 0.92)',
+                'shellBorder' => '#ffffff',
+                'shellShadow' => '0 24px 60px rgba(15,23,42,0.11), 0 4px 16px rgba(15,23,42,0.05), 0 0 0 1px rgba(15,23,42,0.05)',
+                'topRim' => 'linear-gradient(90deg, transparent, rgba(56,189,248,0.4), rgba(52,211,153,0.4), transparent)',
+                'wingDarkBg' => 'radial-gradient(circle at 92% 6%, rgba(20,184,166,0.28), rgba(56,189,248,0.1) 42%, transparent 66%), linear-gradient(155deg, #0d1626 0%, #090f1b 55%, #070b14 100%)',
+                'wingDarkBorder' => '1px solid rgba(255,255,255,0.06)',
+                'wingLightBg' => '#ffffff',
+                'wingLightBorder' => '1px solid transparent',
+                'logoBoxBg' => 'transparent',
+                'logoBoxPad' => '0',
+                'pillBg' => 'rgba(16,185,129,0.15)',
+                'pillBorder' => 'rgba(52,211,153,0.3)',
+                'pillText' => '#6ee7b7',
+                'dotColor' => '#34d399',
+                'kickerColor' => '#5eead4',
+                'heroAccent' => 'linear-gradient(95deg, #a5f3fc 0%, #5eead4 55%, #34d399 100%)',
                 'heroTitle' => '#ffffff',
                 'heroSub' => '#94a3b8',
-                'badgeBg' => 'linear-gradient(135deg, #4f46e5, #059669)',
-                'pillBg' => 'rgba(16,185,129,0.14)',
-                'pillText' => '#34d399',
-                'pillBorder' => 'rgba(16,185,129,0.3)',
-                'tabsBg' => '#020617',
-                'tabsBorder' => '#1e293b',
-                'tabText' => '#94a3b8',
-                'tabActiveBg' => '#4f46e5',
-                'labelColor' => '#cbd5e1',
-                'inputBg' => '#020617',
-                'inputBorder' => '#334155',
-                'inputText' => '#ffffff',
-                'focusBorder' => '#6366f1',
-                'primaryBtn' => '#4f46e5',
-                'ghostBg' => '#1e293b',
-                'ghostText' => '#e2e8f0',
-                'alertBg' => 'rgba(244,63,94,0.14)',
-                'alertBorder' => 'rgba(244,63,94,0.35)',
-                'alertText' => '#fecdd3',
-                'divider' => '#1e293b',
-                'waColor' => '#34d399',
-                'okColor' => '#34d399',
-                'bannerBorder' => '#334155',
-                'bannerBg' => '#020617',
+                'hlBg' => 'rgba(255,255,255,0.04)',
+                'hlBorder' => 'rgba(148,163,184,0.14)',
+                'hlText' => '#e2e8f0',
+                'hlTagBg' => 'rgba(15,23,42,0.7)',
+                'hlTagColor' => '#5eead4',
+                'dockEyebrow' => '#0d9488',
+                'dockTitle' => '#0f172a',
+                'dockSub' => '#64748b',
+                'shieldBg' => '#ecfdf5',
+                'shieldBorder' => '#a7f3d0',
+                'shieldText' => '#047857',
+                'tabsBg' => '#f1f5f9',
+                'tabsBorder' => 'rgba(15,23,42,0.06)',
+                'tabText' => '#475569',
+                'tabActiveBg' => '#0f172a',
+                'tabActiveText' => '#ffffff',
+                'labelColor' => '#334155',
+                'inputBg' => '#f8fafc',
+                'inputBorder' => '#cbd5e1',
+                'inputText' => '#0f172a',
+                'inputFocusBg' => '#ffffff',
+                'focusBorder' => '#0ea5e9',
+                'focusRing' => 'rgba(14,165,233,0.15)',
+                'btnPrimaryBg' => 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+                'btnPrimaryText' => '#ffffff',
+                'btnPrimaryShadow' => '0 8px 20px rgba(15,23,42,0.18)',
+                'btnGhostBg' => '#f1f5f9',
+                'btnGhostText' => '#334155',
+                'btnGhostBorder' => '#e2e8f0',
+                'alertBg' => '#fff1f2',
+                'alertBorder' => '#fecdd3',
+                'alertText' => '#be123c',
+                'metaBorder' => '#e2e8f0',
+                'metaText' => '#64748b',
+                'waBg' => '#ecfdf5',
+                'waBorder' => '#a7f3d0',
+                'waText' => '#047857',
+                'statBg' => '#f8fafc',
+                'statBorder' => '#e2e8f0',
+                'statLabel' => '#64748b',
+                'statVal' => '#0f172a',
+                'statOk' => '#059669',
+                'bannerBorder' => '#e2e8f0',
+                'bannerBg' => '#0d1626',
+                'dotActive' => '#34d399',
+                'footColor' => '#64748b',
+                'footStrong' => '#0f172a',
+                'kickerText' => 'HOTSPOT WIFI TERPADU',
+                'heroLine1' => 'Akses lebih mudah.',
+                'heroLine2' => 'Koneksi lebih stabil.',
+                'dockEyebrowText' => 'PORTAL HOTSPOT',
+                'extraCss' => '',
             ],
         };
     }
 
-    protected function sharedBannerCss(string $borderColor, string $bgColor): string
+    protected function buildThemeStyles(string $template): string
     {
+        $t = $this->getExecutiveThemeConfig($template);
+
         return <<<CSS
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  min-height: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: {$t['bodyBg']};
+  color: {$t['dockTitle']};
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.page {
+  min-height: 100vh;
+  background: {$t['pageBg']};
+  background-size: {$t['pageBgSize']};
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 12px 24px;
+}
+.shell {
+  position: relative;
+  width: 100%;
+  max-width: 460px;
+  padding: 8px;
+  border-radius: 26px;
+  background: {$t['shellBg']};
+  border: 1px solid {$t['shellBorder']};
+  box-shadow: {$t['shellShadow']};
+  overflow: hidden;
+}
+.shell:before {
+  content: "";
+  position: absolute;
+  top: 0; left: 24px; right: 24px;
+  height: 1.5px;
+  background: {$t['topRim']};
+  pointer-events: none;
+}
+.shell-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+.wing-dark {
+  position: relative;
+  border-radius: 19px;
+  padding: 20px 20px 18px;
+  background: {$t['wingDarkBg']};
+  border: {$t['wingDarkBorder']};
+  color: {$t['heroTitle']};
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+}
+.wing-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.brand-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.brand-logo {
+  max-height: 32px;
+  max-width: 165px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+  filter: brightness(0) invert(1);
+}
+.brand-fallback-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: {$t['btnPrimaryBg']};
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: {$t['btnPrimaryText']};
+  flex-shrink: 0;
+}
+.brand-fallback-name {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pill-online {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: {$t['pillBg']};
+  border: 1px solid {$t['pillBorder']};
+  color: {$t['pillText']};
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: {$t['dotColor']};
+  box-shadow: 0 0 8px {$t['dotColor']};
+}
+.hero-kicker {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: {$t['kickerColor']};
+  text-transform: uppercase;
+}
+.hero-title {
+  margin: 6px 0 6px;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.18;
+  letter-spacing: -0.03em;
+  color: {$t['heroTitle']};
+}
+.hero-accent {
+  background: {$t['heroAccent']};
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.hero-sub {
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: {$t['heroSub']};
+}
+.hl-list {
+  display: none;
+  list-style: none;
+  padding: 5px 11px;
+  border-radius: 13px;
+  background: {$t['hlBg']};
+  border: 1px solid {$t['hlBorder']};
+}
+.hl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid {$t['hlBorder']};
+  font-size: 11px;
+  color: {$t['hlText']};
+}
+.hl-row:last-child { border-bottom: 0; }
+.hl-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: {$t['hlTagColor']};
+  background: {$t['hlTagBg']};
+  border: 1px solid {$t['hlBorder']};
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+.wing-light {
+  border-radius: 19px;
+  padding: 18px 18px 16px;
+  background: {$t['wingLightBg']};
+  border: {$t['wingLightBorder']};
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.dock-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.dock-eyebrow {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  color: {$t['dockEyebrow']};
+  text-transform: uppercase;
+}
+.dock-title {
+  margin: 3px 0 2px;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: {$t['dockTitle']};
+}
+.dock-sub {
+  font-size: 11.5px;
+  color: {$t['dockSub']};
+}
+.shield-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: {$t['shieldBg']};
+  border: 1px solid {$t['shieldBorder']};
+  color: {$t['shieldText']};
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.alert {
+  background: {$t['alertBg']};
+  border: 1px solid {$t['alertBorder']};
+  color: {$t['alertText']};
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 9px 12px;
+  border-radius: 11px;
+  margin-bottom: 12px;
+}
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  padding: 4px;
+  border-radius: 12px;
+  background: {$t['tabsBg']};
+  border: 1px solid {$t['tabsBorder']};
+  margin-bottom: 13px;
+}
+.tab-btn {
+  border: 0;
+  background: transparent;
+  color: {$t['tabText']};
+  font-size: 12px;
+  font-weight: 700;
+  padding: 8px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: 0.15s ease;
+}
+.tab-btn.active {
+  background: {$t['tabActiveBg']};
+  color: {$t['tabActiveText']};
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+}
+.field { margin-bottom: 11px; }
+.label {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: {$t['labelColor']};
+  margin-bottom: 5px;
+}
+.pass-wrap { position: relative; }
+.pass-wrap .input { padding-right: 44px; }
+.pass-toggle {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  color: {$t['dockSub']};
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pass-toggle:hover { opacity: 0.8; }
+.input {
+  width: 100%;
+  background: {$t['inputBg']};
+  color: {$t['inputText']};
+  border: 1px solid {$t['inputBorder']};
+  border-radius: 11px;
+  padding: 11px 13px;
+  font-size: 14px;
+  font-weight: 600;
+  outline: none;
+  transition: 0.15s ease;
+}
+.input.code-mode {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.8px;
+}
+.input:focus {
+  background: {$t['inputFocusBg']};
+  border-color: {$t['focusBorder']};
+  box-shadow: 0 0 0 3px {$t['focusRing']};
+}
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  border-radius: 11px;
+  padding: 11px 15px;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: 0.15s ease;
+}
+.btn-primary {
+  background: {$t['btnPrimaryBg']};
+  color: {$t['btnPrimaryText']};
+  box-shadow: {$t['btnPrimaryShadow']};
+}
+.btn-primary:hover { opacity: 0.94; }
+.btn-emerald {
+  background: linear-gradient(135deg, #059669 0%, #0d9488 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(5, 150, 105, 0.2);
+}
+.btn-danger {
+  background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+  color: #ffffff;
+}
+.btn-ghost {
+  background: {$t['btnGhostBg']};
+  color: {$t['btnGhostText']};
+  margin-top: 8px;
+  font-size: 12px;
+  border: 1px solid {$t['btnGhostBorder']};
+}
+.meta-bar {
+  margin-top: 13px;
+  padding-top: 11px;
+  border-top: 1px solid {$t['metaBorder']};
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 10.5px;
+  color: {$t['metaText']};
+  flex-wrap: wrap;
+}
+.wa-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: {$t['waText']};
+  background: {$t['waBg']};
+  border: 1px solid {$t['waBorder']};
+  padding: 4px 9px;
+  border-radius: 8px;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 10.5px;
+}
+.stat-list {
+  background: {$t['statBg']};
+  border: 1px solid {$t['statBorder']};
+  border-radius: 13px;
+  padding: 4px 13px;
+  margin-bottom: 14px;
+}
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid {$t['statBorder']};
+  font-size: 12px;
+  gap: 10px;
+}
+.stat-row:last-child { border-bottom: 0; }
+.stat-row span:first-child { color: {$t['statLabel']}; }
+.stat-row span:last-child { font-weight: 700; color: {$t['statVal']}; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; }
+.stat-ok { color: {$t['statOk']} !important; }
+.success-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: {$t['shieldBg']};
+  border: 1px solid {$t['shieldBorder']};
+  color: {$t['shieldText']};
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 12px;
+}
+.foot-copy {
+  margin-top: 12px;
+  font-size: 10.5px;
+  color: {$t['footColor']};
+  text-align: center;
+}
+.foot-copy strong { color: {$t['footStrong']}; }
+.hidden { display: none; }
+
 .banner-slider {
   margin-top: 14px;
   position: relative;
   border-radius: 14px;
   overflow: hidden;
-  border: 1px solid {$borderColor};
-  background: {$bgColor};
+  border: 1px solid {$t['bannerBorder']};
+  background: {$t['bannerBg']};
 }
 .banner-slider.is-empty { display: none; }
 .banner-track {
@@ -766,7 +1348,7 @@ class MikrotikHotspotTemplateService
   aspect-ratio: 16 / 7;
   max-height: 210px;
   overflow: hidden;
-  background: {$bgColor};
+  background: {$t['bannerBg']};
 }
 .banner-slide img {
   width: 100%;
@@ -783,7 +1365,6 @@ class MikrotikHotspotTemplateService
   font-size: 11px;
   font-weight: 700;
   line-height: 1.3;
-  letter-spacing: -0.01em;
 }
 .banner-nav {
   position: absolute;
@@ -830,7 +1411,7 @@ class MikrotikHotspotTemplateService
 }
 .banner-dot.active {
   width: 16px;
-  background: #34d399;
+  background: {$t['dotActive']};
 }
 .banner-badge {
   position: absolute;
@@ -847,545 +1428,6 @@ class MikrotikHotspotTemplateService
   text-transform: uppercase;
   z-index: 3;
 }
-CSS;
-    }
-
-    protected function sharedStyles(string $template = 'luminous_obsidian'): string
-    {
-        if ($this->isLuminousObsidian($template)) {
-            return $this->luminousObsidianStyles();
-        }
-
-        $t = $this->getThemeTokens($template);
-        $heroMargin = $t['heroBg'] !== 'transparent' ? 'margin-bottom: 16px;' : 'margin-bottom: 2px;';
-        $bannerCss = $this->sharedBannerCss($t['bannerBorder'], $t['bannerBg']);
-
-        return <<<CSS
-* { box-sizing: border-box; margin: 0; padding: 0; }
-html, body {
-  min-height: 100%;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  background: {$t['bodyBg']};
-  color: {$t['textMain']};
-  line-height: 1.45;
-  -webkit-font-smoothing: antialiased;
-}
-.page {
-  min-height: 100vh;
-  background: {$t['pageBg']};
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 18px 14px 28px;
-}
-.wrap { width: 100%; max-width: 440px; }
-.card {
-  background: {$t['cardBg']};
-  border: 1px solid {$t['cardBorder']};
-  border-radius: 20px;
-  padding: 20px;
-  box-shadow: {$t['cardShadow']};
-}
-.brand {
-  display: flex; align-items: center; gap: 12px;
-  background: {$t['heroBg']};
-  padding: {$t['heroPadding']};
-  border-radius: {$t['heroBorderRadius']};
-  {$heroMargin}
-}
-.brand-logo { max-height: 36px; max-width: 150px; width: auto; object-fit: contain; display: block; }
-.brand-logo-white { filter: brightness(0) invert(1); }
-.brand-badge {
-  width: 42px; height: 42px; border-radius: 13px;
-  background: {$t['badgeBg']};
-  display: flex; align-items: center; justify-content: center;
-  font-weight: 800; font-size: 18px; color: #fff; flex-shrink: 0;
-}
-.brand h1 { font-size: 16px; font-weight: 800; color: {$t['heroTitle']}; }
-.brand p { font-size: 11.5px; color: {$t['heroSub']}; }
-.heading-main { font-size: 18px; font-weight: 800; color: {$t['heading']}; margin-bottom: 6px; }
-.sub-muted { font-size: 12px; color: {$t['textMuted']}; margin-bottom: 14px; }
-.pill-online {
-  margin-left: auto; font-size: 10px; font-weight: 700;
-  padding: 4px 9px; border-radius: 999px;
-  background: {$t['pillBg']}; color: {$t['pillText']};
-  border: 1px solid {$t['pillBorder']}; white-space: nowrap;
-}
-.alert {
-  background: {$t['alertBg']}; border: 1px solid {$t['alertBorder']};
-  color: {$t['alertText']}; font-size: 12px; font-weight: 600;
-  padding: 10px 12px; border-radius: 12px; margin-bottom: 14px;
-}
-.tabs {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
-  background: {$t['tabsBg']}; padding: 4px; border-radius: 12px;
-  border: 1px solid {$t['tabsBorder']}; margin-bottom: 14px;
-}
-.tab-btn {
-  border: 0; background: transparent; color: {$t['tabText']};
-  font-size: 12px; font-weight: 700; padding: 8px 10px;
-  border-radius: 9px; cursor: pointer; transition: 0.15s ease;
-}
-.tab-btn.active { background: {$t['tabActiveBg']}; color: #fff; }
-.field { margin-bottom: 12px; }
-.label { display: block; font-size: 11px; font-weight: 700; color: {$t['labelColor']}; margin-bottom: 5px; }
-.pass-wrap { position: relative; }
-.pass-wrap .input { padding-right: 44px; }
-.pass-toggle {
-  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
-  border: 0; background: transparent; color: {$t['textMuted']};
-  width: 34px; height: 34px; border-radius: 8px; cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
-}
-.input {
-  width: 100%; background: {$t['inputBg']}; color: {$t['inputText']};
-  border: 1px solid {$t['inputBorder']}; border-radius: 12px;
-  padding: 11px 13px; font-size: 15px; font-weight: 600;
-  outline: none;
-}
-.input.code-mode { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.8px; }
-.input:focus { border-color: {$t['focusBorder']}; box-shadow: 0 0 0 3px rgba(99,102,241,0.18); }
-.btn {
-  display: block; width: 100%; border: 0; border-radius: 12px;
-  padding: 12px 16px; font-size: 14px; font-weight: 800;
-  text-align: center; text-decoration: none; cursor: pointer; transition: 0.15s ease;
-}
-.btn-primary { background: {$t['primaryBtn']}; color: #fff; }
-.btn-primary:hover { opacity: 0.94; }
-.btn-ghost { background: {$t['ghostBg']}; color: {$t['ghostText']}; margin-top: 8px; font-size: 12px; }
-.meta-bar {
-  margin-top: 14px; padding-top: 12px; border-top: 1px solid {$t['divider']};
-  display: flex; justify-content: space-between; align-items: center; gap: 8px;
-  font-size: 11px; color: {$t['textMuted']}; flex-wrap: wrap;
-}
-.wa-link { color: {$t['waColor']}; text-decoration: none; font-weight: 700; }
-.stat-row {
-  display: flex; justify-content: space-between; padding: 9px 0;
-  border-bottom: 1px solid {$t['divider']}; font-size: 13px; gap: 10px;
-}
-.stat-row span:first-child { color: {$t['textMuted']}; }
-.stat-row span:last-child { font-weight: 700; color: {$t['heading']}; font-family: ui-monospace, monospace; text-align: right; }
-.stat-ok { color: {$t['okColor']} !important; }
-.hidden { display: none; }
-{$bannerCss}
-CSS;
-    }
-
-    protected function luminousObsidianStyles(): string
-    {
-        $bannerCss = $this->sharedBannerCss('#e2e8f0', '#0d1626');
-
-        return <<<CSS
-* { box-sizing: border-box; margin: 0; padding: 0; }
-html, body {
-  min-height: 100%;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  background: #eef3f9;
-  color: #0f172a;
-  line-height: 1.45;
-  -webkit-font-smoothing: antialiased;
-}
-.page {
-  min-height: 100vh;
-  background:
-    radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.2), transparent 45%),
-    radial-gradient(circle at 88% 90%, rgba(16, 185, 129, 0.16), transparent 45%),
-    radial-gradient(rgba(15, 23, 42, 0.065) 1px, transparent 1px),
-    linear-gradient(145deg, #f6f9fd 0%, #edf3fa 52%, #e8f1f8 100%);
-  background-size: 100% 100%, 100% 100%, 24px 24px, 100% 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 16px 12px 24px;
-}
-.shell {
-  width: 100%;
-  max-width: 460px;
-  padding: 8px;
-  border-radius: 26px;
-  background: rgba(255, 255, 255, 0.9);
-  border: 1px solid #ffffff;
-  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.11), 0 4px 16px rgba(15, 23, 42, 0.05), 0 0 0 1px rgba(15, 23, 42, 0.05);
-}
-.shell-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 8px;
-}
-.wing-dark {
-  position: relative;
-  border-radius: 19px;
-  padding: 20px 20px 18px;
-  background:
-    radial-gradient(circle at 92% 6%, rgba(20, 184, 166, 0.28), rgba(56, 189, 248, 0.1) 42%, transparent 66%),
-    linear-gradient(155deg, #0d1626 0%, #090f1b 55%, #070b14 100%);
-  color: #f8fafc;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 16px;
-}
-.wing-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.brand-id {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-.brand-logo {
-  max-height: 34px;
-  max-width: 170px;
-  width: auto;
-  object-fit: contain;
-  display: block;
-  filter: brightness(0) invert(1);
-}
-.brand-fallback-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #14b8a6, #0ea5e9);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #ffffff;
-  flex-shrink: 0;
-}
-.brand-fallback-name {
-  font-size: 14px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: #ffffff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pill-online {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(16, 185, 129, 0.15);
-  border: 1px solid rgba(52, 211, 153, 0.3);
-  color: #6ee7b7;
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.live-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #34d399;
-  box-shadow: 0 0 8px rgba(52, 211, 153, 0.9);
-}
-.hero-kicker {
-  display: inline-block;
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.16em;
-  color: #5eead4;
-  text-transform: uppercase;
-}
-.hero-title {
-  margin: 6px 0 6px;
-  font-size: 22px;
-  font-weight: 800;
-  line-height: 1.18;
-  letter-spacing: -0.03em;
-  color: #ffffff;
-}
-.hero-accent {
-  background: linear-gradient(95deg, #a5f3fc 0%, #5eead4 55%, #34d399 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-.hero-sub {
-  font-size: 11.5px;
-  line-height: 1.55;
-  color: #94a3b8;
-}
-.hl-list {
-  display: none;
-  list-style: none;
-  padding: 5px 11px;
-  border-radius: 13px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(148, 163, 184, 0.14);
-}
-.hl-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 0;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
-  font-size: 11px;
-  color: #e2e8f0;
-}
-.hl-row:last-child { border-bottom: 0; }
-.hl-tag {
-  font-size: 9.5px;
-  font-weight: 700;
-  color: #5eead4;
-  background: rgba(15, 23, 42, 0.7);
-  border: 1px solid rgba(148, 163, 184, 0.16);
-  padding: 2px 7px;
-  border-radius: 6px;
-}
-
-.wing-light {
-  border-radius: 19px;
-  padding: 18px 18px 16px;
-  background: #ffffff;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-.dock-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-.dock-eyebrow {
-  display: block;
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: 0.15em;
-  color: #0d9488;
-  text-transform: uppercase;
-}
-.dock-title {
-  margin: 3px 0 2px;
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  color: #0f172a;
-}
-.dock-sub {
-  font-size: 11.5px;
-  color: #64748b;
-}
-.shield-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
-  color: #047857;
-  font-size: 10px;
-  font-weight: 700;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.alert {
-  background: #fff1f2;
-  border: 1px solid #fecdd3;
-  color: #be123c;
-  font-size: 11.5px;
-  font-weight: 600;
-  padding: 9px 12px;
-  border-radius: 11px;
-  margin-bottom: 12px;
-}
-.tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px;
-  padding: 4px;
-  border-radius: 12px;
-  background: #f1f5f9;
-  border: 1px solid rgba(15, 23, 42, 0.06);
-  margin-bottom: 13px;
-}
-.tab-btn {
-  border: 0;
-  background: transparent;
-  color: #475569;
-  font-size: 12px;
-  font-weight: 700;
-  padding: 8px 10px;
-  border-radius: 9px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  transition: 0.15s ease;
-}
-.tab-btn.active {
-  background: #0f172a;
-  color: #ffffff;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
-}
-.field { margin-bottom: 11px; }
-.label {
-  display: block;
-  font-size: 11px;
-  font-weight: 700;
-  color: #334155;
-  margin-bottom: 5px;
-}
-.pass-wrap { position: relative; }
-.pass-wrap .input { padding-right: 44px; }
-.pass-toggle {
-  position: absolute;
-  right: 5px;
-  top: 50%;
-  transform: translateY(-50%);
-  border: 0;
-  background: transparent;
-  color: #64748b;
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.pass-toggle:hover { background: #e2e8f0; color: #0f172a; }
-.input {
-  width: 100%;
-  background: #f8fafc;
-  color: #0f172a;
-  border: 1px solid #cbd5e1;
-  border-radius: 11px;
-  padding: 11px 13px;
-  font-size: 14px;
-  font-weight: 600;
-  outline: none;
-  transition: 0.15s ease;
-}
-.input.code-mode {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  letter-spacing: 0.8px;
-}
-.input:focus {
-  background: #ffffff;
-  border-color: #0ea5e9;
-  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.15);
-}
-.btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  border: 0;
-  border-radius: 11px;
-  padding: 11px 15px;
-  font-size: 13px;
-  font-weight: 800;
-  text-align: center;
-  text-decoration: none;
-  cursor: pointer;
-  transition: 0.15s ease;
-}
-.btn-primary {
-  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-  color: #ffffff;
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18);
-}
-.btn-primary:hover { opacity: 0.94; }
-.btn-emerald {
-  background: linear-gradient(135deg, #059669 0%, #0d9488 100%);
-  color: #ffffff;
-  box-shadow: 0 8px 20px rgba(5, 150, 105, 0.2);
-}
-.btn-danger {
-  background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
-  color: #ffffff;
-}
-.btn-ghost {
-  background: #f1f5f9;
-  color: #334155;
-  margin-top: 8px;
-  font-size: 12px;
-  border: 1px solid #e2e8f0;
-}
-.meta-bar {
-  margin-top: 13px;
-  padding-top: 11px;
-  border-top: 1px solid #e2e8f0;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  font-size: 10.5px;
-  color: #64748b;
-  flex-wrap: wrap;
-}
-.wa-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: #047857;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
-  padding: 4px 9px;
-  border-radius: 8px;
-  text-decoration: none;
-  font-weight: 700;
-  font-size: 10.5px;
-}
-.stat-list {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 13px;
-  padding: 4px 13px;
-  margin-bottom: 14px;
-}
-.stat-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 0;
-  border-bottom: 1px solid #e2e8f0;
-  font-size: 12px;
-  gap: 10px;
-}
-.stat-row:last-child { border-bottom: 0; }
-.stat-row span:first-child { color: #64748b; }
-.stat-row span:last-child { font-weight: 700; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; }
-.stat-ok { color: #059669 !important; }
-.success-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
-  color: #059669;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0 auto 12px;
-}
-.foot-copy {
-  margin-top: 12px;
-  font-size: 10.5px;
-  color: #64748b;
-  text-align: center;
-}
-.foot-copy strong { color: #0f172a; }
-.hidden { display: none; }
-{$bannerCss}
 
 @media (min-width: 820px) {
   .shell.shell-wide { max-width: 860px; padding: 10px; }
@@ -1395,18 +1437,18 @@ html, body {
   .shell.shell-wide .hl-list { display: block; }
   .shell.shell-wide .wing-light { padding: 22px 22px 18px; }
 }
+{$t['extraCss']}
 CSS;
     }
 
-    protected function renderBrandMarkHtml(array $brand, ?string $logoSrc, bool $darkSurface = true): string
+    protected function renderBrandMarkHtml(array $brand, ?string $logoSrc): string
     {
         $esc = static fn (string $v) => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
         if ($logoSrc) {
-            $cls = $darkSurface ? 'brand-logo brand-logo-white' : 'brand-logo';
-            return "<img src=\"{$esc($logoSrc)}\" alt=\"{$esc($brand['name'])}\" class=\"{$cls}\" />";
+            return "<img src=\"{$esc($logoSrc)}\" alt=\"{$esc($brand['name'])}\" class=\"brand-logo\" />";
         }
 
-        $svgWifi = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>';
+        $svgWifi = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>';
         return "<span class=\"brand-fallback-icon\">{$svgWifi}</span><span class=\"brand-fallback-name\">{$esc($brand['name'])}</span>";
     }
 
@@ -1417,7 +1459,7 @@ CSS;
         $dotsHtml = '';
         $count = 0;
 
-        foreach ($activeSlides as $idx => $slide) {
+        foreach ($activeSlides as $slide) {
             $src = $useDataUri ? ($slide['data_uri'] ?: $slide['live_url']) : ($slide['zip_path'] ?: $slide['live_url']);
             if (!$src) {
                 continue;
@@ -1431,7 +1473,6 @@ CSS;
             $count++;
         }
 
-        // Di mode pratinjau tanpa banner terupload, tampilkan placeholder informatif agar admin tahu ruang bannernya
         if ($count === 0 && $forPreview && $bannerCfg['enabled']) {
             return <<<HTML
 <div id="banner-slider" class="banner-slider">
@@ -1440,7 +1481,7 @@ CSS;
     <div class="banner-slide" style="display:flex;align-items:center;justify-content:center;padding:18px;text-align:center;background:linear-gradient(135deg,#0f172a 0%,#134e4a 55%,#0369a1 100%);color:#f8fafc;">
       <div>
         <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:#5eead4;text-transform:uppercase;">RUANG BANNER SLIDE IKLAN PRODUK</div>
-        <div style="font-size:14px;font-weight:800;margin-top:4px;">Upload Gambar Banner di Pengaturan</div>
+        <div style="font-size:14px;font-weight:800;margin-top:4px;">Upload Gambar Banner (960 &times; 420 px)</div>
         <div style="font-size:11px;color:#cbd5e1;margin-top:3px;">Slide berjalan otomatis &amp; bisa diganti kapan saja.</div>
       </div>
     </div>
@@ -1506,10 +1547,7 @@ JS;
     }
   }
 
-  function stopAuto() {
-    if (timer) { clearInterval(timer); timer = null; }
-  }
-
+  function stopAuto() { if (timer) { clearInterval(timer); timer = null; } }
   function startAuto() {
     stopAuto();
     if (total > 1) {
@@ -1520,18 +1558,8 @@ JS;
     }
   }
 
-  window.bannerGo = function (n) {
-    idx = n;
-    applyTransform();
-    startAuto();
-  };
-
-  window.bannerStep = function (delta) {
-    if (total <= 1) return;
-    idx = (idx + delta + total) % total;
-    applyTransform();
-    startAuto();
-  };
+  window.bannerGo = function (n) { idx = n; applyTransform(); startAuto(); };
+  window.bannerStep = function (d) { if (total <= 1) return; idx = (idx + d + total) % total; applyTransform(); startAuto(); };
 
   if (slider) {
     slider.addEventListener('mouseenter', stopAuto);
@@ -1568,24 +1596,21 @@ JS;
         slideEl.appendChild(cap);
       }
       track.appendChild(slideEl);
-
       if (dotsWrap) {
         var dot = document.createElement('button');
         dot.type = 'button';
         dot.className = i === 0 ? 'banner-dot active' : 'banner-dot';
         dot.setAttribute('aria-label', 'Slide ' + (i + 1));
-        (function (targetIdx) {
-          dot.onclick = function () { window.bannerGo(targetIdx); };
-        })(i);
+        (function (tIdx) { dot.onclick = function () { window.bannerGo(tIdx); }; })(i);
         dotsWrap.appendChild(dot);
       }
     }
     total = slides.length;
     idx = 0;
-    var showControls = total > 1 ? '' : 'none';
-    if (prevBtn) prevBtn.style.display = showControls;
-    if (nextBtn) nextBtn.style.display = showControls;
-    if (dotsWrap) dotsWrap.style.display = showControls;
+    var show = total > 1 ? '' : 'none';
+    if (prevBtn) prevBtn.style.display = show;
+    if (nextBtn) nextBtn.style.display = show;
+    if (dotsWrap) dotsWrap.style.display = show;
     slider.className = total > 0 ? 'banner-slider' : 'banner-slider is-empty';
     applyTransform();
     startAuto();
@@ -1593,20 +1618,10 @@ JS;
 
   window.__apmHotspotBanners = function (payload) {
     if (!payload || !slider) return;
-    if (payload.enabled === false) {
-      stopAuto();
-      slider.className = 'banner-slider is-empty';
-      return;
-    }
-    if (payload.interval && payload.interval >= 2000) {
-      intervalMs = payload.interval;
-    }
+    if (payload.enabled === false) { stopAuto(); slider.className = 'banner-slider is-empty'; return; }
+    if (payload.interval && payload.interval >= 2000) intervalMs = payload.interval;
     var incoming = Array.isArray(payload.slides) ? payload.slides : [];
-    if (incoming.length === 0) {
-      stopAuto();
-      slider.className = 'banner-slider is-empty';
-      return;
-    }
+    if (incoming.length === 0) { stopAuto(); slider.className = 'banner-slider is-empty'; return; }
     var loaded = [];
     var done = 0;
     for (var i = 0; i < incoming.length; i++) {
@@ -1614,15 +1629,13 @@ JS;
         var probe = new Image();
         probe.onload = function () {
           loaded[order] = entry;
-          done++;
-          if (done === incoming.length) {
+          if (++done === incoming.length) {
             var valid = loaded.filter(Boolean);
             if (valid.length > 0) renderSlides(valid);
           }
         };
         probe.onerror = function () {
-          done++;
-          if (done === incoming.length) {
+          if (++done === incoming.length) {
             var valid = loaded.filter(Boolean);
             if (valid.length > 0) renderSlides(valid);
           }
@@ -1651,13 +1664,15 @@ JS;
         ?string $styleTag = null
     ): string {
         $esc = static fn (string $v) => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
-        $styleHtml = $styleTag ?? ('<style>' . $this->minifyCss($this->sharedStyles($template)) . '</style>');
+        $cfg = $this->getExecutiveThemeConfig($template);
+        $styleHtml = $styleTag ?? ('<style>' . $this->minifyCss($this->buildThemeStyles($template)) . '</style>');
 
         $actionUrl = $forPreview ? '#' : '$(link-login-only)';
         $dstUrl = $forPreview ? '' : '$(link-orig)';
         $macVal = $forPreview ? 'AA:BB:CC:DD:EE:FF' : '$(mac)';
         $ipVal = $forPreview ? '10.10.10.25' : '$(ip)';
         $userVal = $forPreview ? '' : '$(username)';
+        $year = date('Y');
 
         $errorBlock = $forPreview
             ? ''
@@ -1677,18 +1692,15 @@ JS;
 
         $bannerHtml = $this->renderBannerSliderHtml($bannerCfg, $activeSlides, $useDataUri, $forPreview);
         $bannerJs = $this->buildBannerSliderScript($bannerCfg, $liveFeedUrl, $forPreview);
+        $scriptJs = $this->buildLoginScript($forPreview);
+        $brandMark = $this->renderBrandMarkHtml($brand, $logoSrc);
 
         $eyeSvg = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
-        $scriptJs = $this->buildLoginScript($forPreview);
+        $shieldSvg = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>';
+        $ticketSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/></svg>';
+        $userSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
 
-        if ($this->isLuminousObsidian($template)) {
-            $brandMark = $this->renderBrandMarkHtml($brand, $logoSrc, true);
-            $year = date('Y');
-            $shieldSvg = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>';
-            $ticketSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/></svg>';
-            $userSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
-
-            return <<<HTML
+        return <<<HTML
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -1711,8 +1723,8 @@ JS;
         </div>
 
         <div>
-          <span class="hero-kicker">HOTSPOT WIFI TERPADU</span>
-          <h1 class="hero-title">Akses lebih mudah.<br><span class="hero-accent">Koneksi lebih stabil.</span></h1>
+          <span class="hero-kicker">{$esc($cfg['kickerText'])}</span>
+          <h1 class="hero-title">{$esc($cfg['heroLine1'])}<br><span class="hero-accent">{$esc($cfg['heroLine2'])}</span></h1>
           <p class="hero-sub">{$esc($brand['tagline'])}</p>
         </div>
 
@@ -1727,7 +1739,7 @@ JS;
         <div>
           <div class="dock-head">
             <div>
-              <span class="dock-eyebrow">PORTAL HOTSPOT</span>
+              <span class="dock-eyebrow">{$esc($cfg['dockEyebrowText'])}</span>
               <h2 class="dock-title">Selamat datang.</h2>
               <p class="dock-sub">Masukkan kode voucher atau akun member untuk terhubung.</p>
             </div>
@@ -1773,79 +1785,6 @@ JS;
     </div>
   </div>
   <div class="foot-copy">&copy; {$year} <strong>{$esc($brand['name'])}</strong> &mdash; Hotspot Service</div>
-</div>
-{$scriptJs}
-{$bannerJs}
-</body>
-</html>
-HTML;
-        }
-
-        $legacyLogoHtml = $logoSrc
-            ? "<img src=\"{$esc($logoSrc)}\" alt=\"{$esc($brand['name'])}\" class=\"brand-logo\" />"
-            : '<div class="brand-badge">W</div>';
-
-        return <<<HTML
-<!DOCTYPE html>
-<html lang="id">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<meta http-equiv="pragma" content="no-cache">
-<meta http-equiv="expires" content="-1">
-<title>Login WiFi - {$esc($brand['name'])}</title>
-{$styleHtml}
-</head>
-<body>
-{$chapInit}
-<div class="page">
-  <div class="wrap">
-    <div class="card">
-      <div class="brand">
-        {$legacyLogoHtml}
-        <div>
-          <h1>{$esc($brand['name'])}</h1>
-          <p>{$esc($brand['tagline'])}</p>
-        </div>
-        <span class="pill-online">Hotspot</span>
-      </div>
-
-      {$errorBlock}
-
-      <div class="tabs">
-        <button type="button" id="tab-voucher" class="tab-btn active" onclick="setMode('voucher')">Kode Voucher</button>
-        <button type="button" id="tab-member" class="tab-btn" onclick="setMode('member')">Member (User/Pass)</button>
-      </div>
-
-      <form name="login" action="{$esc($actionUrl)}" method="post" onsubmit="return handleHotspotSubmit();">
-        <input type="hidden" name="dst" value="{$esc($dstUrl)}" />
-        <input type="hidden" name="popup" value="true" />
-
-        <div class="field">
-          <label id="lbl-user" class="label" for="inp-user">Kode Voucher</label>
-          <input id="inp-user" class="input code-mode" name="username" type="text" value="{$esc($userVal)}" placeholder="Masukkan kode voucher Anda" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required />
-        </div>
-
-        <div id="wrap-pass" class="field hidden">
-          <label class="label" for="inp-pass">Password</label>
-          <div class="pass-wrap">
-            <input id="inp-pass" class="input" name="password" type="password" placeholder="Masukkan password" autocomplete="off" />
-            <button type="button" class="pass-toggle" aria-label="Tampilkan password" onclick="togglePass()">{$eyeSvg}</button>
-          </div>
-        </div>
-
-        <button type="submit" class="btn btn-primary">Sambungkan WiFi &rarr;</button>
-      </form>
-
-      {$trialBlock}
-      {$bannerHtml}
-
-      <div class="meta-bar">
-        <span>MAC: {$esc($macVal)} &bull; IP: {$esc($ipVal)}</span>
-        {$waLink}
-      </div>
-    </div>
-  </div>
 </div>
 {$scriptJs}
 {$bannerJs}
@@ -1922,17 +1861,15 @@ JS;
         ?string $styleTag = null
     ): string {
         $esc = static fn (string $v) => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
-        $styleHtml = $styleTag ?? ('<style>' . $this->minifyCss($this->sharedStyles($template)) . '</style>');
+        $styleHtml = $styleTag ?? ('<style>' . $this->minifyCss($this->buildThemeStyles($template)) . '</style>');
         $metaRefresh = $forPreview ? '' : '<meta http-equiv="refresh" content="2; url=$(link-redirect)">';
         $userVal = $forPreview ? 'V-8K2M9A' : '$(username)';
         $redirectHref = $forPreview ? '#' : '$(link-redirect)';
         $statusHref = $forPreview ? '#' : '$(link-status)';
+        $brandMark = $this->renderBrandMarkHtml($brand, $logoSrc);
+        $checkSvg = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
 
-        if ($this->isLuminousObsidian($template)) {
-            $brandMark = $this->renderBrandMarkHtml($brand, $logoSrc, true);
-            $checkSvg = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
-
-            return <<<HTML
+        return <<<HTML
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -1956,36 +1893,9 @@ JS;
         <div class="success-icon">{$checkSvg}</div>
         <h1 class="dock-title" style="margin-bottom:6px;">Internet WiFi Terhubung!</h1>
         <p class="dock-sub" style="margin-bottom:16px;">Halo <strong>{$esc($userVal)}</strong>, Anda akan dialihkan otomatis dalam beberapa detik.</p>
-        <a href="{$esc($redirectHref)}" class="btn btn-emerald">Mulai Browsing Sekarang &rarr;</a>
+        <a href="{$esc($redirectHref)}" class="btn btn-primary">Mulai Browsing Sekarang &rarr;</a>
         <a href="{$esc($statusHref)}" class="btn btn-ghost">Lihat Status &amp; Sisa Waktu</a>
       </div>
-    </div>
-  </div>
-</div>
-</body>
-</html>
-HTML;
-        }
-
-        return <<<HTML
-<!DOCTYPE html>
-<html lang="id">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-{$metaRefresh}
-<title>Terhubung - {$esc($brand['name'])}</title>
-{$styleHtml}
-</head>
-<body>
-<div class="page">
-  <div class="wrap">
-    <div class="card" style="text-align:center;">
-      <div class="brand-badge" style="margin:0 auto 14px;">&#10003;</div>
-      <h1 class="heading-main">Internet WiFi Terhubung!</h1>
-      <p class="sub-muted">Halo <strong>{$esc($userVal)}</strong>, Anda akan dialihkan otomatis dalam beberapa detik.</p>
-      <a href="{$esc($redirectHref)}" class="btn btn-primary">Mulai Browsing Sekarang &rarr;</a>
-      <a href="{$esc($statusHref)}" class="btn btn-ghost">Lihat Status &amp; Sisa Waktu</a>
     </div>
   </div>
 </div>
@@ -2002,8 +1912,7 @@ HTML;
         ?string $styleTag = null
     ): string {
         $esc = static fn (string $v) => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
-        $styleHtml = $styleTag ?? ('<style>' . $this->minifyCss($this->sharedStyles($template)) . '</style>');
-
+        $styleHtml = $styleTag ?? ('<style>' . $this->minifyCss($this->buildThemeStyles($template)) . '</style>');
         $refreshMeta = $forPreview ? '' : '$(if refresh-timeout)<meta http-equiv="refresh" content="$(refresh-timeout-secs)">$(endif)';
         $userVal = $forPreview ? 'V-8K2M9A' : '$(username)';
         $ipVal = $forPreview ? '10.10.10.25' : '$(ip)';
@@ -2017,11 +1926,9 @@ HTML;
             ? '<div class="stat-row"><span>Sisa Kuota</span><span>Unlimited</span></div>'
             : '$(if remain-bytes-total-nice)<div class="stat-row"><span>Sisa Kuota</span><span>$(remain-bytes-total-nice)</span></div>$(endif)';
         $logoutAction = $forPreview ? '#' : '$(link-logout)';
+        $brandMark = $this->renderBrandMarkHtml($brand, $logoSrc);
 
-        if ($this->isLuminousObsidian($template)) {
-            $brandMark = $this->renderBrandMarkHtml($brand, $logoSrc, true);
-
-            return <<<HTML
+        return <<<HTML
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -2068,49 +1975,6 @@ HTML;
 </body>
 </html>
 HTML;
-        }
-
-        return <<<HTML
-<!DOCTYPE html>
-<html lang="id">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-{$refreshMeta}
-<title>Status WiFi - {$esc($brand['name'])}</title>
-{$styleHtml}
-</head>
-<body>
-<div class="page">
-  <div class="wrap">
-    <div class="card">
-      <div class="brand">
-        <div class="brand-badge">W</div>
-        <div>
-          <h1>{$esc($brand['name'])}</h1>
-          <p>Status Koneksi Aktif</p>
-        </div>
-        <span class="pill-online">Online</span>
-      </div>
-
-      <div class="stat-row"><span>Username / Kode</span><span>{$esc($userVal)}</span></div>
-      <div class="stat-row"><span>Alamat IP</span><span>{$esc($ipVal)}</span></div>
-      <div class="stat-row"><span>MAC Perangkat</span><span>{$esc($macVal)}</span></div>
-      <div class="stat-row"><span>Durasi Terpakai</span><span>{$esc($uptimeVal)}</span></div>
-      {$timeLeftBlock}
-      <div class="stat-row"><span>Upload / Download</span><span>{$esc($trafficVal)}</span></div>
-      {$quotaBlock}
-
-      <form action="{$esc($logoutAction)}" name="logout" method="post" style="margin-top:16px;">
-        <input type="hidden" name="erase-cookie" value="on" />
-        <button type="submit" class="btn btn-primary" style="background:#e11d48;">Putuskan Koneksi (Logout)</button>
-      </form>
-    </div>
-  </div>
-</div>
-</body>
-</html>
-HTML;
     }
 
     protected function buildLogoutHtml(
@@ -2121,16 +1985,14 @@ HTML;
         ?string $styleTag = null
     ): string {
         $esc = static fn (string $v) => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
-        $styleHtml = $styleTag ?? ('<style>' . $this->minifyCss($this->sharedStyles($template)) . '</style>');
+        $styleHtml = $styleTag ?? ('<style>' . $this->minifyCss($this->buildThemeStyles($template)) . '</style>');
         $userVal = $forPreview ? 'V-8K2M9A' : '$(username)';
         $uptimeVal = $forPreview ? '01:24:10' : '$(uptime)';
         $trafficVal = $forPreview ? '48.2 MiB / 412.6 MiB' : '$(bytes-in-nice) / $(bytes-out-nice)';
         $loginHref = $forPreview ? '#' : '$(link-login)';
+        $brandMark = $this->renderBrandMarkHtml($brand, $logoSrc);
 
-        if ($this->isLuminousObsidian($template)) {
-            $brandMark = $this->renderBrandMarkHtml($brand, $logoSrc, true);
-
-            return <<<HTML
+        return <<<HTML
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -2168,40 +2030,6 @@ HTML;
 </body>
 </html>
 HTML;
-        }
-
-        return <<<HTML
-<!DOCTYPE html>
-<html lang="id">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Logout - {$esc($brand['name'])}</title>
-{$styleHtml}
-</head>
-<body>
-<div class="page">
-  <div class="wrap">
-    <div class="card">
-      <div class="brand">
-        <div class="brand-badge">W</div>
-        <div>
-          <h1>Sesi WiFi Berakhir</h1>
-          <p>{$esc($brand['name'])}</p>
-        </div>
-      </div>
-
-      <div class="stat-row"><span>Username</span><span>{$esc($userVal)}</span></div>
-      <div class="stat-row"><span>Total Durasi</span><span>{$esc($uptimeVal)}</span></div>
-      <div class="stat-row"><span>Upload / Download</span><span>{$esc($trafficVal)}</span></div>
-
-      <a href="{$esc($loginHref)}" class="btn btn-primary" style="margin-top:16px;">Login Kembali</a>
-    </div>
-  </div>
-</div>
-</body>
-</html>
-HTML;
     }
 
     protected function buildErrorHtml(
@@ -2212,14 +2040,12 @@ HTML;
         ?string $styleTag = null
     ): string {
         $esc = static fn (string $v) => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
-        $styleHtml = $styleTag ?? ('<style>' . $this->minifyCss($this->sharedStyles($template)) . '</style>');
+        $styleHtml = $styleTag ?? ('<style>' . $this->minifyCss($this->buildThemeStyles($template)) . '</style>');
         $errorText = $forPreview ? 'Contoh Pesan Error: Kode voucher tidak valid atau masa aktif sudah habis.' : '$(error)';
         $loginHref = $forPreview ? '#' : '$(link-login)';
+        $brandMark = $this->renderBrandMarkHtml($brand, $logoSrc);
 
-        if ($this->isLuminousObsidian($template)) {
-            $brandMark = $this->renderBrandMarkHtml($brand, $logoSrc, true);
-
-            return <<<HTML
+        return <<<HTML
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -2246,30 +2072,6 @@ HTML;
         <div class="alert">{$esc($errorText)}</div>
         <a href="{$esc($loginHref)}" class="btn btn-primary">Kembali ke Halaman Login &rarr;</a>
       </div>
-    </div>
-  </div>
-</div>
-</body>
-</html>
-HTML;
-        }
-
-        return <<<HTML
-<!DOCTYPE html>
-<html lang="id">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Kesalahan Hotspot - {$esc($brand['name'])}</title>
-{$styleHtml}
-</head>
-<body>
-<div class="page">
-  <div class="wrap">
-    <div class="card">
-      <h1 class="heading-main" style="margin-bottom:10px;">Terjadi Kendala Koneksi</h1>
-      <div class="alert">{$esc($errorText)}</div>
-      <a href="{$esc($loginHref)}" class="btn btn-primary">Kembali ke Halaman Login</a>
     </div>
   </div>
 </div>

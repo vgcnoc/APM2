@@ -1307,7 +1307,7 @@ const form = useForm({
     hotspot_fee_qris_percent: props.hotspot_fee_qris_percent ?? 0.7,
     hotspot_fee_va_fixed: props.hotspot_fee_va_fixed ?? 3500,
     hotspot_fee_retail_fixed: props.hotspot_fee_retail_fixed ?? 5000,
-    hotspot_login_template: props.hotspot_login_template || 'midnight_cyber',
+    hotspot_login_template: props.hotspot_login_template || 'luminous_obsidian',
     tax_ppn: props.tax_ppn !== undefined ? props.tax_ppn : 0,
     tax_bhp: props.tax_bhp !== undefined ? props.tax_bhp : 0,
     tax_uso: props.tax_uso !== undefined ? props.tax_uso : 0,
@@ -1343,81 +1343,6 @@ watch(() => props.hotspot_fee_qris_percent, (val) => { if (val !== undefined) fo
 watch(() => props.hotspot_fee_va_fixed, (val) => { if (val !== undefined) form.hotspot_fee_va_fixed = val; });
 watch(() => props.hotspot_fee_retail_fixed, (val) => { if (val !== undefined) form.hotspot_fee_retail_fixed = val; });
 watch(() => props.hotspot_login_template, (val) => { if (val) form.hotspot_login_template = val; });
-
-const showHotspotModal = ref(false);
-
-const hotspotLoginTemplates = [
-    {
-        id: 'luminous_obsidian',
-        name: 'Luminous Obsidian',
-        badge: 'Terbaru',
-        badgeClass: 'bg-emerald-100 text-emerald-800',
-        desc: 'Desain segar Pearl White & Executive Obsidian senada portal utama, lengkap logo offline.',
-        previewBg: '#eef3f9',
-        previewBorder: '#cbd5e1',
-        previewHero: 'linear-gradient(145deg,#0d1626,#070b14)',
-        previewAccent: '#34d399',
-        previewTitleBar: '#ffffff',
-        previewBtn1: '#0f172a',
-        previewBtn2: '#059669',
-    },
-    {
-        id: 'midnight_cyber',
-        name: 'Midnight Cyber',
-        badge: 'Gelap Modern',
-        badgeClass: 'bg-slate-800 text-indigo-300',
-        desc: 'Tema gelap premium dengan aksen indigo & tombol beli emerald.',
-        previewBg: '#020617',
-        previewBorder: '#1e293b',
-        previewHero: '#0f172a',
-        previewAccent: '#6366f1',
-        previewTitleBar: '#e2e8f0',
-        previewBtn1: '#4f46e5',
-        previewBtn2: '#10b981',
-    },
-    {
-        id: 'clean_fintech',
-        name: 'Clean Fintech',
-        badge: 'Terang Cerah',
-        badgeClass: 'bg-blue-100 text-blue-700',
-        desc: 'Putih bersih ber-header biru royal, jelas dibaca di luar ruangan.',
-        previewBg: '#f8fafc',
-        previewBorder: '#cbd5e1',
-        previewHero: 'linear-gradient(135deg,#1d4ed8,#0ea5e9)',
-        previewAccent: '#ffffff',
-        previewTitleBar: '#ffffff',
-        previewBtn1: '#2563eb',
-        previewBtn2: '#059669',
-    },
-    {
-        id: 'emerald_aurora',
-        name: 'Emerald Aurora',
-        badge: 'Cafe & Kos',
-        badgeClass: 'bg-emerald-100 text-emerald-800',
-        desc: 'Hijau zamrud elegan dengan banner gradien & tombol beli emas/amber.',
-        previewBg: '#022c22',
-        previewBorder: '#065f46',
-        previewHero: 'linear-gradient(135deg,#059669,#0d9488)',
-        previewAccent: '#fbbf24',
-        previewTitleBar: '#ffffff',
-        previewBtn1: '#10b981',
-        previewBtn2: '#f59e0b',
-    },
-    {
-        id: 'sunset_minimal',
-        name: 'Sunset Minimal',
-        badge: 'Ringan',
-        badgeClass: 'bg-orange-100 text-orange-700',
-        desc: 'Nuansa hangat bersih oranye-indigo, super ringan di HP lama.',
-        previewBg: '#fffbf5',
-        previewBorder: '#fed7aa',
-        previewHero: '#fff7ed',
-        previewAccent: '#ea580c',
-        previewTitleBar: '#292524',
-        previewBtn1: '#ea580c',
-        previewBtn2: '#4f46e5',
-    },
-];
 
 const portalOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://vizbill.viruzs.net';
 const portalHost = typeof window !== 'undefined' ? window.location.hostname : 'vizbill.viruzs.net';
