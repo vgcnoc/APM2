@@ -29,7 +29,7 @@ class InvoiceProrataFilterTest extends TestCase
         $this->assertSame([3, 4], $regular->orderBy('id')->pluck('id')->all());
     }
 
-    public function test_prorata_scoped_by_listing_period_isolates_selected_month_including_postpaid_next_month_issue_date(): void
+    public function test_prorata_scoped_by_issue_month_surfaces_postpaid_first_cycle_in_issue_month_without_duplication(): void
     {
         config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
         DB::purge('sqlite');
@@ -47,16 +47,26 @@ class InvoiceProrataFilterTest extends TestCase
             ['id' => 2, 'is_prorata' => true, 'billing_type' => 'prorata', 'period_year' => 2026, 'period_month' => 11, 'issued_date' => '2026-12-01'],
             ['id' => 3, 'is_prorata' => true, 'billing_type' => 'prorata', 'period_year' => 2026, 'period_month' => 12, 'issued_date' => '2027-01-01'],
             ['id' => 4, 'is_prorata' => false, 'billing_type' => 'regular', 'period_year' => 2026, 'period_month' => 12, 'issued_date' => '2026-12-01'],
+            ['id' => 5, 'is_prorata' => true, 'billing_type' => 'prorata', 'period_year' => 2027, 'period_month' => 1, 'issued_date' => '2027-01-05'],
+            ['id' => 6, 'is_prorata' => true, 'billing_type' => 'prorata', 'period_year' => 2027, 'period_month' => 1, 'issued_date' => null],
         ]);
 
+        // Jan 2027 includes Dec-usage postpaid prorata issued 2027-01-01 (id=3), Jan-issued prorata (id=5), and null-issued fallback (id=6)
+        $janQuery = DB::table('prorata_period_test');
+        InvoiceProrataFilter::only($janQuery);
+        \App\Support\InvoiceListingPeriod::applyForProrata($janQuery, '2027-01');
+        $this->assertSame([3, 5, 6], $janQuery->orderBy('id')->pluck('id')->all());
+
+        // Dec 2026 includes ONLY prorata issued in Dec 2026 (id=2), never duplicating id=3
         $decQuery = DB::table('prorata_period_test');
         InvoiceProrataFilter::only($decQuery);
-        \App\Support\InvoiceListingPeriod::apply($decQuery, '2026-12');
-        $this->assertSame([3], $decQuery->orderBy('id')->pluck('id')->all());
+        \App\Support\InvoiceListingPeriod::applyForProrata($decQuery, '2026-12');
+        $this->assertSame([2], $decQuery->orderBy('id')->pluck('id')->all());
 
+        // Nov 2026 includes ONLY prorata issued in Nov 2026 (id=1)
         $novQuery = DB::table('prorata_period_test');
         InvoiceProrataFilter::only($novQuery);
-        \App\Support\InvoiceListingPeriod::apply($novQuery, '2026-11');
-        $this->assertSame([2], $novQuery->orderBy('id')->pluck('id')->all());
+        \App\Support\InvoiceListingPeriod::applyForProrata($novQuery, '2026-11');
+        $this->assertSame([1], $novQuery->orderBy('id')->pluck('id')->all());
     }
 }

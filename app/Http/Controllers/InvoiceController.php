@@ -300,7 +300,7 @@ class InvoiceController extends Controller
             ->whereDoesntHave('customer', fn($q) => $q->whereIn('service_status', ['gratis', 'free_home']));
         \App\Support\InvoiceProrataFilter::only($prorataBaseQuery);
         if (!$hasExplicitDateRange) {
-            \App\Support\InvoiceListingPeriod::apply($prorataBaseQuery, $listingPeriod);
+            \App\Support\InvoiceListingPeriod::applyForProrata($prorataBaseQuery, $listingPeriod);
         }
         $scopedAreaFilter($prorataBaseQuery);
         if ($request->filled('area_id')) {
@@ -2068,7 +2068,7 @@ class InvoiceController extends Controller
             \App\Support\InvoiceProrataFilter::only($targetQuery);
             $targetQuery->whereHas('customer', fn($q) => $q->excludeTerminatedAndPencabutan());
             if (!request()->filled('start_date') && !request()->filled('end_date')) {
-                \App\Support\InvoiceListingPeriod::apply($targetQuery, $effectivePeriod);
+                \App\Support\InvoiceListingPeriod::applyForProrata($targetQuery, $effectivePeriod);
             }
         } else {
             // Tab Selain Prorata (Daftar Tagihan, Lunas, Jatuh Tempo, dll):

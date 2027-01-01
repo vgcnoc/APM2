@@ -27,6 +27,31 @@ class InvoiceListingPeriod
         $query->where('period_year', $year)->where('period_month', $month);
     }
 
+    /**
+     * Scope periode khusus tab Pelanggan Prorata:
+     * Mengelompokkan berdasarkan bulan terbit (issued_date) agar tagihan prorata pascabayar
+     * yang baru terbit tanggal 1 bulan berjalan (mis. pemakaian Des terbit 1 Jan) langsung muncul
+     * pada periode bulan berjalan tanpa duplikasi di bulan sebelumnya.
+     */
+    public static function applyForProrata($query, string $period): void
+    {
+        [$year, $month] = array_map('intval', explode('-', $period));
+        $startDate = sprintf('%04d-%02d-01', $year, $month);
+        $endDate = \Carbon\Carbon::create($year, $month, 1)->endOfMonth()->toDateString();
+
+        $query->where(function ($q) use ($year, $month, $startDate, $endDate) {
+            $q->where(function ($issuedQ) use ($startDate, $endDate) {
+                $issuedQ->whereNotNull('issued_date')
+                    ->whereDate('issued_date', '>=', $startDate)
+                    ->whereDate('issued_date', '<=', $endDate);
+            })->orWhere(function ($fallbackQ) use ($year, $month) {
+                $fallbackQ->whereNull('issued_date')
+                    ->where('period_year', $year)
+                    ->where('period_month', $month);
+            });
+        });
+    }
+
     public static function applyCurrent($query): void
     {
         self::apply($query, now()->setTimezone(config('billing.timezone', 'Asia/Jakarta'))->format('Y-m'));
