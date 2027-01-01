@@ -308,7 +308,7 @@ onUnmounted(() => {
     <Dialog
         v-if="activeDialog"
         :open="true"
-        class="access-dialog"
+        class="access-dialog fixed inset-0 z-[9999]"
         :initial-focus="activeDialog === 'login' ? emailInput : billInput"
         @close="closeDialog"
     >
@@ -504,7 +504,7 @@ onUnmounted(() => {
     <Dialog
         v-if="showIsolatedModal && activeIsolationData"
         :open="true"
-        class="access-dialog isolation-dialog-wrapper"
+        class="access-dialog isolation-dialog-wrapper fixed inset-0 z-[9999]"
         @close="showIsolatedModal = false"
     >
         <div class="dialog-backdrop" aria-hidden="true"></div>
@@ -541,6 +541,8 @@ onUnmounted(() => {
     display: flex;
     flex-direction: column;
     position: relative;
+    z-index: 0;
+    isolation: isolate;
     overflow: hidden;
     color: var(--ink);
     background: var(--surface);
@@ -1032,47 +1034,47 @@ onUnmounted(() => {
 
 /* Focus Accessibility */
 .auth-shell :is(button, a):focus-visible,
-.access-dialog :is(button, a):focus-visible {
+.dialog-viewport :is(button, a):focus-visible {
     outline: 2px solid #7dd3fc;
     outline-offset: 3px;
 }
 
 /* ── Executive Modal Dialog ─────────────────────────────────── */
-.access-dialog {
-    position: fixed;
-    z-index: 70;
-    inset: 0;
-    color: #f1f5f9;
-    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
-    color-scheme: dark;
-}
 .dialog-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(3, 7, 14, 0.78);
-    backdrop-filter: blur(10px);
+    z-index: 9998;
+    background: rgba(3, 7, 14, 0.8);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
 }
 .dialog-viewport {
     position: fixed;
     inset: 0;
+    z-index: 9999;
     overflow-y: auto;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 28px 18px;
+    padding: 24px 16px;
+    color: #f1f5f9;
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    color-scheme: dark;
+    -webkit-font-smoothing: antialiased;
 }
 .dialog-panel {
     width: 100%;
-    max-width: 452px;
+    max-width: 432px;
     margin: auto;
     flex-shrink: 0;
     position: relative;
+    z-index: 1;
     overflow: hidden;
     background: linear-gradient(160deg, #131d2e, #0a101b 75%);
-    border: 1px solid rgba(148, 163, 184, 0.2);
-    border-radius: 24px;
-    padding: 30px;
-    box-shadow: 0 32px 100px rgba(0, 0, 0, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 22px;
+    padding: 26px 26px 22px;
+    box-shadow: 0 32px 100px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     animation: dialog-enter 0.2s ease-out;
 }
 .dialog-top-accent {
@@ -1085,8 +1087,8 @@ onUnmounted(() => {
 }
 .close-button {
     position: absolute;
-    top: 18px;
-    right: 18px;
+    top: 16px;
+    right: 16px;
     border-radius: 9px;
     padding: 7px;
     color: #94a3b8;
@@ -1104,13 +1106,13 @@ onUnmounted(() => {
 .dialog-badge-row {
     display: flex;
     align-items: center;
-    gap: 12px;
-    margin-bottom: 18px;
+    gap: 11px;
+    margin-bottom: 14px;
 }
 .dialog-icon {
-    width: 42px;
-    height: 42px;
-    border-radius: 12px;
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
 }
 .dialog-portal-tag {
     font-size: 9.5px;
@@ -1118,13 +1120,13 @@ onUnmounted(() => {
     letter-spacing: 0.16em;
     color: var(--portal-accent);
 }
-.access-dialog .dialog-title {
+.dialog-panel .dialog-title {
     color: #f8fafc;
-    font-size: 24px;
+    font-size: 22px;
     font-weight: 700;
     line-height: 1.25;
     letter-spacing: -0.03em;
-    margin: 0 0 6px;
+    margin: 0 0 5px;
 }
 .dialog-description {
     color: #94a3b8;
@@ -1245,7 +1247,7 @@ onUnmounted(() => {
     width: 16px;
     height: 16px;
 }
-.access-dialog button:disabled {
+.dialog-viewport button:disabled {
     opacity: 0.6;
     cursor: wait;
 }
