@@ -29,7 +29,7 @@ class InvoiceProrataFilterTest extends TestCase
         $this->assertSame([3, 4], $regular->orderBy('id')->pluck('id')->all());
     }
 
-    public function test_prorata_scoped_by_issue_month_surfaces_postpaid_first_cycle_in_issue_month_without_duplication(): void
+    public function test_prior_month_prorata_issued_in_current_month_enters_daftar_tagihan_while_current_prorata_stays_in_prorata_tab(): void
     {
         config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
         DB::purge('sqlite');
@@ -43,30 +43,34 @@ class InvoiceProrataFilterTest extends TestCase
         });
 
         DB::table('prorata_period_test')->insert([
-            ['id' => 1, 'is_prorata' => true, 'billing_type' => 'prorata', 'period_year' => 2026, 'period_month' => 10, 'issued_date' => '2026-11-01'],
-            ['id' => 2, 'is_prorata' => true, 'billing_type' => 'prorata', 'period_year' => 2026, 'period_month' => 11, 'issued_date' => '2026-12-01'],
-            ['id' => 3, 'is_prorata' => true, 'billing_type' => 'prorata', 'period_year' => 2026, 'period_month' => 12, 'issued_date' => '2027-01-01'],
-            ['id' => 4, 'is_prorata' => false, 'billing_type' => 'regular', 'period_year' => 2026, 'period_month' => 12, 'issued_date' => '2026-12-01'],
-            ['id' => 5, 'is_prorata' => true, 'billing_type' => 'prorata', 'period_year' => 2027, 'period_month' => 1, 'issued_date' => '2027-01-05'],
-            ['id' => 6, 'is_prorata' => true, 'billing_type' => 'prorata', 'period_year' => 2027, 'period_month' => 1, 'issued_date' => null],
+            ['id' => 1, 'is_prorata' => true, 'billing_type' => 'prorata', 'period_year' => 2026, 'period_month' => 11, 'issued_date' => '2026-12-01'],
+            ['id' => 2, 'is_prorata' => false, 'billing_type' => 'pascabayar', 'period_year' => 2026, 'period_month' => 12, 'issued_date' => '2026-12-01'],
+            ['id' => 3, 'is_prorata' => true, 'billing_type' => 'prorata', 'period_year' => 2026, 'period_month' => 12, 'issued_date' => '2027-01-01'], // TIA RUSMIATI: prorata Des terbit 1 Jan
+            ['id' => 4, 'is_prorata' => false, 'billing_type' => 'pascabayar', 'period_year' => 2026, 'period_month' => 12, 'issued_date' => '2027-01-01'], // Tagihan pertama pascabayar terbit 1 Jan
+            ['id' => 5, 'is_prorata' => false, 'billing_type' => 'pascabayar', 'period_year' => 2027, 'period_month' => 1, 'issued_date' => '2027-01-01'],  // Reguler Jan 2027
+            ['id' => 6, 'is_prorata' => true, 'billing_type' => 'prorata', 'period_year' => 2027, 'period_month' => 1, 'issued_date' => '2027-01-01'],      // Prorata bulan Jan 2027
+            ['id' => 7, 'is_prorata' => true, 'billing_type' => 'prorata', 'period_year' => 2027, 'period_month' => 1, 'issued_date' => '2027-02-01'],      // Prorata baru aktif Jan (terbit Feb)
         ]);
 
-        // Jan 2027 includes Dec-usage postpaid prorata issued 2027-01-01 (id=3), Jan-issued prorata (id=5), and null-issued fallback (id=6)
-        $janQuery = DB::table('prorata_period_test');
-        InvoiceProrataFilter::only($janQuery);
-        \App\Support\InvoiceListingPeriod::applyForProrata($janQuery, '2027-01');
-        $this->assertSame([3, 5, 6], $janQuery->orderBy('id')->pluck('id')->all());
+        // Daftar Tagihan Jan 2027 = reguler Jan (5) + prorata Des terbit Jan (3) + pascabayar pertama Des terbit Jan (4)
+        $daftarJan = DB::table('prorata_period_test');
+        \App\Support\InvoiceListingPeriod::applyForDaftarTagihan($daftarJan, '2027-01');
+        $this->assertSame([3, 4, 5], $daftarJan->orderBy('id')->pluck('id')->all());
 
-        // Dec 2026 includes ONLY prorata issued in Dec 2026 (id=2), never duplicating id=3
-        $decQuery = DB::table('prorata_period_test');
-        InvoiceProrataFilter::only($decQuery);
-        \App\Support\InvoiceListingPeriod::applyForProrata($decQuery, '2026-12');
-        $this->assertSame([2], $decQuery->orderBy('id')->pluck('id')->all());
+        // Tab Pelanggan Prorata Jan 2027 = khusus prorata milik periode Jan 2027 (6, 7)
+        $prorataJan = DB::table('prorata_period_test');
+        InvoiceProrataFilter::only($prorataJan);
+        \App\Support\InvoiceListingPeriod::apply($prorataJan, '2027-01');
+        $this->assertSame([6, 7], $prorataJan->orderBy('id')->pluck('id')->all());
 
-        // Nov 2026 includes ONLY prorata issued in Nov 2026 (id=1)
-        $novQuery = DB::table('prorata_period_test');
-        InvoiceProrataFilter::only($novQuery);
-        \App\Support\InvoiceListingPeriod::applyForProrata($novQuery, '2026-11');
-        $this->assertSame([1], $novQuery->orderBy('id')->pluck('id')->all());
+        // Daftar Tagihan Des 2026 = reguler Des (2) + prorata Nov terbit Des (1) — tidak mengambil (3)/(4) yg terbit Jan
+        $daftarDec = DB::table('prorata_period_test');
+        \App\Support\InvoiceListingPeriod::applyForDaftarTagihan($daftarDec, '2026-12');
+        $this->assertSame([1, 2], $daftarDec->orderBy('id')->pluck('id')->all());
+
+        // Tab Lunas / Pendapatan Jan 2027 mencakup periode Jan yg sudah terbit (5,6) + prior terbit Jan (3,4) — id=7 belum terbit (Feb)
+        $paidJan = DB::table('prorata_period_test');
+        \App\Support\InvoiceListingPeriod::applyForPeriodWithIssuedPrior($paidJan, '2027-01');
+        $this->assertSame([3, 4, 5, 6], $paidJan->orderBy('id')->pluck('id')->all());
     }
 }

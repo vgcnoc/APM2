@@ -66,4 +66,38 @@ class UnpaidArrearsFilterTest extends TestCase
         $arrears = \App\Models\Invoice::query(); UnpaidArrearsFilter::apply($arrears, Carbon::parse('2027-01-01', 'Asia/Jakarta'));
         $this->assertSame([1, 2, 3, 4, 5, 6, 7], $arrears->orderBy('id')->pluck('id')->all());
     }
+
+    public function test_prior_month_prorata_issued_this_month_is_not_arrears_until_next_month_and_enters_current_due_after_deadline(): void
+    {
+        config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:', 'billing.timezone' => 'Asia/Jakarta']);
+        DB::purge('sqlite');
+        Schema::create('invoices', function (Blueprint $t) {
+            $t->id(); $t->integer('company_id')->nullable(); $t->string('status');
+            $t->integer('period_year'); $t->integer('period_month');
+            $t->date('issued_date')->nullable(); $t->date('due_date')->nullable();
+            $t->dateTime('isolation_at')->nullable(); $t->date('promise_date')->nullable();
+        });
+        Schema::create('payments', function (Blueprint $t) {
+            $t->id(); $t->integer('company_id')->nullable(); $t->integer('invoice_id'); $t->string('status'); $t->integer('amount');
+        });
+        DB::table('invoices')->insert([
+            ['id' => 1, 'status' => 'unpaid', 'period_year' => 2026, 'period_month' => 12, 'issued_date' => '2026-12-01', 'due_date' => '2026-12-12', 'isolation_at' => '2026-12-12 00:00:00'], // Real Dec arrears
+            ['id' => 2, 'status' => 'unpaid', 'period_year' => 2026, 'period_month' => 12, 'issued_date' => '2027-01-01', 'due_date' => '2027-01-12', 'isolation_at' => '2027-01-12 00:00:00'], // Prorata Dec issued 1 Jan (TIA RUSMIATI)
+        ]);
+
+        // On 1 Jan 2027: only id=1 is Tunggakan Bulan Lalu; id=2 is NOT arrears yet
+        $arrearsJan = \App\Models\Invoice::query();
+        UnpaidArrearsFilter::apply($arrearsJan, Carbon::parse('2027-01-01 16:00:00', 'Asia/Jakarta'));
+        $this->assertSame([1], $arrearsJan->pluck('id')->all());
+
+        // On 13 Jan 2027: id=2 is past due_date -> appears in Lewat Jatuh Tempo (Bulan Ini)
+        $dueJan13 = \App\Models\Invoice::query();
+        UnpaidArrearsFilter::applyCurrentDue($dueJan13, Carbon::parse('2027-01-13 10:00:00', 'Asia/Jakarta'));
+        $this->assertSame([2], $dueJan13->pluck('id')->all());
+
+        // On 1 Feb 2027: id=2 is now from prior issued month -> enters Tunggakan Bulan Lalu
+        $arrearsFeb = \App\Models\Invoice::query();
+        UnpaidArrearsFilter::apply($arrearsFeb, Carbon::parse('2027-02-01 08:00:00', 'Asia/Jakarta'));
+        $this->assertSame([1, 2], $arrearsFeb->orderBy('id')->pluck('id')->all());
+    }
 }
