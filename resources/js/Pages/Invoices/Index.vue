@@ -425,8 +425,8 @@
                     </div>
                     <span v-else class="text-gray-400 italic text-xs">Pelanggan Dihapus</span>
                 </td>
-                <!-- Kolom Aksi Tepat di Belakang Nama Pelanggan -->
-                <td class="whitespace-nowrap">
+                <!-- Kolom Aksi Tepat di Belakang Nama Pelanggan (disembunyikan pada tab Pasang Baru Bulan Ini) -->
+                <td v-if="filterTabVal !== 'pasang_baru'" class="whitespace-nowrap">
                     <div class="flex flex-col items-start gap-1">
                         <div class="flex items-center justify-start gap-1.5 whitespace-nowrap">
                             <!-- Tombol Bayar Lunas (Unpaid / Overdue) -->
@@ -2758,22 +2758,28 @@ function toLocalDateString(date = new Date()) {
 
 const todayLocalStr = computed(() => toLocalDateString(new Date()));
 
-const columns = [
-    { key: 'index', label: 'NO', class: 'w-12 text-center' },
-    { key: 'customer', label: 'NAMA PELANGGAN' },
-    { key: 'actions', label: 'AKSI', class: 'whitespace-nowrap' },
-    { key: 'area', label: 'AREA' },
-    { key: 'address', label: 'ALAMAT' },
-    { key: 'package', label: 'NAMA PAKET' },
-    { key: 'activation_date', label: 'TANGGAL AKTIVASI' },
-    { key: 'last_payment_date', label: 'PEMBAYARAN TERAKHIR' },
-    { key: 'amount', label: 'TAGIHAN' },
-    { key: 'customer_status', label: 'STATUS PELANGGAN' },
-    { key: 'status', label: 'STATUS' },
-    { key: 'promise', label: 'JANJI BAYAR' },
-];
-
 const filterTabVal = ref(props.filters?.tab || 'semua');
+
+const columns = computed(() => {
+    const cols = [
+        { key: 'index', label: 'NO', class: 'w-12 text-center' },
+        { key: 'customer', label: 'NAMA PELANGGAN' },
+        { key: 'actions', label: 'AKSI', class: 'whitespace-nowrap' },
+        { key: 'area', label: 'AREA' },
+        { key: 'address', label: 'ALAMAT' },
+        { key: 'package', label: 'NAMA PAKET' },
+        { key: 'activation_date', label: 'TANGGAL AKTIVASI' },
+        { key: 'last_payment_date', label: 'PEMBAYARAN TERAKHIR' },
+        { key: 'amount', label: 'TAGIHAN' },
+        { key: 'customer_status', label: 'STATUS PELANGGAN' },
+        { key: 'status', label: 'STATUS' },
+        { key: 'promise', label: 'JANJI BAYAR' },
+    ];
+    if (filterTabVal.value === 'pasang_baru') {
+        return cols.filter((c) => c.key !== 'actions');
+    }
+    return cols;
+});
 
 // Customer Quick Detail & Edit Modal State
 const showCustomerModal = ref(false);
