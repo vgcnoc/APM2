@@ -27,23 +27,27 @@ const brandName = computed(() => page.props.company_name || page.props.app_name 
 const portals = computed(() => [
     {
         id: 'staff', label: 'Staf & Tim', icon: BuildingOffice2Icon, tone: 'sky',
+        shortDesc: 'Operasional & NOC',
         description: 'Operasional, billing, dan manajemen jaringan.',
         hint: 'Gunakan akun staf yang telah terdaftar di perusahaan.',
     },
     {
         id: 'reseller', label: 'Mitra Biller & Master', icon: CreditCardIcon, tone: 'mint',
+        shortDesc: 'Loket, voucher & saldo',
         description: 'Loket pembayaran, voucher hotspot, & distribusi saldo Master.',
         hint: 'Masuk menggunakan akun mitra atau reseller yang telah diverifikasi.',
         registration: props.allowResellerRegistration !== false ? '/register-reseller' : null,
     },
     {
         id: 'affiliate', label: 'Afiliasi & Sales', icon: UserGroupIcon, tone: 'amber',
+        shortDesc: 'Booking & komisi',
         description: 'Booking, jaringan afiliasi, dan komisi Anda.',
         hint: 'Semua karyawan dapat menggunakan akun yang sama di portal ini, termasuk jabatan selain sales.',
         registration: '/register-affiliate',
     },
     {
         id: 'customer', label: 'Pelanggan', icon: UserIcon, tone: 'violet',
+        shortDesc: 'Paket & tagihan',
         description: 'Paket internet, tagihan, dan layanan Anda.',
         hint: 'Gunakan email yang terdaftar pada akun langganan Anda.',
     },
@@ -231,71 +235,65 @@ onUnmounted(() => {
                 </div>
             </section>
 
-            <!-- Right Executive Access Dock -->
+            <!-- Right Compact Executive Access Dock -->
             <section class="access-dock" aria-labelledby="portal-title">
                 <div class="dock-rim" aria-hidden="true"></div>
 
                 <div class="dock-header">
-                    <span class="dock-eyebrow">AKSES AKUN ANDA</span>
-                    <h2 id="portal-title">Selamat datang.</h2>
-                    <p>Pilih portal sesuai peran Anda untuk melanjutkan.</p>
+                    <div class="dock-title-group">
+                        <span class="dock-eyebrow">AKSES PORTAL</span>
+                        <h2 id="portal-title">Selamat datang.</h2>
+                    </div>
+                    <span class="dock-shield" title="Akses terenkripsi & terverifikasi sesuai peran akun Anda">
+                        <ShieldCheckIcon />
+                        <span>Aman</span>
+                    </span>
                 </div>
 
-                <p v-if="status" role="status" class="notice notice-success">{{ status }}</p>
-                <p v-if="flashError" role="alert" class="notice notice-error">{{ flashError }}</p>
+                <p v-if="status" role="status" class="notice notice-success dock-notice">{{ status }}</p>
+                <p v-if="flashError" role="alert" class="notice notice-error dock-notice">{{ flashError }}</p>
 
-                <div class="portal-stack">
+                <!-- Sleek 2x2 Compact Portal Matrix -->
+                <div class="portal-matrix">
                     <button
                         v-for="portal in portals"
                         :key="portal.id"
                         type="button"
-                        class="portal-card"
+                        class="portal-tile"
                         :class="`tone-${portal.tone}`"
                         :aria-label="`Masuk sebagai ${portal.label}`"
                         aria-haspopup="dialog"
                         @click="openLogin(portal)"
                     >
-                        <span class="portal-accent-bar" aria-hidden="true"></span>
-                        <span class="portal-icon">
-                            <component :is="portal.icon" />
+                        <span class="portal-tile-glow" aria-hidden="true"></span>
+                        <span class="portal-tile-top">
+                            <span class="portal-icon">
+                                <component :is="portal.icon" />
+                            </span>
+                            <span class="portal-arrow-wrap">
+                                <ArrowUpRightIcon class="portal-arrow" />
+                            </span>
                         </span>
                         <span class="portal-copy">
                             <span class="portal-name">{{ portal.label }}</span>
-                            <span class="portal-desc">{{ portal.description }}</span>
-                        </span>
-                        <span class="portal-arrow-wrap">
-                            <ArrowUpRightIcon class="portal-arrow" />
+                            <span class="portal-desc">{{ portal.shortDesc }}</span>
                         </span>
                     </button>
                 </div>
 
-                <!-- Compact 2-Column Public Quick Actions -->
-                <div class="public-strip">
-                    <span class="strip-label">LAYANAN CEPAT TANPA MASUK AKUN</span>
-                    <div class="strip-grid">
-                        <button type="button" class="quick-tile" aria-haspopup="dialog" @click="openCheckBill">
-                            <span class="quick-tile-icon tone-sky"><ReceiptPercentIcon /></span>
-                            <span class="quick-tile-text">
-                                <strong>Cek Tagihan</strong>
-                                <span>Lihat &amp; bayar</span>
-                            </span>
-                            <ArrowRightIcon class="quick-tile-arrow" />
-                        </button>
-
-                        <Link href="/paket-internet" class="quick-tile">
-                            <span class="quick-tile-icon tone-mint"><SignalIcon /></span>
-                            <span class="quick-tile-text">
-                                <strong>Paket Internet</strong>
-                                <span>Daftar baru</span>
-                            </span>
-                            <ArrowRightIcon class="quick-tile-arrow" />
-                        </Link>
-                    </div>
-                </div>
-
-                <div class="dock-security">
-                    <ShieldCheckIcon />
-                    <span>Akses terenkripsi &amp; terverifikasi sesuai peran akun Anda.</span>
+                <!-- Ultra-Compact Inline Public Utility Bar -->
+                <div class="public-bar" role="group" aria-label="Layanan cepat tanpa masuk akun">
+                    <button type="button" class="bar-action" aria-haspopup="dialog" @click="openCheckBill">
+                        <span class="bar-icon tone-sky"><ReceiptPercentIcon /></span>
+                        <span class="bar-label">Cek Tagihan</span>
+                        <ArrowRightIcon class="bar-arrow" />
+                    </button>
+                    <span class="bar-divider" aria-hidden="true"></span>
+                    <Link href="/paket-internet" class="bar-action">
+                        <span class="bar-icon tone-mint"><SignalIcon /></span>
+                        <span class="bar-label">Paket Internet</span>
+                        <ArrowRightIcon class="bar-arrow" />
+                    </Link>
                 </div>
             </section>
         </main>
@@ -621,15 +619,15 @@ onUnmounted(() => {
 
 /* Main Split Grid */
 .auth-main {
-    width: min(1240px, 100%);
+    width: min(1220px, 100%);
     margin: auto;
-    padding: 16px 44px 36px;
+    padding: 12px 44px 28px;
     position: relative;
     z-index: 2;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 444px;
+    grid-template-columns: minmax(0, 1fr) 412px;
     align-items: center;
-    gap: 72px;
+    gap: 64px;
 }
 
 /* Left Editorial Hero */
@@ -672,13 +670,13 @@ onUnmounted(() => {
 
 /* Minimalist Ecosystem Bento Card */
 .ecosystem-card {
-    margin-top: 34px;
-    max-width: 500px;
-    padding: 18px;
-    border-radius: 20px;
+    margin-top: 26px;
+    max-width: 472px;
+    padding: 14px;
+    border-radius: 18px;
     background: linear-gradient(160deg, rgba(15, 23, 42, 0.72), rgba(9, 14, 24, 0.85));
     border: 1px solid var(--hairline);
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04);
     backdrop-filter: blur(12px);
 }
 .ecosystem-top {
@@ -773,238 +771,249 @@ onUnmounted(() => {
 .tone-amber  { --portal-accent: #fcd34d; --portal-tint: rgba(245, 158, 11, 0.11); --portal-edge: rgba(252, 211, 77, 0.26); }
 .tone-violet { --portal-accent: #c4b5fd; --portal-tint: rgba(139, 92, 246, 0.12); --portal-edge: rgba(196, 181, 253, 0.28); }
 
-/* Right Executive Access Dock */
+/* Right Compact Executive Access Dock */
 .access-dock {
     position: relative;
-    border-radius: 26px;
-    padding: 30px 26px 22px;
-    background: linear-gradient(160deg, rgba(16, 24, 38, 0.92), rgba(10, 15, 26, 0.96));
+    border-radius: 22px;
+    padding: 20px;
+    background: linear-gradient(160deg, rgba(15, 23, 37, 0.92), rgba(9, 14, 24, 0.96));
     border: 1px solid var(--hairline);
-    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    box-shadow: 0 26px 70px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     backdrop-filter: blur(18px);
     overflow: hidden;
 }
 .dock-rim {
     position: absolute;
     top: 0;
-    left: 28px;
-    right: 28px;
+    left: 24px;
+    right: 24px;
     height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.45), rgba(94, 234, 212, 0.45), transparent);
+    background: linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.5), rgba(94, 234, 212, 0.5), transparent);
 }
 .dock-header {
-    margin-bottom: 22px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+.dock-title-group {
+    min-width: 0;
 }
 .dock-eyebrow {
     display: inline-block;
-    font-size: 9.5px;
+    font-size: 9px;
     font-weight: 700;
     letter-spacing: 0.18em;
     color: #5eead4;
 }
 .dock-header h2 {
-    margin: 8px 0 5px;
-    font-size: 27px;
+    margin: 4px 0 0;
+    font-size: 21px;
     font-weight: 700;
-    letter-spacing: -0.035em;
+    letter-spacing: -0.03em;
     color: #f8fafc;
-    line-height: 1.2;
+    line-height: 1.18;
 }
-.dock-header p {
-    margin: 0;
-    font-size: 12.5px;
-    color: var(--ink-soft);
+.dock-shield {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 9999px;
+    background: rgba(16, 185, 129, 0.1);
+    border: 1px solid rgba(52, 211, 153, 0.22);
+    color: #6ee7b7;
+    font-size: 10px;
+    font-weight: 600;
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+.dock-shield svg {
+    width: 12px;
+    height: 12px;
+}
+.dock-notice {
+    margin-top: 0;
+    margin-bottom: 12px;
 }
 
-/* Portal Cards */
-.portal-stack {
+/* Compact 2x2 Portal Matrix */
+.portal-matrix {
     display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 9px;
 }
-.portal-card {
+.portal-tile {
     position: relative;
     display: flex;
-    align-items: center;
-    gap: 13px;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
     width: 100%;
-    padding: 13px 14px;
+    padding: 13px;
     text-align: left;
     border-radius: 14px;
-    background: rgba(7, 11, 20, 0.58);
-    border: 1px solid rgba(148, 163, 184, 0.12);
+    background: rgba(7, 11, 20, 0.64);
+    border: 1px solid rgba(148, 163, 184, 0.13);
     cursor: pointer;
     overflow: hidden;
     transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
-.portal-accent-bar {
+.portal-tile-glow {
     position: absolute;
-    left: 0;
-    top: 10px;
-    bottom: 10px;
-    width: 3px;
-    border-radius: 0 3px 3px 0;
+    top: -28px;
+    left: -28px;
+    width: 92px;
+    height: 92px;
+    border-radius: 50%;
     background: var(--portal-accent);
     opacity: 0;
-    transform: scaleY(0.4);
-    transition: opacity 0.2s ease, transform 0.2s ease;
+    filter: blur(34px);
+    pointer-events: none;
+    transition: opacity 0.25s ease;
 }
-.portal-card:hover {
-    background: rgba(20, 31, 48, 0.9);
+.portal-tile:hover {
+    background: rgba(18, 28, 44, 0.94);
     border-color: var(--portal-edge);
-    transform: translateX(3px);
-    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.24);
+    transform: translateY(-2px);
+    box-shadow: 0 12px 26px rgba(0, 0, 0, 0.3);
 }
-.portal-card:hover .portal-accent-bar {
-    opacity: 1;
-    transform: scaleY(1);
+.portal-tile:hover .portal-tile-glow {
+    opacity: 0.2;
+}
+.portal-tile-top {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
 }
 .portal-icon {
-    width: 40px;
-    height: 40px;
-    border-radius: 11px;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
     display: grid;
     place-items: center;
     flex-shrink: 0;
     background: var(--portal-tint);
     border: 1px solid var(--portal-edge);
     color: var(--portal-accent);
+    transition: transform 0.18s ease;
+}
+.portal-tile:hover .portal-icon {
+    transform: scale(1.05);
 }
 .portal-icon svg {
-    width: 20px;
-    height: 20px;
-    stroke-width: 1.65;
+    width: 17px;
+    height: 17px;
+    stroke-width: 1.75;
+}
+.portal-arrow-wrap {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    color: #64748b;
+    transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+.portal-arrow {
+    width: 13px;
+    height: 13px;
+}
+.portal-tile:hover .portal-arrow-wrap {
+    background: var(--portal-tint);
+    color: var(--portal-accent);
+    transform: translate(1px, -1px);
 }
 .portal-copy {
-    flex: 1;
+    position: relative;
+    z-index: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 2px;
 }
 .portal-name {
-    font-size: 13.5px;
-    font-weight: 650;
-    color: #f1f5f9;
-}
-.portal-desc {
-    font-size: 10.5px;
-    color: #8b9db5;
-    line-height: 1.45;
-}
-.portal-arrow-wrap {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-    color: #64748b;
-    transition: background 0.18s ease, color 0.18s ease;
-}
-.portal-arrow {
-    width: 15px;
-    height: 15px;
-}
-.portal-card:hover .portal-arrow-wrap {
-    background: var(--portal-tint);
-    color: var(--portal-accent);
-}
-
-/* Compact 2-Column Public Quick Actions */
-.public-strip {
-    margin-top: 20px;
-    padding-top: 18px;
-    border-top: 1px solid var(--hairline);
-}
-.strip-label {
-    display: block;
-    text-align: center;
-    font-size: 9px;
-    font-weight: 700;
-    letter-spacing: 0.16em;
-    color: #64748b;
-    margin-bottom: 10px;
-}
-.strip-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-}
-.quick-tile {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    padding: 10px 11px;
-    border-radius: 12px;
-    background: rgba(7, 11, 20, 0.52);
-    border: 1px solid rgba(148, 163, 184, 0.12);
-    color: #e2e8f0;
-    text-decoration: none;
-    text-align: left;
-    cursor: pointer;
-    transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
-}
-.quick-tile:hover {
-    background: rgba(24, 36, 54, 0.85);
-    border-color: var(--hairline-strong);
-    transform: translateY(-1px);
-}
-.quick-tile-icon {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-    background: var(--portal-tint);
-    border: 1px solid var(--portal-edge);
-    color: var(--portal-accent);
-}
-.quick-tile-icon svg {
-    width: 15px;
-    height: 15px;
-}
-.quick-tile-text {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-}
-.quick-tile-text strong {
-    font-size: 11.5px;
+    font-size: 12.5px;
     font-weight: 650;
     color: #f1f5f9;
     line-height: 1.25;
 }
-.quick-tile-text span {
-    font-size: 9.5px;
+.portal-desc {
+    font-size: 10px;
     color: #7c8ea6;
+    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
-.quick-tile-arrow {
+
+/* Ultra-Compact Inline Public Utility Bar */
+.public-bar {
+    margin-top: 12px;
+    padding: 4px;
+    border-radius: 12px;
+    background: rgba(6, 10, 18, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.13);
+    display: flex;
+    align-items: center;
+}
+.bar-action {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    color: #cbd5e1;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background 0.18s ease, color 0.18s ease;
+}
+.bar-action:hover {
+    background: rgba(30, 41, 59, 0.65);
+    color: #f8fafc;
+}
+.bar-icon {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    background: var(--portal-tint);
+    color: var(--portal-accent);
+}
+.bar-icon svg {
     width: 13px;
     height: 13px;
+}
+.bar-label {
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.bar-arrow {
+    width: 12px;
+    height: 12px;
     color: #64748b;
     flex-shrink: 0;
     transition: transform 0.18s ease, color 0.18s ease;
 }
-.quick-tile:hover .quick-tile-arrow {
+.bar-action:hover .bar-arrow {
     color: #e2e8f0;
     transform: translateX(2px);
 }
-
-.dock-security {
-    margin-top: 16px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    font-size: 10px;
-    color: #64748b;
-}
-.dock-security svg {
-    width: 13px;
-    height: 13px;
-    color: #34d399;
+.bar-divider {
+    width: 1px;
+    height: 20px;
+    background: rgba(148, 163, 184, 0.14);
     flex-shrink: 0;
 }
 
@@ -1528,8 +1537,8 @@ onUnmounted(() => {
         padding-right: 32px;
     }
     .auth-main {
-        grid-template-columns: minmax(0, 1fr) 410px;
-        gap: 44px;
+        grid-template-columns: minmax(0, 1fr) 388px;
+        gap: 40px;
         padding-left: 32px;
         padding-right: 32px;
     }
@@ -1586,18 +1595,44 @@ onUnmounted(() => {
         font-size: 30px;
     }
     .access-dock {
-        padding: 24px 18px 18px;
-        border-radius: 22px;
+        padding: 16px;
+        border-radius: 20px;
     }
     .dock-header h2 {
-        font-size: 23px;
+        font-size: 19px;
     }
-    .strip-grid {
-        grid-template-columns: 1fr;
+    .portal-tile {
+        padding: 11px;
+        gap: 10px;
+    }
+    .portal-name {
+        font-size: 12px;
+    }
+    .bar-action {
+        padding: 8px 6px;
+        gap: 5px;
+    }
+    .bar-label {
+        font-size: 10.5px;
     }
     .dialog-panel {
         padding: 24px 20px;
         border-radius: 20px;
+    }
+}
+@media (max-width: 360px) {
+    .portal-matrix {
+        grid-template-columns: 1fr;
+    }
+    .public-bar {
+        flex-direction: column;
+    }
+    .bar-divider {
+        width: 100%;
+        height: 1px;
+    }
+    .bar-action {
+        width: 100%;
     }
 }
 @media (prefers-reduced-motion: reduce) {
