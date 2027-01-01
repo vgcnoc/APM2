@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\Company;
 use App\Models\Setting;
-use App\Models\VoucherProfile;
 use Illuminate\Support\Facades\Storage;
 
 class MikrotikHotspotTemplateService
@@ -25,9 +24,15 @@ class MikrotikHotspotTemplateService
         'error',
     ];
 
-    public static function resolveTemplateName(?string $template = null): string
+    public const MAX_BANNERS = 8;
+
+    public static function resolveTemplateName(?string $template = null, ?int $companyId = null): string
     {
-        $candidate = $template ?: (string) Setting::get('hotspot_login_template', 'luminous_obsidian');
+        $saved = $companyId
+            ? (string) Setting::forCompany($companyId, 'hotspot_login_template', 'luminous_obsidian')
+            : (string) Setting::forActiveCompany('hotspot_login_template', 'luminous_obsidian');
+
+        $candidate = $template ?: $saved;
         return in_array($candidate, self::VALID_TEMPLATES, true) ? $candidate : 'luminous_obsidian';
     }
 
@@ -37,8 +42,128 @@ class MikrotikHotspotTemplateService
         return in_array($candidate, self::VALID_PREVIEW_PAGES, true) ? $candidate : 'login';
     }
 
+    public static function getBannerConfig(?int $companyId = null): array
+    {
+        $enabledRaw = $companyId
+            ? Setting::forCompany($companyId, 'hotspot_banner_enabled', '1')
+            : Setting::forActiveCompany('hotspot_banner_enabled', '1');
+        $intervalRaw = $companyId
+            ? Setting::forCompany($companyId, 'hotspot_banner_interval', '4')
+            : Setting::forActiveCompany('hotspot_banner_interval', '4');
+
+        $enabled = !in_array(strtolower((string) $enabledRaw), ['0', 'false', 'off', 'no'], true);
+        $intervalSeconds = max(2, min(15, (int) ($intervalRaw ?: 4)));
+
+        return [
+            'enabled' => $enabled,
+            'interval_seconds' => $intervalSeconds,
+            'interval_ms' => $intervalSeconds * 1000,
+        ];
+    }
+
+    /**
+     * Ambil daftar seluruh banner (aktif & nonaktif) untuk halaman Pengaturan.
+     */
+    public static function getAllBanners(?int $companyId = null, ?string $baseOrigin = null): array
+    {
+        $raw = $companyId
+            ? Setting::forCompany($companyId, 'hotspot_login_banners', '[]')
+            : Setting::forActiveCompany('hotspot_login_banners', '[]');
+
+        $decoded = is_array($raw) ? $raw : json_decode((string) $raw, true);
+        if (!is_array($decoded)) {
+            return [];
+        }
+
+        $origin = rtrim($baseOrigin ?: url('/'), '/');
+        $disk = Storage::disk('public');
+        $items = [];
+
+        foreach ($decoded as $idx => $item) {
+            if (!is_array($item) || empty($item['id']) || empty($item['path'])) {
+                continue;
+            }
+            $relPath = ltrim(str_replace(['\\', '..'], ['/', ''], (string) $item['path']), '/');
+            if ($relPath === '' || !$disk->exists($relPath)) {
+                continue;
+            }
+
+            $ver = (string) ($item['updated_at'] ?? $item['created_at'] ?? $idx);
+            $items[] = [
+                'id' => (string) $item['id'],
+                'path' => $relPath,
+                'url' => $origin . '/storage/' . $relPath . '?v=' . rawurlencode($ver),
+                'title' => trim((string) ($item['title'] ?? '')),
+                'is_active' => array_key_exists('is_active', $item) ? (bool) $item['is_active'] : true,
+                'order' => (int) ($item['order'] ?? $idx),
+                'updated_at' => $ver,
+            ];
+        }
+
+        usort($items, static fn (array $a, array $b) => $a['order'] <=> $b['order']);
+
+        return array_values($items);
+    }
+
+    /**
+     * Ambil banner aktif beserta payload offline & live URL untuk template MikroTik dan endpoint JSONP.
+     */
+    public function getActiveBannerSlides(?int $companyId = null, ?string $baseOrigin = null): array
+    {
+        $all = self::getAllBanners($companyId, $baseOrigin);
+        $disk = Storage::disk('public');
+        $slides = [];
+        $seq = 1;
+
+        foreach ($all as $item) {
+            if (!$item['is_active']) {
+                continue;
+            }
+            $ext = strtolower(pathinfo($item['path'], PATHINFO_EXTENSION));
+            $mimeMap = [
+                'png' => 'image/png',
+                'jpg' => 'image/jpeg',
+                'jpeg' => 'image/jpeg',
+                'webp' => 'image/webp',
+                'gif' => 'image/gif',
+            ];
+            if (!isset($mimeMap[$ext])) {
+                continue;
+            }
+
+            $binary = null;
+            $dataUri = null;
+            try {
+                $size = (int) $disk->size($item['path']);
+                if ($size > 0 && $size <= 2 * 1024 * 1024) {
+                    $binary = $disk->get($item['path']);
+                    if (is_string($binary) && $binary !== '') {
+                        $dataUri = 'data:' . $mimeMap[$ext] . ';base64,' . base64_encode($binary);
+                    }
+                }
+            } catch (\Throwable $e) {
+                $binary = null;
+            }
+
+            $zipFilename = 'banners/banner-' . $seq . '.' . $ext;
+            $slides[] = [
+                'id' => $item['id'],
+                'title' => $item['title'],
+                'live_url' => $item['url'],
+                'zip_path' => $zipFilename,
+                'binary' => $binary,
+                'data_uri' => $dataUri,
+            ];
+            $seq++;
+        }
+
+        return $slides;
+    }
+
     /**
      * Kumpulkan seluruh file template MikroTik Hotspot (folder hotspot/) siap upload.
+     * Template berdiri sendiri (standalone): Voucher & Member + Auto-Slide Banner Iklan Produk,
+     * TANPA fitur Beli Voucher Online / Payment Gateway.
      */
     public function buildPackageFiles(
         ?int $companyId = null,
@@ -47,36 +172,37 @@ class MikrotikHotspotTemplateService
         ?string $template = null,
         bool $inlineLogo = false
     ): array {
-        $resolvedTemplate = self::resolveTemplateName($template);
-        $brand = $this->resolveBranding($companyId);
+        $resolvedCompanyId = $companyId ?: \App\Models\Role::resolveActiveCompanyId();
+        $resolvedTemplate = self::resolveTemplateName($template, $resolvedCompanyId);
+        $brand = $this->resolveBranding($resolvedCompanyId);
         $origin = rtrim($baseOrigin ?: url('/'), '/');
-        $portalUrl = $origin . '/hotspot/beli';
+        $bannerCfg = self::getBannerConfig($resolvedCompanyId);
+        $activeSlides = $bannerCfg['enabled']
+            ? $this->getActiveBannerSlides($resolvedCompanyId, $origin)
+            : [];
 
-        $profilesQuery = VoucherProfile::query()
-            ->publicHotspotSellable()
-            ->orderBy('price')
-            ->orderBy('name');
+        $useDataUri = $forPreview || $inlineLogo;
+        $logoSrc = $useDataUri ? $brand['logo_data_uri'] : $brand['logo_filename'];
+        $liveFeedUrl = $origin . '/public/hotspot-banners.js?c=' . max(1, (int) $resolvedCompanyId);
 
-        if ($companyId) {
-            $profilesQuery->where(function ($q) use ($companyId) {
-                $q->where('company_id', $companyId)->orWhereNull('company_id');
-            });
-        }
-
-        $profiles = $profilesQuery->get(['id', 'name', 'price', 'duration', 'limit_rate', 'shared_users']);
-
-        $useDataUriLogo = $forPreview || $inlineLogo;
-        $logoSrc = $useDataUriLogo ? $brand['logo_data_uri'] : $brand['logo_filename'];
-
-        $loginHtml = $this->buildLoginHtml($brand, $portalUrl, $profiles, $forPreview, $resolvedTemplate, $logoSrc);
-        $aloginHtml = $this->buildAloginHtml($brand, $portalUrl, $forPreview, $resolvedTemplate, $logoSrc);
-        $statusHtml = $this->buildStatusHtml($brand, $portalUrl, $forPreview, $resolvedTemplate, $logoSrc);
-        $logoutHtml = $this->buildLogoutHtml($brand, $portalUrl, $forPreview, $resolvedTemplate, $logoSrc);
+        $loginHtml = $this->buildLoginHtml(
+            $brand,
+            $forPreview,
+            $resolvedTemplate,
+            $logoSrc,
+            $bannerCfg,
+            $activeSlides,
+            $liveFeedUrl,
+            $useDataUri
+        );
+        $aloginHtml = $this->buildAloginHtml($brand, $forPreview, $resolvedTemplate, $logoSrc);
+        $statusHtml = $this->buildStatusHtml($brand, $forPreview, $resolvedTemplate, $logoSrc);
+        $logoutHtml = $this->buildLogoutHtml($brand, $forPreview, $resolvedTemplate, $logoSrc);
         $errorHtml = $this->buildErrorHtml($brand, $forPreview, $resolvedTemplate, $logoSrc);
         $redirectHtml = $this->buildRedirectHtml();
         $rloginHtml = $this->buildRloginHtml();
         $md5Js = $this->buildMd5Js();
-        $guideTxt = $this->buildUploadGuide($brand['name'], $origin, $portalUrl, $brand['logo_filename']);
+        $guideTxt = $this->buildUploadGuide($brand['name'], $origin, $brand['logo_filename'], count($activeSlides));
 
         $files = [
             'hotspot/login.html' => $loginHtml,
@@ -90,8 +216,16 @@ class MikrotikHotspotTemplateService
             'hotspot/PANDUAN_UPLOAD.txt' => $guideTxt,
         ];
 
-        if (!$useDataUriLogo && !empty($brand['logo_filename']) && !empty($brand['logo_binary'])) {
+        if (!$useDataUri && !empty($brand['logo_filename']) && !empty($brand['logo_binary'])) {
             $files['hotspot/' . $brand['logo_filename']] = $brand['logo_binary'];
+        }
+
+        if (!$useDataUri) {
+            foreach ($activeSlides as $slide) {
+                if (!empty($slide['zip_path']) && !empty($slide['binary'])) {
+                    $files['hotspot/' . $slide['zip_path']] = $slide['binary'];
+                }
+            }
         }
 
         return $files;
@@ -128,7 +262,6 @@ class MikrotikHotspotTemplateService
 
     /**
      * Bangun file binary ZIP dari array ['path/in/zip' => 'content'].
-     * Otomatis memakai ZipArchive bila tersedia, atau pure-PHP PKZIP builder sebagai fallback.
      */
     public function buildZipArchive(array $files): string
     {
@@ -251,7 +384,6 @@ class MikrotikHotspotTemplateService
             'name' => $name,
             'tagline' => $tagline,
             'phone' => $phone,
-            'title' => (string) Setting::get('hotspot_portal_title', 'Beli Voucher WiFi Hotspot'),
             'logo_filename' => $logoAsset['filename'],
             'logo_binary' => $logoAsset['binary'],
             'logo_data_uri' => $logoAsset['data_uri'],
@@ -342,24 +474,16 @@ class MikrotikHotspotTemplateService
                 'inputText' => '#0f172a',
                 'focusBorder' => '#0ea5e9',
                 'primaryBtn' => 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
-                'buyBtn' => 'linear-gradient(135deg, #059669 0%, #0d9488 100%)',
                 'ghostBg' => '#f1f5f9',
                 'ghostText' => '#1e293b',
-                'buyBoxBg' => '#f8fafc',
-                'buyBoxBorder' => '#e2e8f0',
-                'buyTitle' => '#0f172a',
-                'buySub' => '#64748b',
-                'pkgBg' => '#ffffff',
-                'pkgBorder' => '#e2e8f0',
-                'pkgName' => '#0f172a',
-                'pkgMeta' => '#64748b',
-                'pkgPrice' => '#059669',
                 'alertBg' => '#fff1f2',
                 'alertBorder' => '#fecdd3',
                 'alertText' => '#be123c',
                 'divider' => '#e2e8f0',
                 'waColor' => '#059669',
                 'okColor' => '#059669',
+                'bannerBorder' => '#e2e8f0',
+                'bannerBg' => '#0f172a',
             ],
             'clean_fintech' => [
                 'bodyBg' => '#f1f5f9',
@@ -389,24 +513,16 @@ class MikrotikHotspotTemplateService
                 'inputText' => '#0f172a',
                 'focusBorder' => '#2563eb',
                 'primaryBtn' => 'linear-gradient(135deg, #2563eb, #1d4ed8)',
-                'buyBtn' => 'linear-gradient(135deg, #059669, #10b981)',
                 'ghostBg' => '#e2e8f0',
                 'ghostText' => '#1e293b',
-                'buyBoxBg' => '#f0fdf4',
-                'buyBoxBorder' => '#bbf7d0',
-                'buyTitle' => '#065f46',
-                'buySub' => '#047857',
-                'pkgBg' => '#ffffff',
-                'pkgBorder' => '#d1fae5',
-                'pkgName' => '#0f172a',
-                'pkgMeta' => '#64748b',
-                'pkgPrice' => '#059669',
                 'alertBg' => '#fff1f2',
                 'alertBorder' => '#fecdd3',
                 'alertText' => '#be123c',
                 'divider' => '#e2e8f0',
                 'waColor' => '#059669',
                 'okColor' => '#059669',
+                'bannerBorder' => '#cbd5e1',
+                'bannerBg' => '#0f172a',
             ],
             'emerald_aurora' => [
                 'bodyBg' => '#042f2e',
@@ -436,24 +552,16 @@ class MikrotikHotspotTemplateService
                 'inputText' => '#ffffff',
                 'focusBorder' => '#34d399',
                 'primaryBtn' => 'linear-gradient(135deg, #10b981, #0d9488)',
-                'buyBtn' => 'linear-gradient(135deg, #f59e0b, #ea580c)',
                 'ghostBg' => '#064e3b',
                 'ghostText' => '#ecfdf5',
-                'buyBoxBg' => 'rgba(245,158,11,0.1)',
-                'buyBoxBorder' => 'rgba(251,191,36,0.32)',
-                'buyTitle' => '#fef3c7',
-                'buySub' => '#fde68a',
-                'pkgBg' => 'rgba(2,44,34,0.85)',
-                'pkgBorder' => 'rgba(251,191,36,0.25)',
-                'pkgName' => '#ffffff',
-                'pkgMeta' => '#a7f3d0',
-                'pkgPrice' => '#fbbf24',
                 'alertBg' => 'rgba(244,63,94,0.18)',
                 'alertBorder' => 'rgba(251,113,133,0.45)',
                 'alertText' => '#ffe4e6',
                 'divider' => 'rgba(52,211,153,0.2)',
                 'waColor' => '#34d399',
                 'okColor' => '#34d399',
+                'bannerBorder' => 'rgba(52, 211, 153, 0.3)',
+                'bannerBg' => '#022c22',
             ],
             'sunset_minimal' => [
                 'bodyBg' => '#fffbf5',
@@ -483,24 +591,16 @@ class MikrotikHotspotTemplateService
                 'inputText' => '#1c1917',
                 'focusBorder' => '#ea580c',
                 'primaryBtn' => 'linear-gradient(135deg, #ea580c, #e11d48)',
-                'buyBtn' => 'linear-gradient(135deg, #4f46e5, #7c3aed)',
                 'ghostBg' => '#f5f5f4',
                 'ghostText' => '#292524',
-                'buyBoxBg' => '#eef2ff',
-                'buyBoxBorder' => '#c7d2fe',
-                'buyTitle' => '#312e81',
-                'buySub' => '#4338ca',
-                'pkgBg' => '#ffffff',
-                'pkgBorder' => '#e0e7ff',
-                'pkgName' => '#1e1b4b',
-                'pkgMeta' => '#6366f1',
-                'pkgPrice' => '#4338ca',
                 'alertBg' => '#fef2f2',
                 'alertBorder' => '#fecaca',
                 'alertText' => '#b91c1c',
                 'divider' => '#e7e5e4',
                 'waColor' => '#059669',
                 'okColor' => '#059669',
+                'bannerBorder' => '#fed7aa',
+                'bannerBg' => '#1c1917',
             ],
             default => [ // midnight_cyber
                 'bodyBg' => '#020617',
@@ -530,26 +630,125 @@ class MikrotikHotspotTemplateService
                 'inputText' => '#ffffff',
                 'focusBorder' => '#6366f1',
                 'primaryBtn' => '#4f46e5',
-                'buyBtn' => 'linear-gradient(135deg, #059669, #10b981)',
                 'ghostBg' => '#1e293b',
                 'ghostText' => '#e2e8f0',
-                'buyBoxBg' => 'rgba(16,185,129,0.08)',
-                'buyBoxBorder' => 'rgba(16,185,129,0.28)',
-                'buyTitle' => '#ffffff',
-                'buySub' => '#cbd5e1',
-                'pkgBg' => '#0f172a',
-                'pkgBorder' => '#1e293b',
-                'pkgName' => '#f8fafc',
-                'pkgMeta' => '#94a3b8',
-                'pkgPrice' => '#34d399',
                 'alertBg' => 'rgba(244,63,94,0.14)',
                 'alertBorder' => 'rgba(244,63,94,0.35)',
                 'alertText' => '#fecdd3',
                 'divider' => '#1e293b',
                 'waColor' => '#34d399',
                 'okColor' => '#34d399',
+                'bannerBorder' => '#334155',
+                'bannerBg' => '#020617',
             ],
         };
+    }
+
+    protected function sharedBannerCss(string $borderColor, string $bgColor): string
+    {
+        return <<<CSS
+.banner-slider {
+  margin-top: 14px;
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid {$borderColor};
+  background: {$bgColor};
+}
+.banner-slider.is-empty { display: none; }
+.banner-track {
+  display: flex;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.banner-slide {
+  min-width: 100%;
+  position: relative;
+  aspect-ratio: 16 / 7;
+  max-height: 210px;
+  overflow: hidden;
+  background: {$bgColor};
+}
+.banner-slide img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.banner-caption {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  padding: 20px 12px 9px;
+  background: linear-gradient(180deg, transparent 0%, rgba(7, 11, 20, 0.82) 100%);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.banner-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(9, 15, 27, 0.55);
+  color: #ffffff;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3;
+}
+.banner-nav:hover { background: rgba(9, 15, 27, 0.82); }
+.banner-prev { left: 8px; }
+.banner-next { right: 8px; }
+.banner-dots {
+  position: absolute;
+  right: 10px;
+  top: 9px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: rgba(9, 15, 27, 0.55);
+  z-index: 3;
+}
+.banner-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  border: 0;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+  transition: width 0.2s ease, background 0.2s ease;
+}
+.banner-dot.active {
+  width: 16px;
+  background: #34d399;
+}
+.banner-badge {
+  position: absolute;
+  left: 9px;
+  top: 9px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(9, 15, 27, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #f8fafc;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  z-index: 3;
+}
+CSS;
     }
 
     protected function sharedStyles(string $template = 'luminous_obsidian'): string
@@ -560,6 +759,7 @@ class MikrotikHotspotTemplateService
 
         $t = $this->getThemeTokens($template);
         $heroMargin = $t['heroBg'] !== 'transparent' ? 'margin-bottom: 16px;' : 'margin-bottom: 2px;';
+        $bannerCss = $this->sharedBannerCss($t['bannerBorder'], $t['bannerBg']);
 
         return <<<CSS
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -654,27 +854,7 @@ html, body {
 }
 .btn-primary { background: {$t['primaryBtn']}; color: #fff; }
 .btn-primary:hover { opacity: 0.94; }
-.btn-buy {
-  background: {$t['buyBtn']};
-  color: #fff; box-shadow: 0 10px 25px rgba(16,185,129,0.18);
-}
 .btn-ghost { background: {$t['ghostBg']}; color: {$t['ghostText']}; margin-top: 8px; font-size: 12px; }
-.divider { height: 1px; background: {$t['divider']}; margin: 16px 0; }
-.buy-box {
-  background: {$t['buyBoxBg']};
-  border: 1px solid {$t['buyBoxBorder']};
-  border-radius: 16px; padding: 14px; margin-top: 14px;
-}
-.buy-box-title { font-size: 13px; font-weight: 800; color: {$t['buyTitle']}; margin-bottom: 4px; }
-.buy-box-sub { font-size: 11px; color: {$t['buySub']}; margin-bottom: 10px; }
-.pkg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 10px; }
-.pkg-item {
-  background: {$t['pkgBg']}; border: 1px solid {$t['pkgBorder']}; border-radius: 10px;
-  padding: 8px 10px; text-decoration: none; color: inherit; display: block;
-}
-.pkg-name { font-size: 11px; font-weight: 800; color: {$t['pkgName']}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pkg-meta { font-size: 10px; color: {$t['pkgMeta']}; margin-top: 2px; }
-.pkg-price { font-size: 12px; font-weight: 800; color: {$t['pkgPrice']}; margin-top: 3px; }
 .meta-bar {
   margin-top: 14px; padding-top: 12px; border-top: 1px solid {$t['divider']};
   display: flex; justify-content: space-between; align-items: center; gap: 8px;
@@ -689,12 +869,15 @@ html, body {
 .stat-row span:last-child { font-weight: 700; color: {$t['heading']}; font-family: ui-monospace, monospace; text-align: right; }
 .stat-ok { color: {$t['okColor']} !important; }
 .hidden { display: none; }
+{$bannerCss}
 CSS;
     }
 
     protected function luminousObsidianStyles(): string
     {
-        return <<<'CSS'
+        $bannerCss = $this->sharedBannerCss('#e2e8f0', '#0d1626');
+
+        return <<<CSS
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body {
   min-height: 100%;
@@ -1022,7 +1205,7 @@ html, body {
   box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18);
 }
 .btn-primary:hover { opacity: 0.94; }
-.btn-buy {
+.btn-emerald {
   background: linear-gradient(135deg, #059669 0%, #0d9488 100%);
   color: #ffffff;
   box-shadow: 0 8px 20px rgba(5, 150, 105, 0.2);
@@ -1038,50 +1221,6 @@ html, body {
   font-size: 12px;
   border: 1px solid #e2e8f0;
 }
-.buy-box {
-  margin-top: 14px;
-  padding: 13px;
-  border-radius: 14px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-}
-.buy-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-.buy-box-title { font-size: 12px; font-weight: 800; color: #0f172a; }
-.buy-tag {
-  font-size: 9px;
-  font-weight: 800;
-  color: #047857;
-  background: #d1fae5;
-  padding: 2px 7px;
-  border-radius: 999px;
-}
-.buy-box-sub { font-size: 10.5px; color: #64748b; margin-bottom: 9px; line-height: 1.45; }
-.pkg-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 7px;
-  margin-top: 9px;
-}
-.pkg-item {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 8px 10px;
-  text-decoration: none;
-  color: inherit;
-  display: block;
-  transition: 0.15s ease;
-}
-.pkg-item:hover { border-color: #6ee7b7; box-shadow: 0 4px 12px rgba(5, 150, 105, 0.1); }
-.pkg-name { font-size: 11px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pkg-meta { font-size: 9.5px; color: #64748b; margin-top: 2px; }
-.pkg-price { font-size: 12px; font-weight: 800; color: #059669; margin-top: 3px; }
 .meta-bar {
   margin-top: 13px;
   padding-top: 11px;
@@ -1147,6 +1286,7 @@ html, body {
 }
 .foot-copy strong { color: #0f172a; }
 .hidden { display: none; }
+{$bannerCss}
 
 @media (min-width: 820px) {
   .shell.shell-wide { max-width: 860px; padding: 10px; }
@@ -1171,13 +1311,244 @@ CSS;
         return "<span class=\"brand-fallback-icon\">{$svgWifi}</span><span class=\"brand-fallback-name\">{$esc($brand['name'])}</span>";
     }
 
+    protected function renderBannerSliderHtml(array $bannerCfg, array $activeSlides, bool $useDataUri, bool $forPreview): string
+    {
+        $esc = static fn (string $v) => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+        $slidesHtml = '';
+        $dotsHtml = '';
+        $count = 0;
+
+        foreach ($activeSlides as $idx => $slide) {
+            $src = $useDataUri ? ($slide['data_uri'] ?: $slide['live_url']) : ($slide['zip_path'] ?: $slide['live_url']);
+            if (!$src) {
+                continue;
+            }
+            $caption = $slide['title'] !== ''
+                ? "<div class=\"banner-caption\">{$esc($slide['title'])}</div>"
+                : '';
+            $slidesHtml .= "<div class=\"banner-slide\"><img src=\"{$esc($src)}\" alt=\"{$esc($slide['title'] ?: 'Promo')}\" />{$caption}</div>";
+            $activeCls = $count === 0 ? ' active' : '';
+            $dotsHtml .= "<button type=\"button\" class=\"banner-dot{$activeCls}\" aria-label=\"Slide " . ($count + 1) . "\" onclick=\"bannerGo({$count})\"></button>";
+            $count++;
+        }
+
+        // Di mode pratinjau tanpa banner terupload, tampilkan placeholder informatif agar admin tahu ruang bannernya
+        if ($count === 0 && $forPreview && $bannerCfg['enabled']) {
+            return <<<HTML
+<div id="banner-slider" class="banner-slider">
+  <span class="banner-badge">Ruang Iklan</span>
+  <div id="banner-track" class="banner-track">
+    <div class="banner-slide" style="display:flex;align-items:center;justify-content:center;padding:18px;text-align:center;background:linear-gradient(135deg,#0f172a 0%,#134e4a 55%,#0369a1 100%);color:#f8fafc;">
+      <div>
+        <div style="font-size:10px;font-weight:800;letter-spacing:0.14em;color:#5eead4;text-transform:uppercase;">RUANG BANNER SLIDE IKLAN PRODUK</div>
+        <div style="font-size:14px;font-weight:800;margin-top:4px;">Upload Gambar Banner di Pengaturan</div>
+        <div style="font-size:11px;color:#cbd5e1;margin-top:3px;">Slide berjalan otomatis &amp; bisa diganti kapan saja.</div>
+      </div>
+    </div>
+  </div>
+</div>
+HTML;
+        }
+
+        $emptyCls = (!$bannerCfg['enabled'] || $count === 0) ? ' is-empty' : '';
+        $navStyle = $count > 1 ? '' : ' style="display:none"';
+
+        return <<<HTML
+<div id="banner-slider" class="banner-slider{$emptyCls}">
+  <span class="banner-badge">Promo</span>
+  <div id="banner-track" class="banner-track">{$slidesHtml}</div>
+  <button type="button" id="banner-prev" class="banner-nav banner-prev" aria-label="Slide sebelumnya" onclick="bannerStep(-1)"{$navStyle}>&lsaquo;</button>
+  <button type="button" id="banner-next" class="banner-nav banner-next" aria-label="Slide berikutnya" onclick="bannerStep(1)"{$navStyle}>&rsaquo;</button>
+  <div id="banner-dots" class="banner-dots"{$navStyle}>{$dotsHtml}</div>
+</div>
+HTML;
+    }
+
+    protected function buildBannerSliderScript(array $bannerCfg, string $liveFeedUrl, bool $forPreview): string
+    {
+        $intervalMs = (int) ($bannerCfg['interval_ms'] ?? 4000);
+        $liveUrlJs = json_encode($liveFeedUrl, JSON_UNESCAPED_SLASHES);
+        $liveSyncBlock = $forPreview
+            ? ''
+            : <<<JS
+  (function loadLiveBanners() {
+    var s = document.createElement('script');
+    s.async = true;
+    s.src = {$liveUrlJs} + '&t=' + Math.floor(Date.now() / 60000);
+    s.onerror = function () {};
+    (document.head || document.body).appendChild(s);
+  })();
+JS;
+
+        return <<<JS
+<script>
+(function () {
+  var slider = document.getElementById('banner-slider');
+  var track = document.getElementById('banner-track');
+  var dotsWrap = document.getElementById('banner-dots');
+  var prevBtn = document.getElementById('banner-prev');
+  var nextBtn = document.getElementById('banner-next');
+  var idx = 0;
+  var total = track ? track.children.length : 0;
+  var intervalMs = {$intervalMs};
+  var timer = null;
+  var touchStartX = 0;
+
+  function applyTransform() {
+    if (!track || total <= 0) return;
+    if (idx >= total) idx = 0;
+    if (idx < 0) idx = total - 1;
+    track.style.transform = 'translateX(-' + (idx * 100) + '%)';
+    if (dotsWrap) {
+      var dots = dotsWrap.children;
+      for (var i = 0; i < dots.length; i++) {
+        dots[i].className = i === idx ? 'banner-dot active' : 'banner-dot';
+      }
+    }
+  }
+
+  function stopAuto() {
+    if (timer) { clearInterval(timer); timer = null; }
+  }
+
+  function startAuto() {
+    stopAuto();
+    if (total > 1) {
+      timer = setInterval(function () {
+        idx = (idx + 1) % total;
+        applyTransform();
+      }, Math.max(2000, intervalMs));
+    }
+  }
+
+  window.bannerGo = function (n) {
+    idx = n;
+    applyTransform();
+    startAuto();
+  };
+
+  window.bannerStep = function (delta) {
+    if (total <= 1) return;
+    idx = (idx + delta + total) % total;
+    applyTransform();
+    startAuto();
+  };
+
+  if (slider) {
+    slider.addEventListener('mouseenter', stopAuto);
+    slider.addEventListener('mouseleave', startAuto);
+    slider.addEventListener('touchstart', function (e) {
+      if (e.touches && e.touches[0]) touchStartX = e.touches[0].clientX;
+      stopAuto();
+    }, { passive: true });
+    slider.addEventListener('touchend', function (e) {
+      if (e.changedTouches && e.changedTouches[0]) {
+        var dx = e.changedTouches[0].clientX - touchStartX;
+        if (Math.abs(dx) > 36) window.bannerStep(dx < 0 ? 1 : -1);
+      }
+      startAuto();
+    }, { passive: true });
+  }
+
+  function renderSlides(slides) {
+    if (!slider || !track) return;
+    track.innerHTML = '';
+    if (dotsWrap) dotsWrap.innerHTML = '';
+    for (var i = 0; i < slides.length; i++) {
+      var item = slides[i];
+      var slideEl = document.createElement('div');
+      slideEl.className = 'banner-slide';
+      var img = document.createElement('img');
+      img.src = item.url;
+      img.alt = item.title || 'Promo';
+      slideEl.appendChild(img);
+      if (item.title) {
+        var cap = document.createElement('div');
+        cap.className = 'banner-caption';
+        cap.textContent = item.title;
+        slideEl.appendChild(cap);
+      }
+      track.appendChild(slideEl);
+
+      if (dotsWrap) {
+        var dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = i === 0 ? 'banner-dot active' : 'banner-dot';
+        dot.setAttribute('aria-label', 'Slide ' + (i + 1));
+        (function (targetIdx) {
+          dot.onclick = function () { window.bannerGo(targetIdx); };
+        })(i);
+        dotsWrap.appendChild(dot);
+      }
+    }
+    total = slides.length;
+    idx = 0;
+    var showControls = total > 1 ? '' : 'none';
+    if (prevBtn) prevBtn.style.display = showControls;
+    if (nextBtn) nextBtn.style.display = showControls;
+    if (dotsWrap) dotsWrap.style.display = showControls;
+    slider.className = total > 0 ? 'banner-slider' : 'banner-slider is-empty';
+    applyTransform();
+    startAuto();
+  }
+
+  window.__apmHotspotBanners = function (payload) {
+    if (!payload || !slider) return;
+    if (payload.enabled === false) {
+      stopAuto();
+      slider.className = 'banner-slider is-empty';
+      return;
+    }
+    if (payload.interval && payload.interval >= 2000) {
+      intervalMs = payload.interval;
+    }
+    var incoming = Array.isArray(payload.slides) ? payload.slides : [];
+    if (incoming.length === 0) {
+      stopAuto();
+      slider.className = 'banner-slider is-empty';
+      return;
+    }
+    var loaded = [];
+    var done = 0;
+    for (var i = 0; i < incoming.length; i++) {
+      (function (entry, order) {
+        var probe = new Image();
+        probe.onload = function () {
+          loaded[order] = entry;
+          done++;
+          if (done === incoming.length) {
+            var valid = loaded.filter(Boolean);
+            if (valid.length > 0) renderSlides(valid);
+          }
+        };
+        probe.onerror = function () {
+          done++;
+          if (done === incoming.length) {
+            var valid = loaded.filter(Boolean);
+            if (valid.length > 0) renderSlides(valid);
+          }
+        };
+        probe.src = entry.url;
+      })(incoming[i], i);
+    }
+  };
+
+  startAuto();
+{$liveSyncBlock}
+})();
+</script>
+JS;
+    }
+
     protected function buildLoginHtml(
         array $brand,
-        string $portalUrl,
-        $profiles,
         bool $forPreview,
         string $template = 'luminous_obsidian',
-        ?string $logoSrc = null
+        ?string $logoSrc = null,
+        array $bannerCfg = ['enabled' => true, 'interval_ms' => 4000],
+        array $activeSlides = [],
+        string $liveFeedUrl = '',
+        bool $useDataUri = false
     ): string {
         $esc = static fn (string $v) => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
         $css = $this->sharedStyles($template);
@@ -1187,10 +1558,6 @@ CSS;
         $macVal = $forPreview ? 'AA:BB:CC:DD:EE:FF' : '$(mac)';
         $ipVal = $forPreview ? '10.10.10.25' : '$(ip)';
         $userVal = $forPreview ? '' : '$(username)';
-
-        $buyHref = $forPreview
-            ? $portalUrl . '?mac=AA:BB:CC:DD:EE:FF&ip=10.10.10.25'
-            : $portalUrl . '?link_login=$(link-login-only-esc)&link_orig=$(link-orig-esc)&mac=$(mac-esc)&ip=$(ip-esc)';
 
         $errorBlock = $forPreview
             ? ''
@@ -1204,25 +1571,12 @@ CSS;
             ? ''
             : "\$(if trial == 'yes')<a href=\"\$(link-login-only)?dst=\$(link-orig-esc)&username=T-\$(mac-esc)\" class=\"btn btn-ghost\">Coba Internet Gratis (Trial)</a>\$(endif)";
 
-        $pkgCardsHtml = '';
-        foreach ($profiles->take(6) as $p) {
-            $priceText = 'Rp ' . number_format((int) round((float) $p->price), 0, ',', '.');
-            $durText = $this->humanizeDuration((string) $p->duration);
-            $rateText = $p->limit_rate ?: 'Unlimited';
-            $pkgCardsHtml .= "<a href=\"{$esc($buyHref)}\" class=\"pkg-item\">"
-                . "<div class=\"pkg-name\">{$esc((string) $p->name)}</div>"
-                . "<div class=\"pkg-meta\">{$esc($durText)} &bull; {$esc($rateText)}</div>"
-                . "<div class=\"pkg-price\">{$esc($priceText)}</div>"
-                . '</a>';
-        }
-
         $waLink = $brand['phone'] !== ''
             ? "<a class=\"wa-link\" href=\"https://wa.me/{$esc($brand['phone'])}\" target=\"_blank\" rel=\"noopener\">Bantuan CS WhatsApp</a>"
             : '<span>Hotspot 24 Jam</span>';
 
-        $pkgSection = $pkgCardsHtml !== ''
-            ? "<div class=\"pkg-grid\">{$pkgCardsHtml}</div>"
-            : '';
+        $bannerHtml = $this->renderBannerSliderHtml($bannerCfg, $activeSlides, $useDataUri, $forPreview);
+        $bannerJs = $this->buildBannerSliderScript($bannerCfg, $liveFeedUrl, $forPreview);
 
         $eyeSvg = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
         $scriptJs = $this->buildLoginScript($forPreview);
@@ -1265,7 +1619,7 @@ CSS;
         <ul class="hl-list">
           <li class="hl-row"><span>Jaringan Fiber Stabil</span><span class="hl-tag">24/7</span></li>
           <li class="hl-row"><span>Login Voucher &amp; Member</span><span class="hl-tag">Instan</span></li>
-          <li class="hl-row"><span>Beli Voucher Online</span><span class="hl-tag">Otomatis</span></li>
+          <li class="hl-row"><span>Akses Aman Terenkripsi</span><span class="hl-tag">CHAP</span></li>
         </ul>
       </section>
 
@@ -1308,16 +1662,7 @@ CSS;
           </form>
 
           {$trialBlock}
-
-          <div class="buy-box">
-            <div class="buy-head">
-              <div class="buy-box-title">Belum punya voucher WiFi?</div>
-              <span class="buy-tag">24 Jam</span>
-            </div>
-            <div class="buy-box-sub">Beli voucher online praktis &mdash; kode langsung aktif dan otomatis terhubung.</div>
-            <a href="{$esc($buyHref)}" class="btn btn-buy">Beli Voucher WiFi Online &rarr;</a>
-            {$pkgSection}
-          </div>
+          {$bannerHtml}
         </div>
 
         <div class="meta-bar">
@@ -1330,6 +1675,7 @@ CSS;
   <div class="foot-copy">&copy; {$year} <strong>{$esc($brand['name'])}</strong> &mdash; Hotspot Service</div>
 </div>
 {$scriptJs}
+{$bannerJs}
 </body>
 </html>
 HTML;
@@ -1392,13 +1738,7 @@ HTML;
       </form>
 
       {$trialBlock}
-
-      <div class="buy-box">
-        <div class="buy-box-title">Belum Punya Voucher WiFi?</div>
-        <div class="buy-box-sub">Beli voucher langsung 24 jam via Payment Gateway (biaya admin ditanggung pembeli). Kode langsung muncul &amp; otomatis konek!</div>
-        <a href="{$esc($buyHref)}" class="btn btn-buy">Beli Voucher WiFi Online</a>
-        {$pkgSection}
-      </div>
+      {$bannerHtml}
 
       <div class="meta-bar">
         <span>MAC: {$esc($macVal)} &bull; IP: {$esc($ipVal)}</span>
@@ -1408,6 +1748,7 @@ HTML;
   </div>
 </div>
 {$scriptJs}
+{$bannerJs}
 </body>
 </html>
 HTML;
@@ -1475,7 +1816,6 @@ JS;
 
     protected function buildAloginHtml(
         array $brand,
-        string $portalUrl,
         bool $forPreview = false,
         string $template = 'luminous_obsidian',
         ?string $logoSrc = null
@@ -1486,7 +1826,6 @@ JS;
         $userVal = $forPreview ? 'V-8K2M9A' : '$(username)';
         $redirectHref = $forPreview ? '#' : '$(link-redirect)';
         $statusHref = $forPreview ? '#' : '$(link-status)';
-        $buyHref = $forPreview ? $portalUrl : $portalUrl . '?mac=$(mac-esc)&ip=$(ip-esc)';
 
         if ($this->isLuminousObsidian($template)) {
             $brandMark = $this->renderBrandMarkHtml($brand, $logoSrc, true);
@@ -1516,9 +1855,8 @@ JS;
         <div class="success-icon">{$checkSvg}</div>
         <h1 class="dock-title" style="margin-bottom:6px;">Internet WiFi Terhubung!</h1>
         <p class="dock-sub" style="margin-bottom:16px;">Halo <strong>{$esc($userVal)}</strong>, Anda akan dialihkan otomatis dalam beberapa detik.</p>
-        <a href="{$esc($redirectHref)}" class="btn btn-buy">Mulai Browsing Sekarang &rarr;</a>
+        <a href="{$esc($redirectHref)}" class="btn btn-emerald">Mulai Browsing Sekarang &rarr;</a>
         <a href="{$esc($statusHref)}" class="btn btn-ghost">Lihat Status &amp; Sisa Waktu</a>
-        <a href="{$esc($buyHref)}" class="btn btn-ghost">Beli Voucher Lainnya</a>
       </div>
     </div>
   </div>
@@ -1545,9 +1883,8 @@ HTML;
       <div class="brand-badge" style="margin:0 auto 14px;">&#10003;</div>
       <h1 class="heading-main">Internet WiFi Terhubung!</h1>
       <p class="sub-muted">Halo <strong>{$esc($userVal)}</strong>, Anda akan dialihkan otomatis dalam beberapa detik.</p>
-      <a href="{$esc($redirectHref)}" class="btn btn-buy">Mulai Browsing Sekarang &rarr;</a>
+      <a href="{$esc($redirectHref)}" class="btn btn-primary">Mulai Browsing Sekarang &rarr;</a>
       <a href="{$esc($statusHref)}" class="btn btn-ghost">Lihat Status &amp; Sisa Waktu</a>
-      <a href="{$esc($buyHref)}" class="btn btn-ghost">Beli Voucher Lainnya</a>
     </div>
   </div>
 </div>
@@ -1558,7 +1895,6 @@ HTML;
 
     protected function buildStatusHtml(
         array $brand,
-        string $portalUrl,
         bool $forPreview = false,
         string $template = 'luminous_obsidian',
         ?string $logoSrc = null
@@ -1579,7 +1915,6 @@ HTML;
             ? '<div class="stat-row"><span>Sisa Kuota</span><span>Unlimited</span></div>'
             : '$(if remain-bytes-total-nice)<div class="stat-row"><span>Sisa Kuota</span><span>$(remain-bytes-total-nice)</span></div>$(endif)';
         $logoutAction = $forPreview ? '#' : '$(link-logout)';
-        $buyHref = $forPreview ? $portalUrl : $portalUrl . '?mac=$(mac-esc)&ip=$(ip-esc)';
 
         if ($this->isLuminousObsidian($template)) {
             $brandMark = $this->renderBrandMarkHtml($brand, $logoSrc, true);
@@ -1624,7 +1959,6 @@ HTML;
           <input type="hidden" name="erase-cookie" value="on" />
           <button type="submit" class="btn btn-danger">Putuskan Koneksi (Logout)</button>
         </form>
-        <a href="{$esc($buyHref)}" class="btn btn-buy" style="margin-top:9px;">Beli Voucher Baru &rarr;</a>
       </div>
     </div>
   </div>
@@ -1669,7 +2003,6 @@ HTML;
         <input type="hidden" name="erase-cookie" value="on" />
         <button type="submit" class="btn btn-primary" style="background:#e11d48;">Putuskan Koneksi (Logout)</button>
       </form>
-      <a href="{$esc($buyHref)}" class="btn btn-buy" style="margin-top:10px;">Beli Voucher Baru</a>
     </div>
   </div>
 </div>
@@ -1680,7 +2013,6 @@ HTML;
 
     protected function buildLogoutHtml(
         array $brand,
-        string $portalUrl,
         bool $forPreview = false,
         string $template = 'luminous_obsidian',
         ?string $logoSrc = null
@@ -1691,7 +2023,6 @@ HTML;
         $uptimeVal = $forPreview ? '01:24:10' : '$(uptime)';
         $trafficVal = $forPreview ? '48.2 MiB / 412.6 MiB' : '$(bytes-in-nice) / $(bytes-out-nice)';
         $loginHref = $forPreview ? '#' : '$(link-login)';
-        $buyHref = $forPreview ? $portalUrl : $portalUrl . '?mac=$(mac-esc)&ip=$(ip-esc)';
 
         if ($this->isLuminousObsidian($template)) {
             $brandMark = $this->renderBrandMarkHtml($brand, $logoSrc, true);
@@ -1727,7 +2058,6 @@ HTML;
         </div>
 
         <a href="{$esc($loginHref)}" class="btn btn-primary">Login Kembali &rarr;</a>
-        <a href="{$esc($buyHref)}" class="btn btn-buy" style="margin-top:9px;">Beli Voucher Baru</a>
       </div>
     </div>
   </div>
@@ -1763,7 +2093,6 @@ HTML;
       <div class="stat-row"><span>Upload / Download</span><span>{$esc($trafficVal)}</span></div>
 
       <a href="{$esc($loginHref)}" class="btn btn-primary" style="margin-top:16px;">Login Kembali</a>
-      <a href="{$esc($buyHref)}" class="btn btn-buy" style="margin-top:10px;">Beli Voucher Baru</a>
     </div>
   </div>
 </div>
@@ -1953,61 +2282,50 @@ HTML;
 JS;
     }
 
-    protected function buildUploadGuide(string $brandName, string $origin, string $portalUrl, ?string $logoFilename = null): string
+    protected function buildUploadGuide(string $brandName, string $origin, ?string $logoFilename = null, int $bannerCount = 0): string
     {
         $host = parse_url($origin, PHP_URL_HOST) ?: 'vizbill.viruzs.net';
         $fileList = 'login.html, alogin.html, status.html, logout.html, error.html, redirect.html, rlogin.html, md5.js';
         if ($logoFilename) {
             $fileList .= ', ' . $logoFilename;
         }
+        if ($bannerCount > 0) {
+            $fileList .= ', folder banners/ (' . $bannerCount . ' gambar cadangan offline)';
+        }
 
         return <<<TXT
-PANDUAN PEMASANGAN LOGIN PAGE MIKROTIK HOTSPOT ({$brandName})
-================================================================
+PANDUAN PEMASANGAN LOGIN PAGE MIKROTIK HOTSPOT STANDALONE ({$brandName})
+===========================================================================
 
 1. UPLOAD TEMPLATE KE MIKROTIK (WINBOX / FTP)
    - Ekstrak file ZIP ini hingga terdapat folder bernama "hotspot".
    - Buka Winbox -> menu Files.
-   - Drag & drop seluruh isi folder "hotspot" ({$fileList})
-     ke direktori hotspot/ pada MikroTik (atau flash/hotspot/ untuk router dengan partisi flash).
+   - Drag & drop folder "hotspot" ({$fileList}) ke MikroTik
+     (atau ke flash/hotspot/ pada router yang memakai partisi flash).
    - Buka IP -> Hotspot -> Server Profiles -> profil aktif Anda, pastikan kolom "HTML Directory"
-     mengarah ke "hotspot" (atau "flash/hotspot").
+     berisi "hotspot" (atau "flash/hotspot").
 
-2. AKTIFKAN HTTP CHAP, HTTP PAP & RADIUS
+2. AKTIFKAN HTTP CHAP & RADIUS
    - Pada Winbox -> IP -> Hotspot -> Server Profiles -> tab Login:
-     Centang "HTTP CHAP" dan "HTTP PAP".
-     * HTTP CHAP mendukung login aman via md5.js (Voucher & Member).
-     * HTTP PAP diperlukan agar tombol auto-login 1 klik setelah beli online di {$portalUrl} langsung konek otomatis.
+     Centang "HTTP CHAP" (dan boleh juga "HTTP PAP").
    - Pada tab RADIUS: Pastikan "Use RADIUS" tercentang.
 
-3. PASANG WALLED GARDEN (WAJIB UNTUK BELI VOUCHER ONLINE)
-   Buka New Terminal di Winbox dan jalankan perintah berikut agar pembeli bisa mengakses portal pembayaran sebelum login:
+3. AKTIFKAN GANTI BANNER IKLAN OTOMATIS DARI PENGATURAN (1 BARIS WALLED GARDEN)
+   Agar setiap kali Anda menambah, mengganti, atau menghapus gambar banner iklan di menu
+   Pengaturan -> Template Login Hotspot langsung tampil otomatis di MikroTik TANPA upload ulang ZIP,
+   jalankan 1 perintah berikut di New Terminal Winbox:
 
    /ip hotspot walled-garden
-   add dst-host={$host} comment="Portal Beli Voucher"
-   add dst-host=*.duitku.com comment="Duitku Payment"
-   add dst-host=passport.duitku.com comment="Duitku Payment"
-   add dst-host=images.duitku.com comment="Icon Duitku"
+   add dst-host={$host} comment="Banner Iklan Hotspot"
+
+   Catatan: Meskipun belum memasang Walled Garden di atas, logo dan banner yang ada saat ZIP diunduh
+   sudah dibundel offline di dalam folder hotspot/ sehingga tetap tampil lancar tanpa error.
 
 4. SELESAI!
-   - Halaman login mendukung 2 mode:
-     * Mode Voucher: cukup masukkan kode voucher (mendukung huruf besar maupun kecil).
-     * Mode Member: masukkan Username & Password (dilengkapi tombol tampil/sembunyikan password).
-   - Logo perusahaan sudah dibundel offline di dalam paket sehingga langsung tampil cepat tanpa perlu internet.
+   - Template ini berdiri sendiri (standalone) khusus login Voucher & Member + Banner Iklan Berjalan,
+     tanpa tombol pembelian voucher online.
+   - Mode Voucher mendukung kode huruf besar maupun huruf kecil.
+   - Mode Member dilengkapi tombol tampil/sembunyikan password.
 TXT;
-    }
-
-    protected function humanizeDuration(string $d): string
-    {
-        if (preg_match('/^(\d+)\s*([mhdw])$/i', trim($d), $m)) {
-            $unit = [
-                'm' => 'Menit',
-                'h' => 'Jam',
-                'd' => 'Hari',
-                'w' => 'Minggu',
-            ][strtolower($m[2])] ?? $m[2];
-            return $m[1] . ' ' . $unit;
-        }
-        return $d;
     }
 }

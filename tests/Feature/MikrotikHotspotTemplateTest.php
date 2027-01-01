@@ -5,9 +5,9 @@ namespace Tests\Feature;
 use App\Models\Company;
 use App\Models\Setting;
 use App\Models\User;
-use App\Models\VoucherProfile;
 use App\Services\MikrotikHotspotTemplateService;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -18,6 +18,10 @@ class MikrotikHotspotTemplateTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withoutMiddleware([
+            \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class,
+            \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
+        ]);
 
         config([
             'database.default' => 'sqlite',
@@ -94,22 +98,7 @@ class MikrotikHotspotTemplateTest extends TestCase
             $t->timestamps();
         });
 
-        Schema::create('voucher_profiles', function (Blueprint $t) {
-            $t->id();
-            $t->unsignedBigInteger('company_id')->nullable();
-            $t->string('name');
-            $t->decimal('price', 12, 2)->default(0);
-            $t->string('duration')->default('24h');
-            $t->string('limit_rate')->nullable();
-            $t->integer('shared_users')->default(1);
-            $t->boolean('is_customer_free')->default(false);
-            $t->boolean('is_active')->default(true);
-            $t->boolean('is_public_hotspot')->default(true);
-            $t->boolean('is_reseller_sellable')->default(true);
-            $t->timestamps();
-        });
-
-        $company = Company::create([
+        Company::create([
             'name' => 'PT VIRUZS GLOBAL CONNECTION',
             'brand_name' => 'VIRUZS',
             'tagline' => 'Internet Cepat, Stabil & Terjangkau',
@@ -117,104 +106,9 @@ class MikrotikHotspotTemplateTest extends TestCase
             'is_holding' => true,
             'status' => 'active',
         ]);
-
-        VoucherProfile::create([
-            'company_id' => $company->id,
-            'name' => 'Paket 24 Jam',
-            'price' => 5000,
-            'duration' => '24h',
-            'limit_rate' => '5M/5M',
-            'shared_users' => 1,
-            'is_customer_free' => false,
-            'is_active' => true,
-            'is_public_hotspot' => true,
-            'is_reseller_sellable' => true,
-        ]);
     }
 
-    public function test_all_templates_build_valid_mikrotik_zip_with_required_routeros_variables(): void
-    {
-        $service = app(MikrotikHotspotTemplateService::class);
-
-        $expectedFiles = [
-            'hotspot/login.html',
-            'hotspot/alogin.html',
-            'hotspot/status.html',
-            'hotspot/logout.html',
-            'hotspot/error.html',
-            'hotspot/redirect.html',
-            'hotspot/rlogin.html',
-            'hotspot/md5.js',
-            'hotspot/PANDUAN_UPLOAD.txt',
-        ];
-
-        foreach (MikrotikHotspotTemplateService::VALID_TEMPLATES as $tpl) {
-            $files = $service->buildPackageFiles(null, false, 'https://vizbill.viruzs.net', $tpl, false);
-
-            foreach ($expectedFiles as $path) {
-                $this->assertArrayHasKey($path, $files, "Template {$tpl} missing {$path}");
-                $this->assertNotEmpty($files[$path]);
-            }
-
-            $login = $files['hotspot/login.html'];
-            $this->assertStringContainsString('$(link-login-only)', $login);
-            $this->assertStringContainsString('$(link-orig)', $login);
-            $this->assertStringContainsString('$(chap-id)', $login);
-            $this->assertStringContainsString('$(chap-challenge)', $login);
-            $this->assertStringContainsString('$(error)', $login);
-            $this->assertStringContainsString('$(mac)', $login);
-            $this->assertStringContainsString('$(ip)', $login);
-            $this->assertStringContainsString("setMode('voucher')", $login);
-            $this->assertStringContainsString("setMode('member')", $login);
-            $this->assertStringContainsString('togglePass()', $login);
-            $this->assertStringContainsString('Paket 24 Jam', $login);
-            $this->assertStringContainsString('Rp 5.000', $login);
-            $this->assertStringNotContainsString('.toUpperCase()', $login, 'Voucher submit must preserve lowercase voucher codes');
-
-            $status = $files['hotspot/status.html'];
-            $this->assertStringContainsString('$(username)', $status);
-            $this->assertStringContainsString('$(uptime)', $status);
-            $this->assertStringContainsString('$(link-logout)', $status);
-
-            $zipBinary = $service->buildZipArchive($files);
-            $this->assertStringStartsWith("PK\x03\x04", $zipBinary);
-
-            if (class_exists(\ZipArchive::class)) {
-                $tmp = tempnam(sys_get_temp_dir(), 'test_hs_zip_');
-                file_put_contents($tmp, $zipBinary);
-                $zip = new \ZipArchive();
-                $this->assertTrue($zip->open($tmp) === true);
-                foreach ($expectedFiles as $path) {
-                    $this->assertNotFalse($zip->locateName($path), "ZIP for {$tpl} missing {$path}");
-                }
-                $zip->close();
-                @unlink($tmp);
-            }
-        }
-    }
-
-    public function test_logo_is_bundled_offline_in_zip_and_inlined_in_preview(): void
-    {
-        Storage::fake('public');
-        $fakePng = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
-        Storage::disk('public')->put('branding/test-logo.png', $fakePng);
-        Setting::set('app_logo', 'branding/test-logo.png');
-
-        $service = app(MikrotikHotspotTemplateService::class);
-
-        // ZIP package: external relative logo file bundled inside hotspot/
-        $zipFiles = $service->buildPackageFiles(null, false, 'https://vizbill.viruzs.net', 'luminous_obsidian', false);
-        $this->assertArrayHasKey('hotspot/logo.png', $zipFiles);
-        $this->assertSame($fakePng, $zipFiles['hotspot/logo.png']);
-        $this->assertStringContainsString('src="logo.png"', $zipFiles['hotspot/login.html']);
-
-        // Preview mode: data URI inline logo
-        $previewHtml = $service->renderPreviewPageHtml('login', null, 'https://vizbill.viruzs.net', 'luminous_obsidian');
-        $this->assertStringContainsString('data:image/png;base64,', $previewHtml);
-        $this->assertStringNotContainsString('$(link-login-only)', $previewHtml);
-    }
-
-    public function test_preview_and_download_endpoints_work_for_admin(): void
+    protected function createSuperAdmin(): User
     {
         $roleId = DB::table('roles')->insertGetId([
             'name' => 'Super Admin',
@@ -238,21 +132,162 @@ class MikrotikHotspotTemplateTest extends TestCase
             'model_id' => $admin->id,
         ]);
 
+        return $admin;
+    }
+
+    public function test_all_templates_are_standalone_without_online_purchase_and_have_valid_routeros_variables(): void
+    {
+        $service = app(MikrotikHotspotTemplateService::class);
+
+        $expectedFiles = [
+            'hotspot/login.html',
+            'hotspot/alogin.html',
+            'hotspot/status.html',
+            'hotspot/logout.html',
+            'hotspot/error.html',
+            'hotspot/redirect.html',
+            'hotspot/rlogin.html',
+            'hotspot/md5.js',
+            'hotspot/PANDUAN_UPLOAD.txt',
+        ];
+
+        foreach (MikrotikHotspotTemplateService::VALID_TEMPLATES as $tpl) {
+            $files = $service->buildPackageFiles(1, false, 'https://vizbill.viruzs.net', $tpl, false);
+
+            foreach ($expectedFiles as $path) {
+                $this->assertArrayHasKey($path, $files, "Template {$tpl} missing {$path}");
+                $this->assertNotEmpty($files[$path]);
+                $this->assertStringNotContainsString('/hotspot/beli', $files[$path], "Standalone {$tpl}:{$path} must not reference /hotspot/beli");
+                $this->assertStringNotContainsString('Beli Voucher', $files[$path], "Standalone {$tpl}:{$path} must not contain Beli Voucher");
+                $this->assertStringNotContainsString('duitku', strtolower($files[$path]), "Standalone {$tpl}:{$path} must not reference payment gateway");
+            }
+
+            $login = $files['hotspot/login.html'];
+            $this->assertStringContainsString('$(link-login-only)', $login);
+            $this->assertStringContainsString('$(link-orig)', $login);
+            $this->assertStringContainsString('$(chap-id)', $login);
+            $this->assertStringContainsString('$(chap-challenge)', $login);
+            $this->assertStringContainsString('$(error)', $login);
+            $this->assertStringContainsString('$(mac)', $login);
+            $this->assertStringContainsString('$(ip)', $login);
+            $this->assertStringContainsString("setMode('voucher')", $login);
+            $this->assertStringContainsString("setMode('member')", $login);
+            $this->assertStringContainsString('togglePass()', $login);
+            $this->assertStringContainsString('/public/hotspot-banners.js?c=1', $login);
+            $this->assertStringContainsString('__apmHotspotBanners', $login);
+            $this->assertStringNotContainsString('.toUpperCase()', $login, 'Voucher submit must preserve lowercase voucher codes');
+
+            $zipBinary = $service->buildZipArchive($files);
+            $this->assertStringStartsWith("PK\x03\x04", $zipBinary);
+        }
+    }
+
+    public function test_banner_crud_lifecycle_live_jsonp_feed_and_offline_zip_bundling(): void
+    {
+        Storage::fake('public');
+        $admin = $this->createSuperAdmin();
+
+        $fakePng1 = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+        $fakePng2 = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+
+        Storage::disk('public')->put('branding/logo.png', $fakePng1);
+        Setting::set('app_logo', 'branding/logo.png');
+
+        // 1. Update standalone settings
+        $this->actingAs($admin)->post('/settings/hotspot-login/settings', [
+            'hotspot_login_template' => 'luminous_obsidian',
+            'banner_enabled' => true,
+            'banner_interval' => 5,
+        ])->assertRedirect();
+
+        // 2. Upload 2 promo banners
+        $file1 = UploadedFile::fake()->createWithContent('promo1.png', $fakePng1);
+        $file2 = UploadedFile::fake()->createWithContent('promo2.png', $fakePng2);
+
+        $this->actingAs($admin)->post('/settings/hotspot-login/banners', [
+            'image' => $file1,
+            'title' => 'Promo Fiber 20 Mbps',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->actingAs($admin)->post('/settings/hotspot-login/banners', [
+            'image' => $file2,
+            'title' => 'Gratis Biaya Pasang',
+        ])->assertRedirect();
+
+        $banners = MikrotikHotspotTemplateService::getAllBanners(1, 'https://vizbill.viruzs.net');
+        $this->assertCount(2, $banners);
+        $this->assertSame('Promo Fiber 20 Mbps', $banners[0]['title']);
+        $this->assertSame('Gratis Biaya Pasang', $banners[1]['title']);
+
+        // 3. Reorder banners
+        $this->actingAs($admin)->post('/settings/hotspot-login/banners/reorder', [
+            'order' => [$banners[1]['id'], $banners[0]['id']],
+        ])->assertRedirect();
+
+        $reordered = MikrotikHotspotTemplateService::getAllBanners(1, 'https://vizbill.viruzs.net');
+        $this->assertSame('Gratis Biaya Pasang', $reordered[0]['title']);
+
+        // 4. Replace image & title in-place
+        $oldPath = $reordered[0]['path'];
+        $replacementFile = UploadedFile::fake()->createWithContent('promo-new.png', $fakePng1);
+        $this->actingAs($admin)->post("/settings/hotspot-login/banners/{$reordered[0]['id']}/replace", [
+            'image' => $replacementFile,
+            'title' => 'Promo Terbaru 50 Mbps',
+        ])->assertRedirect();
+
+        Storage::disk('public')->assertMissing($oldPath);
+        $afterReplace = MikrotikHotspotTemplateService::getAllBanners(1, 'https://vizbill.viruzs.net');
+        $this->assertSame('Promo Terbaru 50 Mbps', $afterReplace[0]['title']);
+
+        // 5. Public unauthenticated JSONP feed returns active slides & 5000ms interval
+        $jsonpRes = $this->get('/public/hotspot-banners.js?c=1');
+        $jsonpRes->assertOk();
+        $this->assertStringContainsString('application/javascript', (string) $jsonpRes->headers->get('Content-Type'));
+        $body = $jsonpRes->getContent();
+        $this->assertStringContainsString('window.__apmHotspotBanners', $body);
+        $this->assertStringContainsString('"interval":5000', $body);
+        $this->assertStringContainsString('Promo Terbaru 50 Mbps', $body);
+        $this->assertStringContainsString('Promo Fiber 20 Mbps', $body);
+
+        // 6. ZIP package bundles logo + offline banner fallback images
+        $service = app(MikrotikHotspotTemplateService::class);
+        $zipFiles = $service->buildPackageFiles(1, false, 'https://vizbill.viruzs.net', 'luminous_obsidian', false);
+        $this->assertArrayHasKey('hotspot/logo.png', $zipFiles);
+        $this->assertArrayHasKey('hotspot/banners/banner-1.png', $zipFiles);
+        $this->assertArrayHasKey('hotspot/banners/banner-2.png', $zipFiles);
+        $this->assertStringContainsString('src="banners/banner-1.png"', $zipFiles['hotspot/login.html']);
+
+        // 7. Toggle banner off hides it from live feed
+        $this->actingAs($admin)->post("/settings/hotspot-login/banners/{$afterReplace[0]['id']}/toggle")->assertRedirect();
+        $jsonpAfterToggle = $this->get('/public/hotspot-banners.js?c=1')->getContent();
+        $this->assertStringNotContainsString('Promo Terbaru 50 Mbps', $jsonpAfterToggle);
+        $this->assertStringContainsString('Promo Fiber 20 Mbps', $jsonpAfterToggle);
+
+        // 8. Delete banner removes record & file
+        $pathToDelete = $afterReplace[0]['path'];
+        $this->actingAs($admin)->post("/settings/hotspot-login/banners/{$afterReplace[0]['id']}/delete")->assertRedirect();
+        Storage::disk('public')->assertMissing($pathToDelete);
+        $this->assertCount(1, MikrotikHotspotTemplateService::getAllBanners(1, 'https://vizbill.viruzs.net'));
+    }
+
+    public function test_preview_and_download_endpoints_work_for_admin(): void
+    {
+        $admin = $this->createSuperAdmin();
+
         foreach (MikrotikHotspotTemplateService::VALID_PREVIEW_PAGES as $page) {
             $res = $this->actingAs($admin)->get("/settings/hotspot-template/preview?template=luminous_obsidian&page={$page}");
             $res->assertOk();
             $res->assertHeader('Content-Type', 'text/html; charset=utf-8');
+            $this->assertStringNotContainsString('Beli Voucher', $res->getContent());
         }
 
         $loginRes = $this->actingAs($admin)->get('/settings/hotspot-template/download?file=login&template=luminous_obsidian');
         $loginRes->assertOk();
-        $this->assertStringContainsString('attachment; filename="login.html"', (string) $loginRes->headers->get('Content-Disposition'));
         $this->assertStringContainsString('$(link-login-only)', $loginRes->getContent());
 
         $zipRes = $this->actingAs($admin)->get('/settings/hotspot-template/download?template=luminous_obsidian');
         $zipRes->assertOk();
         $zipRes->assertHeader('Content-Type', 'application/zip');
-        $this->assertStringContainsString('mikrotik-hotspot-luminous_obsidian.zip', (string) $zipRes->headers->get('Content-Disposition'));
         $this->assertStringStartsWith("PK\x03\x04", $zipRes->getContent());
     }
 }

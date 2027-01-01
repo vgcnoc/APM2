@@ -70,6 +70,11 @@ Route::get('/public/check-bill', function (\Illuminate\Http\Request $request) {
     ]);
 })->middleware('throttle:20,1')->name('public.check-bill');
 
+// Feed JSONP Publik untuk Banner Slide Iklan pada Login Page Hotspot MikroTik (Live Auto-Sync via 1 baris Walled Garden)
+Route::get('/public/hotspot-banners.js', [\App\Http\Controllers\HotspotLoginTemplateController::class, 'publicBannersJs'])
+    ->middleware('throttle:120,1')
+    ->name('public.hotspot-banners.js');
+
 // Pembayaran Online Publik (dilindungi Laravel Temporary Signed URL, khusus tagihan pelanggan dari /isolir & cek tagihan)
 Route::prefix('payment-gateway')->name('payment-gateway.')->middleware(['signed', 'throttle:30,1'])->group(function () {
     Route::get('/public-pay/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'publicPay'])->whereNumber('invoice')->name('public-pay');
@@ -1068,7 +1073,16 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/settings/invoice-template/preview', [\App\Http\Controllers\SettingController::class, 'previewInvoiceTemplate'])->name('settings.invoice-template.preview');
     });
 
-    Route::middleware(['permission:menu_settings_billing|menu_vouchers_profiles|menu_vouchers|menu_routers'])->group(function () {
+    Route::middleware(['permission:menu_settings_billing|menu_settings_branding|menu_vouchers_profiles|menu_vouchers|menu_routers'])->group(function () {
+        Route::get('/settings/hotspot-login', [\App\Http\Controllers\HotspotLoginTemplateController::class, 'index'])->name('settings.hotspot-login');
+        Route::post('/settings/hotspot-login/settings', [\App\Http\Controllers\HotspotLoginTemplateController::class, 'updateSettings'])->name('settings.hotspot-login.settings');
+        Route::post('/settings/hotspot-login/banners', [\App\Http\Controllers\HotspotLoginTemplateController::class, 'uploadBanner'])->name('settings.hotspot-login.banners.upload');
+        Route::post('/settings/hotspot-login/banners/reorder', [\App\Http\Controllers\HotspotLoginTemplateController::class, 'reorderBanners'])->name('settings.hotspot-login.banners.reorder');
+        Route::post('/settings/hotspot-login/banners/{bannerId}/replace', [\App\Http\Controllers\HotspotLoginTemplateController::class, 'replaceBanner'])->name('settings.hotspot-login.banners.replace');
+        Route::post('/settings/hotspot-login/banners/{bannerId}/toggle', [\App\Http\Controllers\HotspotLoginTemplateController::class, 'toggleBanner'])->name('settings.hotspot-login.banners.toggle');
+        Route::post('/settings/hotspot-login/banners/{bannerId}/delete', [\App\Http\Controllers\HotspotLoginTemplateController::class, 'deleteBanner'])->name('settings.hotspot-login.banners.delete');
+        Route::delete('/settings/hotspot-login/banners/{bannerId}', [\App\Http\Controllers\HotspotLoginTemplateController::class, 'deleteBanner'])->name('settings.hotspot-login.banners.destroy');
+
         Route::get('/settings/hotspot-template/preview', [\App\Http\Controllers\SettingController::class, 'previewHotspotTemplate'])->name('settings.hotspot-template.preview');
         Route::get('/settings/hotspot-template/download', [\App\Http\Controllers\SettingController::class, 'downloadHotspotTemplate'])->name('settings.hotspot-template.download');
     });

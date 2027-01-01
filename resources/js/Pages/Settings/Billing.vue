@@ -716,52 +716,16 @@
                                     </div>
                                 </div>
 
-                                <!-- Integration Snippet Box -->
+                                <!-- Integration Snippet Box (Khusus Self-Service /hotspot/beli) -->
                                 <div class="p-3.5 bg-white rounded-xl border border-indigo-100 space-y-3">
-                                    <div class="p-3 rounded-xl bg-gradient-to-r from-indigo-50 to-emerald-50 border border-indigo-200 space-y-3">
-                                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                            <div>
-                                                <div class="text-xs font-extrabold text-indigo-950">Template Login Page MikroTik Lengkap (5 Pilihan Desain)</div>
-                                                <div class="text-[11px] text-slate-600 mt-0.5">Pilih desain tampilan di bawah, lihat pratinjau langsung (HP/Desktop), lalu unduh paket ZIP siap upload ke <span class="font-mono">Files &rarr; hotspot/</span>.</div>
-                                            </div>
-                                            <div class="flex flex-wrap items-center gap-2 shrink-0">
-                                                <button type="button" @click="showHotspotModal = true" class="px-3 py-1.5 text-xs font-bold bg-white text-indigo-700 hover:bg-indigo-50 border border-indigo-200 rounded-lg transition-colors cursor-pointer">
-                                                    Pratinjau Interaktif
-                                                </button>
-                                                <a :href="'/settings/hotspot-template/download?file=login&template=' + form.hotspot_login_template" class="px-3 py-1.5 text-xs font-bold bg-slate-800 text-white hover:bg-slate-700 rounded-lg transition-colors">
-                                                    Unduh login.html
-                                                </a>
-                                                <a :href="'/settings/hotspot-template/download?template=' + form.hotspot_login_template" class="px-3 py-1.5 text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg shadow-sm transition-colors">
-                                                    Download Paket ZIP
-                                                </a>
-                                            </div>
+                                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                        <div>
+                                            <div class="text-xs font-extrabold text-slate-900">Template Login Page MikroTik Standalone &amp; Banner Iklan</div>
+                                            <div class="text-[11px] text-slate-600 mt-0.5">Pengaturan desain login page Voucher/Member (tanpa fitur beli online) &amp; manajemen banner slide kini memiliki menu terpisah.</div>
                                         </div>
-
-                                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
-                                            <label
-                                                v-for="tpl in hotspotLoginTemplates"
-                                                :key="tpl.id"
-                                                class="cursor-pointer rounded-xl border p-2.5 transition-all bg-white"
-                                                :class="form.hotspot_login_template === tpl.id ? 'border-indigo-600 ring-2 ring-indigo-500/30 shadow-sm' : 'border-slate-200 hover:border-indigo-300'"
-                                            >
-                                                <input type="radio" name="hotspot_login_template" :value="tpl.id" v-model="form.hotspot_login_template" class="sr-only">
-                                                <div class="h-16 rounded-lg p-2 flex flex-col justify-between mb-2 border" :style="{ background: tpl.previewBg, borderColor: tpl.previewBorder }">
-                                                    <div class="h-4 rounded flex items-center px-1.5" :style="{ background: tpl.previewHero }">
-                                                        <span class="w-2 h-2 rounded-full mr-1" :style="{ background: tpl.previewAccent }"></span>
-                                                        <span class="h-1.5 w-10 rounded" :style="{ background: tpl.previewTitleBar }"></span>
-                                                    </div>
-                                                    <div class="grid grid-cols-2 gap-1">
-                                                        <div class="h-3 rounded" :style="{ background: tpl.previewBtn1 }"></div>
-                                                        <div class="h-3 rounded" :style="{ background: tpl.previewBtn2 }"></div>
-                                                    </div>
-                                                </div>
-                                                <div class="flex items-center justify-between gap-1">
-                                                    <span class="text-xs font-bold text-slate-900">{{ tpl.name }}</span>
-                                                    <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full" :class="tpl.badgeClass">{{ tpl.badge }}</span>
-                                                </div>
-                                                <p class="text-[10px] text-slate-500 mt-0.5 leading-snug">{{ tpl.desc }}</p>
-                                            </label>
-                                        </div>
+                                        <a href="/settings/hotspot-login" class="px-3.5 py-2 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white rounded-lg shadow-sm transition-colors whitespace-nowrap text-center">
+                                            Buka Template Login Hotspot &rarr;
+                                        </a>
                                     </div>
                                     <div>
                                         <div class="flex items-center justify-between gap-2 mb-1">
@@ -1280,12 +1244,6 @@
             </div>
         </div>
     </div>
-    <MikrotikHotspotTemplateModal
-        :show="showHotspotModal"
-        :initial-template="form.hotspot_login_template"
-        @select="(id) => { form.hotspot_login_template = id; }"
-        @close="showHotspotModal = false"
-    />
 </AppLayout>
 </template>
 
@@ -1295,7 +1253,6 @@ import { useForm, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import Swal from 'sweetalert2';
 import { billingIsolationDate } from '@/Utils/billingIsolation';
-import MikrotikHotspotTemplateModal from '@/Components/MikrotikHotspotTemplateModal.vue';
 
 const props = defineProps({
     billing_cycle: String,

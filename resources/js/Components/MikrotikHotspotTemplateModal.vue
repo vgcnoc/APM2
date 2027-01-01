@@ -10,11 +10,11 @@
                 <div class="px-5 py-4 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 text-white flex items-center justify-between gap-3 shrink-0">
                     <div class="min-w-0">
                         <div class="flex items-center gap-2">
-                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold uppercase tracking-wider">
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold uppercase tracking-wider">
                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                                RouterOS v6 &amp; v7 Ready
+                                Standalone &bull; Tanpa Beli Online
                             </span>
-                            <span class="text-[10px] font-semibold text-slate-400 hidden sm:inline">Voucher &amp; Member &bull; CHAP MD5 + PAP &bull; Logo Offline</span>
+                            <span class="text-[10px] font-semibold text-slate-400 hidden sm:inline">Voucher &amp; Member &bull; Banner Slide Live &bull; Logo Offline</span>
                         </div>
                         <h3 class="text-base sm:text-lg font-extrabold tracking-tight mt-1">
                             Template Login Page Hotspot MikroTik
@@ -98,16 +98,14 @@
                                     Unduh login.html
                                 </a>
                                 <a
-                                    :href="previewUrl"
-                                    target="_blank"
-                                    rel="noopener"
-                                    class="py-2 px-3 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold text-center transition-colors"
+                                    href="/settings/hotspot-login"
+                                    class="py-2 px-3 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold text-center transition-colors"
                                 >
-                                    Buka Tab Baru &nearr;
+                                    Atur Banner Iklan &rarr;
                                 </a>
                             </div>
                             <p class="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                                Isi paket ZIP: <span class="font-mono text-slate-700 dark:text-slate-300">login.html, alogin.html, status.html, logout.html, error.html, redirect.html, rlogin.html, md5.js, logo, PANDUAN_UPLOAD.txt</span>.
+                                Isi paket ZIP: <span class="font-mono text-slate-700 dark:text-slate-300">login.html, alogin.html, status.html, logout.html, error.html, redirect.html, rlogin.html, md5.js, logo, banners/, PANDUAN_UPLOAD.txt</span>.
                             </p>
                         </div>
 
@@ -115,7 +113,7 @@
                         <div class="p-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-2">
                             <div class="flex items-center justify-between gap-2">
                                 <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                                    3. Cara Pasang &amp; Walled Garden
+                                    3. Auto-Update Banner (1 Baris Walled Garden)
                                 </span>
                                 <button
                                     type="button"
@@ -127,8 +125,8 @@
                             </div>
                             <ol class="text-[10.5px] text-slate-600 dark:text-slate-300 space-y-1 list-decimal list-inside leading-relaxed">
                                 <li>Ekstrak ZIP, lalu drag &amp; drop folder <span class="font-mono font-bold">hotspot/</span> ke <strong>Winbox &rarr; Files</strong>.</li>
-                                <li>Di <strong>IP &rarr; Hotspot &rarr; Server Profiles &rarr; Login</strong>, centang <strong>HTTP CHAP</strong> &amp; <strong>HTTP PAP</strong>.</li>
-                                <li>Tempel script Walled Garden berikut ke <strong>New Terminal</strong> MikroTik:</li>
+                                <li>Di <strong>IP &rarr; Hotspot &rarr; Server Profiles &rarr; Login</strong>, centang <strong>HTTP CHAP</strong>.</li>
+                                <li>Tempel 1 perintah berikut di <strong>New Terminal</strong> agar ganti gambar banner di Pengaturan langsung tampil otomatis di MikroTik:</li>
                             </ol>
                             <pre class="text-[10px] font-mono bg-slate-950 text-emerald-300 p-2.5 rounded-lg overflow-x-auto select-all">{{ walledGardenScript }}</pre>
                         </div>
@@ -322,7 +320,7 @@ const downloadLoginUrl = computed(() =>
 );
 
 const portalHost = typeof window !== 'undefined' ? window.location.hostname : 'vizbill.viruzs.net';
-const walledGardenScript = `/ip hotspot walled-garden\nadd dst-host=${portalHost} comment="Portal Beli Voucher"\nadd dst-host=*.duitku.com comment="Duitku Payment"\nadd dst-host=passport.duitku.com comment="Duitku Payment"\nadd dst-host=images.duitku.com comment="Icon Duitku"`;
+const walledGardenScript = `/ip hotspot walled-garden\nadd dst-host=${portalHost} comment="Banner Iklan Hotspot"`;
 
 const copyWalledGarden = async () => {
     try {
