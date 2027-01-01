@@ -1965,7 +1965,9 @@ class InvoiceController extends Controller
                     $inv->customer?->areaModel?->name ?? '-',
                     $inv->customer?->address ?? '-',
                     $inv->customer?->package?->name ?? '-',
-                    $inv->is_prorata || $inv->billing_type === 'prorata' ? 'Prorata' : 'Reguler',
+                    in_array($inv->billing_type, ['upgrade', 'downgrade'], true)
+                        ? ucfirst($inv->billing_type)
+                        : ($inv->is_prorata || $inv->billing_type === 'prorata' ? 'Prorata' : 'Reguler'),
                     $inv->issued_date ? $inv->issued_date->format('d/m/Y') : '-',
                     $inv->due_date ? $inv->due_date->format('d/m/Y') : '-',
                     $inv->promise_date ? \Carbon\Carbon::parse($inv->promise_date)->format('d/m/Y') : '-',
@@ -2180,16 +2182,9 @@ class InvoiceController extends Controller
         }
 
         if ($request->billing_type === 'prorata') {
-            $targetQuery->where(function($q) {
-                $q->where('is_prorata', true)
-                  ->orWhere('billing_type', 'prorata');
-            });
+            \App\Support\InvoiceProrataFilter::only($targetQuery);
         } elseif ($request->billing_type === 'regular') {
-            $targetQuery->where(function($q) {
-                $q->where('is_prorata', false)->orWhereNull('is_prorata');
-            })->where(function($q) {
-                $q->whereNull('billing_type')->orWhere('billing_type', '!=', 'prorata');
-            });
+            \App\Support\InvoiceProrataFilter::exclude($targetQuery);
         } else {
             $targetQuery->where(function($q) use ($request) {
                 $q->where('billing_type', $request->billing_type)

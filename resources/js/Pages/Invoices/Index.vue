@@ -516,7 +516,10 @@
                 <td>
                     <div class="flex flex-col gap-1 items-start">
                         <span class="text-[11px] font-bold text-gray-700 uppercase">{{ (typeof row.customer?.package === 'object' ? row.customer?.package?.name : row.customer?.package) || row.package_name || '-' }}</span>
-                        <span v-if="row.is_prorata || row.billing_type === 'prorata'" class="text-[9px] font-bold px-1.5 py-0.5 rounded-md uppercase border bg-blue-50 text-blue-700 border-blue-200">
+                        <span v-if="row.billing_type === 'upgrade' || row.billing_type === 'downgrade'" class="text-[9px] font-bold px-1.5 py-0.5 rounded-md uppercase border bg-purple-50 text-purple-700 border-purple-200">
+                            {{ row.billing_type }}
+                        </span>
+                        <span v-else-if="row.is_prorata || row.billing_type === 'prorata'" class="text-[9px] font-bold px-1.5 py-0.5 rounded-md uppercase border bg-blue-50 text-blue-700 border-blue-200">
                             Prorata
                         </span>
                         <span v-else-if="row.billing_type" :class="[

@@ -22,11 +22,13 @@ class InvoiceProrataFilterTest extends TestCase
             ['id'=>2,'is_prorata'=>false,'billing_type'=>'prorata'],
             ['id'=>3,'is_prorata'=>null,'billing_type'=>null],
             ['id'=>4,'is_prorata'=>false,'billing_type'=>'regular'],
+            ['id'=>5,'is_prorata'=>true,'billing_type'=>'downgrade'],
+            ['id'=>6,'is_prorata'=>true,'billing_type'=>'upgrade'],
         ]);
         $prorata = DB::table('prorata_test'); InvoiceProrataFilter::only($prorata);
         $regular = DB::table('prorata_test'); InvoiceProrataFilter::exclude($regular);
         $this->assertSame([1, 2], $prorata->orderBy('id')->pluck('id')->all());
-        $this->assertSame([3, 4], $regular->orderBy('id')->pluck('id')->all());
+        $this->assertSame([3, 4, 5, 6], $regular->orderBy('id')->pluck('id')->all());
     }
 
     public function test_prior_month_prorata_issued_in_current_month_enters_daftar_tagihan_while_current_prorata_stays_in_prorata_tab(): void
