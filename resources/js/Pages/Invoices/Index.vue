@@ -339,6 +339,15 @@
                         Bayar Sebagian
                     </span>
                 </div>
+                <button
+                    type="button"
+                    @click="showSmartIssueModal = true"
+                    class="inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-extrabold shadow-sm transition-all flex-1 sm:flex-initial whitespace-nowrap cursor-pointer border border-slate-800"
+                    title="Deteksi pelanggan yang belum terbit invoice & terbitkan secara cerdas (massal / satuan)"
+                >
+                    <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                    <span>Terbit Invoice</span>
+                </button>
                 <button 
                     v-can="'invoices_btn_export'" 
                     type="button"
@@ -2690,6 +2699,15 @@
             @close="showCustomerModal = false"
             @updated="onCustomerUpdated"
         />
+
+        <!-- Modal Terbit Invoice Cerdas (Massal & Satuan Kustom) -->
+        <SmartIssueInvoiceModal
+            :show="showSmartIssueModal"
+            :areas="areas"
+            :initial-period="filterPeriodVal || filters?.period || ''"
+            @close="showSmartIssueModal = false"
+            @issued="onSmartInvoicesIssued"
+        />
     </AppLayout>
 </template>
 
@@ -2701,8 +2719,14 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import DataTable from '@/Components/DataTable.vue';
 import CustomerQuickDetailModal from '@/Components/CustomerQuickDetailModal.vue';
 import InvoiceTabGuide from '@/Components/Invoices/InvoiceTabGuide.vue';
+import SmartIssueInvoiceModal from '@/Components/Invoices/SmartIssueInvoiceModal.vue';
 
 const tabGuideRef = ref(null);
+const showSmartIssueModal = ref(false);
+
+const onSmartInvoicesIssued = () => {
+    router.reload({ preserveScroll: true });
+};
 
 const props = defineProps({
     invoices: Object,

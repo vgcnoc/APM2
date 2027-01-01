@@ -758,6 +758,8 @@ Route::middleware(['auth'])->group(function () {
         Route::post('invoices/{invoice}/change-package', [\App\Http\Controllers\InvoiceController::class, 'changePackage'])->name('invoices.change-package');
         Route::get('invoices/export', [\App\Http\Controllers\InvoiceController::class, 'export'])->name('invoices.export');
         Route::get('invoices/print-list', [\App\Http\Controllers\InvoiceController::class, 'printList'])->name('invoices.print-list');
+        Route::get('invoices/smart-issue/preview', [\App\Http\Controllers\InvoiceController::class, 'smartIssuePreview'])->name('invoices.smart-issue.preview');
+        Route::post('invoices/smart-issue/store', [\App\Http\Controllers\InvoiceController::class, 'smartIssueStore'])->name('invoices.smart-issue.store');
         Route::get('invoices/{invoice}/print', [\App\Http\Controllers\InvoiceController::class, 'print'])->name('invoices.print');
         Route::get('invoices/{invoice}/print-promise', [\App\Http\Controllers\InvoiceController::class, 'printPromise'])->name('invoices.print-promise');
         Route::post('invoices/{invoice}/promise-signature', [\App\Http\Controllers\InvoiceController::class, 'savePromiseSignature'])->name('invoices.promise-signature');

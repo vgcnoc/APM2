@@ -589,6 +589,85 @@ class InvoiceController extends Controller
         ]);
     }
 
+    public function smartIssuePreview(Request $request)
+    {
+        $this->authorizeInvoiceAction(['invoices_create', 'invoices_pay', 'invoices_edit', 'menu_invoices']);
+
+        $tz = config('billing.timezone', 'Asia/Jakarta');
+        $now = now($tz);
+
+        $validated = $request->validate([
+            'month' => 'nullable|integer|min:1|max:12',
+            'year' => 'nullable|integer|min:2020|max:2035',
+            'search' => 'nullable|string|max:100',
+            'area_id' => 'nullable|integer',
+            'reason' => 'nullable|string|max:50',
+        ]);
+
+        $month = (int) ($validated['month'] ?? $now->month);
+        $year = (int) ($validated['year'] ?? $now->year);
+
+        $data = app(\App\Services\SmartInvoiceIssuanceService::class)->diagnose(
+            $month,
+            $year,
+            $request->user(),
+            (string) ($validated['search'] ?? ''),
+            !empty($validated['area_id']) ? (int) $validated['area_id'] : null,
+            (string) ($validated['reason'] ?? '')
+        );
+
+        return response()->json([
+            'success' => true,
+            'data' => $data,
+        ]);
+    }
+
+    public function smartIssueStore(Request $request)
+    {
+        $this->authorizeInvoiceAction(['invoices_create', 'invoices_pay', 'invoices_edit', 'menu_invoices']);
+
+        $validated = $request->validate([
+            'month' => 'required|integer|min:1|max:12',
+            'year' => 'required|integer|min:2020|max:2035',
+            'customer_ids' => 'required|array|min:1|max:500',
+            'customer_ids.*' => 'integer|min:1',
+            'allow_override' => 'nullable|boolean',
+            'custom_mode' => 'nullable|boolean',
+            'custom_amount' => 'nullable|numeric|min:1',
+            'prorata_days' => 'nullable|integer|min:1|max:31',
+            'issued_date' => 'nullable|date',
+            'due_date' => 'nullable|date',
+            'notes' => 'nullable|string|max:255',
+        ]);
+
+        $result = app(\App\Services\SmartInvoiceIssuanceService::class)->issueForCustomers(
+            $validated['customer_ids'],
+            (int) $validated['month'],
+            (int) $validated['year'],
+            [
+                'allow_override' => (bool) ($validated['allow_override'] ?? false),
+                'custom_mode' => (bool) ($validated['custom_mode'] ?? false),
+                'custom_amount' => $validated['custom_amount'] ?? null,
+                'prorata_days' => $validated['prorata_days'] ?? null,
+                'issued_date' => $validated['issued_date'] ?? null,
+                'due_date' => $validated['due_date'] ?? null,
+                'notes' => $validated['notes'] ?? '',
+            ],
+            $request->user()
+        );
+
+        $periodLabel = \Carbon\Carbon::create((int) $validated['year'], (int) $validated['month'], 1)->translatedFormat('F Y');
+        $message = $result['issued_count'] > 0
+            ? "Berhasil menerbitkan {$result['issued_count']} invoice periode {$periodLabel} (Total Rp " . number_format($result['total_amount'], 0, ',', '.') . ")."
+            : "Tidak ada invoice baru yang diterbitkan ({$result['skipped_count']} pelanggan dilewati).";
+
+        return response()->json([
+            'success' => $result['issued_count'] > 0,
+            'message' => $message,
+            'result' => $result,
+        ]);
+    }
+
     public function pay(Request $request, Invoice $invoice, \App\Services\RadiusService $radius)
     {
         $this->authorizeInvoiceAction('invoices_pay', $invoice);
