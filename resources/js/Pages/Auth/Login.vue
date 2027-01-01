@@ -53,11 +53,11 @@ const portals = computed(() => [
     },
 ]);
 
-const pillars = [
-    { icon: SignalIcon, title: 'Operasional & NOC', desc: 'Monitoring jaringan terorganisasi', tone: 'sky' },
-    { icon: ServerStackIcon, title: 'Billing & RADIUS', desc: 'Tagihan & autentikasi otomatis', tone: 'mint' },
-    { icon: UserGroupIcon, title: 'Kemitraan', desc: 'Loket biller, voucher, & afiliasi', tone: 'amber' },
-    { icon: SparklesIcon, title: 'Layanan Mandiri', desc: 'Akses cepat & transparan', tone: 'violet' },
+const highlights = [
+    { icon: SignalIcon, title: 'Operasional & NOC', tag: 'Realtime', tone: 'sky' },
+    { icon: ServerStackIcon, title: 'Billing & RADIUS', tag: 'Otomatis', tone: 'mint' },
+    { icon: UserGroupIcon, title: 'Kemitraan & Loket', tag: 'Terpadu', tone: 'amber' },
+    { icon: SparklesIcon, title: 'Layanan Mandiri', tag: '24/7', tone: 'violet' },
 ];
 
 const selectedPortal = ref(portals.value.find(portal => portal.id === props.portal) || portals.value[0]);
@@ -175,130 +175,119 @@ onUnmounted(() => {
     <Head title="Selamat Datang — Portal Layanan" />
 
     <div class="auth-shell">
-        <!-- Architectural Background Layers -->
-        <div class="bg-grid" aria-hidden="true"></div>
-        <div class="bg-glow bg-glow-1" aria-hidden="true"></div>
-        <div class="bg-glow bg-glow-2" aria-hidden="true"></div>
+        <!-- Fresh Daylight Architectural Backdrop -->
+        <div class="bg-dots" aria-hidden="true"></div>
+        <div class="bg-aura bg-aura-1" aria-hidden="true"></div>
+        <div class="bg-aura bg-aura-2" aria-hidden="true"></div>
 
-        <!-- Top Navigation Bar -->
-        <header class="auth-header">
-            <AppLogo context="login" align="left" white />
-            <div class="header-pill">
-                <span class="live-dot" aria-hidden="true"></span>
-                <span>PORTAL TERPADU</span>
-            </div>
-        </header>
+        <!-- Centered Dual-Surface Executive Showcase -->
+        <main class="auth-stage">
+            <div class="showcase-frame">
+                <!-- Left Wing: Executive Obsidian Showcase -->
+                <section class="brand-wing" aria-labelledby="welcome-title">
+                    <div class="wing-mesh" aria-hidden="true"></div>
+                    <div class="wing-glow" aria-hidden="true"></div>
 
-        <!-- Main Split Architecture -->
-        <main class="auth-main">
-            <!-- Left Editorial Hero -->
-            <section class="hero-section" aria-labelledby="welcome-title">
-                <div class="hero-kicker">
-                    <span class="kicker-rule" aria-hidden="true"></span>
-                    <span>SATU PLATFORM &middot; LEBIH TERHUBUNG</span>
-                </div>
-
-                <h1 id="welcome-title" class="hero-title">
-                    Akses lebih mudah.<br />
-                    <span class="hero-title-accent">Kendali lebih presisi.</span>
-                </h1>
-
-                <p class="hero-lead">
-                    Kelola operasional jaringan, tagihan otomatis, kemitraan, dan layanan pelanggan dalam satu ruang kerja yang cepat dan sederhana.
-                </p>
-
-                <!-- Unique Minimalist Bento Architecture -->
-                <div class="ecosystem-card" aria-hidden="true">
-                    <div class="ecosystem-top">
-                        <span class="eco-label">EKOSISTEM LAYANAN</span>
-                        <span class="eco-badge">
-                            <span class="eco-badge-dot"></span>
-                            Aktif &amp; Terintegrasi
+                    <div class="wing-top">
+                        <AppLogo context="login" align="left" white />
+                        <span class="wing-status">
+                            <span class="live-dot" aria-hidden="true"></span>
+                            <span>ONLINE</span>
                         </span>
                     </div>
-                    <div class="pillar-grid">
-                        <div
-                            v-for="item in pillars"
+
+                    <div class="wing-hero">
+                        <span class="hero-kicker">SATU EKOSISTEM TERPADU</span>
+                        <h1 id="welcome-title" class="hero-title">
+                            Akses lebih mudah.<br />
+                            <span class="hero-title-accent">Kendali lebih presisi.</span>
+                        </h1>
+                        <p class="hero-lead">
+                            Kelola jaringan, tagihan otomatis, kemitraan, dan layanan pelanggan dalam satu ruang kerja modern.
+                        </p>
+                    </div>
+
+                    <!-- Sleek Vertical Telemetry Strip -->
+                    <ul class="highlight-list" aria-hidden="true">
+                        <li
+                            v-for="item in highlights"
                             :key="item.title"
-                            class="pillar-tile"
+                            class="highlight-row"
                             :class="`tone-${item.tone}`"
                         >
-                            <span class="pillar-icon">
-                                <component :is="item.icon" />
+                            <span class="hl-icon"><component :is="item.icon" /></span>
+                            <span class="hl-title">{{ item.title }}</span>
+                            <span class="hl-tag">{{ item.tag }}</span>
+                        </li>
+                    </ul>
+                </section>
+
+                <!-- Right Wing: Fresh Pearl White Access Workspace -->
+                <section class="portal-wing" aria-labelledby="portal-title">
+                    <div class="dock-header">
+                        <div class="dock-title-group">
+                            <span class="dock-eyebrow">PORTAL AKSES</span>
+                            <h2 id="portal-title">Selamat datang.</h2>
+                            <p class="dock-sub">Pilih portal sesuai peran akun Anda untuk masuk.</p>
+                        </div>
+                        <span class="dock-shield" title="Koneksi terenkripsi & akses terverifikasi">
+                            <ShieldCheckIcon />
+                            <span>Aman</span>
+                        </span>
+                    </div>
+
+                    <p v-if="status" role="status" class="notice notice-success dock-notice">{{ status }}</p>
+                    <p v-if="flashError" role="alert" class="notice notice-error dock-notice">{{ flashError }}</p>
+
+                    <!-- Tactile 2x2 Light Executive Portal Matrix -->
+                    <div class="portal-matrix">
+                        <button
+                            v-for="portal in portals"
+                            :key="portal.id"
+                            type="button"
+                            class="portal-tile"
+                            :class="`tone-${portal.tone}`"
+                            :aria-label="`Masuk sebagai ${portal.label}`"
+                            aria-haspopup="dialog"
+                            @click="openLogin(portal)"
+                        >
+                            <span class="portal-tile-top">
+                                <span class="portal-icon">
+                                    <component :is="portal.icon" />
+                                </span>
+                                <span class="portal-arrow-wrap">
+                                    <ArrowUpRightIcon class="portal-arrow" />
+                                </span>
                             </span>
-                            <div class="pillar-copy">
-                                <strong>{{ item.title }}</strong>
-                                <span>{{ item.desc }}</span>
-                            </div>
+                            <span class="portal-copy">
+                                <span class="portal-name">{{ portal.label }}</span>
+                                <span class="portal-desc">{{ portal.shortDesc }}</span>
+                            </span>
+                        </button>
+                    </div>
+
+                    <!-- Segmented Quick Public Actions Bar -->
+                    <div class="public-section">
+                        <span class="public-caption">Tanpa masuk akun</span>
+                        <div class="public-bar" role="group" aria-label="Layanan cepat tanpa masuk akun">
+                            <button type="button" class="bar-action" aria-haspopup="dialog" @click="openCheckBill">
+                                <span class="bar-icon tone-sky"><ReceiptPercentIcon /></span>
+                                <span class="bar-label">Cek Tagihan</span>
+                                <ArrowRightIcon class="bar-arrow" />
+                            </button>
+                            <span class="bar-divider" aria-hidden="true"></span>
+                            <Link href="/paket-internet" class="bar-action">
+                                <span class="bar-icon tone-mint"><SignalIcon /></span>
+                                <span class="bar-label">Paket Internet</span>
+                                <ArrowRightIcon class="bar-arrow" />
+                            </Link>
                         </div>
                     </div>
-                </div>
-            </section>
-
-            <!-- Right Compact Executive Access Dock -->
-            <section class="access-dock" aria-labelledby="portal-title">
-                <div class="dock-rim" aria-hidden="true"></div>
-
-                <div class="dock-header">
-                    <div class="dock-title-group">
-                        <span class="dock-eyebrow">AKSES PORTAL</span>
-                        <h2 id="portal-title">Selamat datang.</h2>
-                    </div>
-                    <span class="dock-shield" title="Akses terenkripsi & terverifikasi sesuai peran akun Anda">
-                        <ShieldCheckIcon />
-                        <span>Aman</span>
-                    </span>
-                </div>
-
-                <p v-if="status" role="status" class="notice notice-success dock-notice">{{ status }}</p>
-                <p v-if="flashError" role="alert" class="notice notice-error dock-notice">{{ flashError }}</p>
-
-                <!-- Sleek 2x2 Compact Portal Matrix -->
-                <div class="portal-matrix">
-                    <button
-                        v-for="portal in portals"
-                        :key="portal.id"
-                        type="button"
-                        class="portal-tile"
-                        :class="`tone-${portal.tone}`"
-                        :aria-label="`Masuk sebagai ${portal.label}`"
-                        aria-haspopup="dialog"
-                        @click="openLogin(portal)"
-                    >
-                        <span class="portal-tile-glow" aria-hidden="true"></span>
-                        <span class="portal-tile-top">
-                            <span class="portal-icon">
-                                <component :is="portal.icon" />
-                            </span>
-                            <span class="portal-arrow-wrap">
-                                <ArrowUpRightIcon class="portal-arrow" />
-                            </span>
-                        </span>
-                        <span class="portal-copy">
-                            <span class="portal-name">{{ portal.label }}</span>
-                            <span class="portal-desc">{{ portal.shortDesc }}</span>
-                        </span>
-                    </button>
-                </div>
-
-                <!-- Ultra-Compact Inline Public Utility Bar -->
-                <div class="public-bar" role="group" aria-label="Layanan cepat tanpa masuk akun">
-                    <button type="button" class="bar-action" aria-haspopup="dialog" @click="openCheckBill">
-                        <span class="bar-icon tone-sky"><ReceiptPercentIcon /></span>
-                        <span class="bar-label">Cek Tagihan</span>
-                        <ArrowRightIcon class="bar-arrow" />
-                    </button>
-                    <span class="bar-divider" aria-hidden="true"></span>
-                    <Link href="/paket-internet" class="bar-action">
-                        <span class="bar-icon tone-mint"><SignalIcon /></span>
-                        <span class="bar-label">Paket Internet</span>
-                        <ArrowRightIcon class="bar-arrow" />
-                    </Link>
-                </div>
-            </section>
+                </section>
+            </div>
         </main>
 
-        <!-- Minimalist Footer -->
+        <!-- Clean Minimalist Footer -->
         <footer class="auth-footer">
             <span>Copyright {{ new Date().getFullYear() }} &copy; <strong>{{ brandName }}</strong> &mdash; Smart Billing, Smarter Business.</span>
         </footer>
@@ -528,15 +517,13 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-/* ── Obsidian Fiber Executive Shell ─────────────────────────── */
+/* ── Luminous Pearl & Executive Obsidian Shell ──────────────── */
 .auth-shell {
-    --ink: #f4f7fb;
-    --ink-soft: #94a3b8;
+    --ink: #0f172a;
+    --ink-soft: #475569;
     --ink-muted: #64748b;
-    --surface: #070b12;
-    --card: rgba(15, 22, 34, 0.78);
-    --hairline: rgba(148, 163, 184, 0.14);
-    --hairline-strong: rgba(148, 163, 184, 0.24);
+    --canvas: #eef3f9;
+    --hairline: rgba(15, 23, 42, 0.08);
     min-height: 100svh;
     display: flex;
     flex-direction: column;
@@ -545,381 +532,381 @@ onUnmounted(() => {
     isolation: isolate;
     overflow: hidden;
     color: var(--ink);
-    background: var(--surface);
+    background: linear-gradient(145deg, #f6f9fd 0%, #edf3fa 52%, #e8f1f8 100%);
     font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
 }
 
-/* Subtle Architectural Fiber Grid + Soft Ambient Glows */
-.bg-grid {
+/* Fresh Daylight Architectural Dots + Soft Pastel Auras */
+.bg-dots {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: radial-gradient(rgba(15, 23, 42, 0.085) 1px, transparent 1px);
+    background-size: 26px 26px;
+    mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, #000 35%, transparent 100%);
+    -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, #000 35%, transparent 100%);
+}
+.bg-aura {
+    position: absolute;
+    border-radius: 9999px;
+    pointer-events: none;
+    filter: blur(95px);
+}
+.bg-aura-1 {
+    width: 540px;
+    height: 440px;
+    top: -150px;
+    left: -120px;
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.24), rgba(16, 185, 129, 0.12) 55%, transparent 75%);
+}
+.bg-aura-2 {
+    width: 520px;
+    height: 440px;
+    bottom: -160px;
+    right: -120px;
+    background: radial-gradient(circle, rgba(16, 185, 129, 0.2), rgba(99, 102, 241, 0.12) 55%, transparent 75%);
+}
+
+/* Centered Showcase Stage */
+.auth-stage {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 28px 24px 12px;
+    position: relative;
+    z-index: 2;
+}
+
+/* Unified Dual-Surface Architectural Chassis */
+.showcase-frame {
+    width: min(948px, 100%);
+    display: grid;
+    grid-template-columns: 404px minmax(0, 1fr);
+    padding: 10px;
+    gap: 10px;
+    border-radius: 28px;
+    background: rgba(255, 255, 255, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    box-shadow:
+        0 28px 70px rgba(15, 23, 42, 0.1),
+        0 6px 20px rgba(15, 23, 42, 0.05),
+        0 0 0 1px rgba(15, 23, 42, 0.05);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+}
+
+/* ── Left Wing: Executive Obsidian Showcase ─────────────────── */
+.brand-wing {
+    position: relative;
+    border-radius: 20px;
+    padding: 26px 26px 22px;
+    background: linear-gradient(155deg, #0d1626 0%, #090f1b 55%, #070b14 100%);
+    color: #f8fafc;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 24px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.wing-mesh {
     position: absolute;
     inset: 0;
     pointer-events: none;
     background-image:
-        linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
-    background-size: 56px 56px;
-    mask-image: radial-gradient(ellipse 80% 70% at 35% 40%, #000 30%, transparent 100%);
-    -webkit-mask-image: radial-gradient(ellipse 80% 70% at 35% 40%, #000 30%, transparent 100%);
+        linear-gradient(to right, rgba(148, 163, 184, 0.055) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.055) 1px, transparent 1px);
+    background-size: 36px 36px;
+    mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.85) 0%, transparent 90%);
+    -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.85) 0%, transparent 90%);
 }
-.bg-glow {
+.wing-glow {
     position: absolute;
-    border-radius: 9999px;
+    width: 300px;
+    height: 300px;
+    top: -110px;
+    right: -90px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(20, 184, 166, 0.28), rgba(56, 189, 248, 0.12) 48%, transparent 72%);
+    filter: blur(42px);
     pointer-events: none;
-    filter: blur(110px);
-}
-.bg-glow-1 {
-    width: 520px;
-    height: 420px;
-    top: -120px;
-    left: -100px;
-    background: radial-gradient(circle, rgba(20, 184, 166, 0.16), rgba(56, 189, 248, 0.06) 55%, transparent 75%);
-}
-.bg-glow-2 {
-    width: 480px;
-    height: 420px;
-    bottom: -140px;
-    right: -100px;
-    background: radial-gradient(circle, rgba(99, 102, 241, 0.14), rgba(14, 165, 233, 0.05) 55%, transparent 75%);
 }
 
-/* Header & Footer */
-.auth-header,
-.auth-footer {
-    width: min(1240px, 100%);
-    margin: 0 auto;
-    padding: 26px 44px;
+.wing-top {
     position: relative;
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-}
-.header-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 13px;
-    border-radius: 9999px;
-    background: rgba(15, 23, 42, 0.72);
-    border: 1px solid var(--hairline);
-    color: #cbd5e1;
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.16em;
-    backdrop-filter: blur(10px);
-}
-.live-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 9999px;
-    background: #34d399;
-    box-shadow: 0 0 10px rgba(52, 211, 153, 0.75);
-    animation: live-pulse 2.4s ease-in-out infinite;
-}
-
-/* Main Split Grid */
-.auth-main {
-    width: min(1220px, 100%);
-    margin: auto;
-    padding: 12px 44px 28px;
-    position: relative;
-    z-index: 2;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 412px;
-    align-items: center;
-    gap: 64px;
-}
-
-/* Left Editorial Hero */
-.hero-kicker {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 9.5px;
-    font-weight: 650;
-    letter-spacing: 0.16em;
-    color: #5eead4;
-}
-.kicker-rule {
-    width: 22px;
-    height: 1.5px;
-    background: linear-gradient(90deg, #2dd4bf, rgba(45, 212, 191, 0.15));
-    border-radius: 2px;
-}
-.hero-title {
-    margin: 12px 0 11px;
-    font-size: clamp(26px, 2.5vw, 35px);
-    line-height: 1.16;
-    letter-spacing: -0.035em;
-    font-weight: 700;
-    color: #f8fafc;
-}
-.hero-title-accent {
-    background: linear-gradient(100deg, #e2e8f0 0%, #7dd3fc 52%, #5eead4 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-}
-.hero-lead {
-    margin: 0;
-    max-width: 430px;
-    font-size: 12.5px;
-    line-height: 1.65;
-    color: var(--ink-soft);
-}
-
-/* Minimalist Ecosystem Bento Card */
-.ecosystem-card {
-    margin-top: 22px;
-    max-width: 472px;
-    padding: 14px;
-    border-radius: 18px;
-    background: linear-gradient(160deg, rgba(15, 23, 42, 0.72), rgba(9, 14, 24, 0.85));
-    border: 1px solid var(--hairline);
-    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-    backdrop-filter: blur(12px);
-}
-.ecosystem-top {
+    z-index: 1;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding-bottom: 13px;
-    margin-bottom: 14px;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.1);
 }
-.eco-label {
-    font-size: 9.5px;
-    font-weight: 700;
-    letter-spacing: 0.16em;
-    color: #64748b;
-}
-.eco-badge {
+.wing-status {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 3px 9px;
+    padding: 4px 10px;
     border-radius: 9999px;
-    background: rgba(16, 185, 129, 0.1);
-    border: 1px solid rgba(52, 211, 153, 0.22);
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(52, 211, 153, 0.28);
     color: #6ee7b7;
-    font-size: 10px;
-    font-weight: 600;
-}
-.eco-badge-dot {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: #34d399;
-}
-.pillar-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-}
-.pillar-tile {
-    display: flex;
-    align-items: flex-start;
-    gap: 11px;
-    padding: 12px;
-    border-radius: 13px;
-    background: rgba(7, 11, 18, 0.62);
-    border: 1px solid rgba(148, 163, 184, 0.1);
-    transition: border-color 0.2s ease, background 0.2s ease;
-}
-.pillar-tile:hover {
-    border-color: var(--portal-edge);
-    background: rgba(15, 23, 42, 0.85);
-}
-.pillar-icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 9px;
-    display: grid;
-    place-items: center;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
     flex-shrink: 0;
-    background: var(--portal-tint);
-    border: 1px solid var(--portal-edge);
-    color: var(--portal-accent);
 }
-.pillar-icon svg {
-    width: 16px;
-    height: 16px;
-    stroke-width: 1.75;
-}
-.pillar-copy {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-}
-.pillar-copy strong {
-    font-size: 12px;
-    font-weight: 650;
-    color: #e2e8f0;
-    line-height: 1.3;
-}
-.pillar-copy span {
-    font-size: 10.5px;
-    color: #7c8ea6;
-    line-height: 1.45;
+.live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background: #34d399;
+    box-shadow: 0 0 8px rgba(52, 211, 153, 0.9);
+    animation: live-pulse 2.2s ease-in-out infinite;
 }
 
-/* Tone Tokens */
-.tone-sky    { --portal-accent: #7dd3fc; --portal-tint: rgba(56, 189, 248, 0.11); --portal-edge: rgba(125, 211, 252, 0.26); }
-.tone-mint   { --portal-accent: #6ee7b7; --portal-tint: rgba(16, 185, 129, 0.11); --portal-edge: rgba(110, 231, 183, 0.26); }
-.tone-amber  { --portal-accent: #fcd34d; --portal-tint: rgba(245, 158, 11, 0.11); --portal-edge: rgba(252, 211, 77, 0.26); }
-.tone-violet { --portal-accent: #c4b5fd; --portal-tint: rgba(139, 92, 246, 0.12); --portal-edge: rgba(196, 181, 253, 0.28); }
-
-/* Right Compact Executive Access Dock */
-.access-dock {
+.wing-hero {
     position: relative;
-    border-radius: 22px;
-    padding: 20px;
-    background: linear-gradient(160deg, rgba(15, 23, 37, 0.92), rgba(9, 14, 24, 0.96));
-    border: 1px solid var(--hairline);
-    box-shadow: 0 26px 70px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    backdrop-filter: blur(18px);
-    overflow: hidden;
+    z-index: 1;
 }
-.dock-rim {
-    position: absolute;
-    top: 0;
-    left: 24px;
-    right: 24px;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.5), rgba(94, 234, 212, 0.5), transparent);
-}
-.dock-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 14px;
-}
-.dock-title-group {
-    min-width: 0;
-}
-.dock-eyebrow {
+.hero-kicker {
     display: inline-block;
     font-size: 9px;
     font-weight: 700;
     letter-spacing: 0.18em;
     color: #5eead4;
 }
-.dock-header h2 {
-    margin: 4px 0 0;
-    font-size: 21px;
-    font-weight: 700;
-    letter-spacing: -0.03em;
-    color: #f8fafc;
+.hero-title {
+    margin: 9px 0 10px;
+    font-size: 27px;
     line-height: 1.18;
+    letter-spacing: -0.035em;
+    font-weight: 700;
+    color: #ffffff;
 }
-.dock-shield {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 4px 9px;
-    border-radius: 9999px;
-    background: rgba(16, 185, 129, 0.1);
-    border: 1px solid rgba(52, 211, 153, 0.22);
-    color: #6ee7b7;
-    font-size: 10px;
-    font-weight: 600;
-    flex-shrink: 0;
-    margin-top: 2px;
+.hero-title-accent {
+    background: linear-gradient(95deg, #a5f3fc 0%, #5eead4 55%, #34d399 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
 }
-.dock-shield svg {
-    width: 12px;
-    height: 12px;
-}
-.dock-notice {
-    margin-top: 0;
-    margin-bottom: 12px;
+.hero-lead {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.65;
+    color: #94a3b8;
 }
 
-/* Compact 2x2 Portal Matrix */
-.portal-matrix {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 9px;
-}
-.portal-tile {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 12px;
-    width: 100%;
-    padding: 13px;
-    text-align: left;
-    border-radius: 14px;
-    background: rgba(7, 11, 20, 0.64);
-    border: 1px solid rgba(148, 163, 184, 0.13);
-    cursor: pointer;
-    overflow: hidden;
-    transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
-}
-.portal-tile-glow {
-    position: absolute;
-    top: -28px;
-    left: -28px;
-    width: 92px;
-    height: 92px;
-    border-radius: 50%;
-    background: var(--portal-accent);
-    opacity: 0;
-    filter: blur(34px);
-    pointer-events: none;
-    transition: opacity 0.25s ease;
-}
-.portal-tile:hover {
-    background: rgba(18, 28, 44, 0.94);
-    border-color: var(--portal-edge);
-    transform: translateY(-2px);
-    box-shadow: 0 12px 26px rgba(0, 0, 0, 0.3);
-}
-.portal-tile:hover .portal-tile-glow {
-    opacity: 0.2;
-}
-.portal-tile-top {
+/* Sleek Vertical Telemetry Strip */
+.highlight-list {
     position: relative;
     z-index: 1;
+    list-style: none;
+    margin: 0;
+    padding: 6px 12px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(148, 163, 184, 0.14);
+}
+.highlight-row {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
+    padding: 8px 2px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.1);
 }
-.portal-icon {
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-    background: var(--portal-tint);
-    border: 1px solid var(--portal-edge);
-    color: var(--portal-accent);
-    transition: transform 0.18s ease;
+.highlight-row:last-child {
+    border-bottom: none;
 }
-.portal-tile:hover .portal-icon {
-    transform: scale(1.05);
-}
-.portal-icon svg {
-    width: 17px;
-    height: 17px;
-    stroke-width: 1.75;
-}
-.portal-arrow-wrap {
+.hl-icon {
     width: 24px;
     height: 24px;
     border-radius: 7px;
     display: grid;
     place-items: center;
     flex-shrink: 0;
+    background: var(--dark-tint);
+    color: var(--dark-accent);
+}
+.hl-icon svg {
+    width: 13px;
+    height: 13px;
+    stroke-width: 1.85;
+}
+.hl-title {
+    flex: 1;
+    font-size: 11.5px;
+    font-weight: 550;
+    color: #e2e8f0;
+}
+.hl-tag {
+    font-size: 9.5px;
+    font-weight: 600;
+    color: #94a3b8;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+/* ── Tone Tokens (Light Surface + Dark Surface) ─────────────── */
+.tone-sky {
+    --portal-accent: #0284c7;
+    --portal-tint: #e0f2fe;
+    --portal-edge: #7dd3fc;
+    --portal-glow: rgba(2, 132, 199, 0.12);
+    --dark-accent: #7dd3fc;
+    --dark-tint: rgba(56, 189, 248, 0.14);
+}
+.tone-mint {
+    --portal-accent: #059669;
+    --portal-tint: #d1fae5;
+    --portal-edge: #6ee7b7;
+    --portal-glow: rgba(5, 150, 105, 0.12);
+    --dark-accent: #6ee7b7;
+    --dark-tint: rgba(16, 185, 129, 0.14);
+}
+.tone-amber {
+    --portal-accent: #d97706;
+    --portal-tint: #fef3c7;
+    --portal-edge: #fcd34d;
+    --portal-glow: rgba(217, 119, 6, 0.12);
+    --dark-accent: #fcd34d;
+    --dark-tint: rgba(245, 158, 11, 0.14);
+}
+.tone-violet {
+    --portal-accent: #7c3aed;
+    --portal-tint: #ede9fe;
+    --portal-edge: #c4b5fd;
+    --portal-glow: rgba(124, 58, 237, 0.12);
+    --dark-accent: #c4b5fd;
+    --dark-tint: rgba(139, 92, 246, 0.15);
+}
+
+/* ── Right Wing: Fresh Pearl White Workspace ────────────────── */
+.portal-wing {
+    padding: 24px 24px 20px;
+    border-radius: 20px;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+.dock-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+.dock-title-group {
+    min-width: 0;
+}
+.dock-eyebrow {
+    display: inline-block;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    color: #0d9488;
+}
+.dock-header h2 {
+    margin: 4px 0 3px;
+    font-size: 22px;
+    font-weight: 750;
+    letter-spacing: -0.03em;
+    color: #0f172a;
+    line-height: 1.2;
+}
+.dock-sub {
+    margin: 0;
+    font-size: 12px;
     color: #64748b;
+}
+.dock-shield {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 9999px;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #047857;
+    font-size: 10px;
+    font-weight: 650;
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+.dock-shield svg {
+    width: 13px;
+    height: 13px;
+}
+.dock-notice {
+    margin-top: 0;
+    margin-bottom: 14px;
+}
+
+/* Tactile 2x2 Portal Matrix */
+.portal-matrix {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+.portal-tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+    width: 100%;
+    padding: 15px;
+    text-align: left;
+    border-radius: 15px;
+    background: #f8fafc;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    cursor: pointer;
+    transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.portal-tile:hover {
+    background: #ffffff;
+    border-color: var(--portal-edge);
+    transform: translateY(-2px);
+    box-shadow: 0 12px 26px var(--portal-glow), 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+.portal-tile-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.portal-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    background: var(--portal-tint);
+    color: var(--portal-accent);
+    transition: transform 0.18s ease;
+}
+.portal-tile:hover .portal-icon {
+    transform: scale(1.06);
+}
+.portal-icon svg {
+    width: 19px;
+    height: 19px;
+    stroke-width: 1.8;
+}
+.portal-arrow-wrap {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    color: #94a3b8;
+    background: rgba(15, 23, 42, 0.03);
     transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
 }
 .portal-arrow {
@@ -932,35 +919,46 @@ onUnmounted(() => {
     transform: translate(1px, -1px);
 }
 .portal-copy {
-    position: relative;
-    z-index: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 2px;
 }
 .portal-name {
-    font-size: 12.5px;
-    font-weight: 650;
-    color: #f1f5f9;
+    font-size: 13px;
+    font-weight: 700;
+    color: #0f172a;
     line-height: 1.25;
 }
 .portal-desc {
-    font-size: 10px;
-    color: #7c8ea6;
+    font-size: 11px;
+    color: #64748b;
     line-height: 1.35;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-/* Ultra-Compact Inline Public Utility Bar */
+/* Segmented Quick Public Actions */
+.public-section {
+    margin-top: 18px;
+    padding-top: 15px;
+    border-top: 1px solid var(--hairline);
+}
+.public-caption {
+    display: block;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #94a3b8;
+    margin-bottom: 8px;
+}
 .public-bar {
-    margin-top: 12px;
     padding: 4px;
-    border-radius: 12px;
-    background: rgba(6, 10, 18, 0.72);
-    border: 1px solid rgba(148, 163, 184, 0.13);
+    border-radius: 13px;
+    background: #f1f5f9;
+    border: 1px solid rgba(15, 23, 42, 0.06);
     display: flex;
     align-items: center;
 }
@@ -970,22 +968,23 @@ onUnmounted(() => {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 7px;
-    padding: 8px 10px;
-    border-radius: 8px;
-    color: #cbd5e1;
+    gap: 8px;
+    padding: 9px 10px;
+    border-radius: 9px;
+    color: #334155;
     text-decoration: none;
     cursor: pointer;
-    transition: background 0.18s ease, color 0.18s ease;
+    transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 }
 .bar-action:hover {
-    background: rgba(30, 41, 59, 0.65);
-    color: #f8fafc;
+    background: #ffffff;
+    color: #0f172a;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.07);
 }
 .bar-icon {
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
     display: grid;
     place-items: center;
     flex-shrink: 0;
@@ -993,60 +992,62 @@ onUnmounted(() => {
     color: var(--portal-accent);
 }
 .bar-icon svg {
-    width: 13px;
-    height: 13px;
+    width: 14px;
+    height: 14px;
 }
 .bar-label {
-    font-size: 11px;
-    font-weight: 600;
+    font-size: 11.5px;
+    font-weight: 650;
     white-space: nowrap;
 }
 .bar-arrow {
-    width: 12px;
-    height: 12px;
-    color: #64748b;
+    width: 13px;
+    height: 13px;
+    color: #94a3b8;
     flex-shrink: 0;
     transition: transform 0.18s ease, color 0.18s ease;
 }
 .bar-action:hover .bar-arrow {
-    color: #e2e8f0;
+    color: #0f172a;
     transform: translateX(2px);
 }
 .bar-divider {
     width: 1px;
-    height: 20px;
-    background: rgba(148, 163, 184, 0.14);
+    height: 22px;
+    background: rgba(15, 23, 42, 0.09);
     flex-shrink: 0;
 }
 
 /* Footer */
 .auth-footer {
-    justify-content: center;
-    padding-top: 14px;
-    padding-bottom: 22px;
-    font-size: 10.5px;
+    width: 100%;
+    padding: 12px 24px 20px;
+    position: relative;
+    z-index: 2;
+    text-align: center;
+    font-size: 11px;
     color: #64748b;
 }
 .auth-footer strong {
-    color: #cbd5e1;
+    color: #0f172a;
     font-weight: 700;
 }
 
 /* Focus Accessibility */
 .auth-shell :is(button, a):focus-visible,
 .dialog-viewport :is(button, a):focus-visible {
-    outline: 2px solid #7dd3fc;
+    outline: 2px solid #0ea5e9;
     outline-offset: 3px;
 }
 
-/* ── Executive Modal Dialog ─────────────────────────────────── */
+/* ── Crisp Pearl Executive Modal Dialog ─────────────────────── */
 .dialog-backdrop {
     position: fixed;
     inset: 0;
     z-index: 9998;
-    background: rgba(3, 7, 14, 0.8);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: rgba(15, 23, 42, 0.56);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
 }
 .dialog-viewport {
     position: fixed;
@@ -1057,9 +1058,9 @@ onUnmounted(() => {
     align-items: center;
     justify-content: center;
     padding: 24px 16px;
-    color: #f1f5f9;
+    color: #0f172a;
     font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
-    color-scheme: dark;
+    color-scheme: light;
     -webkit-font-smoothing: antialiased;
 }
 .dialog-panel {
@@ -1070,11 +1071,11 @@ onUnmounted(() => {
     position: relative;
     z-index: 1;
     overflow: hidden;
-    background: linear-gradient(160deg, #131d2e, #0a101b 75%);
-    border: 1px solid rgba(148, 163, 184, 0.22);
+    background: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.08);
     border-radius: 22px;
     padding: 26px 26px 22px;
-    box-shadow: 0 32px 100px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    box-shadow: 0 32px 90px rgba(15, 23, 42, 0.28);
     animation: dialog-enter 0.2s ease-out;
 }
 .dialog-top-accent {
@@ -1082,7 +1083,7 @@ onUnmounted(() => {
     top: 0;
     left: 0;
     right: 0;
-    height: 3px;
+    height: 3.5px;
     background: linear-gradient(90deg, transparent, var(--portal-accent), transparent);
 }
 .close-button {
@@ -1091,13 +1092,13 @@ onUnmounted(() => {
     right: 16px;
     border-radius: 9px;
     padding: 7px;
-    color: #94a3b8;
+    color: #64748b;
     cursor: pointer;
     transition: background 0.15s ease, color 0.15s ease;
 }
 .close-button:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: #f8fafc;
+    background: #f1f5f9;
+    color: #0f172a;
 }
 .close-button svg {
     width: 19px;
@@ -1116,63 +1117,64 @@ onUnmounted(() => {
 }
 .dialog-portal-tag {
     font-size: 9.5px;
-    font-weight: 700;
-    letter-spacing: 0.16em;
+    font-weight: 750;
+    letter-spacing: 0.15em;
     color: var(--portal-accent);
 }
 .dialog-panel .dialog-title {
-    color: #f8fafc;
+    color: #0f172a;
     font-size: 22px;
-    font-weight: 700;
+    font-weight: 750;
     line-height: 1.25;
     letter-spacing: -0.03em;
     margin: 0 0 5px;
 }
 .dialog-description {
-    color: #94a3b8;
+    color: #64748b;
     font-size: 12.5px;
-    line-height: 1.65;
+    line-height: 1.6;
     margin: 0;
 }
 
 /* Form Controls */
 .login-form {
-    margin-top: 22px;
+    margin-top: 20px;
     display: grid;
-    gap: 16px;
+    gap: 15px;
 }
 .field {
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 6px;
 }
 .field > label {
-    color: #cbd5e1;
+    color: #334155;
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 650;
 }
 .field input {
     width: 100%;
-    min-height: 45px;
-    border: 1px solid rgba(148, 163, 184, 0.22);
-    background: rgba(6, 10, 18, 0.85);
+    min-height: 44px;
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
     border-radius: 11px;
     padding: 10px 13px;
     font-size: 13px;
-    color: #f8fafc;
+    color: #0f172a;
     box-shadow: none;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
 .field input::placeholder {
-    color: #64748b;
+    color: #94a3b8;
 }
 .field input:focus {
     outline: none;
+    background: #ffffff;
     border-color: var(--portal-accent);
-    box-shadow: 0 0 0 3px var(--portal-tint);
+    box-shadow: 0 0 0 3px var(--portal-glow);
 }
 .field input[aria-invalid="true"] {
-    border-color: #fb7185;
+    border-color: #e11d48;
 }
 .password-field {
     position: relative;
@@ -1186,20 +1188,20 @@ onUnmounted(() => {
     top: 5px;
     padding: 7px;
     border-radius: 7px;
-    color: #94a3b8;
+    color: #64748b;
     cursor: pointer;
     transition: color 0.15s ease, background 0.15s ease;
 }
 .password-field > button:hover {
-    color: #f8fafc;
-    background: rgba(255, 255, 255, 0.06);
+    color: #0f172a;
+    background: #e2e8f0;
 }
 .password-field svg {
-    width: 19px;
-    height: 19px;
+    width: 18px;
+    height: 18px;
 }
 .field-error {
-    color: #fda4af;
+    color: #e11d48;
     font-size: 11px;
     line-height: 1.5;
     margin: 0;
@@ -1208,17 +1210,18 @@ onUnmounted(() => {
     display: flex;
     align-items: center;
     gap: 9px;
-    color: #94a3b8;
-    font-size: 11.5px;
+    color: #475569;
+    font-size: 12px;
     cursor: pointer;
 }
 .remember-field input {
     width: 16px;
     height: 16px;
-    background-color: #09101d;
-    border-color: #475569;
+    background-color: #ffffff;
+    border-color: #cbd5e1;
     border-radius: 4px;
-    color: #0ea5e9;
+    color: #0f172a;
+    accent-color: #0f172a;
     cursor: pointer;
 }
 .primary-button {
@@ -1227,20 +1230,20 @@ onUnmounted(() => {
     justify-content: center;
     gap: 9px;
     width: 100%;
-    min-height: 46px;
+    min-height: 45px;
     padding: 12px 16px;
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    border: 1px solid #0f172a;
     border-radius: 11px;
-    background: #f8fafc;
-    color: #090e1a;
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    color: #ffffff;
     font-size: 12.5px;
     font-weight: 700;
     cursor: pointer;
     transition: background 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease;
 }
 .primary-button:hover:not(:disabled) {
-    background: #ffffff;
-    box-shadow: 0 10px 26px rgba(248, 250, 252, 0.18);
+    background: #020617;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.22);
     transform: translateY(-1px);
 }
 .primary-button svg {
@@ -1256,31 +1259,32 @@ onUnmounted(() => {
     display: flex;
     align-items: flex-start;
     gap: 8px;
-    color: #8b9db5;
-    font-size: 10.5px;
-    line-height: 1.65;
-    margin: 18px 0 0;
+    color: #64748b;
+    font-size: 11px;
+    line-height: 1.6;
+    margin: 16px 0 0;
 }
 .portal-hint svg {
     width: 14px;
     height: 14px;
     flex-shrink: 0;
     margin-top: 2px;
+    color: #94a3b8;
 }
 .registration-note {
     text-align: center;
     font-size: 11.5px;
-    color: #94a3b8;
-    margin-top: 16px;
-    padding-top: 16px;
-    border-top: 1px solid rgba(148, 163, 184, 0.12);
+    color: #64748b;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid #e2e8f0;
 }
 .registration-note a {
     display: inline-flex;
     align-items: center;
     gap: 2px;
     color: var(--portal-accent);
-    font-weight: 650;
+    font-weight: 700;
 }
 .registration-note svg {
     width: 13px;
@@ -1288,50 +1292,52 @@ onUnmounted(() => {
 }
 .back-button {
     display: block;
-    margin: 16px auto 0;
-    color: #94a3b8;
+    margin: 14px auto 0;
+    color: #64748b;
     font-size: 11.5px;
+    font-weight: 500;
     padding: 6px 10px;
-    border-radius: 6px;
+    border-radius: 7px;
     cursor: pointer;
-    transition: color 0.15s ease;
+    transition: color 0.15s ease, background 0.15s ease;
 }
 .back-button:hover {
-    color: #f8fafc;
+    color: #0f172a;
+    background: #f1f5f9;
 }
 
 /* Check Bill Section */
 .bill-form {
-    margin-top: 20px;
+    margin-top: 18px;
 }
 .bill-form .primary-button {
     margin-top: 4px;
 }
 .notice {
-    padding: 11px 13px;
+    padding: 10px 13px;
     border-radius: 11px;
     font-size: 11.5px;
-    line-height: 1.6;
+    line-height: 1.55;
     margin-top: 14px;
     overflow-wrap: anywhere;
 }
 .notice-success {
-    background: rgba(16, 185, 129, 0.1);
-    color: #a7f3d0;
-    border: 1px solid rgba(52, 211, 153, 0.28);
+    background: #ecfdf5;
+    color: #065f46;
+    border: 1px solid #a7f3d0;
 }
 .notice-error {
-    background: rgba(244, 63, 94, 0.1);
-    color: #fecdd3;
-    border: 1px solid rgba(251, 113, 133, 0.3);
+    background: #fff1f2;
+    color: #be123c;
+    border: 1px solid #fecdd3;
 }
 .bill-results {
-    margin-top: 20px;
+    margin-top: 18px;
     font-size: 12px;
 }
 .customer-summary {
-    background: rgba(6, 10, 18, 0.78);
-    border: 1px solid rgba(148, 163, 184, 0.16);
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
     padding: 14px;
     border-radius: 12px;
 }
@@ -1340,42 +1346,44 @@ onUnmounted(() => {
     justify-content: space-between;
     gap: 12px;
     align-items: center;
-    margin-bottom: 6px;
+    margin-bottom: 5px;
 }
 .customer-summary-heading strong {
+    color: #0f172a;
     overflow-wrap: anywhere;
 }
 .customer-summary > span {
-    color: #7dd3fc;
+    color: #0284c7;
     font-size: 11px;
+    font-weight: 600;
     font-family: ui-monospace, SFMono-Regular, monospace;
 }
 .customer-summary p {
-    color: #94a3b8;
+    color: #64748b;
     line-height: 1.55;
     margin-top: 5px;
     font-size: 11px;
 }
 .service-badge {
-    color: #bae6fd;
-    background: rgba(56, 189, 248, 0.14);
-    border: 1px solid rgba(125, 211, 252, 0.25);
+    color: #0369a1;
+    background: #e0f2fe;
+    border: 1px solid #bae6fd;
     padding: 2px 8px;
     border-radius: 6px;
     font-size: 10px;
-    font-weight: 600;
+    font-weight: 700;
     flex-shrink: 0;
 }
 .invoice-heading {
     display: flex;
     justify-content: space-between;
     gap: 12px;
-    margin: 18px 0 10px;
+    margin: 16px 0 9px;
     font-size: 11.5px;
-    color: #cbd5e1;
+    color: #475569;
 }
 .invoice-heading strong {
-    color: #fcd34d;
+    color: #b45309;
 }
 .invoice-list {
     display: grid;
@@ -1385,9 +1393,9 @@ onUnmounted(() => {
     display: flex;
     justify-content: space-between;
     gap: 12px;
-    padding: 13px;
-    border: 1px solid rgba(148, 163, 184, 0.16);
-    background: rgba(6, 10, 18, 0.55);
+    padding: 12px 13px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
     border-radius: 11px;
 }
 .invoice-item > div:first-child {
@@ -1395,17 +1403,18 @@ onUnmounted(() => {
 }
 .invoice-item strong {
     font-size: 11.5px;
+    color: #0f172a;
     overflow-wrap: anywhere;
 }
 .invoice-item p {
-    color: #94a3b8;
+    color: #64748b;
     font-size: 10.5px;
     line-height: 1.5;
     margin-top: 3px;
 }
 .invoice-status {
     font-size: 9px;
-    color: #fcd34d;
+    color: #b45309;
     text-transform: uppercase;
     font-weight: 700;
     display: block;
@@ -1415,7 +1424,7 @@ onUnmounted(() => {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 9px;
+    gap: 8px;
     flex-shrink: 0;
 }
 .invoice-payment a {
@@ -1424,8 +1433,8 @@ onUnmounted(() => {
     gap: 5px;
     padding: 6px 10px;
     border-radius: 7px;
-    background: #f8fafc;
-    color: #090e1a;
+    background: #0f172a;
+    color: #ffffff;
     font-size: 10.5px;
     font-weight: 700;
 }
@@ -1435,9 +1444,9 @@ onUnmounted(() => {
 }
 .bill-guidance {
     font-size: 10.5px;
-    line-height: 1.7;
-    color: #8b9db5;
-    margin: 14px 0 0;
+    line-height: 1.65;
+    color: #64748b;
+    margin: 12px 0 0;
 }
 .paid-notice {
     display: flex;
@@ -1456,18 +1465,18 @@ onUnmounted(() => {
     align-items: center;
     gap: 11px;
     padding: 11px 13px;
-    margin: 16px 0 2px;
-    background: rgba(244, 63, 94, 0.1);
-    border: 1px solid rgba(244, 63, 94, 0.28);
+    margin: 14px 0 2px;
+    background: #fff1f2;
+    border: 1px solid #fecdd3;
     border-radius: 12px;
 }
 .isolated-alert-prompt .pulse-dot {
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: #fb7185;
+    background: #f43f5e;
     flex-shrink: 0;
-    box-shadow: 0 0 10px #f43f5e;
+    box-shadow: 0 0 8px rgba(244, 63, 94, 0.65);
     animation: live-pulse 2s infinite;
 }
 .isolated-alert-prompt .prompt-text {
@@ -1479,19 +1488,19 @@ onUnmounted(() => {
 }
 .isolated-alert-prompt .prompt-text strong {
     font-size: 11px;
-    color: #fecdd3;
+    color: #9f1239;
     font-weight: 700;
 }
 .isolated-alert-prompt .prompt-text span {
     font-size: 10px;
-    color: #fda4af;
+    color: #be123c;
 }
 .isolated-alert-prompt .prompt-link {
     font-size: 11px;
     font-weight: 700;
-    color: #fff;
-    background: rgba(244, 63, 94, 0.3);
-    border: 1px solid rgba(244, 63, 94, 0.45);
+    color: #ffffff;
+    background: #e11d48;
+    border: 1px solid #be123c;
     padding: 6px 10px;
     border-radius: 8px;
     cursor: pointer;
@@ -1499,7 +1508,7 @@ onUnmounted(() => {
     transition: background 0.18s ease, transform 0.18s ease;
 }
 .isolated-alert-prompt .prompt-link:hover {
-    background: rgba(244, 63, 94, 0.5);
+    background: #be123c;
     transform: translateX(2px);
 }
 .isolation-dialog-wrapper .dialog-viewport {
@@ -1513,8 +1522,8 @@ onUnmounted(() => {
 .spinner {
     width: 15px;
     height: 15px;
-    border: 2px solid rgba(9, 14, 26, 0.25);
-    border-top-color: #090e1a;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-top-color: #ffffff;
     border-radius: 50%;
     animation: spin 0.7s linear infinite;
 }
@@ -1531,95 +1540,64 @@ onUnmounted(() => {
     to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* Responsive Breakpoints */
-@media (max-width: 1080px) {
-    .auth-header,
-    .auth-footer {
-        padding-left: 32px;
-        padding-right: 32px;
-    }
-    .auth-main {
-        grid-template-columns: minmax(0, 1fr) 388px;
-        gap: 40px;
-        padding-left: 32px;
-        padding-right: 32px;
-    }
-}
-@media (max-width: 860px) {
-    .auth-header {
-        padding: 22px 24px 10px;
-    }
-    .auth-main {
+/* ── Responsive Breakpoints ─────────────────────────────────── */
+@media (max-width: 900px) {
+    .showcase-frame {
         grid-template-columns: 1fr;
         max-width: 500px;
-        gap: 28px;
-        padding: 20px 24px 32px;
+        gap: 8px;
+        padding: 8px;
     }
-    .hero-section {
-        text-align: center;
-    }
-    .hero-kicker {
-        justify-content: center;
-    }
-    .kicker-rule {
-        display: none;
+    .brand-wing {
+        padding: 20px 20px 18px;
+        gap: 16px;
     }
     .hero-title {
-        margin: 10px 0 10px;
-        font-size: 28px;
+        font-size: 23px;
+        margin: 6px 0 8px;
     }
-    .hero-lead {
-        margin: 0 auto;
-        font-size: 12px;
-    }
-    .ecosystem-card {
+    .highlight-list {
         display: none;
     }
-    .auth-footer {
-        padding: 16px 24px 24px;
-        text-align: center;
+    .portal-wing {
+        padding: 18px 18px 16px;
     }
 }
 @media (max-width: 480px) {
-    .auth-header {
-        padding: 18px 18px 10px;
+    .auth-stage {
+        padding: 16px 14px 8px;
     }
-    .header-pill {
-        font-size: 8.5px;
-        padding: 5px 10px;
-        letter-spacing: 0.12em;
+    .showcase-frame {
+        border-radius: 22px;
     }
-    .auth-main {
-        padding: 16px 16px 28px;
-        gap: 22px;
-    }
-    .hero-title {
-        font-size: 24px;
-    }
-    .access-dock {
-        padding: 16px;
-        border-radius: 20px;
+    .brand-wing,
+    .portal-wing {
+        border-radius: 16px;
     }
     .dock-header h2 {
         font-size: 19px;
     }
     .portal-tile {
-        padding: 11px;
-        gap: 10px;
+        padding: 12px;
+        gap: 11px;
+    }
+    .portal-icon {
+        width: 34px;
+        height: 34px;
     }
     .portal-name {
         font-size: 12px;
     }
     .bar-action {
         padding: 8px 6px;
-        gap: 5px;
+        gap: 6px;
     }
     .bar-label {
         font-size: 10.5px;
     }
     .dialog-panel {
-        padding: 24px 20px;
-        border-radius: 20px;
+        padding: 22px 18px 18px;
+        border-radius: 18px;
     }
 }
 @media (max-width: 360px) {
