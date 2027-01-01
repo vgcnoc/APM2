@@ -962,9 +962,10 @@ class SettingController extends Controller
     public function previewHotspotTemplate(Request $request, \App\Services\MikrotikHotspotTemplateService $tplService)
     {
         $template = \App\Services\MikrotikHotspotTemplateService::resolveTemplateName($request->query('template'));
-        $html = $tplService->renderLoginHtml(
+        $page = \App\Services\MikrotikHotspotTemplateService::resolvePreviewPage($request->query('page'));
+        $html = $tplService->renderPreviewPageHtml(
+            $page,
             \App\Models\Role::resolveActiveCompanyId(),
-            true,
             $request->getSchemeAndHttpHost(),
             $template
         );
@@ -982,14 +983,14 @@ class SettingController extends Controller
         $template = \App\Services\MikrotikHotspotTemplateService::resolveTemplateName($request->query('template'));
 
         if ($request->query('file') === 'login') {
-            $html = $tplService->renderLoginHtml($companyId, false, $origin, $template);
+            $html = $tplService->renderLoginHtml($companyId, false, $origin, $template, true);
             return response($html, 200, [
                 'Content-Type' => 'text/html; charset=utf-8',
                 'Content-Disposition' => 'attachment; filename="login.html"',
             ]);
         }
 
-        $files = $tplService->buildPackageFiles($companyId, false, $origin, $template);
+        $files = $tplService->buildPackageFiles($companyId, false, $origin, $template, false);
         $zipBinary = $tplService->buildZipArchive($files);
 
         return response($zipBinary, 200, [

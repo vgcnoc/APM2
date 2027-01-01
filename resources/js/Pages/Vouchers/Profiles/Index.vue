@@ -17,7 +17,18 @@
                         Kelola template profil voucher MikroTik RADIUS dengan kontrol batas shared user, durasi sesi, dan fee reseller.
                     </p>
                 </div>
-                <div class="flex items-center gap-2.5 w-full sm:w-auto">
+                <div class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+                    <button
+                        type="button"
+                        @click="showHotspotTemplateModal = true"
+                        class="flex-1 sm:flex-initial px-3.5 py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white rounded-xl text-xs sm:text-sm font-bold shadow-sm hover:shadow transition-all flex items-center justify-center gap-2 cursor-pointer"
+                        title="Pratinjau & download template login page Hotspot Voucher/Member siap pasang di MikroTik"
+                    >
+                        <svg class="w-4 h-4 text-emerald-400 dark:text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
+                        </svg>
+                        <span>Login Page MikroTik</span>
+                    </button>
                     <button 
                         @click="syncAllProfiles" 
                         :disabled="syncingAll"
@@ -802,6 +813,11 @@
                 </div>
             </div>
         </div>
+
+        <MikrotikHotspotTemplateModal
+            :show="showHotspotTemplateModal"
+            @close="showHotspotTemplateModal = false"
+        />
     </AppLayout>
 </template>
 
@@ -813,6 +829,9 @@ import MasterDataTabs from '@/Components/MasterDataTabs.vue';
 import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import Swal from 'sweetalert2';
 import LimitRateCalculator from '@/Components/LimitRateCalculator.vue';
+import MikrotikHotspotTemplateModal from '@/Components/MikrotikHotspotTemplateModal.vue';
+
+const showHotspotTemplateModal = ref(false);
 
 const props = defineProps({
     profiles: {

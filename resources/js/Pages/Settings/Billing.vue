@@ -721,13 +721,13 @@
                                     <div class="p-3 rounded-xl bg-gradient-to-r from-indigo-50 to-emerald-50 border border-indigo-200 space-y-3">
                                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                             <div>
-                                                <div class="text-xs font-extrabold text-indigo-950">Template Login Page MikroTik Lengkap (4 Pilihan Desain)</div>
-                                                <div class="text-[11px] text-slate-600 mt-0.5">Pilih desain tampilan di bawah, lihat pratinjau, lalu unduh paket ZIP siap upload ke <span class="font-mono">Files &rarr; hotspot/</span>.</div>
+                                                <div class="text-xs font-extrabold text-indigo-950">Template Login Page MikroTik Lengkap (5 Pilihan Desain)</div>
+                                                <div class="text-[11px] text-slate-600 mt-0.5">Pilih desain tampilan di bawah, lihat pratinjau langsung (HP/Desktop), lalu unduh paket ZIP siap upload ke <span class="font-mono">Files &rarr; hotspot/</span>.</div>
                                             </div>
                                             <div class="flex flex-wrap items-center gap-2 shrink-0">
-                                                <a :href="'/settings/hotspot-template/preview?template=' + form.hotspot_login_template" target="_blank" class="px-3 py-1.5 text-xs font-bold bg-white text-indigo-700 hover:bg-indigo-50 border border-indigo-200 rounded-lg transition-colors">
-                                                    Pratinjau
-                                                </a>
+                                                <button type="button" @click="showHotspotModal = true" class="px-3 py-1.5 text-xs font-bold bg-white text-indigo-700 hover:bg-indigo-50 border border-indigo-200 rounded-lg transition-colors cursor-pointer">
+                                                    Pratinjau Interaktif
+                                                </button>
                                                 <a :href="'/settings/hotspot-template/download?file=login&template=' + form.hotspot_login_template" class="px-3 py-1.5 text-xs font-bold bg-slate-800 text-white hover:bg-slate-700 rounded-lg transition-colors">
                                                     Unduh login.html
                                                 </a>
@@ -737,7 +737,7 @@
                                             </div>
                                         </div>
 
-                                        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
                                             <label
                                                 v-for="tpl in hotspotLoginTemplates"
                                                 :key="tpl.id"
@@ -1280,6 +1280,12 @@
             </div>
         </div>
     </div>
+    <MikrotikHotspotTemplateModal
+        :show="showHotspotModal"
+        :initial-template="form.hotspot_login_template"
+        @select="(id) => { form.hotspot_login_template = id; }"
+        @close="showHotspotModal = false"
+    />
 </AppLayout>
 </template>
 
@@ -1289,6 +1295,7 @@ import { useForm, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import Swal from 'sweetalert2';
 import { billingIsolationDate } from '@/Utils/billingIsolation';
+import MikrotikHotspotTemplateModal from '@/Components/MikrotikHotspotTemplateModal.vue';
 
 const props = defineProps({
     billing_cycle: String,
@@ -1380,7 +1387,23 @@ watch(() => props.hotspot_fee_va_fixed, (val) => { if (val !== undefined) form.h
 watch(() => props.hotspot_fee_retail_fixed, (val) => { if (val !== undefined) form.hotspot_fee_retail_fixed = val; });
 watch(() => props.hotspot_login_template, (val) => { if (val) form.hotspot_login_template = val; });
 
+const showHotspotModal = ref(false);
+
 const hotspotLoginTemplates = [
+    {
+        id: 'luminous_obsidian',
+        name: 'Luminous Obsidian',
+        badge: 'Terbaru',
+        badgeClass: 'bg-emerald-100 text-emerald-800',
+        desc: 'Desain segar Pearl White & Executive Obsidian senada portal utama, lengkap logo offline.',
+        previewBg: '#eef3f9',
+        previewBorder: '#cbd5e1',
+        previewHero: 'linear-gradient(145deg,#0d1626,#070b14)',
+        previewAccent: '#34d399',
+        previewTitleBar: '#ffffff',
+        previewBtn1: '#0f172a',
+        previewBtn2: '#059669',
+    },
     {
         id: 'midnight_cyber',
         name: 'Midnight Cyber',
