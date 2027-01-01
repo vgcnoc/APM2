@@ -197,6 +197,7 @@ class SmartInvoiceIssuanceTest extends TestCase
         });
 
         DB::table('companies')->insert(['id' => 1, 'name' => 'PT VIRUZS', 'created_at' => now(), 'updated_at' => now()]);
+        Setting::clearCache();
         Setting::insert([
             ['company_id' => 1, 'key' => 'billing_cycle', 'value' => 'calendar', 'created_at' => now(), 'updated_at' => now()],
             ['company_id' => 1, 'key' => 'billing_type', 'value' => 'pascabayar', 'created_at' => now(), 'updated_at' => now()],

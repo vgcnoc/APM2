@@ -245,7 +245,7 @@ class InvoiceController extends Controller
 
         $this->applyBankFilter($query, $request);
 
-        if ($tab === 'terisolir') {
+        if (in_array($tab, ['terisolir', 'stop_sementara'], true)) {
             \App\Support\IsolatedInvoiceListing::onePerCustomer($query);
         }
 
@@ -258,6 +258,7 @@ class InvoiceController extends Controller
                   ->orWhereDate('issued_date', '<=', $cycleEnd);
             })
             ->whereDoesntHave('customer', fn($q) => $q->whereIn('service_status', ['gratis', 'free_home']));
+        \App\Services\DataPrivacyMaskingService::applyInvoiceFilter($baseQuery, 'invoices.customer_id', null, 'invoices');
         $scopedAreaFilter($baseQuery);
 
         if ($request->filled('area_id')) {
@@ -297,6 +298,7 @@ class InvoiceController extends Controller
             ->where('status', '!=', 'cancelled')
             ->whereHas('customer', fn($q) => $q->excludeTerminatedAndPencabutan())
             ->whereDoesntHave('customer', fn($q) => $q->whereIn('service_status', ['gratis', 'free_home']));
+        \App\Services\DataPrivacyMaskingService::applyInvoiceFilter($prorataBaseQuery, 'invoices.customer_id', null, 'invoices');
         \App\Support\InvoiceProrataFilter::only($prorataBaseQuery);
         if (!$hasExplicitDateRange) {
             \App\Support\InvoiceListingPeriod::apply($prorataBaseQuery, $listingPeriod);
@@ -319,6 +321,7 @@ class InvoiceController extends Controller
                   ->where('invoice_number', 'not like', 'INV-MIG-%')
                   ->where('status', '!=', 'cancelled')
                   ->whereDoesntHave('customer', fn($cq) => $cq->whereIn('service_status', ['gratis', 'free_home']));
+                \App\Services\DataPrivacyMaskingService::applyInvoiceFilter($q, 'invoices.customer_id', null, 'invoices');
                 if (!$hasExplicitDateRange) {
                     \App\Support\InvoiceListingPeriod::applyForPeriodWithIssuedPrior($q, $listingPeriod);
                 }
@@ -385,7 +388,18 @@ class InvoiceController extends Controller
             ->orWhere('service_status', 'berhenti')
             ->orWhereHas('cbpRequests', fn($cq) => $cq->whereIn('status', \App\Models\Customer::OPEN_CBP_STATUSES))
         );
-        \App\Support\InvoiceListingPeriod::apply($periodStopPermanenQuery, $listingPeriod);
+        \App\Support\InvoiceListingPeriod::applyForPeriodWithIssuedPrior($periodStopPermanenQuery, $listingPeriod);
+
+        $upgradeQuery = (clone $activeBaseQuery)->where(function($q) {
+            $q->whereIn('billing_type', ['upgrade', 'downgrade'])
+              ->orWhere('notes', 'like', '%Upgrade%')
+              ->orWhere('notes', 'like', '%Downgrade%');
+        });
+        if (!$hasExplicitDateRange) {
+            \App\Support\InvoiceListingPeriod::applyForPeriodWithIssuedPrior($upgradeQuery, $listingPeriod);
+        }
+
+        $todayStr = $today->toDateString();
 
         $periodPartialRemaining = max(0, (float) (clone $periodActiveBaseQuery)->where('status', 'partial')->sum('amount') - $partialPaidSum);
 
@@ -396,14 +410,14 @@ class InvoiceController extends Controller
             'piutang' => (clone $periodActiveBaseQuery)->where('status', 'partial')->count(),
             'lunas' => $periodPaidQuery->count(),
             'prorata' => (clone $prorataBaseQuery)->count(),
-            'upgrade' => (clone $activeBaseQuery)->where(function($q) {
-                $q->whereIn('billing_type', ['upgrade', 'downgrade'])
-                  ->orWhere('notes', 'like', '%Upgrade%')
-                  ->orWhere('notes', 'like', '%Downgrade%');
-            })->count(),
-            'janji_bayar' => (clone $activeBaseQuery)->whereNotNull('promise_date')->whereIn('status', ['unpaid', 'partial', 'overdue'])->count(),
+            'upgrade' => $upgradeQuery->count(),
+            'janji_bayar' => (clone $activeBaseQuery)
+                ->whereNotNull('promise_date')
+                ->whereDate('promise_date', '>=', $todayStr)
+                ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+                ->count(),
             'terisolir' => (clone $activeBaseQuery)->whereHas('customer', fn($q) => $q->where('status', 'suspended')->whereNull('suspend_end'))->distinct()->count('customer_id'),
-            'stop_sementara' => (clone $activeBaseQuery)->whereHas('customer', fn($q) => $q->where('status', 'suspended')->whereNotNull('suspend_end'))->count(),
+            'stop_sementara' => (clone $activeBaseQuery)->whereHas('customer', fn($q) => $q->where('status', 'suspended')->whereNotNull('suspend_end'))->distinct()->count('customer_id'),
             'stop_permanen' => (clone $periodStopPermanenQuery)->count(),
 
             // Amounts for cards (100% sinkron dengan Periode Tagihan & filter aktif)
@@ -1832,6 +1846,7 @@ class InvoiceController extends Controller
             ->where('invoice_number', 'not like', 'INV-MIG-%')
             ->where('status', '!=', 'cancelled')
             ->whereDoesntHave('customer', fn($q) => $q->whereIn('service_status', ['gratis', 'free_home']));
+        \App\Services\DataPrivacyMaskingService::applyInvoiceFilter($query, 'invoices.customer_id', null, 'invoices');
 
         $isAreaRestricted = auth()->check() && !auth()->user()->hasRole('admin') && !auth()->user()->can('invoices_view_all');
         $userAreaIds = auth()->check() ? auth()->user()->getAccessibleAreaIds() : [];
@@ -1881,7 +1896,7 @@ class InvoiceController extends Controller
 
         $this->applyBankFilter($query, $request);
 
-        if ($tab === 'terisolir') {
+        if (in_array($tab, ['terisolir', 'stop_sementara'], true)) {
             \App\Support\IsolatedInvoiceListing::onePerCustomer($query);
         }
         $invoices = $query->latest('id')->get();
@@ -1979,6 +1994,7 @@ class InvoiceController extends Controller
             ->where('invoice_number', 'not like', 'INV-MIG-%')
             ->where('status', '!=', 'cancelled')
             ->whereDoesntHave('customer', fn($q) => $q->whereIn('service_status', ['gratis', 'free_home']));
+        \App\Services\DataPrivacyMaskingService::applyInvoiceFilter($query, 'invoices.customer_id', null, 'invoices');
 
         $isAreaRestricted = auth()->check() && !auth()->user()->hasRole('admin') && !auth()->user()->can('invoices_view_all');
         $userAreaIds = auth()->check() ? auth()->user()->getAccessibleAreaIds() : [];
@@ -2028,7 +2044,7 @@ class InvoiceController extends Controller
 
         $this->applyBankFilter($query, $request);
 
-        if ($tab === 'terisolir') {
+        if (in_array($tab, ['terisolir', 'stop_sementara'], true)) {
             \App\Support\IsolatedInvoiceListing::onePerCustomer($query);
         }
         $invoices = $query->latest('id')->get();
@@ -2110,8 +2126,15 @@ class InvoiceController extends Controller
                       ->orWhere('notes', 'like', '%Upgrade%')
                       ->orWhere('notes', 'like', '%Downgrade%');
                 })->whereHas('customer', fn($q) => $q->excludeTerminatedAndPencabutan());
+                if (!request()->filled('start_date') && !request()->filled('end_date')) {
+                    \App\Support\InvoiceListingPeriod::applyForPeriodWithIssuedPrior($targetQuery, $effectivePeriod);
+                }
             } elseif ($tab === 'janji_bayar') {
+                $todayStr = $today instanceof \Carbon\CarbonInterface
+                    ? $today->copy()->setTimezone(config('billing.timezone', 'Asia/Jakarta'))->toDateString()
+                    : now(config('billing.timezone', 'Asia/Jakarta'))->toDateString();
                 $targetQuery->whereNotNull('promise_date')
+                    ->whereDate('promise_date', '>=', $todayStr)
                     ->whereIn('status', ['unpaid', 'partial', 'overdue'])
                     ->whereHas('customer', fn($q) => $q->excludeTerminatedAndPencabutan());
             } elseif ($tab === 'terisolir') {
@@ -2119,7 +2142,7 @@ class InvoiceController extends Controller
             } elseif ($tab === 'stop_sementara') {
                 $targetQuery->whereHas('customer', fn($q) => $q->excludeTerminatedAndPencabutan()->where('status', 'suspended')->whereNotNull('suspend_end'));
             } elseif ($tab === 'stop_permanen') {
-                \App\Support\InvoiceListingPeriod::apply($targetQuery, $effectivePeriod);
+                \App\Support\InvoiceListingPeriod::applyForPeriodWithIssuedPrior($targetQuery, $effectivePeriod);
                 $targetQuery->whereHas('customer', fn($q) => $q->whereIn('status', \App\Models\Customer::TERMINATED_STATUSES)->orWhere('service_status', 'berhenti')->orWhereHas('cbpRequests', fn($cq) => $cq->whereIn('status', \App\Models\Customer::OPEN_CBP_STATUSES)));
             }
         }
