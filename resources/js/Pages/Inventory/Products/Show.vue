@@ -65,12 +65,18 @@
                             </h3>
                             <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-6">
                                 <div>
-                                    <dt class="text-sm font-medium text-gray-500">Harga Modal (Per Unit)</dt>
-                                    <dd class="mt-1 text-base font-bold text-gray-900">Rp {{ formatCurrency(product.price_per_unit) }}</dd>
+                                    <dt class="text-sm font-medium text-gray-500">Harga Modal ({{ priceUnitLabel }})</dt>
+                                    <dd class="mt-1 text-base font-bold text-gray-900">Rp {{ formatCurrency(displayPricePerUnit) }}</dd>
+                                    <p v-if="isIsolasi && Number(product.cm_per_pcs) > 0" class="text-xs text-gray-400 mt-0.5">
+                                        &asymp; Rp {{ formatDecimal(product.price_per_unit) }} / cm
+                                    </p>
                                 </div>
                                 <div>
-                                    <dt class="text-sm font-medium text-gray-500">Harga Jual (Per Unit)</dt>
-                                    <dd class="mt-1 text-base font-bold text-emerald-600">Rp {{ formatCurrency(product.selling_price) }}</dd>
+                                    <dt class="text-sm font-medium text-gray-500">Harga Jual ({{ priceUnitLabel }})</dt>
+                                    <dd class="mt-1 text-base font-bold text-emerald-600">Rp {{ formatCurrency(displaySellingPrice) }}</dd>
+                                    <p v-if="isIsolasi && Number(product.cm_per_pcs) > 0" class="text-xs text-gray-400 mt-0.5">
+                                        &asymp; Rp {{ formatDecimal(product.selling_price) }} / cm
+                                    </p>
                                 </div>
                             </dl>
                         </div>
@@ -116,6 +122,7 @@
                                             <td class="px-4 py-3 text-right">
                                                 <span class="text-sm font-black text-slate-800">{{ formatNum(stock.stock) }}</span>
                                                 <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider ml-1">{{ product.unit }}</span>
+                                                <span v-if="formatSecondaryUnit(stock.stock)" class="text-xs font-medium text-slate-400 ml-1">{{ formatSecondaryUnit(stock.stock) }}</span>
                                             </td>
                                         </tr>
                                     </tbody>
@@ -133,9 +140,10 @@
                             <div class="absolute -right-6 -top-6 w-32 h-32 bg-white/10 rounded-full blur-2xl"></div>
                             
                             <h3 class="text-sm font-bold text-emerald-100 uppercase tracking-wider mb-2">Sisa Stok Gudang Pusat</h3>
-                            <div class="flex items-end gap-2 mb-3">
+                            <div class="flex items-end gap-2 mb-3 flex-wrap">
                                 <span class="text-4xl font-black">{{ formatNum(product.stock) }}</span>
                                 <span class="text-lg font-bold text-emerald-200 mb-1 uppercase">{{ product.unit }}</span>
+                                <span v-if="formatSecondaryUnit(product.stock)" class="text-sm font-semibold text-emerald-100 mb-1">{{ formatSecondaryUnit(product.stock) }}</span>
                             </div>
                             <div class="grid grid-cols-2 gap-2 pt-3 border-t border-emerald-500/30 text-xs">
                                 <div>
@@ -177,11 +185,47 @@
 </template>
 
 <script setup>
+import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 
 const props = defineProps({
     product: Object
+});
+
+const isIsolasi = computed(() => {
+    const c = String(props.product?.category || '').toLowerCase();
+    const n = String(props.product?.name || '').toLowerCase();
+    return c.includes('isolasi') || c.includes('solasi') || n.includes('isolasi') || n.includes('solasi');
+});
+
+const isKlem = computed(() => {
+    const c = String(props.product?.category || '').toLowerCase();
+    const n = String(props.product?.name || '').toLowerCase();
+    return c.includes('klem') || n.includes('klem');
+});
+
+const priceUnitLabel = computed(() => {
+    if (isIsolasi.value && Number(props.product?.cm_per_pcs) > 0) return 'Per Pcs';
+    if (Number(props.product?.meter_per_roll) > 1 && String(props.product?.unit || '').toLowerCase() === 'meter') return 'Per Roll';
+    if (isKlem.value && Number(props.product?.pcs_per_pack) > 1) return 'Per Bungkus';
+    return `Per ${String(props.product?.unit || 'Unit').toUpperCase()}`;
+});
+
+const displayPricePerUnit = computed(() => {
+    const raw = Number(props.product?.price_per_unit) || 0;
+    if (isIsolasi.value && Number(props.product?.cm_per_pcs) > 0) {
+        return Math.round(raw * Number(props.product.cm_per_pcs));
+    }
+    return raw;
+});
+
+const displaySellingPrice = computed(() => {
+    const raw = Number(props.product?.selling_price) || 0;
+    if (isIsolasi.value && Number(props.product?.cm_per_pcs) > 0) {
+        return Math.round(raw * Number(props.product.cm_per_pcs));
+    }
+    return raw;
 });
 
 const formatNum = (n) => {
@@ -190,5 +234,28 @@ const formatNum = (n) => {
 
 const formatCurrency = (n) => {
     return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Number(n) || 0);
+};
+
+const formatDecimal = (n) => {
+    return new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(n) || 0);
+};
+
+const formatSecondaryUnit = (qty) => {
+    const n = Number(qty) || 0;
+    if (n <= 0) return '';
+    const fmt = (val, label) => {
+        const isExact = Math.abs(val - Math.round(val)) < 0.0001;
+        return isExact ? `(${formatNum(Math.round(val))} ${label})` : `(~${formatNum(parseFloat(val.toFixed(2)))} ${label})`;
+    };
+    if (isIsolasi.value && Number(props.product?.cm_per_pcs) > 0 && n >= Number(props.product.cm_per_pcs)) {
+        return fmt(n / Number(props.product.cm_per_pcs), 'Pcs');
+    }
+    if (Number(props.product?.meter_per_roll) > 1 && String(props.product?.unit || '').toLowerCase() === 'meter' && n >= Number(props.product.meter_per_roll)) {
+        return fmt(n / Number(props.product.meter_per_roll), 'Roll');
+    }
+    if (Number(props.product?.pcs_per_pack) > 1 && String(props.product?.unit || '').toLowerCase() === 'pcs' && n >= Number(props.product.pcs_per_pack)) {
+        return fmt(n / Number(props.product.pcs_per_pack), isKlem.value ? 'Bungkus' : 'Pack');
+    }
+    return '';
 };
 </script>

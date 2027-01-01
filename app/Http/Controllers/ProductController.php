@@ -31,9 +31,11 @@ class ProductController extends Controller
         $productIds = $products->getCollection()->pluck('id')->all();
         $poStatsByMaterial = [];
         if (!empty($productIds)) {
+            $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
             $poRows = \Illuminate\Support\Facades\DB::table('material_transaction_items as mti')
                 ->join('material_transactions as mt', 'mt.id', '=', 'mti.material_transaction_id')
                 ->whereIn('mti.material_id', $productIds)
+                ->when($activeCompanyId && $activeCompanyId > 0, fn ($q) => $q->where('mt.company_id', $activeCompanyId))
                 ->where('mt.type', 'in')
                 ->where('mt.status', 'approved')
                 ->where(function ($q) {
@@ -104,6 +106,9 @@ class ProductController extends Controller
                 'stock' => (float) ($existing->stock ?? 0),
                 'price_per_unit' => (float) ($existing->price_per_unit ?? 0),
                 'selling_price' => (float) ($existing->selling_price ?? 0),
+                'cm_per_pcs' => (float) ($existing->cm_per_pcs ?? 0),
+                'pcs_per_pack' => (float) ($existing->pcs_per_pack ?? 0),
+                'meter_per_roll' => (float) ($existing->meter_per_roll ?? 0),
                 'supplier' => $existing->supplier,
                 'is_catalog' => (bool) $existing->is_catalog,
             ]
@@ -176,9 +181,12 @@ class ProductController extends Controller
                 }
 
                 $variantProduct = Material::create($validated);
+                $variantProduct->recalcUnitTotals()->save();
 
-                // Inisialisasi stok area (material_stocks) untuk seluruh area aktif
-                $areas = \App\Models\Area::all();
+                // Inisialisasi stok area (material_stocks) khusus milik perusahaan produk ini (cegah kebocoran lintas mitra)
+                $areas = \App\Models\Area::withoutGlobalScopes()
+                    ->when($variantProduct->company_id, fn ($q, $cid) => $q->where('company_id', $cid))
+                    ->get();
                 foreach ($areas as $area) {
                     \App\Models\MaterialStock::firstOrCreate(
                         ['material_id' => $variantProduct->id, 'area_id' => $area->id],
@@ -216,9 +224,12 @@ class ProductController extends Controller
         }
 
         $product = Material::create($validated);
+        $product->recalcUnitTotals()->save();
 
-        // Inisialisasi stok area (material_stocks) untuk seluruh area aktif agar produk langsung terpantau di seluruh cabang/area
-        $areas = \App\Models\Area::all();
+        // Inisialisasi stok area (material_stocks) khusus milik perusahaan produk ini (cegah kebocoran lintas mitra)
+        $areas = \App\Models\Area::withoutGlobalScopes()
+            ->when($product->company_id, fn ($q, $cid) => $q->where('company_id', $cid))
+            ->get();
         foreach ($areas as $area) {
             \App\Models\MaterialStock::firstOrCreate(
                 ['material_id' => $product->id, 'area_id' => $area->id],
@@ -277,6 +288,7 @@ class ProductController extends Controller
         $totalOrderedPo = (float) \Illuminate\Support\Facades\DB::table('material_transaction_items as mti')
             ->join('material_transactions as mt', 'mt.id', '=', 'mti.material_transaction_id')
             ->where('mti.material_id', $product->id)
+            ->when($product->company_id, fn ($q, $cid) => $q->where('mt.company_id', $cid))
             ->where('mt.type', 'in')
             ->where('mt.status', 'approved')
             ->where(function ($q) {
@@ -308,6 +320,7 @@ class ProductController extends Controller
         }
 
         $product->update($validated);
+        $product->recalcUnitTotals()->save();
 
         return redirect()->back()->with('success', 'Produk berhasil diperbarui.');
     }
@@ -319,19 +332,19 @@ class ProductController extends Controller
         }
 
         try {
-            \Illuminate\Support\Facades\DB::transaction(function () use ($id) {
-                $product = Material::findOrFail($id);
+            $blockedMessage = null;
+            \Illuminate\Support\Facades\DB::transaction(function () use ($id, &$blockedMessage) {
+                $product = Material::with('stocks.area')->findOrFail($id);
 
                 $itemIds = \App\Models\MaterialTransactionItem::where('material_id', $id)->pluck('id');
+                $activeBranchStocks = $product->stocks->filter(fn ($s) => (float) $s->stock > 0);
+
                 if ($itemIds->isNotEmpty()) {
                     $replacement = \App\Services\MaterialService::findByName($product->name, $product->id);
                     if (!$replacement) {
                         $normalizedName = trim(preg_replace('/^test\s+/i', '', trim($product->name)));
-                        $replacement = Material::where('id', '!=', $product->id)
-                            ->where('id', '>', 260)
-                            ->where(function ($q) {
-                                $q->where('is_active', true)->orWhereNull('is_active');
-                            })
+                        $replacement = Material::catalogProducts()
+                            ->where('id', '!=', $product->id)
                             ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($normalizedName)])
                             ->first();
                     }
@@ -339,6 +352,14 @@ class ProductController extends Controller
                     if ($replacement) {
                         \App\Services\MaterialService::mergeMaterials($replacement, $product);
                     } else {
+                        if ($activeBranchStocks->isNotEmpty()) {
+                            $branchList = $activeBranchStocks
+                                ->map(fn ($s) => ($s->area?->name ?? 'Area #' . $s->area_id) . ': ' . rtrim(rtrim(number_format((float) $s->stock, 2, ',', '.'), '0'), ',') . ' ' . $product->unit)
+                                ->implode(', ');
+                            $blockedMessage = "Produk '{$product->name}' tidak dapat dihapus karena masih memiliki stok fisik aktif di cabang ({$branchList}). Habiskan atau kembalikan stok cabang terlebih dahulu.";
+                            return;
+                        }
+
                         $product->update([
                             'is_active' => false,
                             'is_catalog' => false,
@@ -355,10 +376,21 @@ class ProductController extends Controller
                         ]);
                     }
                 } else {
+                    if ($activeBranchStocks->isNotEmpty()) {
+                        $branchList = $activeBranchStocks
+                            ->map(fn ($s) => ($s->area?->name ?? 'Area #' . $s->area_id) . ': ' . rtrim(rtrim(number_format((float) $s->stock, 2, ',', '.'), '0'), ',') . ' ' . $product->unit)
+                            ->implode(', ');
+                        $blockedMessage = "Produk '{$product->name}' tidak dapat dihapus karena masih memiliki stok fisik aktif di cabang ({$branchList}).";
+                        return;
+                    }
                     $product->stocks()->delete();
                     $product->delete();
                 }
             });
+
+            if ($blockedMessage) {
+                return redirect()->back()->with('error', $blockedMessage);
+            }
 
             return redirect()->back()->with('success', 'Produk berhasil dihapus.');
         } catch (\Exception $e) {
@@ -373,6 +405,7 @@ class ProductController extends Controller
         $poSummary = \Illuminate\Support\Facades\DB::table('material_transaction_items as mti')
             ->join('material_transactions as mt', 'mt.id', '=', 'mti.material_transaction_id')
             ->where('mti.material_id', $product->id)
+            ->when($product->company_id, fn ($q, $cid) => $q->where('mt.company_id', $cid))
             ->where('mt.type', 'in')
             ->where('mt.status', 'approved')
             ->where(function ($q) {

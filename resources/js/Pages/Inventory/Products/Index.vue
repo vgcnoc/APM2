@@ -23,7 +23,7 @@
                         </div>
 
                         <div class="flex items-center gap-3">
-                            <button @click="openModal()" class="group relative inline-flex items-center justify-center px-6 py-3 text-sm font-bold text-white transition-all duration-200 bg-gradient-to-r from-emerald-600 to-teal-500 border border-transparent rounded-xl shadow-md hover:shadow-lg hover:from-emerald-500 hover:to-teal-400 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500 overflow-hidden">
+                            <button v-can="['products_create', 'materials_create']" @click="openModal()" class="group relative inline-flex items-center justify-center px-6 py-3 text-sm font-bold text-white transition-all duration-200 bg-gradient-to-r from-emerald-600 to-teal-500 border border-transparent rounded-xl shadow-md hover:shadow-lg hover:from-emerald-500 hover:to-teal-400 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500 overflow-hidden cursor-pointer">
                                 <span class="absolute inset-0 w-full h-full -mt-1 rounded-lg opacity-30 bg-gradient-to-b from-transparent via-transparent to-black"></span>
                                 <svg class="w-5 h-5 mr-2 -ml-1 transition-transform group-hover:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
@@ -94,8 +94,8 @@
                                                 <span v-if="formatSecondaryUnit(product, product.stock)" class="text-xs font-semibold text-slate-500 normal-case">
                                                     {{ formatSecondaryUnit(product, product.stock) }}
                                                 </span>
-                                                <span v-if="Number(product.stock) <= 0" class="text-[9px] font-bold text-rose-700 bg-rose-50 border border-rose-200/60 px-1.5 py-0.2 rounded ml-1">Habis</span>
-                                                <span v-else-if="Number(product.stock) <= 5" class="text-[9px] font-bold text-amber-700 bg-amber-50 border border-amber-200/60 px-1.5 py-0.2 rounded ml-1">Menipis</span>
+                                                <span v-if="getStockStatus(product) === 'empty'" class="text-[9px] font-bold text-rose-700 bg-rose-50 border border-rose-200/60 px-1.5 py-0.2 rounded ml-1">Habis</span>
+                                                <span v-else-if="getStockStatus(product) === 'low'" class="text-[9px] font-bold text-amber-700 bg-amber-50 border border-amber-200/60 px-1.5 py-0.2 rounded ml-1">Menipis</span>
                                                 <span v-else class="text-[9px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-1.5 py-0.2 rounded ml-1">Tersedia</span>
                                             </div>
                                             <div class="flex items-center gap-1.5 mt-1 flex-wrap justify-end">
@@ -134,13 +134,13 @@
                                     </td>
                                     <td class="px-6 py-4 text-center">
                                         <div class="flex items-center justify-center gap-2">
-                                            <button @click="viewProduct(product)" class="p-2 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors inline-flex items-center justify-center" title="Lihat Produk">
+                                            <button @click="viewProduct(product)" class="p-2 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors inline-flex items-center justify-center cursor-pointer" title="Lihat Produk">
                                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
                                             </button>
-                                            <button @click="openModal(product)" class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors inline-flex items-center justify-center" title="Edit Produk">
+                                            <button v-can="['products_edit', 'materials_edit']" @click="openModal(product)" class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors inline-flex items-center justify-center cursor-pointer" title="Edit Produk">
                                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
                                             </button>
-                                            <button @click="deleteProductDirect(product)" class="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors inline-flex items-center justify-center" title="Hapus Produk">
+                                            <button v-can="['products_delete', 'materials_delete']" @click="deleteProductDirect(product)" class="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors inline-flex items-center justify-center cursor-pointer" title="Hapus Produk">
                                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                                             </button>
                                         </div>
@@ -160,7 +160,7 @@
                     </div>
                     <h3 class="text-xl font-bold text-gray-900 mb-2">Belum ada data produk</h3>
                     <p class="text-gray-500 max-w-sm mx-auto mb-8">Katalog Anda masih kosong atau tidak ada produk yang cocok dengan pencarian.</p>
-                    <button @click="openModal()" class="inline-flex items-center justify-center px-6 py-3 text-sm font-bold text-emerald-700 bg-emerald-100 rounded-xl hover:bg-emerald-200 transition-colors">
+                    <button v-can="['products_create', 'materials_create']" @click="openModal()" class="inline-flex items-center justify-center px-6 py-3 text-sm font-bold text-emerald-700 bg-emerald-100 rounded-xl hover:bg-emerald-200 transition-colors cursor-pointer">
                         <svg class="w-5 h-5 mr-2 -ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
                         </svg>
@@ -254,11 +254,11 @@
                                                     </div>
                                                     <div>
                                                         <span class="text-gray-500 block text-[10px]">Harga Modal Lama:</span>
-                                                        <strong class="text-gray-900 font-bold">Rp {{ formatNum(existingProductMatch.price_per_unit) }}</strong>
+                                                        <strong class="text-gray-900 font-bold">Rp {{ formatNum(existingProductDisplayPrice) }}</strong>
                                                     </div>
                                                     <div>
                                                         <span class="text-gray-500 block text-[10px]">Harga Jual Lama:</span>
-                                                        <strong class="text-gray-900 font-bold">Rp {{ formatNum(existingProductMatch.selling_price) }}</strong>
+                                                        <strong class="text-gray-900 font-bold">Rp {{ formatNum(existingProductDisplaySelling) }}</strong>
                                                     </div>
                                                 </div>
 
@@ -292,7 +292,7 @@
                                                                     <span class="text-[10px] text-indigo-700 bg-indigo-50 px-1.5 py-0.2 rounded font-semibold border border-indigo-200">&asymp; Rp {{ formatNum(calculatedAveragePrice) }}</span>
                                                                 </div>
                                                                 <p class="text-[11px] text-gray-600 mt-0.5 leading-snug">
-                                                                    Sistem menghitung rata-rata HPP modal berdasarkan bobot stok lama dan stok baru. HPP modal otomatis menjadi <strong>Rp {{ formatNum(calculatedAveragePrice) }} / {{ existingProductMatch.unit }}</strong>.
+                                                                    Sistem menghitung rata-rata HPP modal berdasarkan bobot stok lama dan stok baru. HPP modal otomatis menjadi <strong>Rp {{ formatNum(calculatedAveragePrice) }} / {{ existingPriceUnitLabel }}</strong>.
                                                                 </p>
                                                             </div>
                                                         </label>
@@ -624,7 +624,7 @@
 
                         <!-- Footer -->
                         <div class="px-6 py-4 bg-gray-50/80 border-t border-gray-100 flex items-center justify-between rounded-b-3xl">
-                            <button v-if="form.id" type="button" @click="confirmDelete" class="text-sm font-bold text-red-600 hover:text-red-700 hover:bg-red-50 px-4 py-2 rounded-xl transition-colors">
+                            <button v-if="form.id" v-can="['products_delete', 'materials_delete']" type="button" @click="confirmDelete" class="text-sm font-bold text-red-600 hover:text-red-700 hover:bg-red-50 px-4 py-2 rounded-xl transition-colors cursor-pointer">
                                 Hapus Produk
                             </button>
                             <div v-else></div>
@@ -727,12 +727,37 @@ const categoriesWithSpecial = computed(() => {
     return cats.sort();
 });
 
-const isIsolasi = computed(() => (form.category || '').toLowerCase() === 'isolasi' || (form.category || '').toLowerCase().includes('isolasi') || (form.name || '').toLowerCase().includes('isolasi'));
+const isIsolasiProduct = (cat = '', name = '') => {
+    const c = String(cat || '').toLowerCase();
+    const n = String(name || '').toLowerCase();
+    return c.includes('isolasi') || c.includes('solasi') || n.includes('isolasi') || n.includes('solasi');
+};
 
-const isKlem = computed(() => {
-    const cat = (form.category || '').toLowerCase();
-    return cat === 'klem' || cat === 'paku klem' || cat.includes('klem');
-});
+const isKlemProduct = (cat = '', name = '') => {
+    const c = String(cat || '').toLowerCase();
+    const n = String(name || '').toLowerCase();
+    return c === 'klem' || c === 'paku klem' || c.includes('klem') || n.includes('klem');
+};
+
+const isIsolasi = computed(() => isIsolasiProduct(form.category, form.name));
+
+const isKlem = computed(() => isKlemProduct(form.category, form.name));
+
+const getStockStatus = (product) => {
+    const stock = Number(product?.stock) || 0;
+    if (stock <= 0) return 'empty';
+
+    if (isIsolasiProduct(product?.category, product?.name) && Number(product?.cm_per_pcs) > 0) {
+        return (stock / Number(product.cm_per_pcs)) <= 2 ? 'low' : 'ok';
+    }
+    if (Number(product?.meter_per_roll) > 1 && String(product?.unit || '').toLowerCase() === 'meter') {
+        return (stock / Number(product.meter_per_roll)) <= 2 ? 'low' : 'ok';
+    }
+    if (Number(product?.pcs_per_pack) > 1 && String(product?.unit || '').toLowerCase() === 'pcs') {
+        return (stock / Number(product.pcs_per_pack)) <= 2 ? 'low' : 'ok';
+    }
+    return stock <= 5 ? 'low' : 'ok';
+};
 
 const cmPerPack = computed(() => {
     const ppp = Number(form.pcs_per_pack) > 0 ? Number(form.pcs_per_pack) : 1;
@@ -801,10 +826,36 @@ const form = useForm({
     variant_suffix: '',
 });
 
+const existingIsIsolasi = computed(() => {
+    if (!existingProductMatch.value) return false;
+    return isIsolasiProduct(existingProductMatch.value.category, existingProductMatch.value.name)
+        && Number(existingProductMatch.value.cm_per_pcs) > 0;
+});
+
+const existingProductDisplayPrice = computed(() => {
+    if (!existingProductMatch.value) return 0;
+    const raw = Number(existingProductMatch.value.price_per_unit) || 0;
+    return existingIsIsolasi.value ? Math.round(raw * Number(existingProductMatch.value.cm_per_pcs)) : raw;
+});
+
+const existingProductDisplaySelling = computed(() => {
+    if (!existingProductMatch.value) return 0;
+    const raw = Number(existingProductMatch.value.selling_price) || 0;
+    return existingIsIsolasi.value ? Math.round(raw * Number(existingProductMatch.value.cm_per_pcs)) : raw;
+});
+
+const existingPriceUnitLabel = computed(() => {
+    if (!existingProductMatch.value) return '';
+    if (existingIsIsolasi.value) return 'Pcs';
+    if (Number(existingProductMatch.value.meter_per_roll) > 1 && String(existingProductMatch.value.unit || '').toLowerCase() === 'meter') return 'Roll';
+    if (isKlemProduct(existingProductMatch.value.category, existingProductMatch.value.name) && Number(existingProductMatch.value.pcs_per_pack) > 1) return 'Bungkus';
+    return existingProductMatch.value.unit || 'Unit';
+});
+
 const calculatedAveragePrice = computed(() => {
     if (!existingProductMatch.value) return 0;
     const oldStock = Math.max(0, Number(existingProductMatch.value.stock) || 0);
-    const oldPrice = Number(existingProductMatch.value.price_per_unit) || 0;
+    const oldPrice = existingProductDisplayPrice.value;
     const newStock = Math.max(0, Number(form.stock) || 0);
     const newPrice = Number(form.price_per_unit) || 0;
 
@@ -910,7 +961,7 @@ const formatSecondaryUnit = (material, stockQty) => {
         return ` (~${formatNum(parseFloat(val.toFixed(2)))} ${label})`;
     };
 
-    if ((material.category || '').toLowerCase().includes('isolasi') || (material.name || '').toLowerCase().includes('isolasi')) {
+    if (isIsolasiProduct(material.category, material.name)) {
         const cpp = material.cm_per_pcs > 0 ? Number(material.cm_per_pcs) : 0;
         if (cpp > 0 && stockQty >= cpp) {
             return formatExactOrApprox(stockQty / cpp, 'Pcs');
@@ -923,7 +974,7 @@ const formatSecondaryUnit = (material, stockQty) => {
     } else if (Number(material.pcs_per_pack) > 1 && (material.unit || '').toLowerCase() === 'pcs') {
         const ppp = Number(material.pcs_per_pack);
         if (stockQty >= ppp) {
-            const unitLabel = ((material.category || '').toLowerCase().includes('klem') || (material.name || '').toLowerCase().includes('klem')) ? 'Bungkus' : 'Pack';
+            const unitLabel = isKlemProduct(material.category, material.name) ? 'Bungkus' : 'Pack';
             return formatExactOrApprox(stockQty / ppp, unitLabel);
         }
     }
@@ -932,14 +983,12 @@ const formatSecondaryUnit = (material, stockQty) => {
 
 const formatSmartUnit = (product) => {
     let html = [];
-    const catLower = (product.category || '').toLowerCase();
-    const nameLower = (product.name || '').toLowerCase();
 
-    if (catLower.includes('isolasi') || nameLower.includes('isolasi')) {
+    if (isIsolasiProduct(product.category, product.name)) {
         const cpp = product.cm_per_pcs > 0 ? Number(product.cm_per_pcs) : 0;
         return `1 Pcs = <b>${formatNum(cpp)} CM</b>`;
     }
-    if (catLower.includes('klem') || nameLower.includes('klem')) {
+    if (isKlemProduct(product.category, product.name)) {
         const ppp = product.pcs_per_pack > 0 ? Number(product.pcs_per_pack) : 0;
         if (ppp > 0) return `1 Bungkus = <b>${formatNum(ppp)} Pcs</b>`;
     }
@@ -970,10 +1019,10 @@ const openModal = (product = null) => {
         let price = product.price_per_unit ? Number(product.price_per_unit) : 0;
         let selling = product.selling_price ? Number(product.selling_price) : 0;
         
-        if ((product.category || '').toLowerCase() === 'isolasi' || (product.category || '').toLowerCase().includes('isolasi') || (product.name || '').toLowerCase().includes('isolasi')) {
+        if (isIsolasiProduct(product.category, product.name)) {
             if (form.cm_per_pcs > 0) {
-                price = price * form.cm_per_pcs;
-                selling = selling * form.cm_per_pcs;
+                price = Math.round(price * form.cm_per_pcs);
+                selling = Math.round(selling * form.cm_per_pcs);
                 initialPacks.value = product.stock ? (Number(product.stock) / form.cm_per_pcs) : 0;
             } else {
                 initialPacks.value = 0;
@@ -988,7 +1037,7 @@ const openModal = (product = null) => {
             initialRolls.value = 0;
         }
 
-        if ((product.category || '').toLowerCase().includes('klem') || (product.name || '').toLowerCase().includes('klem')) {
+        if (isKlemProduct(product.category, product.name)) {
             if (form.pcs_per_pack > 0) {
                 initialBungkus.value = product.stock ? (Number(product.stock) / form.pcs_per_pack) : 0;
             } else {
