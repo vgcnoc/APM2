@@ -147,6 +147,7 @@ class MikrotikHotspotTemplateTest extends TestCase
             'hotspot/error.html',
             'hotspot/redirect.html',
             'hotspot/rlogin.html',
+            'hotspot/style.css',
             'hotspot/md5.js',
             'hotspot/PANDUAN_UPLOAD.txt',
         ];
@@ -161,6 +162,11 @@ class MikrotikHotspotTemplateTest extends TestCase
                 $this->assertStringNotContainsString('Beli Voucher', $files[$path], "Standalone {$tpl}:{$path} must not contain Beli Voucher");
                 $this->assertStringNotContainsString('duitku', strtolower($files[$path]), "Standalone {$tpl}:{$path} must not reference payment gateway");
             }
+
+            $this->assertLessThan(14 * 1024, strlen($files['hotspot/login.html']), "login.html for {$tpl} should stay ultra-lightweight");
+            $this->assertLessThan(12 * 1024, strlen($files['hotspot/style.css']), "style.css for {$tpl} should stay minified");
+            $this->assertLessThan(3500, strlen($files['hotspot/status.html']), "status.html for {$tpl} should stay lightweight");
+            $this->assertStringContainsString('href="style.css"', $files['hotspot/login.html']);
 
             $login = $files['hotspot/login.html'];
             $this->assertStringContainsString('$(link-login-only)', $login);

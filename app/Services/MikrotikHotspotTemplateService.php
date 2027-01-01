@@ -133,19 +133,24 @@ class MikrotikHotspotTemplateService
 
             $binary = null;
             $dataUri = null;
+            $outExt = $ext;
             try {
                 $size = (int) $disk->size($item['path']);
                 if ($size > 0 && $size <= 2 * 1024 * 1024) {
-                    $binary = $disk->get($item['path']);
-                    if (is_string($binary) && $binary !== '') {
-                        $dataUri = 'data:' . $mimeMap[$ext] . ';base64,' . base64_encode($binary);
+                    $rawBinary = $disk->get($item['path']);
+                    if (is_string($rawBinary) && $rawBinary !== '') {
+                        $optimized = $this->optimizeImageBinary($rawBinary, $ext, 960, 420, false);
+                        $binary = $optimized['binary'];
+                        $outExt = $optimized['ext'];
+                        $outMime = $mimeMap[$outExt] ?? $mimeMap[$ext];
+                        $dataUri = 'data:' . $outMime . ';base64,' . base64_encode($binary);
                     }
                 }
             } catch (\Throwable $e) {
                 $binary = null;
             }
 
-            $zipFilename = 'banners/banner-' . $seq . '.' . $ext;
+            $zipFilename = 'banners/banner-' . $seq . '.' . $outExt;
             $slides[] = [
                 'id' => $item['id'],
                 'title' => $item['title'],
@@ -182,8 +187,13 @@ class MikrotikHotspotTemplateService
             : [];
 
         $useDataUri = $forPreview || $inlineLogo;
+        $useExternalCss = !$forPreview && !$inlineLogo;
         $logoSrc = $useDataUri ? $brand['logo_data_uri'] : $brand['logo_filename'];
         $liveFeedUrl = $origin . '/public/hotspot-banners.js?c=' . max(1, (int) $resolvedCompanyId);
+        $minifiedCss = $this->minifyCss($this->sharedStyles($resolvedTemplate));
+        $styleTag = $useExternalCss
+            ? '<link rel="stylesheet" href="style.css">'
+            : "<style>{$minifiedCss}</style>";
 
         $loginHtml = $this->buildLoginHtml(
             $brand,
@@ -193,12 +203,13 @@ class MikrotikHotspotTemplateService
             $bannerCfg,
             $activeSlides,
             $liveFeedUrl,
-            $useDataUri
+            $useDataUri,
+            $styleTag
         );
-        $aloginHtml = $this->buildAloginHtml($brand, $forPreview, $resolvedTemplate, $logoSrc);
-        $statusHtml = $this->buildStatusHtml($brand, $forPreview, $resolvedTemplate, $logoSrc);
-        $logoutHtml = $this->buildLogoutHtml($brand, $forPreview, $resolvedTemplate, $logoSrc);
-        $errorHtml = $this->buildErrorHtml($brand, $forPreview, $resolvedTemplate, $logoSrc);
+        $aloginHtml = $this->buildAloginHtml($brand, $forPreview, $resolvedTemplate, $logoSrc, $styleTag);
+        $statusHtml = $this->buildStatusHtml($brand, $forPreview, $resolvedTemplate, $logoSrc, $styleTag);
+        $logoutHtml = $this->buildLogoutHtml($brand, $forPreview, $resolvedTemplate, $logoSrc, $styleTag);
+        $errorHtml = $this->buildErrorHtml($brand, $forPreview, $resolvedTemplate, $logoSrc, $styleTag);
         $redirectHtml = $this->buildRedirectHtml();
         $rloginHtml = $this->buildRloginHtml();
         $md5Js = $this->buildMd5Js();
@@ -215,6 +226,10 @@ class MikrotikHotspotTemplateService
             'hotspot/md5.js' => $md5Js,
             'hotspot/PANDUAN_UPLOAD.txt' => $guideTxt,
         ];
+
+        if ($useExternalCss) {
+            $files['hotspot/style.css'] = $minifiedCss;
+        }
 
         if (!$useDataUri && !empty($brand['logo_filename']) && !empty($brand['logo_binary'])) {
             $files['hotspot/' . $brand['logo_filename']] = $brand['logo_binary'];
@@ -428,14 +443,98 @@ class MikrotikHotspotTemplateService
                 return $empty;
             }
 
+            $optimized = $this->optimizeImageBinary($binary, $ext, 360, 96, true);
+            $outExt = $optimized['ext'];
+            $outBinary = $optimized['binary'];
+            $outMime = $mimeMap[$outExt] ?? $mimeMap[$ext];
+
             return [
-                'filename' => 'logo.' . $ext,
-                'binary' => $binary,
-                'data_uri' => 'data:' . $mimeMap[$ext] . ';base64,' . base64_encode($binary),
+                'filename' => 'logo.' . $outExt,
+                'binary' => $outBinary,
+                'data_uri' => 'data:' . $outMime . ';base64,' . base64_encode($outBinary),
             ];
         } catch (\Throwable $e) {
             return $empty;
         }
+    }
+
+    /**
+     * Kompresi & resize gambar ringan via PHP GD agar ramah Flash MikroTik & cepat dibuka di HP.
+     * Menjaga transparansi penuh untuk logo PNG dan hanya memakai hasil jika benar-benar lebih kecil.
+     */
+    protected function optimizeImageBinary(
+        string $binary,
+        string $ext,
+        int $maxWidth,
+        int $maxHeight,
+        bool $preserveAlpha = true
+    ): array {
+        $fallback = ['binary' => $binary, 'ext' => $ext];
+        if ($ext === 'svg' || $ext === 'gif' || !extension_loaded('gd') || !function_exists('imagecreatefromstring')) {
+            return $fallback;
+        }
+
+        try {
+            $src = @imagecreatefromstring($binary);
+            if (!$src) {
+                return $fallback;
+            }
+
+            $origW = imagesx($src);
+            $origH = imagesy($src);
+            if ($origW <= 0 || $origH <= 0) {
+                imagedestroy($src);
+                return $fallback;
+            }
+
+            $scale = min(1.0, $maxWidth / $origW, $maxHeight / $origH);
+            $newW = max(1, (int) round($origW * $scale));
+            $newH = max(1, (int) round($origH * $scale));
+
+            $dst = imagecreatetruecolor($newW, $newH);
+            if ($preserveAlpha) {
+                imagealphablending($dst, false);
+                imagesavealpha($dst, true);
+                $transparent = imagecolorallocatealpha($dst, 0, 0, 0, 127);
+                imagefilledrectangle($dst, 0, 0, $newW, $newH, $transparent);
+            } else {
+                $bg = imagecolorallocate($dst, 13, 22, 38);
+                imagefilledrectangle($dst, 0, 0, $newW, $newH, $bg);
+            }
+
+            imagecopyresampled($dst, $src, 0, 0, 0, 0, $newW, $newH, $origW, $origH);
+
+            ob_start();
+            if ($preserveAlpha) {
+                // Konversi ke palette PNG 256 warna bila aman (sangat kecil untuk logo) atau PNG kompresi max
+                imagepng($dst, null, 9);
+                $outExt = 'png';
+            } else {
+                imagejpeg($dst, null, 78);
+                $outExt = 'jpg';
+            }
+            $encoded = ob_get_clean();
+
+            imagedestroy($dst);
+            imagedestroy($src);
+
+            if (is_string($encoded) && $encoded !== '' && strlen($encoded) < strlen($binary)) {
+                return ['binary' => $encoded, 'ext' => $outExt];
+            }
+        } catch (\Throwable $e) {
+            return $fallback;
+        }
+
+        return $fallback;
+    }
+
+    protected function minifyCss(string $css): string
+    {
+        $css = preg_replace('/\/\*.*?\*\//s', '', $css) ?? $css;
+        $css = preg_replace('/\s+/', ' ', $css) ?? $css;
+        $css = preg_replace('/\s*([{}:;,>+~])\s*/', '$1', $css) ?? $css;
+        $css = str_replace(';}', '}', $css);
+        return trim($css);
     }
 
     protected function isLuminousObsidian(string $template): bool
@@ -1548,10 +1647,11 @@ JS;
         array $bannerCfg = ['enabled' => true, 'interval_ms' => 4000],
         array $activeSlides = [],
         string $liveFeedUrl = '',
-        bool $useDataUri = false
+        bool $useDataUri = false,
+        ?string $styleTag = null
     ): string {
         $esc = static fn (string $v) => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
-        $css = $this->sharedStyles($template);
+        $styleHtml = $styleTag ?? ('<style>' . $this->minifyCss($this->sharedStyles($template)) . '</style>');
 
         $actionUrl = $forPreview ? '#' : '$(link-login-only)';
         $dstUrl = $forPreview ? '' : '$(link-orig)';
@@ -1597,7 +1697,7 @@ JS;
 <meta http-equiv="pragma" content="no-cache">
 <meta http-equiv="expires" content="-1">
 <title>Login WiFi Hotspot - {$esc($brand['name'])}</title>
-<style>{$css}</style>
+{$styleHtml}
 </head>
 <body>
 {$chapInit}
@@ -1694,7 +1794,7 @@ HTML;
 <meta http-equiv="pragma" content="no-cache">
 <meta http-equiv="expires" content="-1">
 <title>Login WiFi - {$esc($brand['name'])}</title>
-<style>{$css}</style>
+{$styleHtml}
 </head>
 <body>
 {$chapInit}
@@ -1818,10 +1918,11 @@ JS;
         array $brand,
         bool $forPreview = false,
         string $template = 'luminous_obsidian',
-        ?string $logoSrc = null
+        ?string $logoSrc = null,
+        ?string $styleTag = null
     ): string {
         $esc = static fn (string $v) => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
-        $css = $this->sharedStyles($template);
+        $styleHtml = $styleTag ?? ('<style>' . $this->minifyCss($this->sharedStyles($template)) . '</style>');
         $metaRefresh = $forPreview ? '' : '<meta http-equiv="refresh" content="2; url=$(link-redirect)">';
         $userVal = $forPreview ? 'V-8K2M9A' : '$(username)';
         $redirectHref = $forPreview ? '#' : '$(link-redirect)';
@@ -1839,7 +1940,7 @@ JS;
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 {$metaRefresh}
 <title>Terhubung - {$esc($brand['name'])}</title>
-<style>{$css}</style>
+{$styleHtml}
 </head>
 <body>
 <div class="page">
@@ -1874,7 +1975,7 @@ HTML;
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 {$metaRefresh}
 <title>Terhubung - {$esc($brand['name'])}</title>
-<style>{$css}</style>
+{$styleHtml}
 </head>
 <body>
 <div class="page">
@@ -1897,10 +1998,11 @@ HTML;
         array $brand,
         bool $forPreview = false,
         string $template = 'luminous_obsidian',
-        ?string $logoSrc = null
+        ?string $logoSrc = null,
+        ?string $styleTag = null
     ): string {
         $esc = static fn (string $v) => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
-        $css = $this->sharedStyles($template);
+        $styleHtml = $styleTag ?? ('<style>' . $this->minifyCss($this->sharedStyles($template)) . '</style>');
 
         $refreshMeta = $forPreview ? '' : '$(if refresh-timeout)<meta http-equiv="refresh" content="$(refresh-timeout-secs)">$(endif)';
         $userVal = $forPreview ? 'V-8K2M9A' : '$(username)';
@@ -1927,7 +2029,7 @@ HTML;
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 {$refreshMeta}
 <title>Status WiFi - {$esc($brand['name'])}</title>
-<style>{$css}</style>
+{$styleHtml}
 </head>
 <body>
 <div class="page">
@@ -1976,7 +2078,7 @@ HTML;
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 {$refreshMeta}
 <title>Status WiFi - {$esc($brand['name'])}</title>
-<style>{$css}</style>
+{$styleHtml}
 </head>
 <body>
 <div class="page">
@@ -2015,10 +2117,11 @@ HTML;
         array $brand,
         bool $forPreview = false,
         string $template = 'luminous_obsidian',
-        ?string $logoSrc = null
+        ?string $logoSrc = null,
+        ?string $styleTag = null
     ): string {
         $esc = static fn (string $v) => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
-        $css = $this->sharedStyles($template);
+        $styleHtml = $styleTag ?? ('<style>' . $this->minifyCss($this->sharedStyles($template)) . '</style>');
         $userVal = $forPreview ? 'V-8K2M9A' : '$(username)';
         $uptimeVal = $forPreview ? '01:24:10' : '$(uptime)';
         $trafficVal = $forPreview ? '48.2 MiB / 412.6 MiB' : '$(bytes-in-nice) / $(bytes-out-nice)';
@@ -2034,7 +2137,7 @@ HTML;
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Logout - {$esc($brand['name'])}</title>
-<style>{$css}</style>
+{$styleHtml}
 </head>
 <body>
 <div class="page">
@@ -2074,7 +2177,7 @@ HTML;
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Logout - {$esc($brand['name'])}</title>
-<style>{$css}</style>
+{$styleHtml}
 </head>
 <body>
 <div class="page">
@@ -2105,10 +2208,11 @@ HTML;
         array $brand,
         bool $forPreview = false,
         string $template = 'luminous_obsidian',
-        ?string $logoSrc = null
+        ?string $logoSrc = null,
+        ?string $styleTag = null
     ): string {
         $esc = static fn (string $v) => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
-        $css = $this->sharedStyles($template);
+        $styleHtml = $styleTag ?? ('<style>' . $this->minifyCss($this->sharedStyles($template)) . '</style>');
         $errorText = $forPreview ? 'Contoh Pesan Error: Kode voucher tidak valid atau masa aktif sudah habis.' : '$(error)';
         $loginHref = $forPreview ? '#' : '$(link-login)';
 
@@ -2122,7 +2226,7 @@ HTML;
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Kesalahan Hotspot - {$esc($brand['name'])}</title>
-<style>{$css}</style>
+{$styleHtml}
 </head>
 <body>
 <div class="page">
@@ -2157,7 +2261,7 @@ HTML;
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Kesalahan Hotspot - {$esc($brand['name'])}</title>
-<style>{$css}</style>
+{$styleHtml}
 </head>
 <body>
 <div class="page">
@@ -2285,7 +2389,7 @@ JS;
     protected function buildUploadGuide(string $brandName, string $origin, ?string $logoFilename = null, int $bannerCount = 0): string
     {
         $host = parse_url($origin, PHP_URL_HOST) ?: 'vizbill.viruzs.net';
-        $fileList = 'login.html, alogin.html, status.html, logout.html, error.html, redirect.html, rlogin.html, md5.js';
+        $fileList = 'login.html, alogin.html, status.html, logout.html, error.html, redirect.html, rlogin.html, style.css, md5.js';
         if ($logoFilename) {
             $fileList .= ', ' . $logoFilename;
         }
