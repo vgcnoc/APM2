@@ -41,7 +41,7 @@
                         class="px-3.5 py-1.5 bg-white hover:bg-gray-50 border border-gray-200 text-gray-800 rounded-xl text-xs font-bold shadow-2xs hover:shadow-xs transition-all flex items-center gap-1.5"
                     >
                         <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
-                        <span>Panduan Detail (11 Tab)</span>
+                        <span>Panduan Detail (12 Tab)</span>
                     </button>
 
                     <!-- Tombol Tutup Banner Kecil -->
@@ -72,7 +72,7 @@
                         </div>
                         <div>
                             <div class="flex items-center gap-2">
-                                <h3 class="text-lg font-black text-gray-900">Buku Panduan 11 Tab Invoice Pelanggan</h3>
+                                <h3 class="text-lg font-black text-gray-900">Buku Panduan 12 Tab Invoice Pelanggan</h3>
                                 <span class="hidden sm:inline-flex text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">Auto-Sync Realtime</span>
                             </div>
                             <p class="text-xs text-gray-500">Standar Operasional Prosedur (SOP), kriteria sistem, logika isolir, dan pengaruh ke MikroTik / RADIUS</p>
@@ -125,7 +125,7 @@
                         </div>
 
                         <div class="text-[11px] text-gray-500 font-medium">
-                            Menampilkan <span class="font-bold text-gray-800">{{ filteredTabs.length }}</span> dari 11 Tab
+                            Menampilkan <span class="font-bold text-gray-800">{{ filteredTabs.length }}</span> dari 12 Tab
                         </div>
                     </div>
                 </div>
@@ -135,7 +135,7 @@
                     <!-- Left Sidebar / Tab List (Responsive Scrollable) -->
                     <div class="w-full md:w-72 lg:w-80 border-b md:border-b-0 md:border-r border-gray-100 overflow-y-auto bg-slate-50/50 p-2 sm:p-3 shrink-0 max-h-48 md:max-h-full">
                         <div class="text-[11px] font-extrabold text-gray-400 uppercase tracking-wider px-2 py-1 mb-1">
-                            Daftar 11 Tab Penagihan
+                            Daftar 12 Tab Penagihan
                         </div>
                         <div class="space-y-1">
                             <button 
@@ -551,6 +551,31 @@ const tabDefinitions = computed(() => [
         amountLabel: null
     },
     {
+        key: 'pasang_baru',
+        label: 'Pasang Baru (Bulan Ini)',
+        subtitle: 'Seluruh pelanggan baru yang diaktivasi pada periode bulan terpilih beserta jadwal tagihan pertamanya',
+        badgeBg: 'bg-teal-100',
+        textColor: 'text-teal-700',
+        bgLight: 'bg-teal-50/70',
+        borderClass: 'border-teal-200',
+        iconSvg: `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>`,
+        summary: 'Pantauan lengkap pelanggan pasang baru bulan ini (baik tarif penuh tgl 1 maupun prorata tengah bulan).',
+        networkBrief: 'Internet aktif sejak hari aktivasi; tagihan pertama pascabayar otomatis masuk Daftar Tagihan tanggal 1 bulan depan.',
+        goal: 'Memudahkan admin & kasir memverifikasi seluruh pelanggan baru yang baru aktif bulan ini beserta nominal tagihan pertamanya.',
+        systemCriteria: 'customer.activation_date BETWEEN awal_bulan AND akhir_bulan AND period = bulan aktif (mencakup tagihan pertama pascabayar penuh, prorata, maupun prabayar).',
+        networkStatus: 'Aktif Baru Terpasang',
+        networkDotClass: 'bg-teal-500',
+        networkDescription: 'Pelanggan baru langsung aktif menggunakan layanan sesuai paket yang dipilih sejak tanggal aktivasi.',
+        actions: [
+            'Pastikan jadwal terbit & nominal tagihan pertama (penuh atau prorata) sudah tepat.',
+            'Kirim informasi tagihan pertama & akun portal pelanggan via WhatsApp.',
+            'Pantau pelunasan awal untuk pelanggan prabayar atau jadwal terbit tgl 1 bulan depan untuk pascabayar.'
+        ],
+        calculationNote: 'Jumlah pelanggan pasang baru pada periode bulan aktif.',
+        liveAmountText: `${getLiveCount('pasang_baru')} Pelanggan Baru`,
+        amountLabel: null
+    },
+    {
         key: 'upgrade',
         label: 'Upgrade / Downgrade',
         subtitle: 'Invoice penyesuaian biaya karena perubahan paket langganan pelanggan',
@@ -758,6 +783,15 @@ const matrixRows = [
         customerBadgeClass: 'bg-blue-100 text-blue-700',
         networkImpact: 'Aktif sejak hari pemasangan pertama',
         mainAction: 'Validasi hari pemakaian pertama pelanggan baru'
+    },
+    {
+        tab: 'Pasang Baru (Bulan Ini)',
+        dotClass: 'bg-teal-500',
+        invoiceStatus: 'Tagihan pertama (pascabayar penuh / prorata / prabayar)',
+        customerStatus: 'Baru Aktif',
+        customerBadgeClass: 'bg-teal-100 text-teal-700',
+        networkImpact: 'Aktif penuh sejak tanggal aktivasi',
+        mainAction: 'Cek tagihan pertama & pastikan jadwal terbit bulan depan benar'
     },
     {
         tab: 'Upgrade/Downgrade',

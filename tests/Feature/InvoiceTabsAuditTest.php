@@ -212,8 +212,20 @@ class InvoiceTabsAuditTest extends TestCase
             'due_date' => '2027-01-12', 'status' => 'unpaid', 'billing_type' => 'upgrade', 'notes' => 'Upgrade Jan',
         ]);
 
-        // Assert every single one of the 11 tabs has exact badge === table_total parity
-        $tabs = ['semua', 'belum_lunas', 'jatuh_tempo', 'piutang', 'lunas', 'prorata', 'upgrade', 'janji_bayar', 'terisolir', 'stop_sementara', 'stop_permanen'];
+        // 5. New installation activated 1 Jan 2027 (full pascabayar, issued Feb 1 2027) -> MUST appear in Pasang Baru (Bulan Ini)
+        $newCust = Customer::create([
+            'company_id' => 1, 'area_id' => $this->area->id, 'package_id' => $this->pkg->id,
+            'customer_code' => 'CUS-006', 'name' => 'Entin Pasang Baru', 'status' => 'active',
+            'activation_date' => '2027-01-01',
+        ]);
+        Invoice::create([
+            'company_id' => 1, 'customer_id' => $newCust->id, 'invoice_number' => 'INV-202702-0001',
+            'period_year' => 2027, 'period_month' => 1, 'amount' => 130001, 'issued_date' => '2027-02-01',
+            'due_date' => '2027-02-12', 'status' => 'unpaid', 'is_prorata' => false, 'billing_type' => 'pascabayar',
+        ]);
+
+        // Assert every single one of the 12 tabs has exact badge === table_total parity
+        $tabs = ['semua', 'belum_lunas', 'jatuh_tempo', 'piutang', 'lunas', 'prorata', 'pasang_baru', 'upgrade', 'janji_bayar', 'terisolir', 'stop_sementara', 'stop_permanen'];
         $results = [];
         foreach ($tabs as $tab) {
             $props = $this->invokeTab($tab);
@@ -239,7 +251,12 @@ class InvoiceTabsAuditTest extends TestCase
         // Verify TIA RUSMIATI is in Daftar Tagihan Jan 2027 and NOT in Pelanggan Prorata Jan 2027
         $daftarNumbers = collect($results['semua']['items'])->pluck('invoice_number')->all();
         $this->assertContains('INV-202701-0019', $daftarNumbers);
+        $this->assertNotContains('INV-202702-0001', $daftarNumbers);
         $this->assertSame(0, $results['prorata']['badge']);
+
+        // Verify Pasang Baru (Bulan Ini) shows Entin (#INV-202702-0001) even though issued_date is Feb 1
+        $this->assertSame(1, $results['pasang_baru']['badge']);
+        $this->assertSame('INV-202702-0001', $results['pasang_baru']['items'][0]['invoice_number']);
 
         // Verify Tunggakan Bulan Lalu includes cutiUnpaid + expiredPromiseCust (2), excluding activePromise & TIA
         $this->assertSame(2, $results['belum_lunas']['badge']);

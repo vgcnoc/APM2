@@ -90,6 +90,10 @@
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
                     Pelanggan Prorata <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', filterTabVal === 'prorata' ? 'bg-white/20 text-white' : 'bg-blue-50 text-blue-700 border border-blue-200/70']">{{ stats?.prorata ?? 0 }}</span>
                 </button>
+                <button v-can="'invoices_tab_all'" @click="filterTab('pasang_baru')" :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', filterTabVal === 'pasang_baru' ? 'bg-teal-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-teal-50 dark:hover:bg-slate-800']">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                    Pasang Baru (Bulan Ini) <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', filterTabVal === 'pasang_baru' ? 'bg-white/20 text-white' : 'bg-teal-50 text-teal-700 border border-teal-200/70']">{{ stats?.pasang_baru ?? 0 }}</span>
+                </button>
                 <button v-can="'invoices_change_package'" @click="filterTab('upgrade')" :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', filterTabVal === 'upgrade' ? 'bg-purple-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-purple-50 dark:hover:bg-slate-800']">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
                     Upgrade / Downgrade <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', filterTabVal === 'upgrade' ? 'bg-white/20 text-white' : 'bg-purple-50 text-purple-700 border border-purple-200/70']">{{ stats?.upgrade ?? 0 }}</span>
@@ -116,10 +120,10 @@
                     type="button"
                     @click="tabGuideRef?.openModal(filterTabVal || 'semua')" 
                     class="ml-auto px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white border border-slate-700 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 shrink-0 shadow-xs whitespace-nowrap cursor-pointer"
-                    title="Buka Buku Panduan Detail 11 Tab Invoice"
+                    title="Buka Buku Panduan Detail 12 Tab Invoice"
                 >
                     <svg class="w-4 h-4 text-violet-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
-                    <span>Panduan 11 Tab</span>
+                    <span>Panduan 12 Tab</span>
                 </button>
             </div>
         </div>
@@ -2874,6 +2878,7 @@ const getTabTitle = (tab) => {
         piutang: 'Piutang (Bayar Sebagian)',
         lunas: 'Lunas',
         prorata: 'Pelanggan Prorata',
+        pasang_baru: 'Pasang Baru (Bulan Ini)',
         upgrade: 'Upgrade / Downgrade',
         semua: 'Daftar Tagihan'
     };
@@ -3013,7 +3018,7 @@ function getInvoiceRowClass(row) {
 
 function filterTab(tab) {
     filterTabVal.value = tab;
-    if (['lunas', 'piutang', 'jatuh_tempo', 'belum_lunas', 'prorata', 'upgrade', 'janji_bayar', 'terisolir', 'stop_sementara', 'stop_permanen'].includes(tab)) {
+    if (['lunas', 'piutang', 'jatuh_tempo', 'belum_lunas', 'prorata', 'pasang_baru', 'upgrade', 'janji_bayar', 'terisolir', 'stop_sementara', 'stop_permanen'].includes(tab)) {
         filterStatusVal.value = '';
     }
     applyFilters();

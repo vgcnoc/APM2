@@ -314,6 +314,37 @@ class InvoiceController extends Controller
         $this->applyFlexibleDateFilter($prorataBaseQuery, $request);
         $this->applyBankFilter($prorataBaseQuery, $request);
 
+        // Tab Pasang Baru (Bulan Ini): pelanggan yang aktivasi di periode bulan terpilih
+        // (termasuk tagihan pertama pascabayar/prorata yang dijadwalkan terbit tgl 1 bulan depan).
+        [$pbYear, $pbMonth] = array_map('intval', explode('-', $listingPeriod));
+        $pbStart = sprintf('%04d-%02d-01', $pbYear, $pbMonth);
+        $pbEnd = \Carbon\Carbon::create($pbYear, $pbMonth, 1)->endOfMonth()->toDateString();
+        $pasangBaruBaseQuery = Invoice::where('is_reseller_balance', false)
+            ->where('invoice_number', 'not like', 'INV-MIG-%')
+            ->where('status', '!=', 'cancelled')
+            ->where(fn($q) => $q->whereNull('billing_type')->orWhereNotIn('billing_type', ['upgrade', 'downgrade']))
+            ->whereHas('customer', fn($q) => $q
+                ->excludeTerminatedAndPencabutan()
+                ->whereNotNull('activation_date')
+                ->whereDate('activation_date', '>=', $pbStart)
+                ->whereDate('activation_date', '<=', $pbEnd)
+            )
+            ->whereDoesntHave('customer', fn($q) => $q->whereIn('service_status', ['gratis', 'free_home']));
+        \App\Services\DataPrivacyMaskingService::applyInvoiceFilter($pasangBaruBaseQuery, 'invoices.customer_id', null, 'invoices');
+        if (!$hasExplicitDateRange) {
+            \App\Support\InvoiceListingPeriod::apply($pasangBaruBaseQuery, $listingPeriod);
+        }
+        $scopedAreaFilter($pasangBaruBaseQuery);
+        if ($request->filled('area_id')) {
+            $pasangBaruBaseQuery->whereHas('customer', fn($q) => $q->where('area_id', $request->area_id));
+        }
+        if ($request->filled('package_id')) {
+            $pasangBaruBaseQuery->whereHas('customer', fn($q) => $q->where('package_id', $request->package_id));
+        }
+        $this->applyBillingTypeFilter($pasangBaruBaseQuery, $request);
+        $this->applyFlexibleDateFilter($pasangBaruBaseQuery, $request);
+        $this->applyBankFilter($pasangBaruBaseQuery, $request);
+
         // Paid query respects area, package, billing_type, and date/period filter
         $paidQuery = \App\Models\Payment::where('status', 'verified')
             ->whereHas('invoice', function($q) use ($request, $scopedAreaFilter, $listingPeriod, $hasExplicitDateRange) {
@@ -410,6 +441,7 @@ class InvoiceController extends Controller
             'piutang' => (clone $periodActiveBaseQuery)->where('status', 'partial')->count(),
             'lunas' => $periodPaidQuery->count(),
             'prorata' => (clone $prorataBaseQuery)->count(),
+            'pasang_baru' => (clone $pasangBaruBaseQuery)->count(),
             'upgrade' => $upgradeQuery->count(),
             'janji_bayar' => (clone $activeBaseQuery)
                 ->whereNotNull('promise_date')
@@ -2082,6 +2114,20 @@ class InvoiceController extends Controller
         if ($tab === 'prorata') {
             \App\Support\InvoiceProrataFilter::only($targetQuery);
             $targetQuery->whereHas('customer', fn($q) => $q->excludeTerminatedAndPencabutan());
+            if (!request()->filled('start_date') && !request()->filled('end_date')) {
+                \App\Support\InvoiceListingPeriod::apply($targetQuery, $effectivePeriod);
+            }
+        } elseif ($tab === 'pasang_baru') {
+            [$pbYear, $pbMonth] = array_map('intval', explode('-', $effectivePeriod));
+            $pbStart = sprintf('%04d-%02d-01', $pbYear, $pbMonth);
+            $pbEnd = \Carbon\Carbon::create($pbYear, $pbMonth, 1)->endOfMonth()->toDateString();
+            $targetQuery->where(fn($q) => $q->whereNull('billing_type')->orWhereNotIn('billing_type', ['upgrade', 'downgrade']))
+                ->whereHas('customer', fn($q) => $q
+                    ->excludeTerminatedAndPencabutan()
+                    ->whereNotNull('activation_date')
+                    ->whereDate('activation_date', '>=', $pbStart)
+                    ->whereDate('activation_date', '<=', $pbEnd)
+                );
             if (!request()->filled('start_date') && !request()->filled('end_date')) {
                 \App\Support\InvoiceListingPeriod::apply($targetQuery, $effectivePeriod);
             }
