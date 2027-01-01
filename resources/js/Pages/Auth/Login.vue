@@ -636,23 +636,23 @@ onUnmounted(() => {
 .hero-kicker {
     display: inline-flex;
     align-items: center;
-    gap: 12px;
-    font-size: 10.5px;
+    gap: 10px;
+    font-size: 9.5px;
     font-weight: 650;
-    letter-spacing: 0.18em;
+    letter-spacing: 0.16em;
     color: #5eead4;
 }
 .kicker-rule {
-    width: 28px;
+    width: 22px;
     height: 1.5px;
     background: linear-gradient(90deg, #2dd4bf, rgba(45, 212, 191, 0.15));
     border-radius: 2px;
 }
 .hero-title {
-    margin: 20px 0 18px;
-    font-size: clamp(34px, 3.8vw, 52px);
-    line-height: 1.13;
-    letter-spacing: -0.04em;
+    margin: 12px 0 11px;
+    font-size: clamp(26px, 2.5vw, 35px);
+    line-height: 1.16;
+    letter-spacing: -0.035em;
     font-weight: 700;
     color: #f8fafc;
 }
@@ -664,15 +664,15 @@ onUnmounted(() => {
 }
 .hero-lead {
     margin: 0;
-    max-width: 460px;
-    font-size: 14.5px;
-    line-height: 1.75;
+    max-width: 430px;
+    font-size: 12.5px;
+    line-height: 1.65;
     color: var(--ink-soft);
 }
 
 /* Minimalist Ecosystem Bento Card */
 .ecosystem-card {
-    margin-top: 26px;
+    margin-top: 22px;
     max-width: 472px;
     padding: 14px;
     border-radius: 18px;
@@ -1565,12 +1565,12 @@ onUnmounted(() => {
         display: none;
     }
     .hero-title {
-        margin: 14px 0 12px;
-        font-size: 34px;
+        margin: 10px 0 10px;
+        font-size: 28px;
     }
     .hero-lead {
         margin: 0 auto;
-        font-size: 13px;
+        font-size: 12px;
     }
     .ecosystem-card {
         display: none;
@@ -1594,7 +1594,7 @@ onUnmounted(() => {
         gap: 22px;
     }
     .hero-title {
-        font-size: 30px;
+        font-size: 24px;
     }
     .access-dock {
         padding: 16px;
