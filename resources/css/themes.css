@@ -7,188 +7,182 @@
 @media screen {
     /* ── 1. HITAM EKSEKUTIF (Gelap - Hitam Obsidian Korporat & Elegan) ──── */
     html[data-theme="midnight-cobalt"] {
-        --ws-canvas: #050608;
-        --ws-shell: #090a0e;
-        --ws-surface: #0f1115;
-        --ws-subtle: #0a0c10;
-        --ws-raised: #171920;
-        --ws-hover: #20232c;
-        --ws-border: #262932;
-        --ws-heading: #fafafa;
-        --ws-text: #d4d4d8;
-        --ws-muted: #8b8d98;
-        --ws-accent: #52525b;
-        --ws-accent-2: #a1a1aa;
-        --ws-accent-soft: rgba(255, 255, 255, 0.08);
-        --ws-accent-text: #f4f4f5;
-        --ws-accent-glow: rgba(255, 255, 255, 0.16);
-        --ws-accent-gradient: linear-gradient(135deg, #27272a 0%, #3f3f46 100%);
-        --ws-shadow: 0 8px 28px rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
-        --ws-focus: 0 0 0 3px rgba(212, 212, 216, 0.22);
-        --ws-welcome-bg: linear-gradient(110deg, #14161c 0%, #0d0f14 60%, #161820 100%);
+        --ws-canvas: #06070a;
+        --ws-shell: #0a0c10;
+        --ws-surface: #0f1218;
+        --ws-subtle: #0b0d12;
+        --ws-raised: #171a22;
+        --ws-hover: #1f232d;
+        --ws-border: #242833;
+        --ws-heading: #f5f6f8;
+        --ws-text: #cfd3dc;
+        --ws-muted: #8b919f;
+        --ws-accent: #525866;
+        --ws-accent-2: #a1a7b5;
+        --ws-accent-soft: rgba(255, 255, 255, 0.07);
+        --ws-accent-text: #f4f5f7;
+        --ws-accent-glow: rgba(255, 255, 255, 0.12);
+        --ws-accent-gradient: linear-gradient(135deg, #232730 0%, #373c48 100%);
+        --ws-shadow: 0 8px 26px rgba(0, 0, 0, 0.62), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+        --ws-focus: 0 0 0 3px rgba(212, 216, 224, 0.18);
+        --ws-welcome-bg: linear-gradient(110deg, #13161e 0%, #0d0f15 60%, #151922 100%);
     }
 
     /* ── 7. ARCTIC CLEAN (Terang - Putih Bersih Minimalis & Biru Laut) ───── */
     html[data-theme="arctic-clean"],
     html:not([data-theme]) {
-        --ws-canvas: #f2f6fa;
+        --ws-canvas: #f5f6f8;
         --ws-shell: #ffffff;
         --ws-surface: #ffffff;
-        --ws-subtle: #f6f9fc;
-        --ws-raised: #eaf1f8;
-        --ws-hover: #e1ecf5;
-        --ws-border: #dbe5f0;
-        --ws-heading: #384556;
-        --ws-text: #566a7f;
-        --ws-muted: #697a8d;
-        --ws-accent: #0284c7;
-        --ws-accent-2: #0ea5e9;
-        --ws-accent-soft: #e0f2fe;
-        --ws-accent-text: #0369a1;
-        --ws-accent-glow: rgba(2, 132, 199, 0.22);
-        --ws-accent-gradient: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%);
-        --ws-shadow: 0 2px 3px -2px rgb(12 31 51 / 0.05), 0 6px 22px -12px rgb(12 31 51 / 0.10);
-        --ws-focus: 0 0 0 3px rgba(2, 132, 199, 0.16);
-        --ws-welcome-bg: linear-gradient(105deg, #e8f4fd 0%, #ffffff 65%, #edf6fb 100%);
+        --ws-subtle: #f8f9fb;
+        --ws-raised: #eff2f6;
+        --ws-hover: #e7ebf1;
+        --ws-border: #e3e7ee;
+        --ws-heading: #1c2430;
+        --ws-text: #4a5565;
+        --ws-muted: #6c7686;
+        --ws-accent: #2c445e;
+        --ws-accent-2: #47627f;
+        --ws-accent-soft: #eef2f6;
+        --ws-accent-text: #21354a;
+        --ws-accent-glow: rgba(44, 68, 94, 0.14);
+        --ws-accent-gradient: linear-gradient(135deg, #24374d 0%, #3c5673 100%);
+        --ws-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 18px -12px rgba(15, 23, 42, 0.09);
+        --ws-focus: 0 0 0 3px rgba(44, 68, 94, 0.14);
+        --ws-welcome-bg: linear-gradient(105deg, #f3f5f8 0%, #ffffff 65%, #f6f8fa 100%);
     }
 
     /* ── 8. AZURE OCEAN (Terang - Biru Korporat Sejuk & Elegan) ──────────── */
     html[data-theme="azure-ocean"] {
-        --ws-canvas: #eef4ff;
+        --ws-canvas: #f3f5f9;
         --ws-shell: #ffffff;
         --ws-surface: #ffffff;
-        --ws-subtle: #f4f8ff;
-        --ws-raised: #e3edff;
-        --ws-hover: #d7e5ff;
-        --ws-border: #cdddf7;
-        --ws-heading: #384556;
-        --ws-text: #566a7f;
-        --ws-muted: #697a8d;
-        --ws-accent: #2563eb;
-        --ws-accent-2: #3b82f6;
-        --ws-accent-soft: #dbeafe;
-        --ws-accent-text: #1d4ed8;
-        --ws-accent-glow: rgba(37, 99, 235, 0.22);
-        --ws-accent-gradient: linear-gradient(135deg, #1d4ed8 0%, #3b82f6 100%);
-        --ws-shadow: 0 2px 4px -2px rgb(15 31 68 / 0.06), 0 8px 24px -12px rgb(37 99 235 / 0.12);
-        --ws-focus: 0 0 0 3px rgba(37, 99, 235, 0.18);
-        --ws-welcome-bg: linear-gradient(105deg, #e5efff 0%, #ffffff 65%, #edf4ff 100%);
+        --ws-subtle: #f7f9fc;
+        --ws-raised: #eceff6;
+        --ws-hover: #e2e8f2;
+        --ws-border: #dde3ee;
+        --ws-heading: #1b2433;
+        --ws-text: #49566b;
+        --ws-muted: #6c788b;
+        --ws-accent: #30496b;
+        --ws-accent-2: #4a678d;
+        --ws-accent-soft: #ecf1f7;
+        --ws-accent-text: #253a57;
+        --ws-accent-glow: rgba(48, 73, 107, 0.15);
+        --ws-accent-gradient: linear-gradient(135deg, #263c59 0%, #3f5b82 100%);
+        --ws-shadow: 0 1px 2px rgba(15, 27, 52, 0.04), 0 6px 20px -12px rgba(15, 27, 52, 0.09);
+        --ws-focus: 0 0 0 3px rgba(48, 73, 107, 0.15);
+        --ws-welcome-bg: linear-gradient(105deg, #f1f4fa 0%, #ffffff 65%, #f5f7fb 100%);
     }
 
     /* ── 9. IVORY EXECUTIVE (Terang - Kertas Gading Hangat Anti-Silau) ───── */
     html[data-theme="ivory-executive"] {
-        --ws-canvas: #f6f1e7;
-        --ws-shell: #fffdf9;
-        --ws-surface: #fffdf9;
-        --ws-subtle: #f2ebe0;
-        --ws-raised: #e9dfd0;
-        --ws-hover: #e1d5c2;
-        --ws-border: #ddd0ba;
-        --ws-heading: #3c3732;
-        --ws-text: #5b544d;
-        --ws-muted: #787067;
-        --ws-accent: #4f46e5;
-        --ws-accent-2: #d97706;
-        --ws-accent-soft: #ede9fe;
-        --ws-accent-text: #4338ca;
-        --ws-accent-glow: rgba(79, 70, 229, 0.20);
-        --ws-accent-gradient: linear-gradient(135deg, #4338ca 0%, #d97706 100%);
-        --ws-shadow: 0 2px 4px -2px rgb(46 32 14 / 0.06), 0 8px 24px -12px rgb(46 32 14 / 0.10);
-        --ws-focus: 0 0 0 3px rgba(79, 70, 229, 0.18);
-        --ws-welcome-bg: linear-gradient(105deg, #f8f1e3 0%, #fffdf9 65%, #f3ebdc 100%);
+        --ws-canvas: #f6f3ed;
+        --ws-shell: #fffefd;
+        --ws-surface: #fffefd;
+        --ws-subtle: #f8f5ef;
+        --ws-raised: #efeae0;
+        --ws-hover: #e6dfd2;
+        --ws-border: #e3dcd0;
+        --ws-heading: #2c2722;
+        --ws-text: #564f47;
+        --ws-muted: #787066;
+        --ws-accent: #5c4d3c;
+        --ws-accent-2: #7d684f;
+        --ws-accent-soft: #f2ece1;
+        --ws-accent-text: #473b2d;
+        --ws-accent-glow: rgba(92, 77, 60, 0.15);
+        --ws-accent-gradient: linear-gradient(135deg, #4b3e30 0%, #6e5c47 100%);
+        --ws-shadow: 0 1px 2px rgba(44, 34, 22, 0.04), 0 6px 20px -12px rgba(44, 34, 22, 0.09);
+        --ws-focus: 0 0 0 3px rgba(92, 77, 60, 0.15);
+        --ws-welcome-bg: linear-gradient(105deg, #f6f1e7 0%, #fffefd 65%, #f5f0e7 100%);
     }
 
     /* ── 10. EMERALD BREEZE (Terang - Hijau Mint Segar & Kontras Modern) ─── */
     html[data-theme="emerald-breeze"] {
-        --ws-canvas: #eef9f3;
+        --ws-canvas: #f3f6f4;
         --ws-shell: #ffffff;
         --ws-surface: #ffffff;
-        --ws-subtle: #f3fbf6;
-        --ws-raised: #dff4e8;
-        --ws-hover: #d1eedd;
-        --ws-border: #c5e6d4;
-        --ws-heading: #384556;
-        --ws-text: #566a7f;
-        --ws-muted: #697a8d;
-        --ws-accent: #059669;
-        --ws-accent-2: #10b981;
-        --ws-accent-soft: #d1fae5;
-        --ws-accent-text: #047857;
-        --ws-accent-glow: rgba(5, 150, 105, 0.22);
-        --ws-accent-gradient: linear-gradient(135deg, #047857 0%, #10b981 100%);
-        --ws-shadow: 0 2px 4px -2px rgb(7 42 26 / 0.05), 0 8px 24px -12px rgb(5 150 105 / 0.12);
-        --ws-focus: 0 0 0 3px rgba(5, 150, 105, 0.18);
-        --ws-welcome-bg: linear-gradient(105deg, #e1f8ec 0%, #ffffff 65%, #edf9f2 100%);
+        --ws-subtle: #f7faf8;
+        --ws-raised: #eaf0ec;
+        --ws-hover: #e0e9e4;
+        --ws-border: #dbe4df;
+        --ws-heading: #1c2824;
+        --ws-text: #4a5b55;
+        --ws-muted: #6b7a75;
+        --ws-accent: #255346;
+        --ws-accent-2: #386e5e;
+        --ws-accent-soft: #ebf2ee;
+        --ws-accent-text: #1c4237;
+        --ws-accent-glow: rgba(37, 83, 70, 0.15);
+        --ws-accent-gradient: linear-gradient(135deg, #1e453a 0%, #316455 100%);
+        --ws-shadow: 0 1px 2px rgba(14, 35, 28, 0.04), 0 6px 20px -12px rgba(14, 35, 28, 0.09);
+        --ws-focus: 0 0 0 3px rgba(37, 83, 70, 0.15);
+        --ws-welcome-bg: linear-gradient(105deg, #eef4f1 0%, #ffffff 65%, #f4f8f5 100%);
     }
 
     /* ── 11. LAVENDER MIST (Terang - Ungu Pastel Lembut & Modern) ────────── */
     html[data-theme="lavender-mist"] {
-        --ws-canvas: #f5f0ff;
+        --ws-canvas: #f5f4f8;
         --ws-shell: #ffffff;
         --ws-surface: #ffffff;
-        --ws-subtle: #f9f6ff;
-        --ws-raised: #ece3ff;
-        --ws-hover: #e2d5ff;
-        --ws-border: #d9cbfa;
-        --ws-heading: #384556;
-        --ws-text: #566a7f;
-        --ws-muted: #697a8d;
-        --ws-accent: #7c3aed;
-        --ws-accent-2: #a855f7;
-        --ws-accent-soft: #ede9fe;
-        --ws-accent-text: #6d28d9;
-        --ws-accent-glow: rgba(124, 58, 237, 0.22);
-        --ws-accent-gradient: linear-gradient(135deg, #6d28d9 0%, #9333ea 100%);
-        --ws-shadow: 0 2px 4px -2px rgb(32 16 66 / 0.05), 0 8px 24px -12px rgb(124 58 237 / 0.12);
-        --ws-focus: 0 0 0 3px rgba(124, 58, 237, 0.18);
-        --ws-welcome-bg: linear-gradient(105deg, #efe7ff 0%, #ffffff 65%, #f5f0ff 100%);
+        --ws-subtle: #f9f8fb;
+        --ws-raised: #eeecf4;
+        --ws-hover: #e5e2ee;
+        --ws-border: #e2dfec;
+        --ws-heading: #221f2e;
+        --ws-text: #514d61;
+        --ws-muted: #736f82;
+        --ws-accent: #4e436b;
+        --ws-accent-2: #685a8a;
+        --ws-accent-soft: #f0edf7;
+        --ws-accent-text: #3d3357;
+        --ws-accent-glow: rgba(78, 67, 107, 0.15);
+        --ws-accent-gradient: linear-gradient(135deg, #403659 0%, #5c4f7d 100%);
+        --ws-shadow: 0 1px 2px rgba(26, 20, 44, 0.04), 0 6px 20px -12px rgba(26, 20, 44, 0.09);
+        --ws-focus: 0 0 0 3px rgba(78, 67, 107, 0.15);
+        --ws-welcome-bg: linear-gradient(105deg, #f3f0f8 0%, #ffffff 65%, #f6f4fa 100%);
     }
 
     /* ── 11b. ROYAL VIOLET (Terang - Sidebar Ungu Royal & Workspace Lavender) */
     html[data-theme="royal-violet"] {
-        --ws-canvas: #f1e9fe;
+        --ws-canvas: #f4f3f7;
         --ws-shell: #ffffff;
         --ws-surface: #ffffff;
-        --ws-subtle: #faf7ff;
-        --ws-raised: #ebe1ff;
-        --ws-hover: #dfd0ff;
-        --ws-border: #c9b7f9;
-        --ws-heading: #19083f;
-        --ws-text: #2f1c59;
-        --ws-muted: #5d4a87;
-        --ws-accent: #6d28d9;
-        --ws-accent-2: #9333ea;
-        --ws-accent-soft: #ede9fe;
-        --ws-accent-text: #5b21b6;
-        --ws-accent-glow: rgba(109, 40, 217, 0.28);
-        --ws-accent-gradient: linear-gradient(135deg, #5b21b6 0%, #7c3aed 55%, #9333ea 100%);
-        --ws-shadow: 0 3px 8px -2px rgb(25 8 63 / 0.08), 0 10px 26px -12px rgba(109, 40, 217, 0.18);
-        --ws-focus: 0 0 0 3px rgba(109, 40, 217, 0.22);
-        --ws-welcome-bg: linear-gradient(115deg, #3b0f75 0%, #6d28d9 55%, #9333ea 100%);
+        --ws-subtle: #f8f7fb;
+        --ws-raised: #eceaf3;
+        --ws-hover: #e3e0ed;
+        --ws-border: #dedae8;
+        --ws-heading: #1f1a2c;
+        --ws-text: #4a4459;
+        --ws-muted: #6e687d;
+        --ws-accent: #463a66;
+        --ws-accent-2: #615385;
+        --ws-accent-soft: #efecf7;
+        --ws-accent-text: #362c52;
+        --ws-accent-glow: rgba(70, 58, 102, 0.16);
+        --ws-accent-gradient: linear-gradient(135deg, #352b50 0%, #514473 100%);
+        --ws-shadow: 0 1px 3px rgba(22, 16, 40, 0.05), 0 6px 20px -12px rgba(22, 16, 40, 0.10);
+        --ws-focus: 0 0 0 3px rgba(70, 58, 102, 0.16);
+        --ws-welcome-bg: linear-gradient(115deg, #27203a 0%, #3a3054 60%, #493d69 100%);
     }
 
     html[data-theme="royal-violet"] body:not(.auth-device-scale),
     html[data-theme="royal-violet"] .apm-shell {
-        background:
-            radial-gradient(circle at 82% 8%, rgba(168, 85, 247, 0.14) 0%, transparent 42%),
-            radial-gradient(circle at 18% 92%, rgba(109, 40, 217, 0.10) 0%, transparent 40%),
-            #f3ecff !important;
+        background: #f4f3f7 !important;
     }
 
     html[data-theme="royal-violet"] .apm-topbar {
         background: rgba(255, 255, 255, 0.96) !important;
         backdrop-filter: blur(8px);
-        border-color: #dcd0fc !important;
-        box-shadow: 0 2px 14px -6px rgba(91, 33, 182, 0.14) !important;
+        border-color: #dedae8 !important;
+        box-shadow: 0 1px 8px -4px rgba(24, 18, 42, 0.08) !important;
     }
 
     html[data-theme="royal-violet"] .workspace-ui .apm-sidebar {
-        background:
-            radial-gradient(ellipse at 12% 94%, rgba(147, 51, 234, 0.42) 0%, transparent 52%),
-            radial-gradient(ellipse at 92% 8%, rgba(124, 58, 237, 0.26) 0%, transparent 46%),
-            linear-gradient(180deg, #270c4a 0%, #1d083a 60%, #15062b 100%) !important;
-        border-right-color: rgba(167, 139, 250, 0.24) !important;
-        box-shadow: 4px 0 28px rgba(21, 6, 43, 0.28) !important;
+        background: linear-gradient(180deg, #1b1526 0%, #14101d 60%, #0f0c16 100%) !important;
+        border-right-color: rgba(216, 208, 236, 0.12) !important;
+        box-shadow: 4px 0 24px rgba(12, 8, 22, 0.24) !important;
     }
 
     html[data-theme="royal-violet"] .workspace-ui .apm-sidebar .workspace-brand {
@@ -257,9 +251,9 @@
     html[data-theme="royal-violet"] .workspace-ui .apm-sidebar nav :is(a, button)[class*="bg-gradient-to-r"],
     html[data-theme="royal-violet"] .workspace-ui .apm-sidebar nav [aria-current="page"],
     html[data-theme="royal-violet"] .workspace-ui .apm-sidebar nav [data-active="true"] {
-        background: linear-gradient(90deg, #7c3aed 0%, #9333ea 100%) !important;
+        background: linear-gradient(90deg, rgba(167, 152, 206, 0.18) 0%, rgba(167, 152, 206, 0.05) 100%) !important;
         color: #ffffff !important;
-        box-shadow: 0 4px 14px rgba(124, 58, 237, 0.45), inset 3px 0 0 #f5d0fe !important;
+        box-shadow: inset 2.5px 0 0 #d5cce8, inset 0 0 0 1px rgba(213, 204, 232, 0.18) !important;
         border-radius: 10px;
     }
 
@@ -310,25 +304,25 @@
 
     /* ── 12. SLATE PLATINUM (Terang - Abu Titanium Profesional & Tegas) ──── */
     html[data-theme="slate-platinum"] {
-        --ws-canvas: #eef2f6;
+        --ws-canvas: #f3f4f6;
         --ws-shell: #ffffff;
         --ws-surface: #ffffff;
-        --ws-subtle: #f5f7fa;
-        --ws-raised: #e4e9f0;
-        --ws-hover: #d8e0ea;
-        --ws-border: #cfd8e3;
-        --ws-heading: #384556;
-        --ws-text: #566a7f;
-        --ws-muted: #697a8d;
-        --ws-accent: #334155;
-        --ws-accent-2: #0f172a;
-        --ws-accent-soft: #e2e8f0;
-        --ws-accent-text: #1e293b;
-        --ws-accent-glow: rgba(51, 65, 85, 0.20);
-        --ws-accent-gradient: linear-gradient(135deg, #1e293b 0%, #475569 100%);
-        --ws-shadow: 0 2px 4px -2px rgb(15 23 42 / 0.06), 0 8px 22px -12px rgb(15 23 42 / 0.10);
-        --ws-focus: 0 0 0 3px rgba(51, 65, 85, 0.18);
-        --ws-welcome-bg: linear-gradient(105deg, #e8edf4 0%, #ffffff 65%, #f1f4f8 100%);
+        --ws-subtle: #f7f8fa;
+        --ws-raised: #eceff3;
+        --ws-hover: #e2e6ec;
+        --ws-border: #dde2e8;
+        --ws-heading: #18202b;
+        --ws-text: #4a5565;
+        --ws-muted: #6b7482;
+        --ws-accent: #222936;
+        --ws-accent-2: #475569;
+        --ws-accent-soft: #eceff3;
+        --ws-accent-text: #18202b;
+        --ws-accent-glow: rgba(34, 41, 54, 0.14);
+        --ws-accent-gradient: linear-gradient(135deg, #1b222e 0%, #384354 100%);
+        --ws-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 18px -12px rgba(15, 23, 42, 0.09);
+        --ws-focus: 0 0 0 3px rgba(34, 41, 54, 0.14);
+        --ws-welcome-bg: linear-gradient(105deg, #eff1f5 0%, #ffffff 65%, #f5f6f8 100%);
     }
 
     /* ── Shared Variable Mapping Across All Portals & Layouts ────────────── */
@@ -753,10 +747,9 @@
         font-weight: 700 !important;
     }
     html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp[aria-expanded="true"] span.lux-group-count {
-        background: rgba(99, 102, 241, 0.22) !important;
-        background: color-mix(in srgb, var(--ws-accent, #6366f1) 24%, #0f172a) !important;
-        color: #f8fafc !important;
-        border-color: color-mix(in srgb, var(--ws-accent, #818cf8) 45%, transparent) !important;
+        background: rgba(255, 255, 255, 0.10) !important;
+        color: #f1f5f9 !important;
+        border-color: rgba(255, 255, 255, 0.18) !important;
     }
     html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp .lux-group-chevron {
         color: #94a3b8 !important;
@@ -791,10 +784,9 @@
     html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav :is(a, button).lux-nav-active,
     html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav [data-active="true"].lux-nav-active,
     html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav [aria-current="page"].lux-nav-active {
-        background: rgba(255, 255, 255, 0.095) !important;
-        background: linear-gradient(90deg, color-mix(in srgb, var(--ws-accent, #6366f1) 24%, rgba(255, 255, 255, 0.05)) 0%, rgba(255, 255, 255, 0.03) 100%) !important;
+        background: linear-gradient(90deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.03) 100%) !important;
         color: #ffffff !important;
-        box-shadow: inset 3px 0 0 var(--ws-accent, #818cf8), inset 0 0 0 1px rgba(255, 255, 255, 0.13) !important;
+        box-shadow: inset 2.5px 0 0 #d4d8e2, inset 0 0 0 1px rgba(255, 255, 255, 0.12) !important;
         border-radius: 10px !important;
         font-weight: 600 !important;
     }
@@ -805,7 +797,7 @@
         background: transparent !important;
     }
     html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active > span.rounded-full {
-        background-color: var(--ws-accent, #818cf8) !important;
+        background-color: #d4d8e2 !important;
     }
 
     /* Submenu Tree Connector & Sub-Items */
@@ -825,13 +817,13 @@
     }
     html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux nav a[aria-current="page"].lux-sub-active,
     html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sub-active {
-        background: rgba(255, 255, 255, 0.085) !important;
+        background: rgba(255, 255, 255, 0.075) !important;
         color: #ffffff !important;
         font-weight: 600 !important;
-        box-shadow: inset 2px 0 0 var(--ws-accent, #818cf8) !important;
+        box-shadow: inset 2px 0 0 #cbd5e1 !important;
     }
     html[data-sidebar-theme="black"] .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sub-active span.rounded-full {
-        background-color: var(--ws-accent, #818cf8) !important;
+        background-color: #cbd5e1 !important;
     }
 
     /* Bottom Profile Dock & Footer Wrapper */

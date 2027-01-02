@@ -4,6 +4,7 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import '../css/app.css';
 import '../css/workspace.css';
 import '../css/themes.css';
+import '../css/executive-calm.css';
 import { applyTheme } from './Composables/useTheme';
 import { applyDeviceScale } from './Composables/deviceScale';
 

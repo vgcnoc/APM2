@@ -193,10 +193,12 @@
                                         :class="[
                                             'lux-group-icon w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-all duration-200',
                                             (!isGroupCollapsed(grp) || isGroupActive(grp))
-                                                ? 'bg-gradient-to-br from-indigo-600 via-violet-600 to-purple-600 text-white shadow-sm shadow-indigo-500/25'
+                                                ? (isDarkSidebar
+                                                    ? 'bg-white/[0.12] text-white border border-white/15 shadow-2xs'
+                                                    : 'bg-slate-800 dark:bg-white/[0.12] text-white border border-slate-700/80 dark:border-white/15 shadow-2xs')
                                                 : (isDarkSidebar
-                                                    ? 'bg-white/[0.06] text-slate-300 border border-white/10 group-hover/grp:bg-white/[0.12] group-hover/grp:text-white group-hover/grp:border-white/20'
-                                                    : 'bg-slate-100/90 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-slate-700/60 group-hover/grp:bg-indigo-50 dark:group-hover/grp:bg-indigo-500/15 group-hover/grp:text-indigo-600 dark:group-hover/grp:text-indigo-300 group-hover/grp:border-indigo-200/80 dark:group-hover/grp:border-indigo-400/30')
+                                                    ? 'bg-white/[0.05] text-slate-300 border border-white/10 group-hover/grp:bg-white/[0.10] group-hover/grp:text-white group-hover/grp:border-white/15'
+                                                    : 'bg-slate-100/90 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-200/80 dark:border-slate-700/60 group-hover/grp:bg-slate-200/70 dark:group-hover/grp:bg-white/10 group-hover/grp:text-slate-800 dark:group-hover/grp:text-white')
                                         ]"
                                     >
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -525,10 +527,10 @@
                     </div>
                 </div>
                     <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-                        <!-- Live Asia/Jakarta Clock (Modern Reference Topbar Style) -->
-                        <div class="hidden xl:flex flex-col items-end pr-2 border-r border-slate-200/80 dark:border-slate-800 leading-tight select-none">
-                            <span class="text-[10px] font-bold text-slate-400 dark:text-slate-400 tracking-wide">Asia/Jakarta</span>
-                            <span class="text-[11.5px] font-bold font-mono text-rose-600 dark:text-rose-400 tabular-nums">{{ liveClockText }}</span>
+                        <!-- Live Asia/Jakarta Clock (Executive Monochrome Topbar Style) -->
+                        <div class="hidden xl:flex flex-col items-end pr-2.5 border-r border-slate-200/80 dark:border-slate-800 leading-tight select-none">
+                            <span class="text-[9.5px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-400">Asia/Jakarta</span>
+                            <span class="text-[11.5px] font-semibold font-mono text-slate-700 dark:text-slate-200 tabular-nums">{{ liveClockText }}</span>
                         </div>
 
                         <!-- Company Switcher for Super Admin Holding -->
@@ -536,7 +538,7 @@
                             <select 
                                 :value="$page.props.active_company_id || 'all'" 
                                 @change="switchCompanyHeader($event.target.value)"
-                                class="text-xs font-bold bg-white dark:bg-gray-800 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 rounded-xl py-1.5 pl-2.5 pr-8 shadow-2xs hover:bg-indigo-50 focus:ring-2 focus:ring-indigo-500 cursor-pointer max-w-[160px] lg:max-w-none"
+                                class="text-xs font-semibold bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-xl py-1.5 pl-2.5 pr-8 shadow-2xs hover:bg-slate-50 focus:ring-2 focus:ring-slate-400/30 cursor-pointer max-w-[160px] lg:max-w-none"
                                 title="Beralih Tampilan Mitra / Holding"
                             >
                                 <option value="all">🏢 Semua Mitra (Holding)</option>
@@ -546,7 +548,7 @@
                             </select>
                         </div>
                         <div v-else-if="$page.props.current_company && !$page.props.current_company.is_holding" class="hidden lg:flex items-center">
-                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shadow-2xs">
+                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border border-slate-200/90 dark:border-slate-700 shadow-2xs">
                                 🏢 {{ $page.props.current_company.name }}
                             </span>
                         </div>
@@ -561,11 +563,11 @@
                             @click="openGpsModal"
                             class="sm:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl border transition cursor-pointer shrink-0"
                             :class="gpsActive
-                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
-                                : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 border-rose-300 dark:border-rose-800 animate-pulse'"
+                                ? 'bg-slate-50 dark:bg-slate-800/70 text-emerald-700 dark:text-emerald-400 border-slate-200 dark:border-slate-700'
+                                : 'bg-rose-50/70 dark:bg-rose-950/30 text-rose-700 dark:text-rose-400 border-rose-200/80 dark:border-rose-900/60'"
                             :title="gpsActive ? (gpsLocationName || 'GPS Aktif') : 'GPS Mati - Ketuk untuk mengaktifkan'"
                         >
-                            <span class="w-2.5 h-2.5 rounded-full" :class="gpsActive ? 'bg-emerald-500' : 'bg-rose-500'"></span>
+                            <span class="w-2 h-2 rounded-full" :class="gpsActive ? 'bg-emerald-500' : 'bg-rose-500 animate-pulse'"></span>
                         </button>
 
                         <!-- Live GPS Badge for Employees (Tablet / Desktop) -->
@@ -573,13 +575,13 @@
                             <button 
                                 type="button" 
                                 @click="openGpsModal"
-                                class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border transition shadow-2xs cursor-pointer"
+                                class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition shadow-2xs cursor-pointer"
                                 :class="gpsActive 
-                                    ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100' 
-                                    : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 border-rose-300 dark:border-rose-800 animate-pulse hover:bg-rose-100'"
+                                    ? 'bg-slate-50/90 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 border-slate-200/90 dark:border-slate-700 hover:bg-slate-100' 
+                                    : 'bg-rose-50/75 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200/80 dark:border-rose-900/60 hover:bg-rose-100/70'"
                                 :title="gpsLocationName ? `Lokasi: ${gpsLocationName} (Akurasi: ±${gpsAccuracy || 0}m)` : 'GPS belum aktif, klik untuk nyalakan'"
                             >
-                                <span class="w-2 h-2 rounded-full shrink-0" :class="gpsActive ? 'bg-emerald-500' : 'bg-rose-500'"></span>
+                                <span class="w-2 h-2 rounded-full shrink-0" :class="gpsActive ? 'bg-emerald-500' : 'bg-rose-500 animate-pulse'"></span>
                                 <span class="hidden lg:inline max-w-[140px] truncate">{{ gpsActive ? (gpsShortLocation || 'GPS Aktif') : 'GPS Mati (Wajib)' }}</span>
                                 <span class="lg:hidden">{{ gpsActive ? 'GPS' : 'GPS Off' }}</span>
                             </button>
@@ -587,16 +589,16 @@
 
                         <!-- On Duty Toggle -->
                         <div v-if="$page.props.auth?.user?.role !== 'customer'" class="hidden sm:flex items-center gap-1.5 lg:gap-2">
-                            <span class="hidden xl:inline text-xs font-bold" :class="$page.props.auth?.user?.is_on_duty ? 'text-green-600' : 'text-gray-400'">
+                            <span class="hidden xl:inline text-[11px] font-semibold tracking-wide" :class="$page.props.auth?.user?.is_on_duty ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400'">
                                 {{ $page.props.auth?.user?.is_on_duty ? 'ON DUTY' : 'OFF DUTY' }}
                             </span>
-                            <Link href="/profile/toggle-duty" method="post" as="button" class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none shrink-0" :class="$page.props.auth?.user?.is_on_duty ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-700'" :title="$page.props.auth?.user?.is_on_duty ? 'ON DUTY (Klik untuk ubah)' : 'OFF DUTY (Klik untuk ubah)'">
-                                <span class="apm-switch-thumb inline-block h-4 w-4 transform rounded-full bg-white transition-transform" :class="$page.props.auth?.user?.is_on_duty ? 'translate-x-6' : 'translate-x-1'"></span>
+                            <Link href="/profile/toggle-duty" method="post" as="button" class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none shrink-0" :class="$page.props.auth?.user?.is_on_duty ? 'bg-emerald-600' : 'bg-gray-200 dark:bg-gray-700'" :title="$page.props.auth?.user?.is_on_duty ? 'ON DUTY (Klik untuk ubah)' : 'OFF DUTY (Klik untuk ubah)'">
+                                <span class="apm-switch-thumb inline-block h-4 w-4 transform rounded-full bg-white transition-transform shadow-2xs" :class="$page.props.auth?.user?.is_on_duty ? 'translate-x-6' : 'translate-x-1'"></span>
                             </Link>
                         </div>
                         <!-- User Menu -->
                         <div class="flex items-center gap-2 sm:gap-3 pl-2 sm:pl-3 lg:pl-4 border-l border-gray-200 dark:border-gray-800">
-                            <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-blue-100 dark:bg-blue-900/50 flex items-center justify-center text-xs sm:text-sm font-bold text-blue-700 dark:text-blue-300 shrink-0">
+                            <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-slate-900 dark:bg-zinc-800 ring-1 ring-slate-900/10 dark:ring-white/15 flex items-center justify-center text-xs sm:text-sm font-bold text-white dark:text-zinc-100 shrink-0 shadow-2xs">
                                 {{ $page.props.auth?.user?.name?.charAt(0) || 'A' }}
                             </div>
                             <div v-if="sidebarOpen" class="hidden lg:block">
