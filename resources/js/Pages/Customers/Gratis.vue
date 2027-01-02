@@ -38,7 +38,7 @@
             </div>
 
             <!-- ── 4 HORIZONTAL SPLIT-RAIL TELEMETRY TILES ── -->
-            <div v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div v-can="'customers_card_summary'" :class="['ws-kpi-compact grid grid-cols-2 gap-2.5', canViewNominal ? 'lg:grid-cols-4' : 'lg:grid-cols-3']">
                 
                 <!-- Card 1: Total Pelanggan Gratis -->
                 <div 
@@ -90,7 +90,7 @@
                 </div>
 
                 <!-- Card 4: Nilai CSR Bulanan (Executive Dark Spotlight) -->
-                <div class="bg-slate-900 dark:bg-slate-950 rounded-xl px-3 py-2 border border-slate-800 dark:border-slate-700/90 shadow-xs relative overflow-hidden group flex items-center gap-2.5">
+                <div v-if="canViewNominal" class="bg-slate-900 dark:bg-slate-950 rounded-xl px-3 py-2 border border-slate-800 dark:border-slate-700/90 shadow-xs relative overflow-hidden group flex items-center gap-2.5">
                     <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-purple-400 to-fuchsia-400 shrink-0 transition-all"></span>
                     <div class="min-w-0 flex-1">
                         <div class="flex items-center justify-between gap-1">
@@ -300,7 +300,7 @@
                                         <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
                                             ⚡ {{ c.package?.speed_mbps || 0 }} Mbps
                                         </span>
-                                        <span class="text-[11px] text-gray-400 line-through">
+                                        <span v-if="canViewNominal" class="text-[11px] text-gray-400 line-through">
                                             Rp {{ formatRupiah(c.package?.price || 0) }}
                                         </span>
                                     </div>
@@ -311,7 +311,7 @@
                                     <div class="flex flex-col gap-1 items-start">
                                         <span class="inline-flex items-center gap-1.5 text-xs font-black px-2.5 py-1 rounded-xl bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-xs">
                                             <span>🎁</span>
-                                            <span>GRATIS (Rp 0)</span>
+                                            <span>{{ canViewNominal ? 'GRATIS (Rp 0)' : 'GRATIS' }}</span>
                                         </span>
                                         <span class="text-[10px] text-emerald-600 font-bold bg-emerald-50 px-2 py-0.5 rounded-md">
                                             Bebas Invoice Tagihan
@@ -476,7 +476,7 @@
                         <div class="bg-amber-50 border border-amber-200 p-3.5 rounded-2xl text-xs text-amber-800">
                             <p class="font-bold">Konfirmasi Pengalihan Layanan</p>
                             <p class="mt-1">
-                                Mengubah pelanggan ini ke status <strong>Berbayar</strong> akan mengaktifkan kembali tarif bulanan normal (<strong>Rp {{ formatRupiah(selectedCustomer.package?.price || 0) }}</strong>) dan sistem billing akan mulai menerbitkan invoice rutin.
+                                Mengubah pelanggan ini ke status <strong>Berbayar</strong> akan mengaktifkan kembali tarif bulanan normal<template v-if="canViewNominal"> (<strong>Rp {{ formatRupiah(selectedCustomer.package?.price || 0) }}</strong>)</template> dan sistem billing akan mulai menerbitkan invoice rutin.
                             </p>
                         </div>
 
@@ -519,14 +519,25 @@ import { router, Link, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import CustomerCategoryTabs from '@/Components/CustomerCategoryTabs.vue';
 import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
+import { usePermission } from '@/Composables/usePermission';
+
+const { can } = usePermission();
 
 const props = defineProps({
+    canViewNominal: { type: Boolean, default: null },
     customers: Object,
     packages: Array,
     areas: Array,
     filters: Object,
     onlineUsernames: Array,
     stats: Object,
+});
+
+const canViewNominal = computed(() => {
+    if (typeof props.canViewNominal === 'boolean') {
+        return props.canViewNominal && can('customers_field_nominal');
+    }
+    return can('customers_field_nominal');
 });
 
 const filterForm = reactive({

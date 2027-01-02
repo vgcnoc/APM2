@@ -10,6 +10,7 @@
                 color="red" 
             />
             <StatCard 
+                v-if="canViewNominal"
                 title="Total Tunggakan Isolir" 
                 :value="formatRupiah(stats?.total_tunggakan || 0)" 
                 icon="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" 
@@ -85,7 +86,7 @@
                 <td>
                     <div class="flex flex-col">
                         <span class="text-xs text-cyan-700 font-semibold">{{ row.package?.name || '-' }}</span>
-                        <span class="text-[11px] text-gray-400 font-mono">
+                        <span v-if="canViewNominal" class="text-[11px] text-gray-400 font-mono">
                             {{ formatRupiah(row.base_amount > 0 ? row.base_amount : (row.package?.price || 0)) }}
                         </span>
                     </div>
@@ -226,14 +227,25 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import DataTable from '@/Components/DataTable.vue';
 import StatCard from '@/Components/StatCard.vue';
+import { usePermission } from '@/Composables/usePermission';
+
+const { can } = usePermission();
 
 const props = defineProps({
+    canViewNominal: { type: Boolean, default: null },
     customers: Object,
     stats: Object,
     packages: Array,
     areas: Array,
     filters: Object,
     onlineUsernames: Array,
+});
+
+const canViewNominal = computed(() => {
+    if (typeof props.canViewNominal === 'boolean') {
+        return props.canViewNominal && can('customers_field_nominal');
+    }
+    return can('customers_field_nominal');
 });
 
 const page = usePage();

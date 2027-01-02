@@ -2,7 +2,7 @@
     <AppLayout title="Pelanggan Aktif" subtitle="Daftar seluruh pelanggan dengan layanan aktif">
         
         <!-- Statistik Cards -->
-        <div v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+        <div v-can="'customers_card_summary'" :class="['ws-kpi-compact grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4', canViewNominal ? 'lg:grid-cols-4' : 'lg:grid-cols-3']">
             <StatCard 
                 title="Total Pelanggan Aktif" 
                 :value="stats?.total || stats?.aktif || 0" 
@@ -22,6 +22,7 @@
                 color="red" 
             />
             <StatCard 
+                v-if="canViewNominal"
                 title="Estimasi Omset Bulanan" 
                 :value="formatRupiah(stats?.total_omset || 0)" 
                 icon="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" 
@@ -124,7 +125,7 @@
                 <td>
                     <div class="flex flex-col">
                         <span class="text-xs text-indigo-600 font-semibold">{{ row.package?.name || '-' }}</span>
-                        <span class="text-[11px] text-gray-400 font-mono">
+                        <span v-if="canViewNominal" class="text-[11px] text-gray-400 font-mono">
                             {{ formatRupiah(row.base_amount > 0 ? row.base_amount : (row.package?.price || 0)) }}
                         </span>
                     </div>
@@ -232,14 +233,25 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import DataTable from '@/Components/DataTable.vue';
 import StatCard from '@/Components/StatCard.vue';
 import Swal from 'sweetalert2';
+import { usePermission } from '@/Composables/usePermission';
+
+const { can } = usePermission();
 
 const props = defineProps({
+    canViewNominal: { type: Boolean, default: null },
     customers: Object,
     stats: Object,
     packages: Array,
     areas: Array,
     filters: Object,
     onlineUsernames: Array,
+});
+
+const canViewNominal = computed(() => {
+    if (typeof props.canViewNominal === 'boolean') {
+        return props.canViewNominal && can('customers_field_nominal');
+    }
+    return can('customers_field_nominal');
 });
 
 const page = usePage();

@@ -415,7 +415,8 @@
                                         <select v-model="form.package_id" class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all" :required="form.service_status !== 'free_home'">
                                             <option value="">-- Pilih Paket Langganan --</option>
                                             <option v-for="pkg in packages" :key="pkg.id" :value="pkg.id">
-                                                {{ pkg.name }} - Rp {{ formatCurrency(packageMonthlyTariff(pkg)) }}/bln{{ packageMonthlyTariff(pkg) > 0 && ppnPercent > 0 ? ` (+ PPN ${ppnPercent}%: Rp ${formatCurrency(Math.round(packageMonthlyTariff(pkg) * (1 + ppnPercent / 100)))})` : '' }}
+                                                <template v-if="canViewNominal">{{ pkg.name }} - Rp {{ formatCurrency(packageMonthlyTariff(pkg)) }}/bln{{ packageMonthlyTariff(pkg) > 0 && ppnPercent > 0 ? ` (+ PPN ${ppnPercent}%: Rp ${formatCurrency(Math.round(packageMonthlyTariff(pkg) * (1 + ppnPercent / 100)))})` : '' }}</template>
+                                                <template v-else>{{ pkg.name }}{{ pkg.speed_mbps ? ` (${pkg.speed_mbps} Mbps)` : '' }}</template>
                                             </option>
                                         </select>
                                         <p class="mt-1.5 text-[10px] text-slate-500">Hanya paket aktif yang disediakan di Master Data yang dapat dipilih.</p>
@@ -472,7 +473,7 @@
                                     </div>
                                 </template>
 
-                                <div>
+                                <div v-if="canViewNominal">
                                     <label class="block text-[11px] font-bold text-gray-600 uppercase tracking-wider mb-2 flex items-center justify-between">
                                         <span>Tarif Bulanan (Rp) <span class="text-red-500">*</span></span>
                                         <span v-if="form.service_status === 'gratis' && !isAffiliateAccount" class="text-[10px] text-emerald-600 font-bold bg-emerald-50 px-2 py-0.5 rounded">Otomatis Rp 0 (Gratis)</span>
@@ -555,7 +556,7 @@
                                     </div>
                                 </div>
                                 
-                                <div>
+                                <div v-if="canViewNominal">
                                     <div class="flex items-center justify-between mb-2">
                                         <label class="block text-[11px] font-bold text-gray-700 uppercase tracking-wider">
                                             Biaya Pasang Baru (PSB)
@@ -1040,8 +1041,12 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import AffiliateLayout from '@/Layouts/AffiliateLayout.vue';
 import { watch, ref, onMounted, computed } from 'vue';
 import Swal from 'sweetalert2';
+import { usePermission } from '@/Composables/usePermission';
+
+const { can } = usePermission();
 
 const props = defineProps({
+    canViewNominal: { type: Boolean, default: null },
     packages: Array,
     sales: Array,
     areas: Array,
@@ -1122,6 +1127,13 @@ const currentSalesName = computed(() => {
     const sId = form.sales_id || user.id;
     const found = props.sales?.find(s => s.id === sId);
     return found ? (found.display_name || found.name) : user.name;
+});
+
+const canViewNominal = computed(() => {
+    if (typeof props.canViewNominal === 'boolean') {
+        return props.canViewNominal && can('customers_field_nominal');
+    }
+    return can('customers_field_nominal');
 });
 
 const isAffiliateAccount = computed(() => {

@@ -911,7 +911,7 @@
                                 </p>
                                 <p v-if="isFeeInstallationEnabled && assignForm.technician_ids.length > 0" class="text-[11px] text-emerald-700 font-semibold mt-1.5 flex items-center gap-1.5 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
                                     <span>⚡</span>
-                                    <span>Insentif Pasang: Masing-masing dari <b>{{ assignForm.technician_ids.length }} teknisi</b> mendapatkan insentif penuh (Rp 35.000 / orang).</span>
+                                    <span>Insentif Pasang: Masing-masing dari <b>{{ assignForm.technician_ids.length }} teknisi</b> mendapatkan insentif penuh<template v-if="canViewNominal"> (Rp 35.000 / orang)</template>.</span>
                                 </p>
                             </div>
                         </div>
@@ -1722,6 +1722,7 @@ const getCustomerProgressStatus = (customer) => {
 };
 
 const props = defineProps({ 
+    canViewNominal: { type: Boolean, default: null },
     customers: Object, 
     technicians: Array, 
     availableOnts: { type: Array, default: () => [] }, 
@@ -1746,6 +1747,12 @@ const props = defineProps({
 });
 
 const currentCompany = computed(() => page.props?.current_company || null);
+const canViewNominal = computed(() => {
+    if (typeof props.canViewNominal === 'boolean') {
+        return props.canViewNominal && hasPermission('customers_field_nominal');
+    }
+    return hasPermission('customers_field_nominal');
+});
 const isPsbSurveyRequired = computed(() => {
     if (currentCompany.value && !currentCompany.value.is_holding) {
         return currentCompany.value.features?.psb_survey_required !== false;

@@ -24,7 +24,7 @@
         </div>
 
         <!-- 4 Horizontal Split-Rail Telemetry KPI Tiles -->
-        <div v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-2 lg:grid-cols-4 gap-2.5 mb-3.5">
+        <div v-can="'customers_card_summary'" :class="['ws-kpi-compact grid grid-cols-2 gap-2.5 mb-3.5', canViewNominal ? 'lg:grid-cols-4' : 'lg:grid-cols-3']">
             <!-- 1. Total Terminated -->
             <div 
                 @click="filterCard('all')"
@@ -87,6 +87,7 @@
 
             <!-- 4. Total Sisa Piutang (Executive Dark Spotlight) -->
             <div 
+                v-if="canViewNominal"
                 @click="filterCard('piutang')"
                 :class="[
                     'rounded-xl px-3 py-2 border transition-all cursor-pointer select-none relative overflow-hidden group flex items-center gap-2.5 bg-slate-900 dark:bg-slate-950',
@@ -309,7 +310,7 @@
                         <div class="font-semibold text-slate-800 text-sm">
                             {{ row.package?.name || 'Non-Paket' }}
                         </div>
-                        <div class="text-xs text-slate-500 mt-0.5">
+                        <div v-if="canViewNominal" class="text-xs text-slate-500 mt-0.5">
                             Rp {{ formatNumber(row.package?.price || 0) }}/bln
                         </div>
                     </div>
@@ -364,8 +365,8 @@
                                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-bold shadow-xs"
                                 :title="'Fee booking otomatis dipotong dari ' + (row.clawback_commission.status === 'payroll' ? 'Slip Gaji / Payroll Karyawan ' : 'saldo dompet ') + (row.sales?.name || 'Afiliasi')"
                             >
-                                <span>✂️ Auto-Potong Booking:</span>
-                                <span class="font-mono">{{ formatRupiah(Math.abs(row.clawback_commission.amount)) }}</span>
+                                <span>✂️ Auto-Potong Booking<template v-if="canViewNominal">:</template></span>
+                                <span v-if="canViewNominal" class="font-mono">{{ formatRupiah(Math.abs(row.clawback_commission.amount)) }}</span>
                                 <span v-if="row.clawback_commission.status === 'payroll'" class="px-1.5 py-0.2 bg-purple-100 text-purple-700 rounded text-[9px] font-bold">[SLIP GAJI]</span>
                                 <span v-else class="px-1.5 py-0.2 bg-blue-100 text-blue-700 rounded text-[9px] font-bold">[DOMPET MITRA]</span>
                                 <span v-if="row.sales?.name" class="font-normal text-slate-600 text-[9px]">• {{ row.sales.name }}</span>
@@ -378,8 +379,8 @@
                                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-bold shadow-xs"
                                 :title="'Fee survey otomatis dipotong dari ' + (row.clawback_survey_commission.status === 'payroll' ? 'Slip Gaji / Payroll Teknisi ' : 'saldo dompet ') + (row.clawback_survey_commission.affiliate?.name || 'Teknisi')"
                             >
-                                <span>✂️ Auto-Potong Survey:</span>
-                                <span class="font-mono">{{ formatRupiah(Math.abs(row.clawback_survey_commission.amount)) }}</span>
+                                <span>✂️ Auto-Potong Survey<template v-if="canViewNominal">:</template></span>
+                                <span v-if="canViewNominal" class="font-mono">{{ formatRupiah(Math.abs(row.clawback_survey_commission.amount)) }}</span>
                                 <span v-if="row.clawback_survey_commission.status === 'payroll'" class="px-1.5 py-0.2 bg-purple-100 text-purple-700 rounded text-[9px] font-bold">[SLIP GAJI]</span>
                                 <span v-else class="px-1.5 py-0.2 bg-blue-100 text-blue-700 rounded text-[9px] font-bold">[DOMPET]</span>
                                 <span v-if="row.clawback_survey_commission.affiliate?.name" class="font-normal text-slate-600 text-[9px]">• {{ row.clawback_survey_commission.affiliate.name }}</span>
@@ -392,8 +393,8 @@
                                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-bold shadow-xs"
                                 :title="'Komisi pasif bulanan otomatis dipotong dari ' + (row.clawback_monthly_commission.status === 'payroll' ? 'Slip Gaji / Payroll Karyawan ' : 'saldo dompet ') + (row.clawback_monthly_commission.affiliate?.name || row.sales?.name || 'Afiliasi')"
                             >
-                                <span>✂️ Auto-Potong Komisi Pasif:</span>
-                                <span class="font-mono">{{ formatRupiah(Math.abs(row.clawback_monthly_commission.amount)) }}</span>
+                                <span>✂️ Auto-Potong Komisi Pasif<template v-if="canViewNominal">:</template></span>
+                                <span v-if="canViewNominal" class="font-mono">{{ formatRupiah(Math.abs(row.clawback_monthly_commission.amount)) }}</span>
                                 <span v-if="row.clawback_monthly_commission.status === 'payroll'" class="px-1.5 py-0.2 bg-purple-100 text-purple-700 rounded text-[9px] font-bold">[SLIP GAJI]</span>
                                 <span v-else class="px-1.5 py-0.2 bg-blue-100 text-blue-700 rounded text-[9px] font-bold">[DOMPET]</span>
                                 <span v-if="row.clawback_monthly_commission.affiliate?.name || row.sales?.name" class="font-normal text-slate-600 text-[9px]">• {{ row.clawback_monthly_commission.affiliate?.name || row.sales?.name }}</span>
@@ -450,7 +451,7 @@
                                     Pemutihan
                                 </button>
                             </div>
-                            <div class="font-extrabold text-rose-700 text-sm">
+                            <div v-if="canViewNominal" class="font-extrabold text-rose-700 text-sm">
                                 Rp {{ formatNumber(row.total_unpaid_amount) }}
                             </div>
                         </div>
@@ -607,7 +608,7 @@
                                 class="w-full rounded-xl border-slate-300 py-2 px-3 text-xs focus:ring-emerald-500 focus:border-emerald-500"
                             >
                                 <option v-for="pkg in packages" :key="pkg.id" :value="pkg.id">
-                                    {{ pkg.name }} (Rp {{ formatNumber(pkg.price) }}/bln)
+                                    {{ canViewNominal ? `${pkg.name} (Rp ${formatNumber(pkg.price)}/bln)` : pkg.name }}
                                 </option>
                             </select>
                         </div>
@@ -728,7 +729,7 @@
                             <span class="text-slate-500">Jumlah Invoice:</span>
                             <span class="font-bold text-slate-800">{{ selectedCustomer.unpaid_invoices_count }} Tagihan</span>
                         </div>
-                        <div class="flex justify-between">
+                        <div v-if="canViewNominal" class="flex justify-between">
                             <span class="text-slate-500">Total Nominal:</span>
                             <span class="font-extrabold text-rose-600">Rp {{ formatNumber(selectedCustomer.total_unpaid_amount) }}</span>
                         </div>
@@ -814,7 +815,8 @@
                                 <span v-if="selectedWaTemplate === 'debt'" class="text-emerald-600 font-extrabold">&check;</span>
                             </div>
                             <p class="text-[11px] text-slate-500 mt-1 line-clamp-2">
-                                Pengingat sisa tagihan tertunggak sebesar Rp {{ formatNumber(selectedCustomer.total_unpaid_amount) }}.
+                                <template v-if="canViewNominal">Pengingat sisa tagihan tertunggak sebesar Rp {{ formatNumber(selectedCustomer.total_unpaid_amount) }}.</template>
+                                <template v-else>Pengingat sisa {{ selectedCustomer.unpaid_invoices_count }} tagihan administrasi yang belum lunas.</template>
                             </p>
                         </div>
                     </div>
@@ -883,14 +885,25 @@ import { router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import DataTable from '@/Components/DataTable.vue';
 import Swal from 'sweetalert2';
+import { usePermission } from '@/Composables/usePermission';
+
+const { can } = usePermission();
 
 const props = defineProps({
+    canViewNominal: { type: Boolean, default: null },
     customers: Object,
     packages: Array,
     areas: Array,
     stats: Object,
     filters: Object,
     company: Object,
+});
+
+const canViewNominal = computed(() => {
+    if (typeof props.canViewNominal === 'boolean') {
+        return props.canViewNominal && can('customers_field_nominal');
+    }
+    return can('customers_field_nominal');
 });
 
 // Table columns
@@ -1195,7 +1208,10 @@ function sendWhatsAppMessage() {
     } else if (selectedWaTemplate.value === 'promo') {
         text = `Halo Bpk/Ibu *${c.name}*,\n\nKami dari *${companyName}*. Kami merindukan Anda! 🤗\n\nSaat ini kami menghadirkan *Promo Reaktivasi Spesial*: Bebas biaya pasang ulang dan penawaran paket internet hemat. Jika Bpk/Ibu berminat untuk mengaktifkan kembali layanan internet, silakan balas pesan ini ya. Terima kasih!`;
     } else if (selectedWaTemplate.value === 'debt') {
-        text = `Halo Bpk/Ibu *${c.name}*,\n\nKami dari *${companyName}*. Menginformasikan terkait penutupan layanan internet ID *${c.customer_code}*, tercatat masih terdapat sisa tagihan administrasi sebesar *Rp ${formatNumber(c.total_unpaid_amount)}*.\n\nMohon konfirmasi penyelesaian administrasi atau hubungi kantor layanan kami. Terima kasih atas kerja samanya.`;
+        const debtPart = canViewNominal.value
+            ? `sebesar *Rp ${formatNumber(c.total_unpaid_amount)}*`
+            : `sebanyak *${c.unpaid_invoices_count || 1} tagihan*`;
+        text = `Halo Bpk/Ibu *${c.name}*,\n\nKami dari *${companyName}*. Menginformasikan terkait penutupan layanan internet ID *${c.customer_code}*, tercatat masih terdapat sisa tagihan administrasi ${debtPart}.\n\nMohon konfirmasi penyelesaian administrasi atau hubungi kantor layanan kami. Terima kasih atas kerja samanya.`;
     }
 
     const url = `https://wa.me/${cleanPhone(c.phone)}?text=${encodeURIComponent(text)}`;

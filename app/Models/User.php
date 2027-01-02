@@ -404,6 +404,24 @@ class User extends Authenticatable
         return in_array(strtolower(trim((string) ($this->role ?? ''))), ['admin', 'owner mitra'], true);
     }
 
+    /**
+     * Apakah user diizinkan melihat nominal uang / finansial pada modul Data Pelanggan
+     * (Potensi omset, tarif paket, total tagihan, tunggakan, biaya pasang, piutang, dll).
+     * Dikendalikan melalui izin granular Role & Akses: `customers_field_nominal`.
+     */
+    public function canViewCustomerNominal(): bool
+    {
+        if (
+            $this->isAdmin()
+            || $this->isSuperAdmin()
+            || (method_exists($this, 'hasAnyRole') && $this->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']))
+        ) {
+            return true;
+        }
+
+        return method_exists($this, 'can') && $this->can('customers_field_nominal');
+    }
+
     public function isTeknisi(): bool
     {
         return in_array($this->role, ['teknisi', 'teknisi-2', 'teknisi tim serbu', 'tim serbu'], true) ||

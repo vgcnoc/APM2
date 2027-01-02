@@ -127,7 +127,7 @@
                                     class="text-[11px] font-bold px-2 py-0.5 rounded-md border"
                                     :class="customer.service_status === 'free_home' ? 'bg-amber-50 text-amber-800 border-amber-200' : (customer.service_status === 'gratis' ? 'bg-purple-50 text-purple-800 border-purple-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200')"
                                 >
-                                    {{ customer.service_status === 'free_home' ? 'Free Home (Rp 0)' : (customer.service_status === 'gratis' ? 'Gratis (Rp 0)' : 'Berbayar') }}
+                                    {{ customer.service_status === 'free_home' ? (canViewNominal ? 'Free Home (Rp 0)' : 'Free Home') : (customer.service_status === 'gratis' ? (canViewNominal ? 'Gratis (Rp 0)' : 'Gratis') : 'Berbayar') }}
                                 </span>
                             </div>
 
@@ -501,7 +501,7 @@
                             <div class="bg-slate-50/80 border border-slate-200/80 rounded-xl px-3.5 py-3">
                                 <span class="text-[10px] text-slate-400 uppercase font-bold tracking-wider block mb-1">Status Layanan</span>
                                 <span class="text-[11px] font-bold px-2 py-0.5 rounded-md inline-block border" :class="customer.service_status === 'free_home' ? 'bg-amber-50 text-amber-800 border-amber-200' : (customer.service_status === 'gratis' ? 'bg-purple-50 text-purple-800 border-purple-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200')">
-                                    {{ customer.service_status === 'free_home' ? 'Free Home (Rp 0)' : (customer.service_status === 'gratis' ? 'Gratis (Rp 0)' : 'Berbayar') }}
+                                    {{ customer.service_status === 'free_home' ? (canViewNominal ? 'Free Home (Rp 0)' : 'Free Home') : (customer.service_status === 'gratis' ? (canViewNominal ? 'Gratis (Rp 0)' : 'Gratis') : 'Berbayar') }}
                                 </span>
                             </div>
                             <div class="bg-slate-50/80 border border-slate-200/80 rounded-xl px-3.5 py-3">
@@ -516,7 +516,11 @@
                                 <span class="text-[10px] text-slate-400 uppercase font-bold tracking-wider block mb-1">Biaya Pasang (PSB)</span>
                                 <span class="text-[11px] font-bold px-2 py-0.5 rounded-md inline-block border tabular-nums"
                                     :class="customer.psb_payment_status === 'unpaid' ? 'bg-rose-50 text-rose-700 border-rose-200' : (customer.psb_payment_status === 'free' || !customer.installation_fee ? 'bg-slate-100 text-slate-700 border-slate-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200')">
-                                    {{ customer.psb_payment_status === 'unpaid' ? 'Rp ' + Number(customer.installation_fee || 0).toLocaleString('id-ID') + ' (Belum Lunas)' : (customer.psb_payment_status === 'free' || !customer.installation_fee ? 'Bebas Biaya' : 'Rp ' + Number(customer.installation_fee || 0).toLocaleString('id-ID') + ' (Lunas)') }}
+                                    {{ customer.psb_payment_status === 'unpaid'
+                                        ? (canViewNominal ? 'Rp ' + Number(customer.installation_fee || 0).toLocaleString('id-ID') + ' (Belum Lunas)' : 'Belum Lunas')
+                                        : (customer.psb_payment_status === 'free' || (canViewNominal && !customer.installation_fee)
+                                            ? 'Bebas Biaya'
+                                            : (canViewNominal ? 'Rp ' + Number(customer.installation_fee || 0).toLocaleString('id-ID') + ' (Lunas)' : 'Lunas')) }}
                                 </span>
                             </div>
                         </div>
@@ -1865,7 +1869,7 @@
                         </div>
 
                         <!-- Simulasi Tagihan Invoice Pertama -->
-                        <div v-if="!isCustomerResellerVoucher && invoiceSimulation && activationForm.service_status !== 'free_home'" class="bg-gradient-to-br from-slate-50 via-amber-50/40 to-slate-50 p-4 rounded-xl border border-amber-200/90 shadow-sm space-y-3">
+                        <div v-if="canViewNominal && !isCustomerResellerVoucher && invoiceSimulation && activationForm.service_status !== 'free_home'" class="bg-gradient-to-br from-slate-50 via-amber-50/40 to-slate-50 p-4 rounded-xl border border-amber-200/90 shadow-sm space-y-3">
                             <div class="flex items-center justify-between border-b border-amber-100 pb-2.5">
                                 <div class="flex items-center gap-2">
                                     <div class="w-7 h-7 rounded-lg bg-amber-600 text-white flex items-center justify-center text-sm shadow-sm font-bold">
@@ -2402,7 +2406,7 @@
                                 <span class="font-bold text-emerald-950 block">Tagihan Biaya Pasang Baru (PSB)</span>
                                 <span class="text-emerald-700 text-[11px]">Otomatis dibukukan ke Buku Kas Umum [PSB]</span>
                             </div>
-                            <span class="text-base font-extrabold font-mono text-emerald-800">
+                            <span v-if="canViewNominal" class="text-base font-extrabold font-mono text-emerald-800">
                                 Rp {{ Number(customer.installation_fee || 0).toLocaleString('id-ID') }}
                             </span>
                         </div>
@@ -3317,7 +3321,7 @@
                                     <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">Paket Langganan Internet</label>
                                     <select v-model="bookingForm.package_id" class="w-full text-sm border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
                                         <option value="">-- Pilih Paket Internet --</option>
-                                        <option v-for="pkg in packages" :key="pkg.id" :value="pkg.id">{{ pkg.name }} ({{ formatRupiah(pkg.price) }})</option>
+                                        <option v-for="pkg in packages" :key="pkg.id" :value="pkg.id">{{ canViewNominal ? `${pkg.name} (${formatRupiah(pkg.price)})` : pkg.name }}</option>
                                     </select>
                                 </div>
                                 <div>
@@ -4102,7 +4106,7 @@
                                 <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">Paket Berlangganan</label>
                                 <select v-model="editActivationForm.package_id" class="w-full text-sm border-gray-300 rounded-lg focus:ring-purple-500 focus:border-purple-500">
                                     <option value="">-- Pilih Paket Internet --</option>
-                                    <option v-for="pkg in packages" :key="pkg.id" :value="pkg.id">{{ pkg.name }} ({{ formatRupiah(pkg.price) }})</option>
+                                    <option v-for="pkg in packages" :key="pkg.id" :value="pkg.id">{{ canViewNominal ? `${pkg.name} (${formatRupiah(pkg.price)})` : pkg.name }}</option>
                                 </select>
                             </div>
                         </div>
@@ -4362,7 +4366,15 @@ const canToggleTax = computed(() => {
     return hasPermission('customers_tax_toggle') || isSuperAdmin.value;
 });
 
+const canViewNominal = computed(() => {
+    if (typeof props.canViewNominal === 'boolean') {
+        return props.canViewNominal && (hasPermission('customers_field_nominal') || isSuperAdmin.value);
+    }
+    return hasPermission('customers_field_nominal') || isSuperAdmin.value;
+});
+
 const props = defineProps({
+    canViewNominal: { type: Boolean, default: null },
     customer: Object,
     availableOdps: Array,
     availableOnts: Array,
@@ -4474,7 +4486,7 @@ const isCustomerResellerVoucher = computed(() => {
         const hasPaidInternetPackage = Boolean(
             props.customer?.package_id &&
             props.customer?.package &&
-            Number(props.customer?.base_amount || props.customer?.package?.price || 0) > 0 &&
+            (!canViewNominal.value || Number(props.customer?.base_amount || props.customer?.package?.price || 0) > 0) &&
             props.customer?.service_status === 'berbayar'
         );
         return !hasPaidInternetPackage;
@@ -6345,8 +6357,8 @@ const buildCustomerWaMessage = () => {
             ? 'Free Home (Voucher Rumahan)'
             : (c.is_reseller && !c.package ? 'Khusus Reseller Voucher' : (c.package?.name || 'Internet Broadband'));
         const svcLabel = c.service_status === 'free_home'
-            ? 'Free Home (Rp 0)'
-            : (c.service_status === 'gratis' ? 'Gratis (Rp 0)' : 'Berbayar');
+            ? (canViewNominal.value ? 'Free Home (Rp 0)' : 'Free Home')
+            : (c.service_status === 'gratis' ? (canViewNominal.value ? 'Gratis (Rp 0)' : 'Gratis') : 'Berbayar');
         const billType = c.billing_type === 'pascabayar' ? 'Pasca Bayar' : 'Prabayar';
         const areaName = c.areaModel?.name || c.area || '-';
 
@@ -6384,7 +6396,9 @@ const buildCustomerWaMessage = () => {
     if (f.include_billing) {
         msg += `\n💳 *INFORMASI TAGIHAN:*\n`;
         if (customerUnpaidSummary.value.count > 0) {
-            msg += `• Tagihan Belum Lunas: *${customerUnpaidSummary.value.count} tagihan* (*Rp ${Number(customerUnpaidSummary.value.total).toLocaleString('id-ID')}*)\n`;
+            msg += canViewNominal.value
+                ? `• Tagihan Belum Lunas: *${customerUnpaidSummary.value.count} tagihan* (*Rp ${Number(customerUnpaidSummary.value.total).toLocaleString('id-ID')}*)\n`
+                : `• Tagihan Belum Lunas: *${customerUnpaidSummary.value.count} tagihan*\n`;
         } else {
             msg += `• Status Tagihan: *Lunas / Tidak ada tunggakan*\n`;
         }

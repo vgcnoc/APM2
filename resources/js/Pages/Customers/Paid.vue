@@ -57,8 +57,11 @@
                         <div class="text-[16px] font-black text-white leading-tight tabular-nums mt-0.5">
                             {{ Number(stats.total || 0).toLocaleString('id-ID') }}
                         </div>
-                        <div class="text-[9.5px] text-sky-300/90 font-semibold leading-tight mt-0.5 truncate tabular-nums">
+                        <div v-if="canViewNominal" class="text-[9.5px] text-sky-300/90 font-semibold leading-tight mt-0.5 truncate tabular-nums">
                             Potensi {{ formatShortRupiah(stats.total_potential) }}
+                        </div>
+                        <div v-else class="text-[9.5px] text-sky-300/80 font-medium leading-tight mt-0.5 truncate">
+                            Pelanggan Reguler
                         </div>
                     </div>
                     <span class="pointer-events-none absolute -right-3 -bottom-3 w-11 h-11 rounded-full bg-blue-400 opacity-[0.12] group-hover:opacity-[0.2] transition-opacity"></span>
@@ -72,8 +75,11 @@
                         <div class="text-[16px] font-black text-emerald-700 dark:text-emerald-300 leading-tight tabular-nums mt-0.5">
                             {{ Number(stats.paid_count || 0).toLocaleString('id-ID') }}
                         </div>
-                        <div class="text-[9.5px] text-slate-500 dark:text-slate-400 font-semibold leading-tight mt-0.5 truncate tabular-nums">
+                        <div v-if="canViewNominal" class="text-[9.5px] text-slate-500 dark:text-slate-400 font-semibold leading-tight mt-0.5 truncate tabular-nums">
                             {{ formatShortRupiah(stats.paid_amount) }}
+                        </div>
+                        <div v-else class="text-[9.5px] text-slate-500 dark:text-slate-400 font-medium leading-tight mt-0.5 truncate">
+                            Tagihan Lunas
                         </div>
                     </div>
                     <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-emerald-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
@@ -87,8 +93,11 @@
                         <div class="text-[16px] font-black text-amber-600 dark:text-amber-300 leading-tight tabular-nums mt-0.5">
                             {{ Number(stats.unpaid_count || 0).toLocaleString('id-ID') }}
                         </div>
-                        <div class="text-[9.5px] text-slate-500 dark:text-slate-400 font-semibold leading-tight mt-0.5 truncate tabular-nums">
-                            {{ formatShortRupiah(stats.unpaid_amount) }}<span v-if="Number(stats.partial_amount || 0) > 0" class="text-blue-600"> +{{ Number(stats.partial_count || 0) }} cicil</span>
+                        <div v-if="canViewNominal" class="text-[9.5px] text-slate-500 dark:text-slate-400 font-semibold leading-tight mt-0.5 truncate tabular-nums">
+                            {{ formatShortRupiah(stats.unpaid_amount) }}<span v-if="Number(stats.partial_count || 0) > 0" class="text-blue-600"> +{{ Number(stats.partial_count || 0) }} cicil</span>
+                        </div>
+                        <div v-else class="text-[9.5px] text-slate-500 dark:text-slate-400 font-medium leading-tight mt-0.5 truncate">
+                            Menunggu Bayar<span v-if="Number(stats.partial_count || 0) > 0" class="text-blue-600 font-semibold"> +{{ Number(stats.partial_count || 0) }} cicil</span>
                         </div>
                     </div>
                     <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-amber-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
@@ -102,8 +111,11 @@
                         <div class="text-[16px] font-black text-rose-600 dark:text-rose-300 leading-tight tabular-nums mt-0.5">
                             {{ Number(stats.overdue_count || 0).toLocaleString('id-ID') }}
                         </div>
-                        <div class="text-[9.5px] text-slate-500 dark:text-slate-400 font-semibold leading-tight mt-0.5 truncate tabular-nums">
+                        <div v-if="canViewNominal" class="text-[9.5px] text-slate-500 dark:text-slate-400 font-semibold leading-tight mt-0.5 truncate tabular-nums">
                             {{ formatShortRupiah(stats.overdue_amount) }}
+                        </div>
+                        <div v-else class="text-[9.5px] text-slate-500 dark:text-slate-400 font-medium leading-tight mt-0.5 truncate">
+                            Perlu Tindak Lanjut
                         </div>
                     </div>
                     <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-rose-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
@@ -370,11 +382,11 @@
                         <thead class="bg-gray-50/90 dark:bg-slate-800/90 text-gray-600 dark:text-gray-300 uppercase text-[11px] font-bold tracking-wider">
                             <tr>
                                 <th class="px-5 py-3.5 text-left">Pelanggan & Kontak</th>
-                                <th class="px-5 py-3.5 text-left">Paket & Tarif</th>
+                                <th class="px-5 py-3.5 text-left">{{ canViewNominal ? 'Paket & Tarif' : 'Paket Layanan' }}</th>
                                 <th class="px-5 py-3.5 text-left">Wilayah & ODP</th>
                                 <th class="px-5 py-3.5 text-left">Sesi Jaringan</th>
                                 <th class="px-5 py-3.5 text-left">Status Tagihan (Periode)</th>
-                                <th class="px-5 py-3.5 text-left">Total Tagihan / Tunggakan</th>
+                                <th v-if="canViewNominal" class="px-5 py-3.5 text-left">Total Tagihan / Tunggakan</th>
                                 <th class="px-5 py-3.5 text-right">Aksi</th>
                             </tr>
                         </thead>
@@ -434,7 +446,7 @@
                                             {{ customer.package?.name || 'Paket Standar' }}
                                         </span>
                                         <div class="flex items-center gap-1.5 text-xs">
-                                            <span class="font-mono font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800/60">
+                                            <span v-if="canViewNominal" class="font-mono font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800/60">
                                                 {{ formatRupiah(customer.package?.price || 0) }} / bln
                                             </span>
                                             <span v-if="customer.package?.speed_mbps" class="font-semibold text-gray-500 dark:text-gray-400 text-[11px]">
@@ -525,11 +537,14 @@
                                         <div v-if="customer.payment_summary?.days_overdue > 0" class="text-[10px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.2 rounded border border-rose-200">
                                             Lewat {{ customer.payment_summary.days_overdue }} Hari
                                         </div>
+                                        <div v-if="!canViewNominal && customer.payment_summary?.past_debt_months > 0" class="inline-flex items-center gap-1 text-[10px] font-extrabold text-rose-800 bg-rose-100 px-2 py-0.5 rounded-md border border-rose-200">
+                                            <span>⚠️</span> Menunggak {{ customer.payment_summary.past_debt_months }} Bulan
+                                        </div>
                                     </div>
                                 </td>
 
                                 <!-- 6. Total Tagihan / Akumulasi Tunggakan -->
-                                <td class="px-5 py-4 whitespace-nowrap">
+                                <td v-if="canViewNominal" class="px-5 py-4 whitespace-nowrap">
                                     <div class="flex flex-col items-start gap-1">
                                         <div class="font-bold text-sm font-mono" :class="customer.payment_summary?.status === 'paid' ? 'text-gray-400 line-through' : 'text-gray-900 dark:text-white'">
                                             {{ formatRupiah(customer.payment_summary?.total_bill || 0) }}
@@ -578,7 +593,7 @@
 
                                         <!-- Tombol Cetak Kwitansi / Invoice -->
                                         <a 
-                                            v-if="customer.current_invoice"
+                                            v-if="customer.current_invoice && canViewNominal"
                                             :href="route('invoices.print', customer.current_invoice.id)"
                                             target="_blank"
                                             class="p-1.5 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg shadow-2xs transition-all hover:scale-105 active:scale-95"
@@ -613,7 +628,7 @@
 
                             <!-- Empty State -->
                             <tr v-if="!customers.data || customers.data.length === 0">
-                                <td colspan="7" class="px-6 py-12 text-center text-gray-500">
+                                <td :colspan="canViewNominal ? 7 : 6" class="px-6 py-12 text-center text-gray-500">
                                     <div class="flex flex-col items-center justify-center max-w-sm mx-auto">
                                         <div class="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-3">
                                             <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
@@ -666,16 +681,26 @@ import CustomerCategoryTabs from '@/Components/CustomerCategoryTabs.vue';
 import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
 import Swal from 'sweetalert2';
 import { buildCompanyPortalUrl } from '@/Utils/companyPortalUrl';
+import { usePermission } from '@/Composables/usePermission';
 
 const page = usePage();
+const { can } = usePermission();
 
 const props = defineProps({
+    canViewNominal: { type: Boolean, default: null },
     customers: Object,
     packages: Array,
     areas: Array,
     filters: Object,
     stats: Object,
     currentPeriod: Object,
+});
+
+const canViewNominal = computed(() => {
+    if (typeof props.canViewNominal === 'boolean') {
+        return props.canViewNominal && can('customers_field_nominal');
+    }
+    return can('customers_field_nominal');
 });
 
 const months = [
@@ -786,7 +811,7 @@ const cleanPhone = (phone) => {
 const canSendReminder = (customer) => {
     const status = customer.payment_summary?.status;
     if (['unpaid', 'overdue', 'partial'].includes(status)) return true;
-    return Number(customer.payment_summary?.past_debt_amount || 0) > 0;
+    return Number(customer.payment_summary?.past_debt_months || 0) > 0 || Number(customer.payment_summary?.past_debt_amount || 0) > 0;
 };
 
 const getWhatsAppUrl = (customer) => {
@@ -798,24 +823,29 @@ const getWhatsAppReminderUrl = (customer) => {
     const p = cleanPhone(customer.phone);
     const inv = customer.current_invoice;
     const invNum = inv?.invoice_number || '-';
-    // Total tagihan = tagihan periode berjalan (sisa jika cicilan) + tunggakan bulan sebelumnya
-    const amount = formatRupiah(customer.payment_summary?.total_bill || inv?.remaining || inv?.amount || customer.package?.price || 0);
     const dueDate = inv?.due_date ? formatDate(inv.due_date) : 'Segera';
     const period = props.currentPeriod?.label || '';
     const pastMonths = Number(customer.payment_summary?.past_debt_months || 0);
-    const pastLine = pastMonths > 0
-        ? `• Tunggakan Sebelumnya: *${formatRupiah(customer.payment_summary.past_debt_amount)}* (${pastMonths} bulan)\n`
-        : '';
     const payUrl = inv?.id
         ? buildCompanyPortalUrl(page.props, customer.company_id, `/payment-gateway/pay/${inv.id}`)
         : buildCompanyPortalUrl(page.props, customer.company_id, '/login?portal=customer');
+
+    let nominalLines = '';
+    if (canViewNominal.value) {
+        const amount = formatRupiah(customer.payment_summary?.total_bill || inv?.remaining || inv?.amount || customer.package?.price || 0);
+        const pastLine = pastMonths > 0
+            ? `• Tunggakan Sebelumnya: *${formatRupiah(customer.payment_summary.past_debt_amount)}* (${pastMonths} bulan)\n`
+            : '';
+        nominalLines = pastLine + `• Total Tagihan: *${amount}*\n`;
+    } else if (pastMonths > 0) {
+        nominalLines = `• Tunggakan Sebelumnya: *${pastMonths} bulan*\n`;
+    }
 
     const text = `Halo Kak *${customer.name}*,\n\nKami menginformasikan tagihan internet Anda periode *${period}*:\n` +
         `• No. Pelanggan: *${customer.customer_code}*\n` +
         `• No. Tagihan: *${invNum}*\n` +
         `• Paket: *${customer.package?.name || '-'}*\n` +
-        pastLine +
-        `• Total Tagihan: *${amount}*\n` +
+        nominalLines +
         `• Jatuh Tempo: *${dueDate}*\n` +
         `• Link Pembayaran Online: ${payUrl}\n\n` +
         `Mohon dapat melakukan pembayaran sebelum tanggal jatuh tempo agar koneksi internet tetap lancar dan tidak terisolir. Terima kasih! 🙏`;
@@ -827,13 +857,15 @@ const getWhatsAppReceiptUrl = (customer) => {
     const p = cleanPhone(customer.phone);
     const inv = customer.current_invoice;
     const invNum = inv?.invoice_number || '-';
-    const amount = formatRupiah(inv?.total_paid || inv?.amount || 0);
     const period = props.currentPeriod?.label || '';
+    const paidLine = canViewNominal.value
+        ? `• Total Dibayar: *${formatRupiah(inv?.total_paid || inv?.amount || 0)}*\n`
+        : '';
 
     const text = `Terima kasih Kak *${customer.name}*!\n\nPembayaran tagihan internet periode *${period}* telah kami terima dengan rincian:\n` +
         `• No. Pelanggan: *${customer.customer_code}*\n` +
         `• No. Kwitansi: *${invNum}*\n` +
-        `• Total Dibayar: *${amount}*\n` +
+        paidLine +
         `• Status: *LUNAS (PAID)* ✅\n\n` +
         `Terima kasih telah setia berlangganan bersama kami. Selamat menikmati layanan internet berkecepatan tinggi! 🚀`;
 

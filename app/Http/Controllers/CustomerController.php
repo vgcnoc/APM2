@@ -195,6 +195,11 @@ class CustomerController extends Controller
             ->paginate($request->per_page ?? 10)
             ->withQueryString();
 
+        $canViewNominal = $this->canViewCustomerNominal($request->user());
+        if (!$canViewNominal) {
+            $customers->getCollection()->each(fn ($c) => $this->stripCustomerNominalAttributes($c));
+        }
+
         $isolirSummary = null;
         if ($isolirOnly) {
             $activeBase = Customer::query()
@@ -214,35 +219,37 @@ class CustomerController extends Controller
             $totalCutiAll = $cutiBase->count();
 
             $totalSuspendedAll = (clone $baseQuery)->count();
-            $suspendedIds = (clone $baseQuery)->pluck('id');
-            $tunggakanIsolir = 0.0;
-            $totalTagihanBerjalan = 0.0;
-            if ($suspendedIds->isNotEmpty()) {
-                $isolationSchedule = app(\App\Services\BillingIsolationSchedule::class);
-                $isolationSettings = $isolationSchedule->settings();
-                $now = now();
+            $tunggakanIsolir = $canViewNominal ? 0.0 : null;
+            $totalTagihanBerjalan = $canViewNominal ? 0.0 : null;
+            if ($canViewNominal) {
+                $suspendedIds = (clone $baseQuery)->pluck('id');
+                if ($suspendedIds->isNotEmpty()) {
+                    $isolationSchedule = app(\App\Services\BillingIsolationSchedule::class);
+                    $isolationSettings = $isolationSchedule->settings();
+                    $now = now();
 
-                $unpaidInvoices = \App\Models\Invoice::whereIn('customer_id', $suspendedIds)
-                    ->whereIn('status', ['unpaid', 'partial', 'overdue'])
-                    ->where('invoice_number', 'not like', 'INV-MIG-%')
-                    ->where('is_reseller_balance', false)
-                    ->with(['payments' => fn ($pq) => $pq->where('status', 'verified')->select('id', 'invoice_id', 'amount', 'status')])
-                    ->get(['id', 'customer_id', 'amount', 'status', 'issued_date', 'due_date', 'isolation_at']);
+                    $unpaidInvoices = \App\Models\Invoice::whereIn('customer_id', $suspendedIds)
+                        ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+                        ->where('invoice_number', 'not like', 'INV-MIG-%')
+                        ->where('is_reseller_balance', false)
+                        ->with(['payments' => fn ($pq) => $pq->where('status', 'verified')->select('id', 'invoice_id', 'amount', 'status')])
+                        ->get(['id', 'customer_id', 'amount', 'status', 'issued_date', 'due_date', 'isolation_at']);
 
-                foreach ($unpaidInvoices as $inv) {
-                    $remaining = (float) $inv->remaining;
-                    if ($remaining <= 0) {
-                        continue;
-                    }
+                    foreach ($unpaidInvoices as $inv) {
+                        $remaining = (float) $inv->remaining;
+                        if ($remaining <= 0) {
+                            continue;
+                        }
 
-                    $totalTagihanBerjalan += $remaining;
+                        $totalTagihanBerjalan += $remaining;
 
-                    $isOverdue = $inv->status === 'overdue'
-                        || ($inv->due_date && \Carbon\Carbon::parse($inv->due_date)->endOfDay()->lt($now))
-                        || ($inv->issued_date && $isolationSchedule->deadline($inv, $isolationSettings)->lte($now));
+                        $isOverdue = $inv->status === 'overdue'
+                            || ($inv->due_date && \Carbon\Carbon::parse($inv->due_date)->endOfDay()->lt($now))
+                            || ($inv->issued_date && $isolationSchedule->deadline($inv, $isolationSettings)->lte($now));
 
-                    if ($isOverdue) {
-                        $tunggakanIsolir += $remaining;
+                        if ($isOverdue) {
+                            $tunggakanIsolir += $remaining;
+                        }
                     }
                 }
             }
@@ -258,10 +265,20 @@ class CustomerController extends Controller
 
         $companyKey = session('active_company_id') ?: ($request->user()?->company_id ?: 'default');
         return Inertia::render('Customers/Index', [
+            'canViewNominal' => $canViewNominal,
             'isolirOnly' => $isolirOnly,
             'isolirSummary' => $isolirSummary,
             'customers' => $customers,
-            'packages' => fn () => \Illuminate\Support\Facades\Cache::remember("cust_idx_pkgs_v1_c{$companyKey}", 300, fn () => InternetPackage::active()->get(['id', 'name', 'price', 'speed_mbps'])->toArray()),
+            'packages' => function () use ($companyKey, $canViewNominal) {
+                $pkgs = \Illuminate\Support\Facades\Cache::remember("cust_idx_pkgs_v1_c{$companyKey}", 300, fn () => InternetPackage::active()->get(['id', 'name', 'price', 'speed_mbps'])->toArray());
+                if (!$canViewNominal) {
+                    return array_map(function ($p) {
+                        unset($p['price']);
+                        return $p;
+                    }, $pkgs);
+                }
+                return $pkgs;
+            },
             'areas' => fn () => DataScopeService::getScopedAreas($request->user(), 'customers_all'),
             'odps' => function () use ($request, $companyKey) {
                 $u = $request->user();
@@ -2119,12 +2136,17 @@ class CustomerController extends Controller
             })
             ->when($request->filled('package_id'), fn ($q) => $q->where('package_id', $request->package_id));
 
+        $canViewNominal = $this->canViewCustomerNominal($user);
+
         // 1. Statistik Global untuk Pelanggan Berbayar
         $totalPaidCustomers = (clone $baseQuery)->count();
-        $packagePrices = InternetPackage::pluck('price', 'id');
-        $totalMonthlyPotential = 0.0;
-        foreach ((clone $baseQuery)->selectRaw('package_id, COUNT(*) AS total')->groupBy('package_id')->pluck('total', 'package_id') as $pkgId => $qty) {
-            $totalMonthlyPotential += ((float) ($packagePrices[$pkgId] ?? 0)) * (int) $qty;
+        $totalMonthlyPotential = null;
+        if ($canViewNominal) {
+            $packagePrices = InternetPackage::pluck('price', 'id');
+            $totalMonthlyPotential = 0.0;
+            foreach ((clone $baseQuery)->selectRaw('package_id, COUNT(*) AS total')->groupBy('package_id')->pluck('total', 'package_id') as $pkgId => $qty) {
+                $totalMonthlyPotential += ((float) ($packagePrices[$pkgId] ?? 0)) * (int) $qty;
+            }
         }
 
         // Ambil ID semua pelanggan berbayar untuk kalkulasi agregat invoice
@@ -2275,15 +2297,15 @@ class CustomerController extends Controller
 
         $stats = [
             'total' => $totalPaidCustomers,
-            'total_potential' => $totalMonthlyPotential,
+            'total_potential' => $canViewNominal ? $totalMonthlyPotential : null,
             'paid_count' => $paidCount,
-            'paid_amount' => $paidAmount,
+            'paid_amount' => $canViewNominal ? $paidAmount : null,
             'unpaid_count' => $unpaidCount,
-            'unpaid_amount' => $unpaidAmount,
+            'unpaid_amount' => $canViewNominal ? $unpaidAmount : null,
             'overdue_count' => $overdueCount,
-            'overdue_amount' => $overdueAmount,
+            'overdue_amount' => $canViewNominal ? $overdueAmount : null,
             'partial_count' => $partialCount,
-            'partial_amount' => $partialAmount,
+            'partial_amount' => $canViewNominal ? $partialAmount : null,
             'no_invoice_count' => $noInvoiceCount,
             'suspended_count' => $suspendedCount,
             'online_count' => $onlineCount,
@@ -2405,7 +2427,7 @@ class CustomerController extends Controller
         $customers = $query->latest('id')->paginate($perPage)->withQueryString();
 
         // 4. Enrich Customer Collection dengan Data Pembayaran & Sesi Real-Time
-        $customers->getCollection()->transform(function ($c) use ($periodInvoices, $pastUnpaidInvoices, $onlineLookup, $today) {
+        $customers->getCollection()->transform(function ($c) use ($periodInvoices, $pastUnpaidInvoices, $onlineLookup, $today, $canViewNominal) {
             $inv = $periodInvoices->get($c->id)?->first();
             $pastInvs = $pastUnpaidInvoices->get($c->id) ?: collect();
 
@@ -2453,9 +2475,9 @@ class CustomerController extends Controller
             $c->current_invoice = $inv ? [
                 'id' => $inv->id,
                 'invoice_number' => $inv->invoice_number,
-                'amount' => (int) $inv->amount,
-                'total_paid' => (int) $inv->total_paid,
-                'remaining' => (int) $inv->remaining,
+                'amount' => $canViewNominal ? (int) $inv->amount : null,
+                'total_paid' => $canViewNominal ? (int) $inv->total_paid : null,
+                'remaining' => $canViewNominal ? (int) $inv->remaining : null,
                 'due_date' => $inv->due_date ? $inv->due_date->format('Y-m-d') : null,
                 'status' => $inv->status,
                 'payment_channel' => $inv->payment_channel,
@@ -2466,17 +2488,28 @@ class CustomerController extends Controller
                 'status' => $paymentStatus,
                 'is_overdue' => $isOverdue || ($pastDebtMonths > 0),
                 'days_overdue' => $daysOverdue,
-                'past_debt_amount' => (int) $pastDebtAmount,
+                'past_debt_amount' => $canViewNominal ? (int) $pastDebtAmount : null,
                 'past_debt_months' => $pastDebtMonths,
-                'total_bill' => (int) (($inv ? ($inv->status === 'partial' ? $inv->remaining : ($inv->status === 'paid' ? 0 : $inv->amount)) : ($c->package?->price ?? 0)) + $pastDebtAmount),
+                'total_bill' => $canViewNominal
+                    ? (int) (($inv ? ($inv->status === 'partial' ? $inv->remaining : ($inv->status === 'paid' ? 0 : $inv->amount)) : ($c->package?->price ?? 0)) + $pastDebtAmount)
+                    : null,
             ];
+
+            if (!$canViewNominal) {
+                $this->stripCustomerNominalAttributes($c);
+            }
 
             return $c;
         });
 
+        $paidPackageCols = $canViewNominal
+            ? ['id', 'name', 'speed_mbps', 'price', 'access_mode']
+            : ['id', 'name', 'speed_mbps', 'access_mode'];
+
         return Inertia::render('Customers/Paid', [
+            'canViewNominal' => $canViewNominal,
             'customers' => $customers,
-            'packages' => InternetPackage::active()->get(['id', 'name', 'speed_mbps', 'price', 'access_mode']),
+            'packages' => InternetPackage::active()->get($paidPackageCols),
             'areas' => DataScopeService::getScopedAreas($request->user(), 'customers_all'),
             'filters' => [
                 'search' => $request->search ?: '',
@@ -2585,11 +2618,13 @@ class CustomerController extends Controller
         }
         $onlineIdSet = array_flip($onlineCustomerIds);
 
+        $canViewNominal = $this->canViewCustomerNominal($request->user());
+
         // Statistik Ringkasan Cerdas (mengikuti filter yang sedang aktif)
         $totalGratis = $filteredSnapshot->count();
         $activeGratis = $filteredSnapshot->where('status', 'active')->count();
         $totalBandwidthMbps = $filteredSnapshot->sum(fn($c) => $c->package?->speed_mbps ?? 0);
-        $totalCsrValue = $filteredSnapshot->sum(fn($c) => $c->package?->price ?? 0);
+        $totalCsrValue = $canViewNominal ? $filteredSnapshot->sum(fn($c) => $c->package?->price ?? 0) : null;
         $onlineGratis = count($onlineCustomerIds);
         $offlineGratis = max(0, $totalGratis - $onlineGratis);
 
@@ -2614,14 +2649,22 @@ class CustomerController extends Controller
             ->paginate($request->per_page ?? 12)
             ->withQueryString();
 
-        $customers->getCollection()->transform(function ($customer) use ($onlineIdSet) {
+        $customers->getCollection()->transform(function ($customer) use ($onlineIdSet, $canViewNominal) {
             $customer->setAttribute('is_online', isset($onlineIdSet[$customer->id]));
+            if (!$canViewNominal) {
+                $this->stripCustomerNominalAttributes($customer);
+            }
             return $customer;
         });
 
+        $gratisPackageCols = $canViewNominal
+            ? ['id', 'name', 'speed_mbps', 'price', 'access_mode']
+            : ['id', 'name', 'speed_mbps', 'access_mode'];
+
         return Inertia::render('Customers/Gratis', [
+            'canViewNominal' => $canViewNominal,
             'customers' => $customers,
-            'packages' => InternetPackage::active()->get(['id', 'name', 'speed_mbps', 'price', 'access_mode']),
+            'packages' => InternetPackage::active()->get($gratisPackageCols),
             'areas' => DataScopeService::getScopedAreas($request->user(), 'customers_all'),
             'filters' => [
                 'search' => $request->search ?? '',
@@ -2715,9 +2758,19 @@ class CustomerController extends Controller
             ->paginate($request->per_page ?? 12)
             ->withQueryString();
 
+        $canViewNominal = $this->canViewCustomerNominal($request->user());
+        if (!$canViewNominal) {
+            $customers->getCollection()->each(fn ($c) => $this->stripCustomerNominalAttributes($c));
+        }
+
+        $freeHomePackageCols = $canViewNominal
+            ? ['id', 'name', 'speed_mbps', 'price']
+            : ['id', 'name', 'speed_mbps'];
+
         return Inertia::render('Customers/FreeHome', [
+            'canViewNominal' => $canViewNominal,
             'customers' => $customers,
-            'packages' => InternetPackage::active()->get(['id', 'name', 'speed_mbps', 'price']),
+            'packages' => InternetPackage::active()->get($freeHomePackageCols),
             'areas' => DataScopeService::getScopedAreas($request->user(), 'customers_all'),
             'filters' => $request->only(['search', 'area_id', 'status', 'has_ont', 'has_odp']),
             'onlineUsernames' => $onlineUsernames,
@@ -2729,6 +2782,83 @@ class CustomerController extends Controller
                 'online' => $onlineFreeHome,
             ],
         ]);
+    }
+
+    /**
+     * Periksa apakah user memiliki hak akses untuk melihat nominal uang pada Data Pelanggan.
+     */
+    private function canViewCustomerNominal(?User $user = null): bool
+    {
+        $user ??= auth()->user();
+        if (!$user) {
+            return false;
+        }
+
+        return method_exists($user, 'canViewCustomerNominal')
+            ? $user->canViewCustomerNominal()
+            : ($user->isAdmin() || $user->can('customers_field_nominal'));
+    }
+
+    /**
+     * Hapus / samarkan atribut nominal uang pada Customer dan relasinya saat user tidak memiliki
+     * izin `customers_field_nominal`, agar nominal tidak bocor melalui payload Inertia / DevTools.
+     */
+    private function stripCustomerNominalAttributes(Customer $customer): void
+    {
+        $customer->makeHidden(['base_amount', 'installation_fee']);
+        $customer->setAttribute('base_amount', null);
+        $customer->setAttribute('installation_fee', null);
+
+        if (array_key_exists('total_unpaid_amount', $customer->getAttributes())) {
+            $customer->makeHidden(['total_unpaid_amount']);
+            $customer->setAttribute('total_unpaid_amount', null);
+        }
+
+        if ($customer->relationLoaded('package') && $customer->package) {
+            $pkgClone = clone $customer->package;
+            $pkgClone->makeHidden(['price', 'installation_fee', 'installation_fees_by_area']);
+            $pkgClone->setAttribute('price', null);
+            $customer->setRelation('package', $pkgClone);
+        }
+
+        if ($customer->relationLoaded('invoices') && $customer->invoices) {
+            $customer->invoices->each(function ($inv) {
+                $inv->makeHidden(['amount', 'total_amount', 'subtotal', 'tax_amount', 'discount_amount', 'total_paid', 'remaining']);
+                $inv->setAttribute('amount', null);
+                if ($inv->relationLoaded('payments') && $inv->payments) {
+                    $inv->payments->each(function ($p) {
+                        $p->makeHidden(['amount']);
+                        $p->setAttribute('amount', null);
+                    });
+                }
+            });
+        }
+
+        foreach (['clawbackCommission', 'clawbackSurveyCommission', 'clawbackMonthlyCommission'] as $rel) {
+            if ($customer->relationLoaded($rel) && $customer->{$rel}) {
+                $clone = clone $customer->{$rel};
+                $clone->makeHidden(['amount']);
+                $clone->setAttribute('amount', null);
+                $customer->setRelation($rel, $clone);
+            }
+        }
+    }
+
+    /**
+     * Hilangkan atribut harga / biaya pasang dari koleksi paket bila user tidak boleh melihat nominal uang.
+     */
+    private function sanitizePackagesCollection($packages, bool $canViewNominal)
+    {
+        if ($canViewNominal) {
+            return $packages;
+        }
+
+        return $packages->map(function ($pkg) {
+            $clone = clone $pkg;
+            $clone->makeHidden(['price', 'installation_fee', 'installation_fees_by_area']);
+            $clone->setAttribute('price', null);
+            return $clone;
+        });
     }
 
     /**
@@ -3520,7 +3650,13 @@ class CustomerController extends Controller
             ->paginate(15)
             ->withQueryString();
 
+        $canViewNominal = $this->canViewCustomerNominal($request->user());
+        if (!$canViewNominal) {
+            $customers->getCollection()->each(fn ($c) => $this->stripCustomerNominalAttributes($c));
+        }
+
         return Inertia::render('Customers/Installed', [
+            'canViewNominal' => $canViewNominal,
             'customers' => $customers,
             'technicians' => fn () => User::forAssignment()
                 ->with('employee')
@@ -3538,7 +3674,7 @@ class CustomerController extends Controller
                 ->latest()
                 ->limit(100)
                 ->get()),
-            'packages' => fn () => \App\Models\InternetPackage::active()->get(),
+            'packages' => fn () => $this->sanitizePackagesCollection(\App\Models\InternetPackage::active()->get(), $canViewNominal),
             'areas' => fn () => \App\Models\Area::orderBy('name')->get(['id', 'name']),
             'stats' => $stats,
             'filters' => array_merge(['tab' => $currentTab ?: ''], $request->only(['search', 'tab', 'date_from', 'date_to', 'area', 'area_id', 'technician_id'])),
@@ -3722,10 +3858,32 @@ class CustomerController extends Controller
         );
         $this->attachActivationRecordedFees($customers->getCollection());
 
+        $canViewNominal = $this->canViewCustomerNominal($request->user());
+        if (!$canViewNominal) {
+            $customers->getCollection()->each(function ($c) {
+                $this->stripCustomerNominalAttributes($c);
+                if (is_array($c->affiliate_info ?? null)) {
+                    $info = $c->affiliate_info;
+                    foreach (['booking_commission_rate', 'monthly_commission_rate', 'upline_1_rate', 'upline_2_rate'] as $k) {
+                        if (array_key_exists($k, $info)) {
+                            $info[$k] = null;
+                        }
+                    }
+                    if (is_array($info['recorded_commission'] ?? null) && array_key_exists('amount', $info['recorded_commission'])) {
+                        $info['recorded_commission']['amount'] = null;
+                    }
+                    $c->setAttribute('affiliate_info', $info);
+                }
+            });
+        }
+
         return Inertia::render('Customers/Activation', [
+            'canViewNominal' => $canViewNominal,
             'customers' => $customers,
             'stats' => $stats,
-            'packages' => fn () => \App\Models\InternetPackage::orderBy('price')->get(['id', 'name', 'price']),
+            'packages' => fn () => $canViewNominal
+                ? \App\Models\InternetPackage::orderBy('price')->get(['id', 'name', 'price'])
+                : \App\Models\InternetPackage::orderBy('price')->get(['id', 'name']),
             'areas' => fn () => DataScopeService::getScopedAreaNames($request->user(), 'customers_all'),
             'filters' => array_merge(['tab' => $currentTab], $request->only(['search', 'tab', 'date', 'area', 'date_from', 'date_to', 'source'])),
             'taxSettings' => fn () => [
@@ -3825,17 +3983,25 @@ class CustomerController extends Controller
         
         $pendingOntCount = (clone $statsQuery)->whereHas('ont')->count();
 
-        $totalPiutang = (float) Invoice::whereIn('customer_id', (clone $statsQuery)->select('id'))
-            ->whereIn('status', ['unpaid', 'partial'])
-            ->where('is_reseller_balance', false)
-            ->sum('amount');
+        $canViewNominal = $this->canViewCustomerNominal($request->user());
+
+        $totalPiutang = $canViewNominal
+            ? (float) Invoice::whereIn('customer_id', (clone $statsQuery)->select('id'))
+                ->whereIn('status', ['unpaid', 'partial'])
+                ->where('is_reseller_balance', false)
+                ->sum('amount')
+            : null;
+
+        $monthsDiffExpr = DB::connection()->getDriverName() === 'sqlite'
+            ? "CAST((julianday(COALESCE(cancel_date, CURRENT_TIMESTAMP)) - julianday(COALESCE(activation_date, registration_date, created_at))) / 30.0 AS INTEGER)"
+            : "TIMESTAMPDIFF(MONTH, COALESCE(activation_date, registration_date, created_at), COALESCE(cancel_date, NOW()))";
 
         $under4MonthsCount = (clone $statsQuery)
-            ->whereRaw('TIMESTAMPDIFF(MONTH, COALESCE(activation_date, registration_date, created_at), COALESCE(cancel_date, NOW())) < 4')
+            ->whereRaw("{$monthsDiffExpr} < 4")
             ->count();
 
         $above4MonthsCount = (clone $statsQuery)
-            ->whereRaw('TIMESTAMPDIFF(MONTH, COALESCE(activation_date, registration_date, created_at), COALESCE(cancel_date, NOW())) >= 4')
+            ->whereRaw("{$monthsDiffExpr} >= 4")
             ->count();
 
         $stats = [
@@ -3896,24 +4062,30 @@ class CustomerController extends Controller
                        ->where('is_reseller_balance', false);
                 });
             })
-            ->when($tab === 'under_4_months', function ($q) {
-                $q->whereRaw('TIMESTAMPDIFF(MONTH, COALESCE(activation_date, registration_date, created_at), COALESCE(cancel_date, NOW())) < 4');
+            ->when($tab === 'under_4_months', function ($q) use ($monthsDiffExpr) {
+                $q->whereRaw("{$monthsDiffExpr} < 4");
             })
-            ->when($tab === 'above_4_months', function ($q) {
-                $q->whereRaw('TIMESTAMPDIFF(MONTH, COALESCE(activation_date, registration_date, created_at), COALESCE(cancel_date, NOW())) >= 4');
+            ->when($tab === 'above_4_months', function ($q) use ($monthsDiffExpr) {
+                $q->whereRaw("{$monthsDiffExpr} >= 4");
             })
             ->orderByDesc('cancel_date')
             ->orderByDesc('updated_at');
 
         $customers = $customersQuery->paginate($request->per_page ?? 15)->withQueryString();
 
-        $customers->getCollection()->each(function ($customer) {
+        $customers->getCollection()->each(function ($customer) use ($canViewNominal) {
             $customer->append('active_duration');
+            if (!$canViewNominal) {
+                $this->stripCustomerNominalAttributes($customer);
+            }
         });
 
         return Inertia::render('Customers/Terminated', [
+            'canViewNominal' => $canViewNominal,
             'customers' => $customers,
-            'packages' => fn () => InternetPackage::active()->get(['id', 'name', 'price']),
+            'packages' => fn () => $canViewNominal
+                ? InternetPackage::active()->get(['id', 'name', 'price'])
+                : InternetPackage::active()->get(['id', 'name']),
             'areas' => fn () => DataScopeService::getScopedAreas($request->user(), 'customers_all'),
             'stats' => $stats,
             'filters' => [
@@ -4340,8 +4512,11 @@ class CustomerController extends Controller
                 ->where('name', 'not like', '%reseller%');
         }
 
+        $canViewNominal = $this->canViewCustomerNominal(request()->user());
+
         return Inertia::render('Customers/Create', [
-            'packages' => $packagesQuery->get(),
+            'canViewNominal' => $canViewNominal,
+            'packages' => $this->sanitizePackagesCollection($packagesQuery->get(), $canViewNominal),
             'sales' => $sales,
             'areas' => $areas,
             'area_villages' => $areaVillagesMap,
@@ -4870,13 +5045,19 @@ class CustomerController extends Controller
 
         $freeHotspotCredential = $this->resolveFreeHotspotCredentials($customer);
 
+        $canViewNominal = $this->canViewCustomerNominal(request()->user());
+        if (!$canViewNominal) {
+            $this->stripCustomerNominalAttributes($customer);
+        }
+
         return Inertia::render('Customers/Show', [
+            'canViewNominal' => $canViewNominal,
             'customer' => $customer,
             'source' => request()->query('source'),
             'availableOdps' => $availableOdps,
             'availableOnts' => Ont::availableForAssignment()->get(['id', 'ont_id', 'serial_number', 'brand', 'model', 'status', 'area_id']),
             'technicians' => User::forAssignment()->orderBy('name')->get(['id', 'name', 'phone', 'role']),
-            'packages' => InternetPackage::active()->get(),
+            'packages' => $this->sanitizePackagesCollection(InternetPackage::active()->get(), $canViewNominal),
             'areas' => \App\Models\Area::orderBy('name')->get(['id', 'name']),
             'salesUsers' => User::forAssignment()->orderBy('name')->get(['id', 'name']),
             'materials' => \App\Models\Material::with('stocks')
@@ -5978,9 +6159,15 @@ class CustomerController extends Controller
             ];
         })->all();
 
+        $canViewNominal = $this->canViewCustomerNominal(request()->user());
+        if (!$canViewNominal) {
+            $this->stripCustomerNominalAttributes($customer);
+        }
+
         return Inertia::render('Customers/Edit', [
+            'canViewNominal' => $canViewNominal,
             'customer' => $customer,
-            'packages' => InternetPackage::active()->get(),
+            'packages' => $this->sanitizePackagesCollection(InternetPackage::active()->get(), $canViewNominal),
             'availableOdps' => Odp::active()->with('odc.olt')->get(),
             'sales' => $sales,
             'areas' => $areas,
@@ -6138,6 +6325,12 @@ class CustomerController extends Controller
             $validated['billing_cycle'] = 'default';
         }
 
+        $canViewNominal = $this->canViewCustomerNominal($request->user());
+        if (!$canViewNominal) {
+            // Cegah akun tanpa izin nominal menimpa tarif pokok / biaya pasang yang tersimpan
+            unset($validated['base_amount'], $validated['installation_fee']);
+        }
+
         $targetServiceStatus = $validated['service_status'] ?? $customer->service_status;
         if (in_array($targetServiceStatus, ['gratis', 'free_home'])) {
             $validated['base_amount'] = 0;
@@ -6149,8 +6342,11 @@ class CustomerController extends Controller
                 ->whereIn('status', ['unpaid', 'partial', 'overdue'])
                 ->delete();
         } else {
-            // Berbayar: jika sebelumnya free_home dan sekarang berpindah ke berbayar dengan paket
-            if ($customer->service_status === 'free_home' && !empty($validated['package_id'])) {
+            // Berbayar: jika sebelumnya free_home atau paket diubah oleh user tanpa izin edit nominal, sinkronkan tarif dari paket
+            if (
+                ($customer->service_status === 'free_home' && !empty($validated['package_id']))
+                || (!$canViewNominal && !empty($validated['package_id']) && (int) $validated['package_id'] !== (int) $customer->package_id)
+            ) {
                 $pkg = InternetPackage::find($validated['package_id']);
                 if (empty($validated['base_amount']) || $validated['base_amount'] == 0) {
                     $validated['base_amount'] = $pkg?->price ?? 0;

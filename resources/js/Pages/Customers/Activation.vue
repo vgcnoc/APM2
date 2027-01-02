@@ -194,7 +194,7 @@
                                     <span v-if="row.affiliate_info.referral_code" class="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-semibold bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-400/30">
                                         {{ row.affiliate_info.referral_code }}
                                     </span>
-                                    <span v-if="row.affiliate_info.recorded_commission" class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/30">
+                                    <span v-if="row.affiliate_info.recorded_commission && canViewNominal" class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/30">
                                         ✓ Komisi {{ formatRupiah(row.affiliate_info.recorded_commission.amount) }} ({{ row.affiliate_info.recorded_commission.status === 'payroll' ? 'Payroll' : 'Dompet' }})
                                     </span>
                                 </div>
@@ -246,18 +246,18 @@
                                     {{ row.portal_affiliate_enabled === false ? 'Affiliate OFF' : '🤝 Affiliate ON' }}
                                 </span>
                             </div>
-                            <p v-if="row.service_status === 'berbayar' && (row.base_amount || row.package?.price)" class="text-[11px] text-slate-500 font-medium">
+                            <p v-if="canViewNominal && row.service_status === 'berbayar' && (row.base_amount || row.package?.price)" class="text-[11px] text-slate-500 font-medium">
                                 {{ formatRupiah(row.base_amount || row.package?.price) }} / bln
                             </p>
                             <div class="mt-1 flex items-center gap-1">
                                 <span v-if="row.psb_payment_status === 'unpaid'" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                                    PSB: {{ formatRupiah(row.installation_fee || 0) }} (Belum Lunas)
+                                    {{ canViewNominal ? `PSB: ${formatRupiah(row.installation_fee || 0)} (Belum Lunas)` : 'PSB: Belum Lunas' }}
                                 </span>
-                                <span v-else-if="row.psb_payment_status === 'free' || !row.installation_fee" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-50 text-slate-500 border border-slate-200">
+                                <span v-else-if="row.psb_payment_status === 'free' || (canViewNominal && !row.installation_fee)" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-50 text-slate-500 border border-slate-200">
                                     PSB: Bebas Biaya
                                 </span>
                                 <span v-else class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                    PSB: {{ formatRupiah(row.installation_fee || 0) }} (Lunas)
+                                    {{ canViewNominal ? `PSB: ${formatRupiah(row.installation_fee || 0)} (Lunas)` : 'PSB: Lunas' }}
                                 </span>
                             </div>
                         </div>
@@ -651,7 +651,7 @@
                                     </span>
                                 </div>
                             </div>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-indigo-100/90 text-[11px]">
+                            <div v-if="canViewNominal" class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-indigo-100/90 text-[11px]">
                                 <div class="bg-white/80 rounded-lg px-2.5 py-1.5 border border-indigo-100 flex items-center justify-between gap-2">
                                     <span class="text-slate-500 font-medium">Komisi Booking:</span>
                                     <span v-if="isResellerVoucher || activationForm.service_status !== 'berbayar'" class="font-bold text-slate-500">Rp 0 (Non-Berbayar)</span>
@@ -1222,7 +1222,7 @@
                         />
 
                         <!-- Simulasi Tagihan Invoice Pertama (Hanya Berbayar & Gratis, Bukan Reseller Voucher) -->
-                        <div v-if="!isResellerVoucher && invoiceSimulation && activationForm.service_status !== 'free_home'" class="bg-gradient-to-br from-slate-50 via-purple-50/40 to-slate-50 p-4 rounded-xl border border-purple-200/90 shadow-sm space-y-3">
+                        <div v-if="canViewNominal && !isResellerVoucher && invoiceSimulation && activationForm.service_status !== 'free_home'" class="bg-gradient-to-br from-slate-50 via-purple-50/40 to-slate-50 p-4 rounded-xl border border-purple-200/90 shadow-sm space-y-3">
                             <div class="flex items-center justify-between border-b border-purple-100 pb-2.5">
                                 <div class="flex items-center gap-2">
                                     <div class="w-7 h-7 rounded-lg bg-purple-600 text-white flex items-center justify-center text-sm shadow-sm font-bold">
@@ -2637,8 +2637,12 @@ import StatusBadge from '@/Components/StatusBadge.vue';
 import StatCard from '@/Components/StatCard.vue';
 import { billingIsolationDate } from '@/Utils/billingIsolation';
 import { buildCompanyPortalUrl } from '@/Utils/companyPortalUrl';
+import { usePermission } from '@/Composables/usePermission';
+
+const { can } = usePermission();
 
 const props = defineProps({
+    canViewNominal: { type: Boolean, default: null },
     customers: Object,
     packages: { type: Array, default: () => [] },
     areas: { type: Array, default: () => [] },
@@ -2667,6 +2671,13 @@ const props = defineProps({
         type: Object,
         default: () => ({ has_network_module: true, ftth_required: true, psb_survey_required: true, network_data_enabled: true })
     },
+});
+
+const canViewNominal = computed(() => {
+    if (typeof props.canViewNominal === 'boolean') {
+        return props.canViewNominal && can('customers_field_nominal');
+    }
+    return can('customers_field_nominal');
 });
 
 // State Dropdown Menu Titik 3

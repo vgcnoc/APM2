@@ -287,7 +287,7 @@
                                     <div class="flex flex-col gap-1 items-start">
                                         <span class="inline-flex items-center gap-1.5 text-xs font-black px-2.5 py-1 rounded-xl bg-amber-100 text-amber-800 border border-amber-300 shadow-xs">
                                             <span>🏠</span>
-                                            <span>FREE HOME (Rp 0)</span>
+                                            <span>{{ canViewNominal ? 'FREE HOME (Rp 0)' : 'FREE HOME' }}</span>
                                         </span>
                                         <span class="text-[10px] text-amber-700 font-bold bg-amber-50 px-2 py-0.5 rounded-md">
                                             Voucher Rumahan • Non-PPPoE
@@ -459,13 +459,13 @@
                             >
                                 <option value="" disabled>-- Pilih Paket Langganan --</option>
                                 <option v-for="p in packages" :key="p.id" :value="p.id">
-                                    {{ p.name }} ({{ p.speed_mbps }} Mbps) - Rp {{ formatRupiah(p.price) }}/bln
+                                    {{ canViewNominal ? `${p.name} (${p.speed_mbps} Mbps) - Rp ${formatRupiah(p.price)}/bln` : `${p.name} (${p.speed_mbps} Mbps)` }}
                                 </option>
                             </select>
                         </div>
 
                         <!-- Tarif Bulanan -->
-                        <div>
+                        <div v-if="canViewNominal">
                             <label class="block text-xs font-bold text-gray-700 mb-1">
                                 Tarif Tagihan Bulanan (Rp) <span class="text-rose-500">*</span>
                             </label>
@@ -520,14 +520,25 @@ import { router, Link, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import CustomerCategoryTabs from '@/Components/CustomerCategoryTabs.vue';
 import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
+import { usePermission } from '@/Composables/usePermission';
+
+const { can } = usePermission();
 
 const props = defineProps({
+    canViewNominal: { type: Boolean, default: null },
     customers: Object,
     packages: Array,
     areas: Array,
     filters: Object,
     onlineUsernames: Array,
     stats: Object,
+});
+
+const canViewNominal = computed(() => {
+    if (typeof props.canViewNominal === 'boolean') {
+        return props.canViewNominal && can('customers_field_nominal');
+    }
+    return can('customers_field_nominal');
 });
 
 const filterForm = reactive({

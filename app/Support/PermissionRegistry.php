@@ -63,6 +63,9 @@ class PermissionRegistry
                     // Card
                     ['name' => 'customers_card_summary', 'type' => 'card', 'label' => 'Card Ringkasan Jumlah & Status Pelanggan'],
                     ['name' => 'customers_card_billing_status', 'type' => 'card', 'label' => 'Card Status Tagihan & Piutang'],
+
+                    // Field Sensitif / Nominal Uang
+                    ['name' => 'customers_field_nominal', 'type' => 'field', 'label' => 'Field / Tampilan Nominal Uang (Potensi Omset, Tarif Paket, Total Tagihan & Tunggakan)'],
                     
                     // Tab
                     ['name' => 'customers_tab_profile', 'type' => 'tab', 'label' => 'Tab Profil & Biodata Pelanggan'],
@@ -1380,7 +1383,7 @@ class PermissionRegistry
                 'menu_dashboard', 'menu_dashboard_realtime', 'dashboard_card_realtime', 'dashboard_realtime_btn_unpaid', 'dashboard_realtime_btn_isolir', 'dashboard_card_stats', 'dashboard_card_tickets', 'dashboard_card_revenue', 'dashboard_filter_area', 'dashboard_btn_quick_action', 'dashboard_btn_refresh',
                 'menu_network_map', 'network_map_routing', 'network_map_find_odp', 'menu_network_radar',
                 'menu_network_capacity', 'network_capacity_card_stats', 'network_capacity_tab_odp', 'network_capacity_tab_odc', 'network_capacity_filter', 'network_capacity_view_all',
-                'menu_customers_all', 'customers_card_summary', 'customers_card_billing_status', 'customers_all_create', 'customers_all_edit', 'customers_all_export', 'customers_btn_whatsapp', 'customers_all_view_all',
+                'menu_customers_all', 'customers_card_summary', 'customers_card_billing_status', 'customers_field_nominal', 'customers_all_create', 'customers_all_edit', 'customers_all_export', 'customers_btn_whatsapp', 'customers_all_view_all',
                 'menu_customers_active', 'customers_active_edit', 'customers_active_suspend', 'customers_active_terminate', 'customers_active_view_all',
                 'menu_customers_isolir', 'menu_customers_online', 'menu_customers_gratis', 'menu_customers_free_home', 'menu_customers_terminated',
                 'customers_tab_profile', 'customers_tab_services', 'customers_tab_invoices', 'customers_tab_tickets', 'customers_tab_logs',
@@ -1409,7 +1412,7 @@ class PermissionRegistry
                 'menu_dashboard', 'menu_dashboard_realtime', 'dashboard_card_realtime', 'dashboard_realtime_btn_unpaid', 'dashboard_realtime_btn_isolir', 'dashboard_card_stats', 'dashboard_card_tickets', 'dashboard_card_revenue', 'dashboard_filter_area', 'dashboard_btn_quick_action', 'dashboard_btn_refresh',
                 'menu_network_map', 'network_map_routing', 'network_map_find_odp', 'menu_network_radar',
                 'menu_network_capacity', 'network_capacity_card_stats', 'network_capacity_tab_odp', 'network_capacity_tab_odc', 'network_capacity_filter', 'network_capacity_view_all',
-                'menu_customers_all', 'customers_card_summary', 'customers_card_billing_status', 'customers_all_create', 'customers_all_edit', 'customers_delete', 'customers_all_export', 'customers_btn_whatsapp', 'customers_all_view_all',
+                'menu_customers_all', 'customers_card_summary', 'customers_card_billing_status', 'customers_field_nominal', 'customers_all_create', 'customers_all_edit', 'customers_delete', 'customers_all_export', 'customers_btn_whatsapp', 'customers_all_view_all',
                 'menu_customers_active', 'customers_active_edit', 'customers_active_suspend', 'customers_active_terminate', 'customers_active_view_all',
                 'menu_customers_isolir', 'menu_customers_online', 'menu_customers_gratis', 'menu_customers_free_home', 'menu_customers_terminated',
                 'customers_tab_profile', 'customers_tab_services', 'customers_tab_invoices', 'customers_tab_tickets', 'customers_tab_logs',
@@ -1469,7 +1472,7 @@ class PermissionRegistry
                 'menu_resellers', 'menu_reseller_billing', 'menu_reseller_requests', 'menu_reseller_settlements', 'menu_reseller_reports',
                 'menu_marketing_affiliates', 'menu_affiliate_withdrawals', 'affiliate_tab_withdrawals', 'marketing_affiliates_withdraw_approve', 'marketing_affiliates_withdraw_reject', 'affiliate_tab_affiliates', 'affiliate_tab_commissions',
                 'menu_settings_billing', 'menu_settings_payroll',
-                'menu_customers_all', 'customers_card_summary', 'customers_all_view_all', 'customers_tab_invoices', 'customers_tax_toggle', 'customers_active_suspend', 'customers_active_terminate',
+                'menu_customers_all', 'customers_card_summary', 'customers_field_nominal', 'customers_all_view_all', 'customers_tab_invoices', 'customers_tax_toggle', 'customers_active_suspend', 'customers_active_terminate',
                 'menu_customers_gratis', 'menu_customers_free_home', 'menu_customers_terminated',
                 'menu_settings_areas', 'settings_areas_create', 'settings_areas_edit',
                 'menu_attendances', 'attendance_tab_reguler', 'attendances_view_own', 'menu_attendance_reports', 'attendance_report_btn_print', 'attendance_report_btn_export', 'menu_attendance_leaves', 'attendance_leaves_manage', 'attendance_leaves_delete',
@@ -1492,7 +1495,7 @@ class PermissionRegistry
                 'menu_dashboard', 'dashboard_card_stats', 'dashboard_card_tickets', 'dashboard_card_revenue', 'dashboard_card_infra', 'dashboard_view_stats', 'dashboard_view_charts', 'dashboard_filter_area', 'dashboard_btn_refresh',
                 'menu_infrastructure_work_orders', 'menu_rollout_progress', 'infra_wo_card_stats', 'infra_wo_tab_info', 'infra_wo_tab_materials', 'infra_wo_tab_qc', 'infra_wo_tab_photos', 'infra_wo_tab_logs', 'infra_wo_filter', 'infrastructure_work_orders_view_all', 'infrastructure_work_orders_reschedule',
                 'menu_network_capacity', 'network_capacity_card_stats', 'network_capacity_tab_odp', 'network_capacity_tab_odc', 'network_capacity_tab_expansion', 'network_capacity_filter', 'network_capacity_export', 'network_capacity_view_all',
-                'menu_customers_all', 'customers_card_summary', 'customers_card_billing_status', 'customers_all_view_all', 'customers_all_export', 'customers_delete',
+                'menu_customers_all', 'customers_card_summary', 'customers_card_billing_status', 'customers_field_nominal', 'customers_all_view_all', 'customers_all_export', 'customers_delete',
                 'menu_customers_active', 'customers_active_view_all', 'customers_active_terminate',
                 'menu_customers_isolir', 'menu_customers_online', 'menu_customers_gratis', 'menu_customers_free_home', 'menu_customers_terminated',
                 'menu_customers_booking', 'customers_booking_card_stats', 'customers_booking_create', 'customers_booking_view', 'customers_booking_edit', 'customers_booking_print', 'customers_booking_delete', 'customers_booking_view_all',
@@ -1701,6 +1704,7 @@ class PermissionRegistry
             'menu_customers_isolir',
             'customers_card_summary',
             'customers_card_billing_status',
+            'customers_field_nominal',
             'customers_tab_profile',
             'customers_tab_invoices',
             'customers_filter_search',

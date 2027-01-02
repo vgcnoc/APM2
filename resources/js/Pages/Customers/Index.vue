@@ -1,7 +1,7 @@
 <template>
     <AppLayout :title="isolirOnly ? 'Pelanggan Isolir' : 'Data Pelanggan'" :subtitle="isolirOnly ? 'Daftar pelanggan yang layanannya sedang diisolir' : 'Kelola semua data pelanggan ISP'">
         <!-- STATS SECTION FOR ISOLIR (Horizontal Split-Rail Telemetry Tiles) -->
-        <div v-if="isolirOnly" v-can="'customers_card_summary'" class="ws-kpi-compact grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-3.5">
+        <div v-if="isolirOnly" v-can="'customers_card_summary'" :class="['ws-kpi-compact grid grid-cols-1 gap-2.5 mb-3.5', canViewNominal ? 'sm:grid-cols-3' : 'sm:grid-cols-2']">
             <!-- Total Pelanggan Isolir -->
             <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-xl border border-slate-200/85 dark:border-slate-700/80 px-3 py-2.5 shadow-2xs hover:shadow-sm transition-all duration-200 flex items-center gap-2.5 group">
                 <span class="w-1 h-9 group-hover:h-11 rounded-full bg-gradient-to-b from-rose-500 to-red-600 shrink-0 transition-all"></span>
@@ -29,7 +29,7 @@
             </div>
 
             <!-- Total Tunggakan Isolir (Executive Dark Spotlight) -->
-            <div class="relative overflow-hidden bg-slate-900 dark:bg-slate-950 rounded-xl border border-slate-800 dark:border-slate-700/90 px-3 py-2.5 shadow-xs transition-all duration-200 flex items-center gap-2.5 group">
+            <div v-if="canViewNominal" class="relative overflow-hidden bg-slate-900 dark:bg-slate-950 rounded-xl border border-slate-800 dark:border-slate-700/90 px-3 py-2.5 shadow-xs transition-all duration-200 flex items-center gap-2.5 group">
                 <span class="w-1 h-9 group-hover:h-11 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 shrink-0 transition-all"></span>
                 <div class="min-w-0 flex-1">
                     <p class="text-[9.5px] text-amber-300/90 font-bold uppercase tracking-wider leading-none truncate">Tunggakan Jatuh Tempo</p>
@@ -1155,8 +1155,12 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import DataTable from '@/Components/DataTable.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import Swal from 'sweetalert2';
+import { usePermission } from '@/Composables/usePermission';
+
+const { can } = usePermission();
 
 const props = defineProps({
+    canViewNominal: { type: Boolean, default: null },
     isolirOnly: { type: Boolean, default: false },
     isolirSummary: { type: Object, default: () => null },
     customers: Object,
@@ -1176,6 +1180,12 @@ const props = defineProps({
 
 
 const page = usePage();
+const canViewNominal = computed(() => {
+    if (typeof props.canViewNominal === 'boolean') {
+        return props.canViewNominal && can('customers_field_nominal');
+    }
+    return can('customers_field_nominal');
+});
 const selectedIds = ref([]);
 const connectionAccessBusy = ref(false);
 function changeConnectionAccess(customer, disabled, retry = false) {
