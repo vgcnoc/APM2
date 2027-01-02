@@ -23,7 +23,7 @@
                             <span class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-white shadow-2xs" :class="activeTabMeta.textColor">
                                 {{ getLiveCount(activeTabMeta.key) }} Data
                             </span>
-                            <span v-if="activeTabMeta.amountLabel" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-white/90 text-gray-700 border border-gray-200/50">
+                            <span v-if="canViewNominal && activeTabMeta.amountLabel" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-white/90 text-gray-700 border border-gray-200/50">
                                 {{ activeTabMeta.amountLabel }}
                             </span>
                         </div>
@@ -340,6 +340,10 @@ const props = defineProps({
     invoiceIssueDate: {
         type: [Number, String],
         default: 1
+    },
+    canViewNominal: {
+        type: Boolean,
+        default: true
     }
 });
 
@@ -448,8 +452,8 @@ const tabDefinitions = computed(() => [
             'Input "Janji Bayar" jika pelanggan meminta perpanjangan tenggat waktu.'
         ],
         calculationNote: 'Total sisa tunggakan periode bulan sebelumnya (dikurangi cicilan verified bila ada).',
-        liveAmountText: `${formatCurrency(props.stats?.total_arrears_amount ?? props.stats?.total_unpaid_amount)}`,
-        amountLabel: `Tunggakan Lalu: ${formatCurrency(props.stats?.total_arrears_amount ?? props.stats?.total_unpaid_amount)}`
+        liveAmountText: props.canViewNominal ? `${formatCurrency(props.stats?.total_arrears_amount ?? props.stats?.total_unpaid_amount)}` : `${getLiveCount('belum_lunas')} Pelanggan`,
+        amountLabel: props.canViewNominal ? `Tunggakan Lalu: ${formatCurrency(props.stats?.total_arrears_amount ?? props.stats?.total_unpaid_amount)}` : null
     },
     {
         key: 'jatuh_tempo',
@@ -473,8 +477,8 @@ const tabDefinitions = computed(() => [
             'Cek kolom Janji Bayar atau klik Janji Bayar bila ada komitmen bayar resmi.'
         ],
         calculationNote: 'Total nominal tagihan periode berjalan yang sudah lewat jatuh tempo & belum ada pembayaran verified.',
-        liveAmountText: `${formatCurrency(props.stats?.total_jatuh_tempo_amount)}`,
-        amountLabel: `Lewat Jatuh Tempo: ${formatCurrency(props.stats?.total_jatuh_tempo_amount)}`
+        liveAmountText: props.canViewNominal ? `${formatCurrency(props.stats?.total_jatuh_tempo_amount)}` : `${getLiveCount('jatuh_tempo')} Pelanggan`,
+        amountLabel: props.canViewNominal ? `Lewat Jatuh Tempo: ${formatCurrency(props.stats?.total_jatuh_tempo_amount)}` : null
     },
     {
         key: 'piutang',
@@ -498,8 +502,8 @@ const tabDefinitions = computed(() => [
             'Pantau sisa piutang bersih di kartu Total Piutang.'
         ],
         calculationNote: 'Sisa kekurangan pokok tagihan dikurangi akumulasi cicilan yang sudah diverifikasi.',
-        liveAmountText: `Sisa Bersih: ${formatCurrency(props.stats?.total_piutang_amount)}`,
-        amountLabel: `Sisa: ${formatCurrency(props.stats?.total_piutang_amount)}`
+        liveAmountText: props.canViewNominal ? `Sisa Bersih: ${formatCurrency(props.stats?.total_piutang_amount)}` : `${getLiveCount('piutang')} Pelanggan`,
+        amountLabel: props.canViewNominal ? `Sisa: ${formatCurrency(props.stats?.total_piutang_amount)}` : null
     },
     {
         key: 'lunas',
@@ -523,8 +527,8 @@ const tabDefinitions = computed(() => [
             'Kirim notifikasi otomatis ucapan terima kasih via WhatsApp Gateway.'
         ],
         calculationNote: 'Total akumulasi uang masuk kas/bank bulan ini.',
-        liveAmountText: `Penerimaan: ${formatCurrency(props.stats?.total_paid_amount)}`,
-        amountLabel: `Masuk: ${formatCurrency(props.stats?.total_paid_amount)}`
+        liveAmountText: props.canViewNominal ? `Penerimaan: ${formatCurrency(props.stats?.total_paid_amount)}` : `${getLiveCount('lunas')} Pelanggan Lunas`,
+        amountLabel: props.canViewNominal ? `Masuk: ${formatCurrency(props.stats?.total_paid_amount)}` : null
     },
     {
         key: 'prorata',

@@ -122,14 +122,16 @@
                 </div>
 
                 <!-- Card 5: Terisolir -->
-                <div class="bg-white dark:bg-slate-900 rounded-xl px-2.5 sm:px-3 py-2 border border-slate-200/85 dark:border-slate-700/80 hover:border-purple-300 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0">
+                <div @click="setActiveTab('terisolir')" class="bg-white dark:bg-slate-900 rounded-xl px-2.5 sm:px-3 py-2 border border-slate-200/85 dark:border-slate-700/80 hover:border-purple-300 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0 cursor-pointer">
                     <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-purple-500 to-fuchsia-600 shrink-0 transition-all"></span>
                     <div class="min-w-0 flex-1">
                         <div class="text-[9.5px] font-bold uppercase tracking-wider text-purple-700 dark:text-purple-400 leading-none truncate">Terisolir</div>
                         <div class="text-[16px] font-black text-purple-600 dark:text-purple-300 leading-tight tabular-nums mt-0.5">
-                            {{ Number(stats.suspended_count || 0).toLocaleString('id-ID') }}
+                            {{ Number(stats.terisolir ?? stats.suspended_count ?? 0).toLocaleString('id-ID') }}
                         </div>
-                        <div class="text-[9.5px] text-slate-500 dark:text-slate-400 font-medium leading-tight mt-0.5 truncate">Layanan Diblokir</div>
+                        <div class="text-[9.5px] text-slate-500 dark:text-slate-400 font-medium leading-tight mt-0.5 truncate">
+                            Layanan Diblokir<span v-if="Number(stats.stop_sementara || 0) > 0" class="text-orange-600 font-semibold"> · {{ Number(stats.stop_sementara) }} Cuti</span>
+                        </div>
                     </div>
                     <span class="pointer-events-none absolute -right-3 -bottom-3 w-10 h-10 rounded-full bg-purple-500 opacity-[0.06] group-hover:opacity-[0.12] transition-opacity"></span>
                 </div>
@@ -151,139 +153,165 @@
 
             </div>
 
-            <!-- ── FILTER CERDAS & SEGMENTED TABS STATUS PEMBAYARAN ── -->
+            <!-- ── 12 TAB SINKRON DENGAN INVOICE PELANGGAN + FILTER CERDAS ── -->
             <div class="space-y-3">
-                <!-- Segmented Pills Status Pembayaran (Scroll Halus Tanpa Scrollbar Kasar) -->
-                <div class="flex items-center gap-1.5 p-1.5 bg-gray-100/90 dark:bg-slate-800/80 rounded-2xl border border-gray-200 dark:border-slate-700 shadow-2xs overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-                    <!-- Tab: Semua -->
-                    <button 
-                        type="button" 
-                        @click="setPaymentStatusFilter('')"
-                        :class="filters.payment_status === '' 
-                            ? 'bg-white dark:bg-slate-900 text-indigo-900 dark:text-blue-300 shadow-xs font-bold border border-gray-200 dark:border-slate-700' 
-                            : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-700/50 font-semibold border border-transparent'"
-                        class="px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer"
-                    >
-                        <span>Semua</span>
-                        <span 
-                            :class="filters.payment_status === '' ? 'bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300' : 'bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-gray-300'"
-                            class="px-2 py-0.5 text-[11px] font-extrabold rounded-full"
+                <!-- Tabs Section (Tegas Segmented Command Tray — 100% Identik dengan Invoice Pelanggan) -->
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-2 shadow-sm">
+                    <div class="flex flex-nowrap lg:flex-wrap gap-1.5 overflow-x-auto max-w-full overscroll-x-contain custom-scrollbar items-center">
+                        <!-- 1. Daftar Tagihan -->
+                        <button
+                            type="button"
+                            @click="setActiveTab('semua')"
+                            :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', activeTab === 'semua' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800']"
                         >
-                            {{ Number(stats.total || 0).toLocaleString('id-ID') }}
-                        </span>
-                    </button>
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                            <span>Daftar Tagihan</span>
+                            <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', activeTab === 'semua' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300']">{{ Number(stats?.semua ?? 0).toLocaleString('id-ID') }}</span>
+                        </button>
 
-                    <!-- Tab: 🟢 Lunas (Paid) -->
-                    <button 
-                        type="button" 
-                        @click="setPaymentStatusFilter('paid')"
-                        :class="filters.payment_status === 'paid' 
-                            ? 'bg-emerald-600 text-white shadow-xs font-bold border border-emerald-700 dark:border-emerald-500' 
-                            : 'text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/40 font-semibold border border-transparent'"
-                        class="px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer"
-                    >
-                        <span class="w-2 h-2 rounded-full" :class="filters.payment_status === 'paid' ? 'bg-white' : 'bg-emerald-500'"></span>
-                        <span>Lunas (Paid)</span>
-                        <span 
-                            :class="filters.payment_status === 'paid' ? 'bg-white/20 text-white' : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'"
-                            class="px-2 py-0.5 text-[11px] font-extrabold rounded-full"
+                        <!-- 2. Tunggakan Bulan Lalu -->
+                        <button
+                            type="button"
+                            @click="setActiveTab('belum_lunas')"
+                            :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', activeTab === 'belum_lunas' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-rose-50 dark:hover:bg-slate-800']"
                         >
-                            {{ Number(stats.paid_count || 0).toLocaleString('id-ID') }}
-                        </span>
-                    </button>
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <span>Tunggakan Bulan Lalu</span>
+                            <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', activeTab === 'belum_lunas' ? 'bg-white/20 text-white' : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/60']">{{ Number(stats?.belum_lunas ?? 0).toLocaleString('id-ID') }}</span>
+                        </button>
 
-                    <!-- Tab: 🟡 Belum Bayar (Unpaid) -->
-                    <button 
-                        type="button" 
-                        @click="setPaymentStatusFilter('unpaid')"
-                        :class="filters.payment_status === 'unpaid' 
-                            ? 'bg-amber-600 text-white shadow-xs font-bold border border-amber-700 dark:border-amber-500' 
-                            : 'text-amber-700 dark:text-amber-400 hover:bg-amber-100/70 dark:hover:bg-amber-950/40 font-semibold border border-transparent'"
-                        class="px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer"
-                    >
-                        <span class="w-2 h-2 rounded-full" :class="filters.payment_status === 'unpaid' ? 'bg-white' : 'bg-amber-500'"></span>
-                        <span>Belum Bayar (Unpaid)</span>
-                        <span 
-                            :class="filters.payment_status === 'unpaid' ? 'bg-white/20 text-white' : 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300'"
-                            class="px-2 py-0.5 text-[11px] font-extrabold rounded-full"
+                        <!-- 3. Lewat Jatuh Tempo (Bulan Ini) -->
+                        <button
+                            type="button"
+                            @click="setActiveTab('jatuh_tempo')"
+                            :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', activeTab === 'jatuh_tempo' ? 'bg-red-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-red-50 dark:hover:bg-slate-800']"
                         >
-                            {{ Number(stats.unpaid_count || 0).toLocaleString('id-ID') }}
-                        </span>
-                    </button>
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <span>Lewat Jatuh Tempo (Bulan Ini)</span>
+                            <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', activeTab === 'jatuh_tempo' ? 'bg-white/20 text-white' : 'bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200/70 dark:border-red-800/60']">{{ Number(stats?.jatuh_tempo ?? 0).toLocaleString('id-ID') }}</span>
+                        </button>
 
-                    <!-- Tab: 🔴 Menunggak (Overdue) -->
-                    <button 
-                        type="button" 
-                        @click="setPaymentStatusFilter('overdue')"
-                        :class="filters.payment_status === 'overdue' 
-                            ? 'bg-rose-600 text-white shadow-xs font-bold border border-rose-700 dark:border-rose-500' 
-                            : 'text-rose-700 dark:text-rose-400 hover:bg-rose-100/70 dark:hover:bg-rose-950/40 font-semibold border border-transparent'"
-                        class="px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer"
-                    >
-                        <span class="w-2 h-2 rounded-full" :class="filters.payment_status === 'overdue' ? 'bg-white' : 'bg-rose-500 animate-pulse'"></span>
-                        <span>Lewat Jatuh Tempo (Overdue)</span>
-                        <span 
-                            :class="filters.payment_status === 'overdue' ? 'bg-white/20 text-white' : 'bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300'"
-                            class="px-2 py-0.5 text-[11px] font-extrabold rounded-full"
+                        <!-- 4. Piutang (Bayar Sebagian) -->
+                        <button
+                            type="button"
+                            @click="setActiveTab('piutang')"
+                            :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', activeTab === 'piutang' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-amber-50 dark:hover:bg-slate-800']"
                         >
-                            {{ Number(stats.overdue_count || 0).toLocaleString('id-ID') }}
-                        </span>
-                    </button>
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <span>Piutang (Bayar Sebagian)</span>
+                            <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', activeTab === 'piutang' ? 'bg-white/20 text-white' : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60']">{{ Number(stats?.piutang ?? 0).toLocaleString('id-ID') }}</span>
+                        </button>
 
-                    <!-- Tab: 🟠 Terisolir -->
-                    <button 
-                        type="button" 
-                        @click="setPaymentStatusFilter('isolir')"
-                        :class="filters.payment_status === 'isolir' 
-                            ? 'bg-purple-600 text-white shadow-xs font-bold border border-purple-700 dark:border-purple-500' 
-                            : 'text-purple-700 dark:text-purple-400 hover:bg-purple-100/70 dark:hover:bg-purple-950/40 font-semibold border border-transparent'"
-                        class="px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer"
-                    >
-                        <span>Terisolir (Suspended)</span>
-                        <span 
-                            :class="filters.payment_status === 'isolir' ? 'bg-white/20 text-white' : 'bg-purple-100 dark:bg-purple-950/70 text-purple-800 dark:text-purple-300'"
-                            class="px-2 py-0.5 text-[11px] font-extrabold rounded-full"
+                        <!-- 5. Lunas -->
+                        <button
+                            type="button"
+                            @click="setActiveTab('lunas')"
+                            :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', activeTab === 'lunas' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-slate-800']"
                         >
-                            {{ Number(stats.suspended_count || 0).toLocaleString('id-ID') }}
-                        </span>
-                    </button>
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <span>Lunas</span>
+                            <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', activeTab === 'lunas' ? 'bg-white/20 text-white' : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60']">{{ Number(stats?.lunas ?? 0).toLocaleString('id-ID') }}</span>
+                        </button>
 
-                    <!-- Tab: 🔵 Bayar Sebagian -->
-                    <button 
-                        type="button" 
-                        @click="setPaymentStatusFilter('partial')"
-                        :class="filters.payment_status === 'partial' 
-                            ? 'bg-blue-600 text-white shadow-xs font-bold border border-blue-700 dark:border-blue-500' 
-                            : 'text-blue-700 dark:text-blue-400 hover:bg-blue-100/70 dark:hover:bg-blue-950/40 font-semibold border border-transparent'"
-                        class="px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer"
-                    >
-                        <span>Cicilan / Sebagian</span>
-                        <span 
-                            :class="filters.payment_status === 'partial' ? 'bg-white/20 text-white' : 'bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300'"
-                            class="px-2 py-0.5 text-[11px] font-extrabold rounded-full"
+                        <!-- 6. Pelanggan Prorata -->
+                        <button
+                            type="button"
+                            @click="setActiveTab('prorata')"
+                            :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', activeTab === 'prorata' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-slate-800']"
                         >
-                            {{ Number(stats.partial_count || 0).toLocaleString('id-ID') }}
-                        </span>
-                    </button>
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                            <span>Pelanggan Prorata</span>
+                            <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', activeTab === 'prorata' ? 'bg-white/20 text-white' : 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/60']">{{ Number(stats?.prorata ?? 0).toLocaleString('id-ID') }}</span>
+                        </button>
 
-                    <!-- Tab: ⚪ Tanpa Tagihan -->
-                    <button 
-                        type="button" 
-                        @click="setPaymentStatusFilter('no_invoice')"
-                        :class="filters.payment_status === 'no_invoice' 
-                            ? 'bg-gray-700 dark:bg-slate-700 text-white shadow-xs font-bold border border-gray-800 dark:border-slate-600' 
-                            : 'text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-slate-700/50 font-semibold border border-transparent'"
-                        class="px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer"
-                    >
-                        <span>Belum Ada Tagihan</span>
-                        <span 
-                            :class="filters.payment_status === 'no_invoice' ? 'bg-white/20 text-white' : 'bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-gray-300'"
-                            class="px-2 py-0.5 text-[11px] font-extrabold rounded-full"
+                        <!-- 7. Pasang Baru (Bulan Ini) -->
+                        <button
+                            type="button"
+                            @click="setActiveTab('pasang_baru')"
+                            :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', activeTab === 'pasang_baru' ? 'bg-teal-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-teal-50 dark:hover:bg-slate-800']"
                         >
-                            {{ Number(stats.no_invoice_count || 0).toLocaleString('id-ID') }}
-                        </span>
-                    </button>
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                            <span>Pasang Baru (Bulan Ini)</span>
+                            <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', activeTab === 'pasang_baru' ? 'bg-white/20 text-white' : 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200/70 dark:border-teal-800/60']">{{ Number(stats?.pasang_baru ?? 0).toLocaleString('id-ID') }}</span>
+                        </button>
+
+                        <!-- 8. Upgrade / Downgrade -->
+                        <button
+                            type="button"
+                            @click="setActiveTab('upgrade')"
+                            :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', activeTab === 'upgrade' ? 'bg-purple-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-purple-50 dark:hover:bg-slate-800']"
+                        >
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
+                            <span>Upgrade / Downgrade</span>
+                            <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', activeTab === 'upgrade' ? 'bg-white/20 text-white' : 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800/60']">{{ Number(stats?.upgrade ?? 0).toLocaleString('id-ID') }}</span>
+                        </button>
+
+                        <!-- 9. Janji Bayar -->
+                        <button
+                            type="button"
+                            @click="setActiveTab('janji_bayar')"
+                            :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', activeTab === 'janji_bayar' ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-amber-50 dark:hover:bg-slate-800']"
+                        >
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                            <span>Janji Bayar</span>
+                            <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', activeTab === 'janji_bayar' ? 'bg-white/20 text-white' : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60']">{{ Number(stats?.janji_bayar ?? 0).toLocaleString('id-ID') }}</span>
+                        </button>
+
+                        <!-- 10. Terisolir -->
+                        <button
+                            type="button"
+                            @click="setActiveTab('terisolir')"
+                            :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', activeTab === 'terisolir' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-rose-50 dark:hover:bg-slate-800']"
+                        >
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                            <span>Terisolir</span>
+                            <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', activeTab === 'terisolir' ? 'bg-white/20 text-white' : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/60']">{{ Number(stats?.terisolir ?? 0).toLocaleString('id-ID') }}</span>
+                        </button>
+
+                        <!-- 11. Stop Sementara (Cuti) -->
+                        <button
+                            type="button"
+                            @click="setActiveTab('stop_sementara')"
+                            :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', activeTab === 'stop_sementara' ? 'bg-orange-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-orange-50 dark:hover:bg-slate-800']"
+                        >
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <span>Stop Sementara (Cuti)</span>
+                            <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', activeTab === 'stop_sementara' ? 'bg-white/20 text-white' : 'bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border border-orange-200/70 dark:border-orange-800/60']">{{ Number(stats?.stop_sementara ?? 0).toLocaleString('id-ID') }}</span>
+                        </button>
+
+                        <!-- 12. Stop Permanen -->
+                        <button
+                            type="button"
+                            @click="setActiveTab('stop_permanen')"
+                            :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', activeTab === 'stop_permanen' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800']"
+                        >
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+                            <span>Stop Permanen</span>
+                            <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', activeTab === 'stop_permanen' ? 'bg-white/20 text-white' : 'bg-red-50 dark:bg-red-950/60 text-red-800 dark:text-red-300 border border-red-200/70 dark:border-red-800/60']">{{ Number(stats?.stop_permanen ?? 0).toLocaleString('id-ID') }}</span>
+                        </button>
+
+                        <!-- Tombol Panduan Detail 12 Tab -->
+                        <button
+                            type="button"
+                            @click="tabGuideRef?.openModal(activeTab || 'semua')"
+                            class="ml-auto px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white border border-slate-700 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 shrink-0 shadow-xs whitespace-nowrap cursor-pointer"
+                            title="Buka Buku Panduan Detail 12 Tab"
+                        >
+                            <svg class="w-4 h-4 text-violet-300 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                            <span>Panduan 12 Tab</span>
+                        </button>
+                    </div>
                 </div>
+
+                <!-- Dynamic Smart Tab Guide Component (Mematuhi Izin Nominal Uang) -->
+                <InvoiceTabGuide
+                    ref="tabGuideRef"
+                    :stats="stats"
+                    :active-tab="activeTab || 'semua'"
+                    :invoice-issue-date="invoice_issue_date"
+                    :can-view-nominal="canViewNominal"
+                    @select-tab="setActiveTab"
+                />
 
                 <!-- Collapsible Filter Toolbar -->
                 <CollapsibleFilterPanel
@@ -413,8 +441,17 @@
                                             class="font-bold text-gray-900 dark:text-white hover:text-blue-700 dark:hover:text-blue-400 transition-colors text-sm flex items-center gap-1.5"
                                         >
                                             <span>{{ customer.name }}</span>
-                                            <span v-if="customer.is_suspended" class="px-1.5 py-0.2 rounded text-[10px] font-extrabold bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                                            <span v-if="customer.is_terminated" class="px-1.5 py-0.2 rounded text-[10px] font-extrabold bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-600">
+                                                STOP PERMANEN
+                                            </span>
+                                            <span v-else-if="customer.is_cuti" class="px-1.5 py-0.2 rounded text-[10px] font-extrabold bg-orange-100 dark:bg-orange-950 text-orange-800 dark:text-orange-300 border border-orange-200 dark:border-orange-800">
+                                                CUTI
+                                            </span>
+                                            <span v-else-if="customer.is_suspended" class="px-1.5 py-0.2 rounded text-[10px] font-extrabold bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
                                                 ISOLIR
+                                            </span>
+                                            <span v-if="customer.is_new_install" class="px-1.5 py-0.2 rounded text-[10px] font-extrabold bg-teal-100 dark:bg-teal-950 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
+                                                PASANG BARU
                                             </span>
                                         </Link>
                                         <div class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
@@ -528,11 +565,16 @@
                                         </span>
 
                                         <!-- Invoice Meta Details -->
-                                        <div v-if="customer.current_invoice" class="text-[11px] text-gray-500 font-mono">
-                                            Inv: {{ customer.current_invoice.invoice_number }}
+                                        <div v-if="customer.current_invoice" class="flex flex-wrap items-center gap-1 text-[11px] text-gray-500 font-mono">
+                                            <span>Inv: {{ customer.current_invoice.invoice_number }}</span>
+                                            <span v-if="customer.current_invoice.is_prorata" class="px-1.5 py-0.2 rounded font-sans text-[9.5px] font-bold bg-blue-50 text-blue-700 border border-blue-200">PRORATA</span>
+                                            <span v-else-if="['upgrade', 'downgrade'].includes(customer.current_invoice.billing_type)" class="px-1.5 py-0.2 rounded font-sans text-[9.5px] font-bold bg-purple-50 text-purple-700 border border-purple-200 uppercase">{{ customer.current_invoice.billing_type }}</span>
                                         </div>
                                         <div v-if="customer.current_invoice?.due_date" class="text-[10px] text-gray-500">
                                             Jatuh Tempo: {{ formatDate(customer.current_invoice.due_date) }}
+                                        </div>
+                                        <div v-if="customer.current_invoice?.promise_date" class="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200">
+                                            Janji Bayar: {{ formatDate(customer.current_invoice.promise_date) }}
                                         </div>
                                         <div v-if="customer.payment_summary?.days_overdue > 0" class="text-[10px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.2 rounded border border-rose-200">
                                             Lewat {{ customer.payment_summary.days_overdue }} Hari
@@ -604,6 +646,7 @@
 
                                         <!-- Tombol Isolir / Buka Isolir Cepat -->
                                         <button 
+                                            v-if="!customer.is_terminated"
                                             @click="toggleIsolir(customer)"
                                             :disabled="isolirProcessing === customer.id"
                                             :class="customer.is_suspended ? 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-200' : 'text-purple-700 bg-purple-50 hover:bg-purple-100 border-purple-200'"
@@ -674,17 +717,19 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { router, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import CustomerCategoryTabs from '@/Components/CustomerCategoryTabs.vue';
 import CollapsibleFilterPanel from '@/Components/CollapsibleFilterPanel.vue';
+import InvoiceTabGuide from '@/Components/Invoices/InvoiceTabGuide.vue';
 import Swal from 'sweetalert2';
 import { buildCompanyPortalUrl } from '@/Utils/companyPortalUrl';
 import { usePermission } from '@/Composables/usePermission';
 
 const page = usePage();
 const { can } = usePermission();
+const tabGuideRef = ref(null);
 
 const props = defineProps({
     canViewNominal: { type: Boolean, default: null },
@@ -693,6 +738,7 @@ const props = defineProps({
     areas: Array,
     filters: Object,
     stats: Object,
+    invoice_issue_date: { type: [Number, String], default: 1 },
     currentPeriod: Object,
 });
 
@@ -716,19 +762,33 @@ const formFilters = ref({
     search: props.filters?.search || '',
     area_id: props.filters?.area_id || '',
     package_id: props.filters?.package_id || '',
-    payment_status: props.filters?.payment_status || '',
+    tab: props.filters?.tab || 'semua',
     connection_status: props.filters?.connection_status || '',
     period_month: props.filters?.period_month || (new Date().getMonth() + 1),
     period_year: props.filters?.period_year || currentYear,
     per_page: props.filters?.per_page || 15,
 });
 
+const activeTab = computed(() => formFilters.value.tab || 'semua');
+
+watch(() => props.filters, (nf) => {
+    if (!nf) return;
+    formFilters.value.search = nf.search || '';
+    formFilters.value.area_id = nf.area_id || '';
+    formFilters.value.package_id = nf.package_id || '';
+    formFilters.value.tab = nf.tab || 'semua';
+    formFilters.value.connection_status = nf.connection_status || '';
+    formFilters.value.period_month = nf.period_month || (new Date().getMonth() + 1);
+    formFilters.value.period_year = nf.period_year || currentYear;
+    formFilters.value.per_page = nf.per_page || 15;
+}, { deep: true });
+
 const hasActiveFilter = computed(() => {
     return !!(
         formFilters.value.search || 
         formFilters.value.area_id || 
         formFilters.value.package_id || 
-        formFilters.value.payment_status || 
+        (formFilters.value.tab && formFilters.value.tab !== 'semua') || 
         formFilters.value.connection_status ||
         formFilters.value.period_month !== (new Date().getMonth() + 1) ||
         formFilters.value.period_year !== currentYear
@@ -736,14 +796,18 @@ const hasActiveFilter = computed(() => {
 });
 
 const applyFilters = () => {
-    router.get('/customers/paid', formFilters.value, {
+    const payload = {
+        ...formFilters.value,
+        tab: formFilters.value.tab || 'semua',
+    };
+    router.get('/customers/paid', payload, {
         preserveState: true,
         replace: true,
     });
 };
 
-const setPaymentStatusFilter = (status) => {
-    formFilters.value.payment_status = status;
+const setActiveTab = (tabKey) => {
+    formFilters.value.tab = tabKey || 'semua';
     applyFilters();
 };
 
@@ -751,7 +815,7 @@ const resetFilters = () => {
     formFilters.value.search = '';
     formFilters.value.area_id = '';
     formFilters.value.package_id = '';
-    formFilters.value.payment_status = '';
+    formFilters.value.tab = 'semua';
     formFilters.value.connection_status = '';
     formFilters.value.period_month = new Date().getMonth() + 1;
     formFilters.value.period_year = currentYear;

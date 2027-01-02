@@ -227,6 +227,9 @@ class CustomerNominalPermissionTest extends TestCase
             $t->date('issued_date')->nullable();
             $t->date('due_date')->nullable();
             $t->boolean('is_prorata')->default(false);
+            $t->string('billing_type')->nullable();
+            $t->text('notes')->nullable();
+            $t->date('promise_date')->nullable();
             $t->boolean('is_reseller_balance')->default(false);
             $t->string('payment_channel')->nullable();
             $t->timestamp('isolation_at')->nullable();
@@ -241,6 +244,14 @@ class CustomerNominalPermissionTest extends TestCase
             $t->decimal('amount', 15, 2)->default(0);
             $t->string('status')->default('verified');
             $t->date('payment_date')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('cbp_requests', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('customer_id')->nullable();
+            $t->string('status')->default('pending');
             $t->timestamps();
         });
 
@@ -520,6 +531,190 @@ class CustomerNominalPermissionTest extends TestCase
         $termRow = $termProps['customers']->toArray()['data'][0];
         $this->assertArrayNotHasKey('total_unpaid_amount', $termRow);
         $this->assertArrayNotHasKey('price', $termRow['package']);
+    }
+
+    public function test_paid_12_tabs_match_invoice_pelanggan_counts_and_filter_1_to_1(): void
+    {
+        $area = Area::create(['company_id' => 1, 'name' => 'BC 1']);
+        $pkg = InternetPackage::create([
+            'company_id' => 1,
+            'name' => 'INTERNET 20M',
+            'speed_mbps' => 20,
+            'price' => 150000,
+            'is_active' => true,
+        ]);
+
+        foreach (['menu_customers_active', 'menu_customers_all', 'customers_all_view_all', 'customers_field_nominal'] as $pName) {
+            Permission::create(['name' => $pName, 'guard_name' => 'web']);
+        }
+        $role = Role::create(['name' => 'koordinator wilayah', 'guard_name' => 'web']);
+        $role->syncPermissions(['menu_customers_active', 'menu_customers_all', 'customers_all_view_all']);
+
+        $koordinator = User::create([
+            'company_id' => 1,
+            'area_id' => $area->id,
+            'name' => 'Imalulhakim',
+            'email' => 'imal12tab@example.com',
+            'password' => bcrypt('secret'),
+            'role' => 'koordinator wilayah',
+        ]);
+        $koordinator->assignRole($role);
+
+        $localNow = now()->setTimezone(config('billing.timezone', 'Asia/Jakarta'));
+        $curYear = (int) $localNow->year;
+        $curMonth = (int) $localNow->month;
+        $prevDate = $localNow->copy()->subMonthNoOverflow();
+        $prevYear = (int) $prevDate->year;
+        $prevMonth = (int) $prevDate->month;
+
+        $mkCustomer = function (string $code, array $overrides = []) use ($area, $pkg) {
+            return Customer::create(array_merge([
+                'company_id' => 1,
+                'area_id' => $area->id,
+                'area' => 'BC 1',
+                'package_id' => $pkg->id,
+                'customer_code' => $code,
+                'name' => 'Cust ' . $code,
+                'status' => 'active',
+                'service_status' => 'berbayar',
+                'base_amount' => 150000,
+                'is_reseller' => false,
+            ], $overrides));
+        };
+
+        // 1. Regular unpaid (Daftar Tagihan)
+        $cReg = $mkCustomer('REG-1');
+        Invoice::create([
+            'company_id' => 1, 'customer_id' => $cReg->id, 'invoice_number' => 'INV-REG-1',
+            'period_month' => $curMonth, 'period_year' => $curYear, 'amount' => 150000,
+            'status' => 'unpaid', 'issued_date' => $localNow->copy()->startOfMonth()->toDateString(),
+            'due_date' => $localNow->copy()->addDays(10)->toDateString(),
+        ]);
+
+        // 2. Tunggakan Bulan Lalu (belum_lunas)
+        $cArrears = $mkCustomer('ARR-1');
+        Invoice::create([
+            'company_id' => 1, 'customer_id' => $cArrears->id, 'invoice_number' => 'INV-ARR-1',
+            'period_month' => $prevMonth, 'period_year' => $prevYear, 'amount' => 150000,
+            'status' => 'unpaid', 'issued_date' => $prevDate->copy()->startOfMonth()->toDateString(),
+            'due_date' => $prevDate->copy()->addDays(10)->toDateString(),
+        ]);
+
+        // 3. Lewat Jatuh Tempo Bulan Ini (jatuh_tempo)
+        $cDue = $mkCustomer('DUE-1');
+        $dueInv = Invoice::create([
+            'company_id' => 1, 'customer_id' => $cDue->id, 'invoice_number' => 'INV-DUE-1',
+            'period_month' => $curMonth, 'period_year' => $curYear, 'amount' => 150000,
+            'status' => 'unpaid', 'issued_date' => $localNow->copy()->startOfMonth()->toDateString(),
+            'due_date' => $localNow->copy()->subDays(1)->toDateString(),
+        ]);
+        DB::table('invoices')->where('id', $dueInv->id)->update([
+            'isolation_at' => now()->copy()->setTimezone(config('app.timezone', 'UTC'))->subHours(2)->toDateTimeString(),
+        ]);
+
+        // 4. Piutang Bayar Sebagian (piutang)
+        $cPartial = $mkCustomer('PRT-1');
+        Invoice::create([
+            'company_id' => 1, 'customer_id' => $cPartial->id, 'invoice_number' => 'INV-PRT-1',
+            'period_month' => $curMonth, 'period_year' => $curYear, 'amount' => 150000,
+            'status' => 'partial', 'issued_date' => $localNow->copy()->startOfMonth()->toDateString(),
+            'due_date' => $localNow->copy()->addDays(10)->toDateString(),
+        ]);
+
+        // 5. Lunas (lunas)
+        $cPaid = $mkCustomer('LNS-1');
+        Invoice::create([
+            'company_id' => 1, 'customer_id' => $cPaid->id, 'invoice_number' => 'INV-LNS-1',
+            'period_month' => $curMonth, 'period_year' => $curYear, 'amount' => 150000,
+            'status' => 'paid', 'issued_date' => $localNow->copy()->startOfMonth()->toDateString(),
+        ]);
+
+        // 6. Pelanggan Prorata + 7. Pasang Baru Bulan Ini
+        $cProrataNew = $mkCustomer('PRN-1', ['activation_date' => $localNow->toDateString()]);
+        Invoice::create([
+            'company_id' => 1, 'customer_id' => $cProrataNew->id, 'invoice_number' => 'INV-PRN-1',
+            'period_month' => $curMonth, 'period_year' => $curYear, 'amount' => 75000,
+            'status' => 'unpaid', 'is_prorata' => true, 'billing_type' => 'prorata',
+            'issued_date' => $localNow->copy()->addMonthNoOverflow()->startOfMonth()->toDateString(),
+        ]);
+
+        // 8. Upgrade / Downgrade
+        $cUpgrade = $mkCustomer('UPG-1');
+        Invoice::create([
+            'company_id' => 1, 'customer_id' => $cUpgrade->id, 'invoice_number' => 'INV-UPG-1',
+            'period_month' => $curMonth, 'period_year' => $curYear, 'amount' => 50000,
+            'status' => 'unpaid', 'billing_type' => 'upgrade',
+            'issued_date' => $localNow->copy()->startOfMonth()->toDateString(),
+        ]);
+
+        // 9. Janji Bayar
+        $cPromise = $mkCustomer('JNB-1');
+        Invoice::create([
+            'company_id' => 1, 'customer_id' => $cPromise->id, 'invoice_number' => 'INV-JNB-1',
+            'period_month' => $curMonth, 'period_year' => $curYear, 'amount' => 150000,
+            'status' => 'unpaid', 'issued_date' => $localNow->copy()->startOfMonth()->toDateString(),
+            'promise_date' => $localNow->copy()->addDays(5)->toDateString(),
+        ]);
+
+        // 10. Terisolir (suspended, suspend_end NULL)
+        $mkCustomer('ISO-1', ['status' => 'suspended', 'suspend_end' => null]);
+
+        // 11. Stop Sementara / Cuti (suspended, suspend_end NOT NULL)
+        $mkCustomer('CTI-1', ['status' => 'suspended', 'suspend_end' => $localNow->copy()->addDays(20)->toDateString()]);
+
+        // 12. Stop Permanen (terminated with invoice in period)
+        $cStopPerm = $mkCustomer('STP-1', ['status' => 'terminated', 'cancel_date' => $localNow->toDateString()]);
+        Invoice::create([
+            'company_id' => 1, 'customer_id' => $cStopPerm->id, 'invoice_number' => 'INV-STP-1',
+            'period_month' => $curMonth, 'period_year' => $curYear, 'amount' => 150000,
+            'status' => 'unpaid', 'issued_date' => $localNow->copy()->startOfMonth()->toDateString(),
+        ]);
+
+        $this->actingAs($koordinator);
+        $controller = app(CustomerController::class);
+
+        $allTabs = [
+            'semua', 'belum_lunas', 'jatuh_tempo', 'piutang', 'lunas',
+            'prorata', 'pasang_baru', 'upgrade', 'janji_bayar',
+            'terisolir', 'stop_sementara', 'stop_permanen',
+        ];
+
+        $req0 = Request::create('/customers/paid', 'GET');
+        $req0->setUserResolver(fn () => $koordinator);
+        $baseProps = $this->extractInertiaProps($controller->paid($req0));
+        $stats = $baseProps['stats'];
+
+        $this->assertSame(1, $stats['belum_lunas']);
+        $this->assertSame(1, $stats['jatuh_tempo']);
+        $this->assertSame(1, $stats['piutang']);
+        $this->assertSame(1, $stats['lunas']);
+        $this->assertSame(1, $stats['prorata']);
+        $this->assertSame(1, $stats['pasang_baru']);
+        $this->assertSame(1, $stats['upgrade']);
+        $this->assertSame(1, $stats['janji_bayar']);
+        $this->assertSame(1, $stats['terisolir']);
+        $this->assertSame(1, $stats['stop_sementara']);
+        $this->assertSame(1, $stats['stop_permanen']);
+        $this->assertSame(6, $stats['semua']); // REG, DUE, PRT, LNS, UPG, JNB (excludes current-month prorata, arrears-only, terminated)
+
+        // Verify EVERY single tab returns exact 1:1 count and zero nominal leak
+        foreach ($allTabs as $t) {
+            $reqT = Request::create('/customers/paid', 'GET', ['tab' => $t]);
+            $reqT->setUserResolver(fn () => $koordinator);
+            $p = $this->extractInertiaProps($controller->paid($reqT));
+            $this->assertSame($t, $p['filters']['tab']);
+            $this->assertSame($stats[$t], $p['customers']->total(), "Tab {$t} total rows must match badge count");
+            $this->assertFalse($p['canViewNominal']);
+            $this->assertNull($p['stats']['total_potential']);
+            $this->assertNull($p['stats']['total_paid_amount']);
+        }
+
+        // Verify legacy payment_status=paid maps cleanly to tab=lunas
+        $legacyReq = Request::create('/customers/paid', 'GET', ['payment_status' => 'paid']);
+        $legacyReq->setUserResolver(fn () => $koordinator);
+        $legacyProps = $this->extractInertiaProps($controller->paid($legacyReq));
+        $this->assertSame('lunas', $legacyProps['filters']['tab']);
+        $this->assertSame(1, $legacyProps['customers']->total());
     }
 
     private function extractInertiaProps(\Inertia\Response $response): array

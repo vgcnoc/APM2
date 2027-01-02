@@ -2107,34 +2107,87 @@ class CustomerController extends Controller
         }
 
         // Tentukan Periode Bulan & Tahun (Default: Bulan & Tahun Berjalan)
-        $selectedMonth = max(1, min(12, (int) ($request->period_month ?: now()->month)));
-        $selectedYear = max(2000, min(2100, (int) ($request->period_year ?: now()->year)));
+        $billingTz = config('billing.timezone', 'Asia/Jakarta');
+        $localNow = now()->setTimezone($billingTz);
+        $selectedMonth = max(1, min(12, (int) ($request->period_month ?: $localNow->month)));
+        $selectedYear = max(2000, min(2100, (int) ($request->period_year ?: $localNow->year)));
+        $listingPeriod = sprintf('%04d-%02d', $selectedYear, $selectedMonth);
+        $currentPeriodStr = $localNow->format('Y-m');
+        $isCurrentPeriod = ($listingPeriod === $currentPeriodStr);
+        $selectedPeriodStart = \Carbon\Carbon::createFromDate($selectedYear, $selectedMonth, 1)->startOfMonth();
+        $selectedPeriodEnd = $selectedPeriodStart->copy()->endOfMonth();
+        $pbStart = $selectedPeriodStart->toDateString();
+        $pbEnd = $selectedPeriodEnd->toDateString();
+        $cycleEnd = $selectedPeriodEnd->copy();
+        $todayStr = $localNow->toDateString();
+        $dbNow = now()->copy()->setTimezone(config('app.timezone', 'UTC'));
 
-        // Base Query Pelanggan Berbayar Operasional (Sudah Aktif/Terisolir, Bukan Calon PSB, Bukan Gratis/Free Home, Bukan Reseller Murni)
-        $baseQuery = Customer::query()
-            ->where(function($q) {
-                $q->whereNull('service_status')
-                  ->orWhereNotIn('service_status', ['gratis', 'free_home']);
+        // Resolusi Tab Aktif (100% sinkron dengan 12 Tab Invoice Pelanggan + backward-compat payment_status lama)
+        $validTabs = [
+            'semua', 'belum_lunas', 'jatuh_tempo', 'piutang', 'lunas',
+            'prorata', 'pasang_baru', 'upgrade', 'janji_bayar',
+            'terisolir', 'stop_sementara', 'stop_permanen',
+        ];
+        $rawTab = trim((string) $request->input('tab', ''));
+        if ($rawTab === '' && $request->filled('payment_status')) {
+            $legacyMap = [
+                'paid' => 'lunas',
+                'overdue' => 'jatuh_tempo',
+                'isolir' => 'terisolir',
+                'partial' => 'piutang',
+                'unpaid' => 'semua',
+                'no_invoice' => 'semua',
+            ];
+            $rawTab = $legacyMap[(string) $request->input('payment_status')] ?? 'semua';
+        }
+        $activeTab = in_array($rawTab, $validTabs, true) ? $rawTab : 'semua';
+
+        // Scope umum pelanggan berbayar (wilayah, paket, masking) sebelum filter status operasional vs stop permanen
+        $applyCommonCustomerScope = function ($q) use ($request) {
+            \App\Services\DataPrivacyMaskingService::applyCustomerFilter($q, 'customers.id', null, 'customers');
+            $q->where(function ($sq) {
+                $sq->whereNull('service_status')
+                   ->orWhereNotIn('service_status', ['gratis', 'free_home']);
             })
-            ->whereNotIn('status', ['booking', 'survey', 'installing', 'pending', 'terminated', 'canceled', 'berhenti'])
-            ->excludeTerminatedAndPencabutan()
+            ->whereNotIn('status', ['booking', 'survey', 'installing', 'pending'])
             ->notPureReseller()
-            ->when(auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('customers_all_view_all'), function($q) {
+            ->when(auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('customers_all_view_all'), function ($uq) {
                 if (auth()->user()->can('customers_all_view_area')) {
-                    $q->whereIn('area_id', auth()->user()->getAccessibleAreaIds());
+                    $uq->whereIn('area_id', auth()->user()->getAccessibleAreaIds());
                 } else {
-                    $q->where('sales_id', auth()->id());
+                    $uq->where('sales_id', auth()->id());
                 }
             })
-            ->when($request->filled('area_id'), function ($q) use ($request) {
+            ->when($request->filled('area_id'), function ($aq) use ($request) {
                 $areaId = $request->area_id;
-                $q->where(function ($sub) use ($areaId) {
+                $aq->where(function ($sub) use ($areaId) {
                     $sub->where('area_id', $areaId);
                     $areaName = \App\Models\Area::where('id', $areaId)->value('name');
-                    if ($areaName) $sub->orWhere('area', $areaName);
+                    if ($areaName) {
+                        $sub->orWhere('area', $areaName);
+                    }
                 });
             })
-            ->when($request->filled('package_id'), fn ($q) => $q->where('package_id', $request->package_id));
+            ->when($request->filled('package_id'), fn ($pq) => $pq->where('package_id', $request->package_id));
+        };
+
+        // Base Query Pelanggan Berbayar Operasional (Aktif / Terisolir / Cuti, Bukan Calon PSB, Bukan Terminated/CBP)
+        $baseQuery = Customer::query();
+        $applyCommonCustomerScope($baseQuery);
+        $baseQuery->whereNotIn('status', ['terminated', 'canceled', 'berhenti'])
+            ->excludeTerminatedAndPencabutan();
+
+        // Base Query Pelanggan Stop Permanen / Pencabutan Terbuka (khusus tab #12 stop_permanen & tab lunas bila ada yg sudah berhenti)
+        $allScopedPaidBase = Customer::query();
+        $applyCommonCustomerScope($allScopedPaidBase);
+
+        $stopPermanenCustomerBase = Customer::query();
+        $applyCommonCustomerScope($stopPermanenCustomerBase);
+        $stopPermanenCustomerBase->where(function ($q) {
+            $q->whereIn('status', \App\Models\Customer::TERMINATED_STATUSES)
+              ->orWhere('service_status', 'berhenti')
+              ->orWhereHas('cbpRequests', fn ($cq) => $cq->whereIn('status', \App\Models\Customer::OPEN_CBP_STATUSES));
+        });
 
         $canViewNominal = $this->canViewCustomerNominal($user);
 
@@ -2291,6 +2344,152 @@ class CustomerController extends Controller
             }
         }
 
+        // Helper kondisi invoice valid (bukan kasbon reseller, bukan migrasi, bukan cancelled)
+        $applyValidInvoice = function ($iq) {
+            $iq->where('is_reseller_balance', false)
+               ->where('invoice_number', 'not like', 'INV-MIG-%')
+               ->where('status', '!=', 'cancelled');
+        };
+
+        $applyIssuedUpToCycle = function ($iq) use ($cycleEnd) {
+            $iq->where(function ($sub) use ($cycleEnd) {
+                $sub->whereNull('issued_date')
+                    ->orWhereDate('issued_date', '<=', $cycleEnd);
+            });
+        };
+
+        $applyOverdueInvoiceCondition = function ($iq) use ($dbNow, $todayStr) {
+            $iq->where(function ($sub) use ($dbNow, $todayStr) {
+                $sub->where(function ($isoQ) use ($dbNow) {
+                    $isoQ->whereNotNull('isolation_at')
+                         ->where('isolation_at', '<=', $dbNow);
+                })->orWhere(function ($dueQ) use ($todayStr) {
+                    $dueQ->whereNull('isolation_at')
+                         ->whereNotNull('due_date')
+                         ->whereDate('due_date', '<', $todayStr);
+                });
+            });
+        };
+
+        // Builder query tunggal 12 Tab (100% sinkron antara badge count & hasil tabel — identik dengan Invoice Pelanggan)
+        $buildTabCustomerQuery = function (string $tabKey) use (
+            $baseQuery,
+            $allScopedPaidBase,
+            $stopPermanenCustomerBase,
+            $applyValidInvoice,
+            $applyIssuedUpToCycle,
+            $applyOverdueInvoiceCondition,
+            $listingPeriod,
+            $isCurrentPeriod,
+            $pbStart,
+            $pbEnd,
+            $todayStr
+        ) {
+            if ($tabKey === 'stop_permanen') {
+                return (clone $stopPermanenCustomerBase)->whereHas('invoices', function ($iq) use ($applyValidInvoice, $applyIssuedUpToCycle, $listingPeriod) {
+                    $applyValidInvoice($iq);
+                    $applyIssuedUpToCycle($iq);
+                    \App\Support\InvoiceListingPeriod::applyForPeriodWithIssuedPrior($iq, $listingPeriod);
+                });
+            }
+
+            if ($tabKey === 'lunas') {
+                return (clone $allScopedPaidBase)->whereHas('invoices', function ($iq) use ($applyValidInvoice, $applyIssuedUpToCycle, $listingPeriod) {
+                    $applyValidInvoice($iq);
+                    $applyIssuedUpToCycle($iq);
+                    $iq->where('status', 'paid');
+                    \App\Support\InvoiceListingPeriod::applyForPeriodWithIssuedPrior($iq, $listingPeriod);
+                });
+            }
+
+            $q = clone $baseQuery;
+
+            if ($tabKey === 'semua') {
+                $q->whereHas('invoices', function ($iq) use ($applyValidInvoice, $applyIssuedUpToCycle, $listingPeriod) {
+                    $applyValidInvoice($iq);
+                    $applyIssuedUpToCycle($iq);
+                    \App\Support\InvoiceListingPeriod::applyForDaftarTagihan($iq, $listingPeriod);
+                });
+            } elseif ($tabKey === 'belum_lunas') {
+                $q->whereHas('invoices', function ($iq) use ($applyValidInvoice, $applyIssuedUpToCycle, $listingPeriod, $isCurrentPeriod) {
+                    $applyValidInvoice($iq);
+                    $applyIssuedUpToCycle($iq);
+                    if ($isCurrentPeriod) {
+                        \App\Support\UnpaidArrearsFilter::apply($iq, now());
+                    } else {
+                        \App\Support\InvoiceListingPeriod::applyForDaftarTagihan($iq, $listingPeriod);
+                        $iq->whereIn('status', ['unpaid', 'partial', 'overdue']);
+                    }
+                });
+            } elseif ($tabKey === 'jatuh_tempo') {
+                $q->whereHas('invoices', function ($iq) use ($applyValidInvoice, $applyIssuedUpToCycle, $applyOverdueInvoiceCondition, $listingPeriod, $isCurrentPeriod) {
+                    $applyValidInvoice($iq);
+                    $applyIssuedUpToCycle($iq);
+                    if ($isCurrentPeriod) {
+                        \App\Support\UnpaidArrearsFilter::applyCurrentDue($iq, now());
+                        \App\Support\InvoiceListingPeriod::applyForDaftarTagihan($iq, $listingPeriod);
+                    } else {
+                        \App\Support\InvoiceListingPeriod::applyForDaftarTagihan($iq, $listingPeriod);
+                        $iq->whereIn('status', ['unpaid', 'overdue'])
+                           ->whereDoesntHave('payments', fn ($p) => $p->where('status', 'verified')->where('amount', '>', 0));
+                        $applyOverdueInvoiceCondition($iq);
+                    }
+                });
+            } elseif ($tabKey === 'piutang') {
+                $q->whereHas('invoices', function ($iq) use ($applyValidInvoice, $applyIssuedUpToCycle, $listingPeriod) {
+                    $applyValidInvoice($iq);
+                    $applyIssuedUpToCycle($iq);
+                    \App\Support\InvoiceListingPeriod::applyForDaftarTagihan($iq, $listingPeriod);
+                    $iq->where('status', 'partial');
+                });
+            } elseif ($tabKey === 'prorata') {
+                $q->whereHas('invoices', function ($iq) use ($applyValidInvoice, $listingPeriod) {
+                    $applyValidInvoice($iq);
+                    \App\Support\InvoiceProrataFilter::only($iq);
+                    \App\Support\InvoiceListingPeriod::apply($iq, $listingPeriod);
+                });
+            } elseif ($tabKey === 'pasang_baru') {
+                $q->whereNotNull('activation_date')
+                  ->whereDate('activation_date', '>=', $pbStart)
+                  ->whereDate('activation_date', '<=', $pbEnd)
+                  ->whereHas('invoices', function ($iq) use ($applyValidInvoice, $listingPeriod) {
+                      $applyValidInvoice($iq);
+                      $iq->where(fn ($bt) => $bt->whereNull('billing_type')->orWhereNotIn('billing_type', ['upgrade', 'downgrade']));
+                      \App\Support\InvoiceListingPeriod::apply($iq, $listingPeriod);
+                  });
+            } elseif ($tabKey === 'upgrade') {
+                $q->whereHas('invoices', function ($iq) use ($applyValidInvoice, $applyIssuedUpToCycle, $listingPeriod) {
+                    $applyValidInvoice($iq);
+                    $applyIssuedUpToCycle($iq);
+                    $iq->where(function ($uq) {
+                        $uq->whereIn('billing_type', ['upgrade', 'downgrade'])
+                           ->orWhere('notes', 'like', '%Upgrade%')
+                           ->orWhere('notes', 'like', '%Downgrade%');
+                    });
+                    \App\Support\InvoiceListingPeriod::applyForPeriodWithIssuedPrior($iq, $listingPeriod);
+                });
+            } elseif ($tabKey === 'janji_bayar') {
+                $q->whereHas('invoices', function ($iq) use ($applyValidInvoice, $applyIssuedUpToCycle, $todayStr) {
+                    $applyValidInvoice($iq);
+                    $applyIssuedUpToCycle($iq);
+                    $iq->whereNotNull('promise_date')
+                       ->whereDate('promise_date', '>=', $todayStr)
+                       ->whereIn('status', ['unpaid', 'partial', 'overdue']);
+                });
+            } elseif ($tabKey === 'terisolir') {
+                $q->where('status', 'suspended')->whereNull('suspend_end');
+            } elseif ($tabKey === 'stop_sementara') {
+                $q->where('status', 'suspended')->whereNotNull('suspend_end');
+            }
+
+            return $q;
+        };
+
+        $tabCounts = [];
+        foreach ($validTabs as $tKey) {
+            $tabCounts[$tKey] = $buildTabCustomerQuery($tKey)->count();
+        }
+
         // Online count (dual-source)
         $onlineCount = count($onlineIds);
         $offlineCount = max(0, $totalPaidCustomers - $onlineCount);
@@ -2298,23 +2497,44 @@ class CustomerController extends Controller
         $stats = [
             'total' => $totalPaidCustomers,
             'total_potential' => $canViewNominal ? $totalMonthlyPotential : null,
-            'paid_count' => $paidCount,
+            'paid_count' => $tabCounts['lunas'],
             'paid_amount' => $canViewNominal ? $paidAmount : null,
             'unpaid_count' => $unpaidCount,
             'unpaid_amount' => $canViewNominal ? $unpaidAmount : null,
-            'overdue_count' => $overdueCount,
+            'overdue_count' => $tabCounts['jatuh_tempo'],
             'overdue_amount' => $canViewNominal ? $overdueAmount : null,
-            'partial_count' => $partialCount,
+            'partial_count' => $tabCounts['piutang'],
             'partial_amount' => $canViewNominal ? $partialAmount : null,
             'no_invoice_count' => $noInvoiceCount,
-            'suspended_count' => $suspendedCount,
+            'suspended_count' => $tabCounts['terisolir'],
             'online_count' => $onlineCount,
             'offline_count' => $offlineCount,
-            'collection_rate' => $totalPaidCustomers > 0 ? round(($paidCount / $totalPaidCustomers) * 100, 1) : 0,
+            'collection_rate' => $totalPaidCustomers > 0 ? round(($tabCounts['lunas'] / $totalPaidCustomers) * 100, 1) : 0,
+
+            // 12 Tab Counts (100% sinkron dengan Invoice Pelanggan & Panduan 12 Tab)
+            'semua' => $tabCounts['semua'],
+            'belum_lunas' => $tabCounts['belum_lunas'],
+            'jatuh_tempo' => $tabCounts['jatuh_tempo'],
+            'piutang' => $tabCounts['piutang'],
+            'lunas' => $tabCounts['lunas'],
+            'prorata' => $tabCounts['prorata'],
+            'pasang_baru' => $tabCounts['pasang_baru'],
+            'upgrade' => $tabCounts['upgrade'],
+            'janji_bayar' => $tabCounts['janji_bayar'],
+            'terisolir' => $tabCounts['terisolir'],
+            'stop_sementara' => $tabCounts['stop_sementara'],
+            'stop_permanen' => $tabCounts['stop_permanen'],
+
+            // Field nominal tambahan untuk kompatibilitas InvoiceTabGuide (null saat izin nominal tidak aktif)
+            'total_unpaid_amount' => $canViewNominal ? $unpaidAmount : null,
+            'total_arrears_amount' => $canViewNominal ? $overdueAmount : null,
+            'total_paid_amount' => $canViewNominal ? $paidAmount : null,
+            'total_piutang_amount' => $canViewNominal ? $partialAmount : null,
+            'total_jatuh_tempo_amount' => $canViewNominal ? $overdueAmount : null,
         ];
 
-        // 3. Query Data Pelanggan Berbayar dengan Filter & Pagination
-        $query = (clone $baseQuery)->with(['package', 'areaModel', 'ont.odp', 'user', 'sales']);
+        // 3. Query Data Pelanggan Berbayar sesuai Tab Aktif + Filter & Pagination
+        $query = $buildTabCustomerQuery($activeTab)->with(['package', 'areaModel', 'ont.odp', 'user', 'sales']);
 
         // Filter Koneksi Online / Offline (memakai daftar ID hasil deteksi dual-source yang sama dengan kartu statistik)
         if ($request->filled('connection_status') && in_array($request->connection_status, ['online', 'offline'])) {
@@ -2341,94 +2561,66 @@ class CustomerController extends Controller
             });
         }
 
-        // Filter Status Pembayaran
-        if ($request->filled('payment_status')) {
-            $pStatus = $request->payment_status;
-            $periodInvoiceScope = function($iq) use ($selectedMonth, $selectedYear, $selectedPeriodEnd) {
-                $iq->where(function($sub) use ($selectedMonth, $selectedYear, $selectedPeriodEnd) {
-                    $sub->where(function($mQ) use ($selectedMonth, $selectedYear, $selectedPeriodEnd) {
-                        $mQ->where('period_month', $selectedMonth)
-                           ->where('period_year', $selectedYear)
-                           ->where(function($dateQ) use ($selectedPeriodEnd) {
-                               $dateQ->whereNull('issued_date')
-                                     ->orWhereDate('issued_date', '<=', $selectedPeriodEnd);
-                           });
-                    })->orWhere(function($prQ) use ($selectedMonth, $selectedYear) {
-                        $prQ->where('is_prorata', true)
-                            ->whereYear('issued_date', $selectedYear)
-                            ->whereMonth('issued_date', $selectedMonth);
-                    });
-                });
-            };
-
-            if ($pStatus === 'paid') {
-                $query->whereHas('invoices', function($iq) use ($periodInvoiceScope) {
-                    $periodInvoiceScope($iq);
-                    $iq->where('status', 'paid')
-                       ->where('invoice_number', 'not like', 'INV-MIG-%')
-                       ->where('is_reseller_balance', false);
-                });
-            } elseif ($pStatus === 'unpaid') {
-                $query->whereHas('invoices', function($iq) use ($periodInvoiceScope, $today) {
-                    $periodInvoiceScope($iq);
-                    $iq->where('status', 'unpaid')
-                       ->where('invoice_number', 'not like', 'INV-MIG-%')
-                       ->where(function($sq) use ($today) {
-                           $sq->whereNull('due_date')->orWhere('due_date', '>=', $today);
-                       })
-                       ->where('is_reseller_balance', false);
-                });
-            } elseif ($pStatus === 'overdue') {
-                $query->where(function($qOverdue) use ($periodInvoiceScope, $selectedMonth, $selectedYear, $today) {
-                    $qOverdue->whereHas('invoices', function($iq) use ($periodInvoiceScope, $today) {
-                        $periodInvoiceScope($iq);
-                        $iq->whereIn('status', ['unpaid', 'partial'])
-                           ->where('invoice_number', 'not like', 'INV-MIG-%')
-                           ->whereNotNull('due_date')
-                           ->where('due_date', '<', $today)
-                           ->where('is_reseller_balance', false);
-                    })->orWhereHas('invoices', function($iqPast) use ($selectedMonth, $selectedYear) {
-                        $iqPast->whereIn('status', ['unpaid', 'partial'])
-                               ->where('invoice_number', 'not like', 'INV-MIG-%')
-                               ->where('is_reseller_balance', false)
-                               ->where(function($subQ) use ($selectedMonth, $selectedYear) {
-                                   $subQ->where('period_year', '<', $selectedYear)
-                                        ->orWhere(function($mQ) use ($selectedMonth, $selectedYear) {
-                                            $mQ->where('period_year', $selectedYear)
-                                               ->where('period_month', '<', $selectedMonth);
-                                        });
-                               })
-                               ->where(function($q) use ($selectedMonth, $selectedYear) {
-                                   $q->whereNull('issued_date')
-                                     ->orWhereDate('issued_date', '<', \Carbon\Carbon::createFromDate($selectedYear, $selectedMonth, 1)->toDateString());
-                               });
-                    });
-                });
-            } elseif ($pStatus === 'isolir') {
-                $query->where('status', 'suspended');
-            } elseif ($pStatus === 'partial') {
-                $query->whereHas('invoices', function($iq) use ($periodInvoiceScope) {
-                    $periodInvoiceScope($iq);
-                    $iq->where('status', 'partial')
-                       ->where('invoice_number', 'not like', 'INV-MIG-%')
-                       ->where('is_reseller_balance', false);
-                });
-            } elseif ($pStatus === 'no_invoice') {
-                $query->whereDoesntHave('invoices', function($iq) use ($periodInvoiceScope) {
-                    $periodInvoiceScope($iq);
-                    $iq->where('invoice_number', 'not like', 'INV-MIG-%')
-                       ->where('status', '!=', 'cancelled')
-                       ->where('is_reseller_balance', false);
-                });
-            }
-        }
-
         $perPage = max(5, min(200, (int) ($request->per_page ?? 15)));
         $customers = $query->latest('id')->paginate($perPage)->withQueryString();
 
+        // Pastikan seluruh pelanggan pada halaman ini (termasuk tab prorata, pasang_baru, stop_permanen, janji_bayar)
+        // memiliki lookup invoice periode/relevan yang akurat tanpa query N+1.
+        $pageCustomerIds = $customers->getCollection()->pluck('id')->all();
+        $pageTabInvoices = collect();
+        if (!empty($pageCustomerIds)) {
+            $tabInvQuery = \App\Models\Invoice::whereIn('customer_id', $pageCustomerIds)
+                ->where('is_reseller_balance', false)
+                ->where('invoice_number', 'not like', 'INV-MIG-%')
+                ->where('status', '!=', 'cancelled')
+                ->with('payments');
+
+            if ($activeTab === 'prorata') {
+                \App\Support\InvoiceProrataFilter::only($tabInvQuery);
+                \App\Support\InvoiceListingPeriod::apply($tabInvQuery, $listingPeriod);
+            } elseif ($activeTab === 'pasang_baru') {
+                $tabInvQuery->where(fn ($bt) => $bt->whereNull('billing_type')->orWhereNotIn('billing_type', ['upgrade', 'downgrade']));
+                \App\Support\InvoiceListingPeriod::apply($tabInvQuery, $listingPeriod);
+            } elseif ($activeTab === 'belum_lunas') {
+                $applyIssuedUpToCycle($tabInvQuery);
+                if ($isCurrentPeriod) {
+                    \App\Support\UnpaidArrearsFilter::apply($tabInvQuery, now());
+                } else {
+                    \App\Support\InvoiceListingPeriod::applyForDaftarTagihan($tabInvQuery, $listingPeriod);
+                    $tabInvQuery->whereIn('status', ['unpaid', 'partial', 'overdue']);
+                }
+            } elseif ($activeTab === 'upgrade') {
+                $applyIssuedUpToCycle($tabInvQuery);
+                $tabInvQuery->where(function ($uq) {
+                    $uq->whereIn('billing_type', ['upgrade', 'downgrade'])
+                       ->orWhere('notes', 'like', '%Upgrade%')
+                       ->orWhere('notes', 'like', '%Downgrade%');
+                });
+                \App\Support\InvoiceListingPeriod::applyForPeriodWithIssuedPrior($tabInvQuery, $listingPeriod);
+            } elseif ($activeTab === 'janji_bayar') {
+                $applyIssuedUpToCycle($tabInvQuery);
+                $tabInvQuery->whereNotNull('promise_date')
+                    ->whereDate('promise_date', '>=', $todayStr)
+                    ->whereIn('status', ['unpaid', 'partial', 'overdue']);
+            } elseif (in_array($activeTab, ['lunas', 'stop_permanen'], true)) {
+                $applyIssuedUpToCycle($tabInvQuery);
+                if ($activeTab === 'lunas') {
+                    $tabInvQuery->where('status', 'paid');
+                }
+                \App\Support\InvoiceListingPeriod::applyForPeriodWithIssuedPrior($tabInvQuery, $listingPeriod);
+            } else {
+                $applyIssuedUpToCycle($tabInvQuery);
+                \App\Support\InvoiceListingPeriod::applyForPeriodWithIssuedPrior($tabInvQuery, $listingPeriod);
+            }
+
+            $pageTabInvoices = $tabInvQuery->get()
+                ->groupBy('customer_id')
+                ->map(fn ($group) => $group->sortBy(fn ($i) => [in_array($i->status, ['unpaid', 'partial', 'overdue'], true) ? 0 : 1, -$i->id])->values());
+        }
+
         // 4. Enrich Customer Collection dengan Data Pembayaran & Sesi Real-Time
-        $customers->getCollection()->transform(function ($c) use ($periodInvoices, $pastUnpaidInvoices, $onlineLookup, $today, $canViewNominal) {
-            $inv = $periodInvoices->get($c->id)?->first();
+        $customers->getCollection()->transform(function ($c) use ($periodInvoices, $pageTabInvoices, $pastUnpaidInvoices, $onlineLookup, $today, $canViewNominal, $pbStart, $pbEnd) {
+            $inv = $pageTabInvoices->get($c->id)?->first() ?? $periodInvoices->get($c->id)?->first();
             $pastInvs = $pastUnpaidInvoices->get($c->id) ?: collect();
 
             // Sesi online dual-source (RADIUS + MikroTik live)
@@ -2470,7 +2662,11 @@ class CustomerController extends Controller
                 }
             }
 
-            $c->is_suspended = ($c->status === 'suspended');
+            $c->is_suspended = ($c->status === 'suspended' && empty($c->suspend_end));
+            $c->is_cuti = ($c->status === 'suspended' && !empty($c->suspend_end));
+            $c->is_terminated = in_array($c->status, \App\Models\Customer::TERMINATED_STATUSES, true) || $c->service_status === 'berhenti';
+            $actDateStr = $c->activation_date ? \Carbon\Carbon::parse($c->activation_date)->toDateString() : null;
+            $c->is_new_install = (bool) ($actDateStr && $actDateStr >= $pbStart && $actDateStr <= $pbEnd);
 
             $c->current_invoice = $inv ? [
                 'id' => $inv->id,
@@ -2479,7 +2675,10 @@ class CustomerController extends Controller
                 'total_paid' => $canViewNominal ? (int) $inv->total_paid : null,
                 'remaining' => $canViewNominal ? (int) $inv->remaining : null,
                 'due_date' => $inv->due_date ? $inv->due_date->format('Y-m-d') : null,
+                'promise_date' => $inv->promise_date ? \Carbon\Carbon::parse($inv->promise_date)->format('Y-m-d') : null,
                 'status' => $inv->status,
+                'billing_type' => $inv->billing_type,
+                'is_prorata' => (bool) ($inv->is_prorata || $inv->billing_type === 'prorata'),
                 'payment_channel' => $inv->payment_channel,
                 'paid_date' => $inv->payments->where('status', 'verified')->max('payment_date'),
             ] : null;
@@ -2515,6 +2714,7 @@ class CustomerController extends Controller
                 'search' => $request->search ?: '',
                 'area_id' => $request->area_id ?: '',
                 'package_id' => $request->package_id ?: '',
+                'tab' => $activeTab,
                 'payment_status' => $request->payment_status ?: '',
                 'connection_status' => $request->connection_status ?: '',
                 'period_month' => $selectedMonth,
@@ -2522,6 +2722,7 @@ class CustomerController extends Controller
                 'per_page' => $perPage,
             ],
             'stats' => $stats,
+            'invoice_issue_date' => (int) \App\Models\Setting::forActiveCompany('invoice_issue_date', '1'),
             'currentPeriod' => [
                 'month' => $selectedMonth,
                 'year' => $selectedYear,
