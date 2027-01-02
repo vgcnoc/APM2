@@ -696,6 +696,7 @@ class CustomerNominalPermissionTest extends TestCase
         $this->assertSame(1, $stats['stop_sementara']);
         $this->assertSame(1, $stats['stop_permanen']);
         $this->assertSame(6, $stats['semua']); // REG, DUE, PRT, LNS, UPG, JNB (excludes current-month prorata, arrears-only, terminated)
+        $this->assertSame(5, $stats['unpaid_count']); // REG, DUE, PRT, UPG, JNB -> 5 + 1 (Lunas) = 6 (Daftar Tagihan)
 
         // Verify EVERY single tab returns exact 1:1 count and zero nominal leak
         foreach ($allTabs as $t) {
@@ -709,7 +710,32 @@ class CustomerNominalPermissionTest extends TestCase
             $this->assertNull($p['stats']['total_paid_amount']);
         }
 
+        // Verify Cuti customer flags (is_cuti=true, is_suspended=false) so Isolir button never misfires
+        $cutiReq = Request::create('/customers/paid', 'GET', ['tab' => 'stop_sementara']);
+        $cutiReq->setUserResolver(fn () => $koordinator);
+        $cutiRow = $this->extractInertiaProps($controller->paid($cutiReq))['customers']->toArray()['data'][0];
+        $this->assertTrue($cutiRow['is_cuti']);
+        $this->assertFalse($cutiRow['is_suspended']);
+
+        // Verify Admin monetary stats are 100% separated (overdue_amount != arrears_amount when different)
+        $admin = User::create([
+            'company_id' => 1,
+            'name' => 'Admin Audit',
+            'email' => 'adminaudit@example.com',
+            'password' => bcrypt('secret'),
+            'role' => 'admin',
+        ]);
+        $this->actingAs($admin);
+        $reqAdmin = Request::create('/customers/paid', 'GET');
+        $reqAdmin->setUserResolver(fn () => $admin);
+        $adminStats = $this->extractInertiaProps($controller->paid($reqAdmin))['stats'];
+        $this->assertSame(150000.0, (float) $adminStats['paid_amount']);
+        $this->assertSame(150000.0, (float) $adminStats['overdue_amount']); // ONLY DUE-1 (not ARR-1!)
+        $this->assertSame(150000.0, (float) $adminStats['total_arrears_amount']); // ONLY ARR-1!
+        $this->assertSame(650000.0, (float) $adminStats['unpaid_amount']); // REG(150k)+DUE(150k)+PRT(150k)+UPG(50k)+JNB(150k)
+
         // Verify legacy payment_status=paid maps cleanly to tab=lunas
+        $this->actingAs($koordinator);
         $legacyReq = Request::create('/customers/paid', 'GET', ['payment_status' => 'paid']);
         $legacyReq->setUserResolver(fn () => $koordinator);
         $legacyProps = $this->extractInertiaProps($controller->paid($legacyReq));

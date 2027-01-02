@@ -29,6 +29,7 @@
                 </div>
                 <div class="flex items-center gap-2 flex-wrap shrink-0">
                     <Link 
+                        v-can="'menu_invoices'"
                         :href="route('invoices.index')"
                         class="inline-flex items-center gap-1.5 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-1.5 rounded-xl font-bold text-xs border border-slate-200/90 dark:border-slate-700 transition-all shadow-2xs"
                         title="Buka Menu Manajemen Invoice"
@@ -37,6 +38,7 @@
                         <span>Invoice Tagihan</span>
                     </Link>
                     <Link 
+                        v-can="['customers_all_create', 'customers_booking_create']"
                         :href="route('customers.create')"
                         class="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white px-3 py-1.5 rounded-xl font-bold text-xs shadow-xs transition-all active:scale-95 cursor-pointer"
                     >
@@ -50,7 +52,7 @@
             <div class="ws-kpi-compact grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
                 
                 <!-- Card 1: Total Pelanggan Berbayar (Executive Dark Spotlight) -->
-                <div class="bg-slate-900 dark:bg-slate-950 rounded-xl px-2.5 sm:px-3 py-2 border border-slate-800 dark:border-slate-700/90 shadow-xs relative overflow-hidden group flex items-center gap-2 min-w-0">
+                <div @click="setActiveTab('semua')" class="bg-slate-900 dark:bg-slate-950 rounded-xl px-2.5 sm:px-3 py-2 border border-slate-800 dark:border-slate-700/90 shadow-xs relative overflow-hidden group flex items-center gap-2 min-w-0 cursor-pointer">
                     <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-blue-400 to-indigo-400 shrink-0 transition-all"></span>
                     <div class="min-w-0 flex-1">
                         <div class="text-[9.5px] font-bold uppercase tracking-wider text-slate-300 leading-none truncate">Berbayar</div>
@@ -68,7 +70,7 @@
                 </div>
 
                 <!-- Card 2: Lunas Periode Ini -->
-                <div class="bg-white dark:bg-slate-900 rounded-xl px-2.5 sm:px-3 py-2 border border-slate-200/85 dark:border-slate-700/80 hover:border-emerald-300 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0">
+                <div @click="setActiveTab('lunas')" class="bg-white dark:bg-slate-900 rounded-xl px-2.5 sm:px-3 py-2 border border-slate-200/85 dark:border-slate-700/80 hover:border-emerald-300 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0 cursor-pointer">
                     <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-emerald-500 to-teal-500 shrink-0 transition-all"></span>
                     <div class="min-w-0 flex-1">
                         <div class="text-[9.5px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 leading-none truncate">Lunas (Paid)</div>
@@ -86,7 +88,7 @@
                 </div>
 
                 <!-- Card 3: Belum Bayar -->
-                <div class="bg-white dark:bg-slate-900 rounded-xl px-2.5 sm:px-3 py-2 border border-slate-200/85 dark:border-slate-700/80 hover:border-amber-300 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0">
+                <div @click="setActiveTab('semua')" class="bg-white dark:bg-slate-900 rounded-xl px-2.5 sm:px-3 py-2 border border-slate-200/85 dark:border-slate-700/80 hover:border-amber-300 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0 cursor-pointer">
                     <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 shrink-0 transition-all"></span>
                     <div class="min-w-0 flex-1">
                         <div class="text-[9.5px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 leading-none truncate">Belum Bayar</div>
@@ -104,7 +106,7 @@
                 </div>
 
                 <!-- Card 4: Menunggak / Overdue -->
-                <div class="bg-white dark:bg-slate-900 rounded-xl px-2.5 sm:px-3 py-2 border border-slate-200/85 dark:border-slate-700/80 hover:border-rose-300 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0">
+                <div @click="setActiveTab('jatuh_tempo')" class="bg-white dark:bg-slate-900 rounded-xl px-2.5 sm:px-3 py-2 border border-slate-200/85 dark:border-slate-700/80 hover:border-rose-300 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0 cursor-pointer">
                     <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-rose-500 to-red-600 shrink-0 transition-all"></span>
                     <div class="min-w-0 flex-1">
                         <div class="text-[9.5px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400 leading-none truncate">Jatuh Tempo</div>
@@ -137,7 +139,7 @@
                 </div>
 
                 <!-- Card 6: Sesi Jaringan (RADIUS) -->
-                <div class="bg-white dark:bg-slate-900 rounded-xl px-2.5 sm:px-3 py-2 border border-slate-200/85 dark:border-slate-700/80 hover:border-teal-300 shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0">
+                <div @click="toggleConnectionQuickFilter" :class="['bg-white dark:bg-slate-900 rounded-xl px-2.5 sm:px-3 py-2 border shadow-2xs hover:shadow-sm transition-all relative overflow-hidden group flex items-center gap-2 min-w-0 cursor-pointer', formFilters.connection_status === 'online' ? 'border-teal-400 ring-2 ring-teal-500/25' : 'border-slate-200/85 dark:border-slate-700/80 hover:border-teal-300']">
                     <span class="w-1 h-8 group-hover:h-10 rounded-full bg-gradient-to-b from-teal-400 to-cyan-500 shrink-0 transition-all"></span>
                     <div class="min-w-0 flex-1">
                         <div class="text-[9.5px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400 leading-none truncate">Online PPPoE</div>
@@ -646,7 +648,8 @@
 
                                         <!-- Tombol Isolir / Buka Isolir Cepat -->
                                         <button 
-                                            v-if="!customer.is_terminated"
+                                            v-if="!customer.is_terminated && !customer.is_cuti"
+                                            v-can="'customers_active_suspend'"
                                             @click="toggleIsolir(customer)"
                                             :disabled="isolirProcessing === customer.id"
                                             :class="customer.is_suspended ? 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-200' : 'text-purple-700 bg-purple-50 hover:bg-purple-100 border-purple-200'"
@@ -739,6 +742,7 @@ const props = defineProps({
     filters: Object,
     stats: Object,
     invoice_issue_date: { type: [Number, String], default: 1 },
+    defaultPeriod: { type: Object, default: null },
     currentPeriod: Object,
 });
 
@@ -783,6 +787,9 @@ watch(() => props.filters, (nf) => {
     formFilters.value.per_page = nf.per_page || 15;
 }, { deep: true });
 
+const defaultMonth = computed(() => props.defaultPeriod?.month || (new Date().getMonth() + 1));
+const defaultYear = computed(() => props.defaultPeriod?.year || currentYear);
+
 const hasActiveFilter = computed(() => {
     return !!(
         formFilters.value.search || 
@@ -790,8 +797,8 @@ const hasActiveFilter = computed(() => {
         formFilters.value.package_id || 
         (formFilters.value.tab && formFilters.value.tab !== 'semua') || 
         formFilters.value.connection_status ||
-        formFilters.value.period_month !== (new Date().getMonth() + 1) ||
-        formFilters.value.period_year !== currentYear
+        Number(formFilters.value.period_month) !== Number(defaultMonth.value) ||
+        Number(formFilters.value.period_year) !== Number(defaultYear.value)
     );
 });
 
@@ -811,14 +818,19 @@ const setActiveTab = (tabKey) => {
     applyFilters();
 };
 
+const toggleConnectionQuickFilter = () => {
+    formFilters.value.connection_status = formFilters.value.connection_status === 'online' ? '' : 'online';
+    applyFilters();
+};
+
 const resetFilters = () => {
     formFilters.value.search = '';
     formFilters.value.area_id = '';
     formFilters.value.package_id = '';
     formFilters.value.tab = 'semua';
     formFilters.value.connection_status = '';
-    formFilters.value.period_month = new Date().getMonth() + 1;
-    formFilters.value.period_year = currentYear;
+    formFilters.value.period_month = defaultMonth.value;
+    formFilters.value.period_year = defaultYear.value;
     applyFilters();
 };
 

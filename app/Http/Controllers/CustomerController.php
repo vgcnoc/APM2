@@ -2236,113 +2236,7 @@ class CustomerController extends Controller
             }
         }
 
-        $selectedPeriodEnd = \Carbon\Carbon::createFromDate($selectedYear, $selectedMonth, 1)->endOfMonth();
-
-        // Ambil invoice untuk periode terpilih (termasuk prorata pascabayar yang terbit pada siklus bulan ini)
-        $periodInvoices = \App\Models\Invoice::whereIn('customer_id', $customerIds)
-            ->where(function($q) use ($selectedMonth, $selectedYear, $selectedPeriodEnd) {
-                $q->where(function($sub) use ($selectedMonth, $selectedYear, $selectedPeriodEnd) {
-                    $sub->where('period_month', $selectedMonth)
-                        ->where('period_year', $selectedYear)
-                        ->where(function($dateQ) use ($selectedPeriodEnd) {
-                            $dateQ->whereNull('issued_date')
-                                  ->orWhereDate('issued_date', '<=', $selectedPeriodEnd);
-                        });
-                })->orWhere(function($sub) use ($selectedMonth, $selectedYear) {
-                    $sub->where('is_prorata', true)
-                        ->whereYear('issued_date', $selectedYear)
-                        ->whereMonth('issued_date', $selectedMonth);
-                });
-            })
-            ->where('is_reseller_balance', false)
-            ->where('invoice_number', 'not like', 'INV-MIG-%')
-            ->where('status', '!=', 'cancelled')
-            ->with('payments')
-            ->get()
-            ->groupBy('customer_id')
-            // Jika ada >1 tagihan di periode yang sama (mis. prorata + reguler), prioritaskan yang masih unpaid/partial
-            ->map(fn ($group) => $group->sortBy(fn ($i) => [in_array($i->status, ['unpaid', 'partial'], true) ? 0 : 1, -$i->id])->values());
-
-        // Ambil tunggakan masa lalu (invoice sebelum periode terpilih yang belum paid dan bukan migrasi)
-        $pastUnpaidInvoices = \App\Models\Invoice::whereIn('customer_id', $customerIds)
-            ->whereIn('status', ['unpaid', 'partial'])
-            ->where('invoice_number', 'not like', 'INV-MIG-%')
-            ->where('is_reseller_balance', false)
-            ->where(function($q) use ($selectedMonth, $selectedYear) {
-                $q->where('period_year', '<', $selectedYear)
-                  ->orWhere(function($subQ) use ($selectedMonth, $selectedYear) {
-                      $subQ->where('period_year', $selectedYear)
-                           ->where('period_month', '<', $selectedMonth);
-                  });
-            })
-            ->where(function($q) use ($selectedMonth, $selectedYear) {
-                // Kecualikan jika invoice prorata tersebut baru terbit pada siklus periode terpilih ini
-                $q->whereNull('issued_date')
-                  ->orWhereDate('issued_date', '<', \Carbon\Carbon::createFromDate($selectedYear, $selectedMonth, 1)->toDateString());
-            })
-            ->get()
-            ->groupBy('customer_id');
-
-        // Hitung statistik pembayaran periode ini.
-        // Angka kartu dibuat 1:1 dengan hasil filter tab di bawah (Menunggu Bayar, Jatuh Tempo, Cicilan, dst).
-        $paidCount = 0;
-        $paidAmount = 0;
-        $unpaidCount = 0;
-        $unpaidAmount = 0;
-        $overdueCount = 0;
-        $overdueAmount = 0;
-        $partialCount = 0;
-        $partialAmount = 0;
-        $noInvoiceCount = 0;
-        $suspendedCount = (clone $baseQuery)->where('status', 'suspended')->count();
-
-        $today = now()->startOfDay();
-
-        foreach ($customerIds as $cId) {
-            $inv = $periodInvoices->get($cId)?->first();
-            $pastDebt = (float) ($pastUnpaidInvoices->get($cId) ?: collect())
-                ->sum(fn ($i) => $i->status === 'partial' ? $i->remaining : $i->amount);
-
-            $customerOverdue = false;
-            $customerOverdueAmount = 0;
-
-            if ($inv) {
-                $isPastDue = $inv->due_date && \Carbon\Carbon::parse($inv->due_date)->startOfDay()->lt($today);
-                if ($inv->status === 'paid') {
-                    $paidCount++;
-                    $paidAmount += $inv->amount;
-                } elseif ($inv->status === 'partial') {
-                    $partialCount++;
-                    $paidAmount += $inv->total_paid;
-                    $partialAmount += $inv->remaining;
-                    if ($isPastDue) {
-                        $customerOverdue = true;
-                        $customerOverdueAmount += $inv->remaining;
-                    }
-                } else {
-                    if ($isPastDue) {
-                        $customerOverdue = true;
-                        $customerOverdueAmount += $inv->amount;
-                    } else {
-                        $unpaidCount++;
-                        $unpaidAmount += $inv->amount;
-                    }
-                }
-            } else {
-                $noInvoiceCount++;
-            }
-
-            // Tunggakan bulan-bulan sebelumnya ikut dihitung sebagai piutang jatuh tempo
-            if ($pastDebt > 0) {
-                $customerOverdue = true;
-                $customerOverdueAmount += $pastDebt;
-            }
-
-            if ($customerOverdue) {
-                $overdueCount++;
-                $overdueAmount += $customerOverdueAmount;
-            }
-        }
+        $today = $localNow->copy()->startOfDay();
 
         // Helper kondisi invoice valid (bukan kasbon reseller, bukan migrasi, bukan cancelled)
         $applyValidInvoice = function ($iq) {
@@ -2490,6 +2384,75 @@ class CustomerController extends Controller
             $tabCounts[$tKey] = $buildTabCustomerQuery($tKey)->count();
         }
 
+        // Jumlah pelanggan belum bayar pada Daftar Tagihan periode aktif (100% sinkron: Lunas + Belum Bayar = Daftar Tagihan)
+        $unpaidCount = (clone $baseQuery)->whereHas('invoices', function ($iq) use ($applyValidInvoice, $applyIssuedUpToCycle, $listingPeriod) {
+            $applyValidInvoice($iq);
+            $applyIssuedUpToCycle($iq);
+            \App\Support\InvoiceListingPeriod::applyForDaftarTagihan($iq, $listingPeriod);
+            $iq->whereIn('status', ['unpaid', 'partial', 'overdue']);
+        })->count();
+
+        $noInvoiceCount = max(0, $totalPaidCustomers - $tabCounts['semua']);
+
+        // Hitung agregat nominal uang HANYA bila user memiliki izin customers_field_nominal (100% sinkron dengan Invoice Pelanggan)
+        $paidAmount = null;
+        $unpaidAmount = null;
+        $overdueAmount = null;
+        $arrearsAmount = null;
+        $partialAmount = null;
+
+        if ($canViewNominal) {
+            $activeInvScope = \App\Models\Invoice::query()
+                ->whereIn('customer_id', !empty($customerIds) ? $customerIds : [0]);
+            $applyValidInvoice($activeInvScope);
+            $applyIssuedUpToCycle($activeInvScope);
+
+            $daftarInvScope = clone $activeInvScope;
+            \App\Support\InvoiceListingPeriod::applyForDaftarTagihan($daftarInvScope, $listingPeriod);
+
+            $partialIdsSub = (clone $daftarInvScope)->where('status', 'partial')->select('id');
+            $partialPaidSum = (float) \App\Models\Payment::whereIn('invoice_id', $partialIdsSub)
+                ->where('status', 'verified')
+                ->sum('amount');
+            $partialAmount = max(0.0, (float) (clone $daftarInvScope)->where('status', 'partial')->sum('amount') - $partialPaidSum);
+
+            $unpaidAmount = (float) (clone $daftarInvScope)->whereIn('status', ['unpaid', 'overdue'])->sum('amount') + $partialAmount;
+
+            $allScopedIds = (clone $allScopedPaidBase)->pluck('id')->all();
+            $paidInvScope = \App\Models\Invoice::query()
+                ->whereIn('customer_id', !empty($allScopedIds) ? $allScopedIds : [0]);
+            $applyValidInvoice($paidInvScope);
+            $applyIssuedUpToCycle($paidInvScope);
+            \App\Support\InvoiceListingPeriod::applyForPeriodWithIssuedPrior($paidInvScope, $listingPeriod);
+            $paidAmount = (float) (clone $paidInvScope)->where('status', 'paid')->sum('amount') + $partialPaidSum;
+
+            $dueInvScope = clone $activeInvScope;
+            if ($isCurrentPeriod) {
+                \App\Support\UnpaidArrearsFilter::applyCurrentDue($dueInvScope, now());
+                \App\Support\InvoiceListingPeriod::applyForDaftarTagihan($dueInvScope, $listingPeriod);
+            } else {
+                \App\Support\InvoiceListingPeriod::applyForDaftarTagihan($dueInvScope, $listingPeriod);
+                $dueInvScope->whereIn('status', ['unpaid', 'overdue'])
+                    ->whereDoesntHave('payments', fn ($p) => $p->where('status', 'verified')->where('amount', '>', 0));
+                $applyOverdueInvoiceCondition($dueInvScope);
+            }
+            $overdueAmount = (float) $dueInvScope->sum('amount');
+
+            $arrearsInvScope = clone $activeInvScope;
+            if ($isCurrentPeriod) {
+                \App\Support\UnpaidArrearsFilter::apply($arrearsInvScope, now());
+            } else {
+                \App\Support\InvoiceListingPeriod::applyForDaftarTagihan($arrearsInvScope, $listingPeriod);
+                $arrearsInvScope->whereIn('status', ['unpaid', 'partial', 'overdue']);
+            }
+            $arrearsPartialIds = (clone $arrearsInvScope)->where('status', 'partial')->select('id');
+            $arrearsPartialPaid = (float) \App\Models\Payment::whereIn('invoice_id', $arrearsPartialIds)
+                ->where('status', 'verified')
+                ->sum('amount');
+            $arrearsAmount = (float) (clone $arrearsInvScope)->whereIn('status', ['unpaid', 'overdue'])->sum('amount')
+                + max(0.0, (float) (clone $arrearsInvScope)->where('status', 'partial')->sum('amount') - $arrearsPartialPaid);
+        }
+
         // Online count (dual-source)
         $onlineCount = count($onlineIds);
         $offlineCount = max(0, $totalPaidCustomers - $onlineCount);
@@ -2498,13 +2461,13 @@ class CustomerController extends Controller
             'total' => $totalPaidCustomers,
             'total_potential' => $canViewNominal ? $totalMonthlyPotential : null,
             'paid_count' => $tabCounts['lunas'],
-            'paid_amount' => $canViewNominal ? $paidAmount : null,
+            'paid_amount' => $paidAmount,
             'unpaid_count' => $unpaidCount,
-            'unpaid_amount' => $canViewNominal ? $unpaidAmount : null,
+            'unpaid_amount' => $unpaidAmount,
             'overdue_count' => $tabCounts['jatuh_tempo'],
-            'overdue_amount' => $canViewNominal ? $overdueAmount : null,
+            'overdue_amount' => $overdueAmount,
             'partial_count' => $tabCounts['piutang'],
-            'partial_amount' => $canViewNominal ? $partialAmount : null,
+            'partial_amount' => $partialAmount,
             'no_invoice_count' => $noInvoiceCount,
             'suspended_count' => $tabCounts['terisolir'],
             'online_count' => $onlineCount,
@@ -2526,11 +2489,11 @@ class CustomerController extends Controller
             'stop_permanen' => $tabCounts['stop_permanen'],
 
             // Field nominal tambahan untuk kompatibilitas InvoiceTabGuide (null saat izin nominal tidak aktif)
-            'total_unpaid_amount' => $canViewNominal ? $unpaidAmount : null,
-            'total_arrears_amount' => $canViewNominal ? $overdueAmount : null,
-            'total_paid_amount' => $canViewNominal ? $paidAmount : null,
-            'total_piutang_amount' => $canViewNominal ? $partialAmount : null,
-            'total_jatuh_tempo_amount' => $canViewNominal ? $overdueAmount : null,
+            'total_unpaid_amount' => $unpaidAmount,
+            'total_arrears_amount' => $arrearsAmount,
+            'total_paid_amount' => $paidAmount,
+            'total_piutang_amount' => $partialAmount,
+            'total_jatuh_tempo_amount' => $overdueAmount,
         ];
 
         // 3. Query Data Pelanggan Berbayar sesuai Tab Aktif + Filter & Pagination
@@ -2565,9 +2528,10 @@ class CustomerController extends Controller
         $customers = $query->latest('id')->paginate($perPage)->withQueryString();
 
         // Pastikan seluruh pelanggan pada halaman ini (termasuk tab prorata, pasang_baru, stop_permanen, janji_bayar)
-        // memiliki lookup invoice periode/relevan yang akurat tanpa query N+1.
+        // memiliki lookup invoice periode/relevan & tunggakan masa lalu yang akurat tanpa query N+1.
         $pageCustomerIds = $customers->getCollection()->pluck('id')->all();
         $pageTabInvoices = collect();
+        $pastUnpaidInvoices = collect();
         if (!empty($pageCustomerIds)) {
             $tabInvQuery = \App\Models\Invoice::whereIn('customer_id', $pageCustomerIds)
                 ->where('is_reseller_balance', false)
@@ -2616,11 +2580,30 @@ class CustomerController extends Controller
             $pageTabInvoices = $tabInvQuery->get()
                 ->groupBy('customer_id')
                 ->map(fn ($group) => $group->sortBy(fn ($i) => [in_array($i->status, ['unpaid', 'partial', 'overdue'], true) ? 0 : 1, -$i->id])->values());
+
+            $pastUnpaidInvoices = \App\Models\Invoice::whereIn('customer_id', $pageCustomerIds)
+                ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+                ->where('invoice_number', 'not like', 'INV-MIG-%')
+                ->where('is_reseller_balance', false)
+                ->where(function ($q) use ($selectedMonth, $selectedYear) {
+                    $q->where('period_year', '<', $selectedYear)
+                      ->orWhere(function ($subQ) use ($selectedMonth, $selectedYear) {
+                          $subQ->where('period_year', $selectedYear)
+                               ->where('period_month', '<', $selectedMonth);
+                      });
+                })
+                ->where(function ($q) use ($pbStart) {
+                    $q->whereNull('issued_date')
+                      ->orWhereDate('issued_date', '<', $pbStart);
+                })
+                ->with('payments')
+                ->get()
+                ->groupBy('customer_id');
         }
 
         // 4. Enrich Customer Collection dengan Data Pembayaran & Sesi Real-Time
-        $customers->getCollection()->transform(function ($c) use ($periodInvoices, $pageTabInvoices, $pastUnpaidInvoices, $onlineLookup, $today, $canViewNominal, $pbStart, $pbEnd) {
-            $inv = $pageTabInvoices->get($c->id)?->first() ?? $periodInvoices->get($c->id)?->first();
+        $customers->getCollection()->transform(function ($c) use ($pageTabInvoices, $pastUnpaidInvoices, $onlineLookup, $today, $canViewNominal, $pbStart, $pbEnd) {
+            $inv = $pageTabInvoices->get($c->id)?->first();
             $pastInvs = $pastUnpaidInvoices->get($c->id) ?: collect();
 
             // Sesi online dual-source (RADIUS + MikroTik live)
@@ -2723,6 +2706,10 @@ class CustomerController extends Controller
             ],
             'stats' => $stats,
             'invoice_issue_date' => (int) \App\Models\Setting::forActiveCompany('invoice_issue_date', '1'),
+            'defaultPeriod' => [
+                'month' => (int) $localNow->month,
+                'year' => (int) $localNow->year,
+            ],
             'currentPeriod' => [
                 'month' => $selectedMonth,
                 'year' => $selectedYear,
